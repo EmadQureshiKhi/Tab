@@ -1,0 +1,19 @@
+/**
+ * `@tabai/shared` is the single source of the network constants, the identifier
+ * grammar and the result type, so the SDK, the gateway, the indexer, the keeper
+ * and the app cannot drift apart on any of them.
+ *
+ * It also holds the Merkle payout trees of tab-rounds' Merkle mode, so the
+ * drafter, the app, the keeper, the indexer and the explainer build and check
+ * the same trees.
+ *
+ * The package has no internal dependency; its one runtime dependency is
+ * `@noble/hashes`, for SHA-256.
+ */
+export const WORKSPACE_ID = "@tabai/shared" as const;
+
+export * from "./hex.js";
+export * from "./ids.js";
+export * from "./result.js";
+export * from "./chains.js";
+export * from "./merkle.js";
