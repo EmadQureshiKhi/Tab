@@ -1,0 +1,38 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/shared"
+    },
+    {
+      "path": "packages/chain"
+    },
+    {
+      "path": "packages/sdk"
+    },
+    {
+      "path": "packages/explain"
+    },
+    {
+      "path": "apps/app"
+    },
+    {
+      "path": "apps/docs"
+    },
+    {
+      "path": "apps/indexer"
+    },
+    {
+      "path": "apps/gateway"
+    },
+    {
+      "path": "apps/keeper"
+    },
+    {
+      "path": "apps/ai"
+    },
+    {
+      "path": "apps/sim"
+    }
+  ]
+}
