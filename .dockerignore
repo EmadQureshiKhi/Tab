@@ -1,0 +1,26 @@
+# What a container build may see of this repository: the code the images build
+# and nothing else. Keys, local environment files, documents, dot folders and
+# local build output never enter a build context.
+keys/
+.env
+.env.*
+!.env.example
+.*/
+*.md
+docs/
+internal/
+*.key
+*-keypair.json
+.git/
+.vercel/
+**/node_modules
+**/.next
+**/.turbo
+**/dist
+**/*.tsbuildinfo
+**/.tab-gateway
+contracts/target
+artifacts/
+coverage/
+test-results/
+playwright-report/
