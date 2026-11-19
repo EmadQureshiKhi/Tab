@@ -1,0 +1,46 @@
+# Local Postgres for the indexer and read API.
+#
+# One service in this repository persists state: `apps/indexer`. It reads one
+# variable for it, `DATABASE_URL`. Nothing else talks to a database.
+#
+# This file is a convenience, not a dependency. Docker is not required to build
+# or test Tab; any PostgreSQL 16 or later works, as long as it listens on the
+# project's own port (44050) rather than a shared system default.
+#
+# Bring it up and apply the schema:
+#
+#   docker compose up -d db
+#   DATABASE_URL=postgres://tab:tab@127.0.0.1:44050/tab pnpm --filter @tabai/indexer db:apply
+#
+# The credentials are `tab`/`tab` on purpose: a development fixture bound to the
+# loopback interface. A real deployment supplies `DATABASE_URL` from its own
+# secret store and never reads this file.
+
+name: tab
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: tab-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tab
+      POSTGRES_PASSWORD: tab
+      POSTGRES_DB: tab
+      # Deterministic collation, so an index built here sorts the way it sorts
+      # anywhere else.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      # Loopback only, on the project's port instead of the default 5432.
+      - "127.0.0.1:44050:5432"
+    volumes:
+      - tab-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tab -d tab"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  tab-pgdata:
