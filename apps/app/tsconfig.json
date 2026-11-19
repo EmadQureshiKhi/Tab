@@ -1,0 +1,32 @@
+{
+  "//": [
+    "The framework-free core of the app: network and contract config, the signer",
+    "adapter, the transaction tracker, the chain readers and the mainnet proxy rules.",
+    "It runs in the browser and on the server, so it sees the DOM types, and it is",
+    "resolved the way the bundler resolves it, without file extensions."
+  ],
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo",
+    "jsx": "react-jsx",
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../../packages/shared"
+    },
+    {
+      "path": "../../packages/chain"
+    },
+    {
+      "path": "../../packages/explain"
+    }
+  ]
+}
