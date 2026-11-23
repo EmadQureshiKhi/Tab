@@ -1,0 +1,79 @@
+# cargo-deny policy for the contract workspace: advisories, licences, bans and
+# sources. Run from contracts/:
+#
+#   cargo deny --locked check
+#
+# The curation build (curation/Cargo.lock) carries a subset of the same
+# crates, checked by build.sh, and is covered by the same policy (cargo-deny
+# reads deny.toml from the working directory):
+#
+#   cargo deny --locked --manifest-path curation/Cargo.toml check
+#
+# SECURITY.md records the results and the reason for every exception below.
+
+[graph]
+# Every target: the wasm32 contracts and the host-side tests both count.
+all-features = false
+no-default-features = false
+
+[output]
+feature-depth = 1
+
+[advisories]
+# Fail on any unmaintained, unsound or yanked crate unless listed here.
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+ignore = [
+    # crypto-bigint 0.5.5 (timing variability). Reached through k256: from
+    # cosmwasm-crypto, which cosmwasm-std 1.5.8 uses on non-wasm32 targets for
+    # its mock API in tests, and from our tests, which sign claims with it
+    # (dev-dependency of tab-book, tab-probe and tab-types; tests-integration).
+    # It is not in any contract's wasm32 dependency tree; signature checks on
+    # chain run in the node, not in the contract.
+    { id = "RUSTSEC-2026-0387", reason = "host-side test dependency (k256 via cosmwasm-crypto and our tests); absent from every wasm32 build" },
+    # curve25519-dalek 3.2.0 (AVX-512 backend bug; timing variability in
+    # scalar subtraction). Same path as above via ed25519-zebra; the AVX-512
+    # backend is x86_64 only and the crate is not in any wasm32 build.
+    { id = "RUSTSEC-2026-0620", reason = "host-side test dependency of cosmwasm-std 1.5.8 (ed25519-zebra); absent from every wasm32 build" },
+    { id = "RUSTSEC-2024-0344", reason = "host-side test dependency of cosmwasm-std 1.5.8 (ed25519-zebra); absent from every wasm32 build" },
+    # derivative 2.2.0 is unmaintained. It is a proc-macro of cosmwasm-std
+    # 1.5.8, so it is in the wasm32 build graph, but it runs at compile time
+    # and emits plain trait impls; no code of the crate itself ships in a
+    # contract. cosmwasm-std is pinned to the exact
+    # version ME Hub's wasmd 0.43.0 / wasmvm 1.4.1 is proven against.
+    { id = "RUSTSEC-2024-0388", reason = "compile-time proc-macro of the pinned cosmwasm-std 1.5.8; no runtime code" },
+]
+
+[licenses]
+# Every licence a dependency may be used under. Each crate needs one of its
+# alternatives here.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "Unicode-3.0",
+    "Unlicense",
+]
+confidence-threshold = 0.93
+
+[licenses.private]
+# Our own crates are publish = false and MIT (see Cargo.toml).
+ignore = true
+
+[bans]
+# Duplicate versions are reported, not refused: the pinned cosmwasm 1.5 line
+# brings two generations of some RustCrypto crates.
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace path dependencies carry no version; they are not crates.io wildcards.
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+# crates.io only: no git dependencies, no other registry.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

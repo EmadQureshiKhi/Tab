@@ -1,0 +1,22 @@
+# cargo-audit settings for the contract workspace. Run from contracts/:
+#
+#   cargo audit -D warnings
+#   cargo audit -D warnings --file curation/Cargo.lock
+#
+# Each exception is the same as in deny.toml, which gives the reason in full:
+# three are host-side test dependencies (the mock crypto of the pinned
+# cosmwasm-std 1.5.8, and k256, which our tests sign claims with) that are in
+# no contract's wasm32 dependency tree, and one is a compile-time proc-macro
+# of cosmwasm-std that ships no code. SECURITY.md records the check.
+
+[advisories]
+ignore = [
+    "RUSTSEC-2026-0387", # crypto-bigint 0.5.5, via k256 (non-wasm32 only)
+    "RUSTSEC-2026-0620", # curve25519-dalek 3.2.0, via ed25519-zebra (non-wasm32 only)
+    "RUSTSEC-2024-0344", # curve25519-dalek 3.2.0, via ed25519-zebra (non-wasm32 only)
+    "RUSTSEC-2024-0388", # derivative 2.2.0 (unmaintained), proc-macro of cosmwasm-std
+]
+informational_warnings = ["unmaintained", "unsound", "notice"]
+
+[yanked]
+enabled = true
