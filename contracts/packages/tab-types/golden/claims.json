@@ -1,0 +1,213 @@
+{
+  "add_agent": [
+    {
+      "book": "me1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h",
+      "bytes_hex": "7461622d6f6e2d6d652f6164642d6167656e742f76310a6d65636861696e5f3430302d310a6d653174666c726e676e773470373834366e7167726b736d757a6e3538676d6a6a363974386a79797334786e6734376c6a676c786b33716c37773539680a31303030303030303030303031",
+      "bytes_text": "tab-on-me/add-agent/v1\nmechain_400-1\nme1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h\n1000000000001",
+      "chain_id": "mechain_400-1",
+      "digest_hex": "d4a53763d164777af7791250237379267678871f6d8770a62d5d34caf527448d",
+      "name": "agent for a level-2 person on testnet",
+      "owner_did": "1000000000001",
+      "signature_base64": "xNGdylkbELz0jtKEcUbVHgccMA4GKcxBJ+SC7S79PutijTul5TwMjuJNGEYgW2CrCaxyLqGMyydcAHHgd7EzUg==",
+      "signature_hex": "c4d19dca591b10bcf48ed2847146d51e071c300e0629cc4127e482ed2efd3eeb628d3ba5e53c0c8ee24d1846205b60ab09ac722ea18ccb275c0071e077b13352",
+      "signer_seed": "tab-on-me golden claim key v1"
+    },
+    {
+      "book": "me1az3rkg3xum0s27d9kt59cf88sws85kw05jmu4v33vk4tfc7ak7ssamuwyj",
+      "bytes_hex": "7461622d6f6e2d6d652f6164642d6167656e742f76310a6d652d636861696e0a6d6531617a33726b673378756d3073323764396b7435396366383873777338356b7730356a6d7534763333766b3474666337616b377373616d7577796a0a31303030303030303030303032",
+      "bytes_text": "tab-on-me/add-agent/v1\nme-chain\nme1az3rkg3xum0s27d9kt59cf88sws85kw05jmu4v33vk4tfc7ak7ssamuwyj\n1000000000002",
+      "chain_id": "me-chain",
+      "digest_hex": "3bb8504ed93f28410d754a2894b02565bb3978e875a2a5e818a87e20d2509062",
+      "name": "the same key for another person on mainnet",
+      "owner_did": "1000000000002",
+      "signature_base64": "sAibJJAQRttBoICzvso1Ge4ghzBz9YgGnp+In+1PNM5WUTZUdL7VMYfqMc2KG3FZr36W6w+YavcaN1ESvD3fTg==",
+      "signature_hex": "b0089b24901046db41a080b3beca3519ee20873073f588069e9f889fed4f34ce5651365474bed53187ea31cd8a1b7159af7e96eb0f986af71a375112bc3ddf4e",
+      "signer_seed": "tab-on-me golden claim key v1"
+    }
+  ],
+  "add_agent_format": "lines `tab-on-me/add-agent/v1`, chain id, tab-book address, owner DID, joined by \\n with no trailing newline; digest = SHA-256 of the bytes; signature = 64-byte compact secp256k1 by the agent key over the digest, as for claims",
+  "address_format": "bech32 with prefix `me` of RIPEMD-160(SHA-256(33-byte compressed public key))",
+  "addresses": [
+    {
+      "address": "me1w508d6qejxtdg4y5r3zarvary0c5xw7kfw6nd0",
+      "public_key_hex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    },
+    {
+      "address": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+      "public_key_hex": "03608ac0fec08a2522811201c9e1bb774018613cb5fdfc70da73305f4cc52637cb"
+    },
+    {
+      "address": "me1fwvsze09gkv9adufsukh3lak4pe0fs7zk0k49q",
+      "public_key_hex": "02e826c73b230ea754cd5d355f8d0aff2868768a7a1746506c4518390a5a601957"
+    }
+  ],
+  "claim_format": "lines `tab-on-me/claim/v1`, chain id, tab-book address, service id, agent, denom, tool, units, unit price, issued-at seconds, nonce, joined by \\n with no trailing newline; digest = SHA-256 of the bytes; signature = 64-byte compact secp256k1 (r then s, low-S, RFC 6979 deterministic) over the digest",
+  "claims": [
+    {
+      "bytes_hex": "7461622d6f6e2d6d652f636c61696d2f76310a6d65636861696e5f3430302d310a6d653174666c726e676e773470373834366e7167726b736d757a6e3538676d6a6a363974386a79797334786e6734376c6a676c786b33716c37773539680a7461622e64656d6f2e610a6d65316e676873337839636d6133736a7567373637787278766c7963617664327639793836726e79390a756d65630a7665726966790a310a3130303030300a313739373132303030300a31",
+      "bytes_text": "tab-on-me/claim/v1\nmechain_400-1\nme1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h\ntab.demo.a\nme1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\numec\nverify\n1\n100000\n1797120000\n1",
+      "claim": {
+        "agent": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+        "book": "me1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h",
+        "chain_id": "mechain_400-1",
+        "denom": "umec",
+        "issued_at": "1797120000",
+        "nonce": "1",
+        "service_id": "tab.demo.a",
+        "tool": "verify",
+        "unit_price": "100000",
+        "units": "1"
+      },
+      "digest_hex": "fd4e234920b59df6637723ee62835617c648b3484168960149ec8fc432c2aacb",
+      "name": "one call on testnet",
+      "signature_base64": "UIb8nRvybvbzoavRrAEVCYpK8Iwza+VSGCteI4KDhu0Q4Qw7UHAR29LNbZxv0aToBxps1AJoLSm6R6/vji6hhg==",
+      "signature_hex": "5086fc9d1bf26ef6f3a1abd1ac0115098a4af08c336be552182b5e23828386ed10e10c3b507011dbd2cd6d9c6fd1a4e8071a6cd402682d29ba47afef8e2ea186",
+      "signer_seed": "tab-on-me golden claim key v1"
+    },
+    {
+      "bytes_hex": "7461622d6f6e2d6d652f636c61696d2f76310a6d65636861696e5f3430302d310a6d653174666c726e676e773470373834366e7167726b736d757a6e3538676d6a6a363974386a79797334786e6734376c6a676c786b33716c37773539680a7461622e64656d6f2e610a6d65316e676873337839636d6133736a7567373637787278766c7963617664327639793836726e79390a756d65630a7665726966790a313030303030300a31323334353637383930313233343536373839300a313739373132303030300a39303037313939323534373430393931",
+      "bytes_text": "tab-on-me/claim/v1\nmechain_400-1\nme1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h\ntab.demo.a\nme1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\numec\nverify\n1000000\n12345678901234567890\n1797120000\n9007199254740991",
+      "claim": {
+        "agent": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+        "book": "me1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h",
+        "chain_id": "mechain_400-1",
+        "denom": "umec",
+        "issued_at": "1797120000",
+        "nonce": "9007199254740991",
+        "service_id": "tab.demo.a",
+        "tool": "verify",
+        "unit_price": "12345678901234567890",
+        "units": "1000000"
+      },
+      "digest_hex": "bb8f2974937ba4c8723df1aada5b7bedfe3d4f6fa82d5364e154df2fb476094c",
+      "name": "many units at a large price",
+      "signature_base64": "8wAuWt6awryyJY6t9JweBy8/r39LWh8XKoNkFk3MXJ1Nxqt7LGvvSmwb2O4RTWgk7jeaH5ulnlZb45nrIuB67A==",
+      "signature_hex": "f3002e5ade9ac2bcb2258eadf49c1e072f3faf7f4b5a1f172a8364164dcc5c9d4dc6ab7b2c6bef4a6c1bd8ee114d6824ee379a1f9ba59e565be399eb22e07aec",
+      "signer_seed": "tab-on-me golden claim key v1"
+    },
+    {
+      "bytes_hex": "7461622d6f6e2d6d652f636c61696d2f76310a6d652d636861696e0a6d6531617a33726b673378756d3073323764396b7435396366383873777338356b7730356a6d7534763333766b3474666337616b377373616d7577796a0a7376632d782e795f7a0a6d65316e676873337839636d6133736a7567373637787278766c7963617664327639793836726e79390a75757364740a73756d6d61726973652e76320a31320a3235300a313739373230303030300a31373937323030303030313233",
+      "bytes_text": "tab-on-me/claim/v1\nme-chain\nme1az3rkg3xum0s27d9kt59cf88sws85kw05jmu4v33vk4tfc7ak7ssamuwyj\nsvc-x.y_z\nme1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\nuusdt\nsummarise.v2\n12\n250\n1797200000\n1797200000123",
+      "claim": {
+        "agent": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+        "book": "me1az3rkg3xum0s27d9kt59cf88sws85kw05jmu4v33vk4tfc7ak7ssamuwyj",
+        "chain_id": "me-chain",
+        "denom": "uusdt",
+        "issued_at": "1797200000",
+        "nonce": "1797200000123",
+        "service_id": "svc-x.y_z",
+        "tool": "summarise.v2",
+        "unit_price": "250",
+        "units": "12"
+      },
+      "digest_hex": "271d22c07a41c6fd43915a751ef9f8c04042b1a96342467cd328af4c50d3bea2",
+      "name": "mainnet, another denom and tool",
+      "signature_base64": "Ea9CqdlNb2pKqqPuILkG8x/OTKprvFbf0ZWf4TyL1B9r3ePdmIwXxOwOXHskOYY0iJpPBQC7H270nJM53yWJTA==",
+      "signature_hex": "11af42a9d94d6f6a4aaaa3ee20b906f31fce4caa6bbc56dfd1959fe13c8bd41f6bdde3dd988c17c4ec0e5c7b24398634889a4f0500bb1f6ef49c9339df25894c",
+      "signer_seed": "tab-on-me golden claim key v1"
+    },
+    {
+      "bytes_hex": "7461622d6f6e2d6d652f636c61696d2f76310a6d65636861696e5f3430302d310a6d653174666c726e676e773470373834366e7167726b736d757a6e3538676d6a6a363974386a79797334786e6734376c6a676c786b33716c37773539680a7461622e64656d6f2e610a6d65316e676873337839636d6133736a7567373637787278766c7963617664327639793836726e79390a756d65630a7665726966790a31383434363734343037333730393535313631350a3334303238323336363932303933383436333436333337343630373433313736383231313435350a31383434363734343037333730393535313631350a3138343436373434303733373039353531363135",
+      "bytes_text": "tab-on-me/claim/v1\nmechain_400-1\nme1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h\ntab.demo.a\nme1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\numec\nverify\n18446744073709551615\n340282366920938463463374607431768211455\n18446744073709551615\n18446744073709551615",
+      "claim": {
+        "agent": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+        "book": "me1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h",
+        "chain_id": "mechain_400-1",
+        "denom": "umec",
+        "issued_at": "18446744073709551615",
+        "nonce": "18446744073709551615",
+        "service_id": "tab.demo.a",
+        "tool": "verify",
+        "unit_price": "340282366920938463463374607431768211455",
+        "units": "18446744073709551615"
+      },
+      "digest_hex": "d38a52e2a4a3976e6a4d6c212eb1179a3eb161cf73af9e953714c9c0b7628d36",
+      "name": "largest numbers the types allow",
+      "signature_base64": "Ho1kHOoBSnBPTj3QVEDMqpiXPRp3HinlhS+6QvC0MqkCKH7P+F0gNQGvnA0C/XCeY2xvX8nz6DTkyhD5ApsrpA==",
+      "signature_hex": "1e8d641cea014a704f4e3dd05440ccaa98973d1a771e29e5852fba42f0b432a902287ecff85d203501af9c0d02fd709e636c6f5fc9f3e834e4ca10f9029b2ba4",
+      "signer_seed": "tab-on-me golden claim key v1"
+    },
+    {
+      "bytes_hex": "7461622d6f6e2d6d652f636c61696d2f76310a6d65636861696e5f3430302d310a6d653174666c726e676e773470373834366e7167726b736d757a6e3538676d6a6a363974386a79797334786e6734376c6a676c786b33716c37773539680a7461622e64656d6f2e610a6d65316e676873337839636d6133736a7567373637787278766c7963617664327639793836726e79390a756d65630a7665726966790a310a3130303030300a313739373132303030300a32",
+      "bytes_text": "tab-on-me/claim/v1\nmechain_400-1\nme1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h\ntab.demo.a\nme1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\numec\nverify\n1\n100000\n1797120000\n2",
+      "claim": {
+        "agent": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+        "book": "me1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h",
+        "chain_id": "mechain_400-1",
+        "denom": "umec",
+        "issued_at": "1797120000",
+        "nonce": "2",
+        "service_id": "tab.demo.a",
+        "tool": "verify",
+        "unit_price": "100000",
+        "units": "1"
+      },
+      "digest_hex": "f1ea277c04097114e58c5fc83c7a15a2ffca129abca355aaba92903082a22c0f",
+      "name": "signed by a delegate key",
+      "signature_base64": "cZMfPwIJjeia5Xey4zcKGGbpqFsNfEQmN082Vk40hN8DR/dvZ6ObEdS5igHhCJpZD133qO//M2UPh3mUi9MR0A==",
+      "signature_hex": "71931f3f02098de89ae577b2e3370a1866e9a85b0d7c4426374f36564e3484df0347f76f67a39b11d4b98a01e1089a590f5df7a8efff33650f8779948bd311d0",
+      "signer_seed": "tab-on-me golden delegate key v1"
+    }
+  ],
+  "generated_by": "TAB_TYPES_WRITE_GOLDEN=1 cargo +1.81.0 test -p tab-types --test golden",
+  "integers": "every integer is a decimal string",
+  "keys": {
+    "agent": {
+      "address": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+      "derivation": "private key = SHA-256 of the seed's ASCII bytes",
+      "private_key_hex": "91969470d9561c8b2fc632194da7f6ae1a5fa852cc92e7593d3023bfea551960",
+      "public_key_hex": "03608ac0fec08a2522811201c9e1bb774018613cb5fdfc70da73305f4cc52637cb",
+      "seed": "tab-on-me golden claim key v1"
+    },
+    "delegate": {
+      "address": "me1fwvsze09gkv9adufsukh3lak4pe0fs7zk0k49q",
+      "derivation": "private key = SHA-256 of the seed's ASCII bytes",
+      "private_key_hex": "ee88c4dc6b019b8dd307aca0656e24ee0817e3adecd0bfb2c34061637b24e77c",
+      "public_key_hex": "02e826c73b230ea754cd5d355f8d0aff2868768a7a1746506c4518390a5a601957",
+      "seed": "tab-on-me golden delegate key v1"
+    }
+  },
+  "schema": "tab-types claim vectors v1",
+  "split_format": "lines `tab-on-me/split/v1`, round id, split version, then `<address> <amount> <note hash hex>` per line, joined by \\n with no trailing newline; hash = SHA-256 of the bytes",
+  "splits": [
+    {
+      "bytes_text": "tab-on-me/split/v1\n1\n1\nme1329rllld5svzczp86yes3jkd7kzwd67yt2fceuzsl63wu6yws5lqqfv8me 150000000 42e01eab176acd68aa39705472ae190cde27a9bdc88c00fbf6b8f90e67130a22\nme10hmazkr9t6s9fxaave47ssrq484a29evpnwzq8m6erla97m0xn3qrw2ysa 50000000 4a23965f7557fee871cfcef8c5961fb38e423999c14bc083e4bf73f66edebe73",
+      "hash_hex": "c0f309da82ad7da61f63c045d237cfcfc539b70ec8fbe5f468891ca8991e8638",
+      "lines": [
+        {
+          "address": "me1329rllld5svzczp86yes3jkd7kzwd67yt2fceuzsl63wu6yws5lqqfv8me",
+          "amount": "150000000",
+          "note_hash": "42e01eab176acd68aa39705472ae190cde27a9bdc88c00fbf6b8f90e67130a22"
+        },
+        {
+          "address": "me10hmazkr9t6s9fxaave47ssrq484a29evpnwzq8m6erla97m0xn3qrw2ysa",
+          "amount": "50000000",
+          "note_hash": "4a23965f7557fee871cfcef8c5961fb38e423999c14bc083e4bf73f66edebe73"
+        }
+      ],
+      "round_id": "1",
+      "split_version": "1"
+    },
+    {
+      "bytes_text": "tab-on-me/split/v1\n42\n3\nme10hmazkr9t6s9fxaave47ssrq484a29evpnwzq8m6erla97m0xn3qrw2ysa 1 4a23965f7557fee871cfcef8c5961fb38e423999c14bc083e4bf73f66edebe73",
+      "hash_hex": "fd499c9210d54123a6e0a4309aaa73d1a3f1a26d0a958d0aa1ab1f8284f2c4f5",
+      "lines": [
+        {
+          "address": "me10hmazkr9t6s9fxaave47ssrq484a29evpnwzq8m6erla97m0xn3qrw2ysa",
+          "amount": "1",
+          "note_hash": "4a23965f7557fee871cfcef8c5961fb38e423999c14bc083e4bf73f66edebe73"
+        }
+      ],
+      "round_id": "42",
+      "split_version": "3"
+    },
+    {
+      "bytes_text": "tab-on-me/split/v1\n7\n0",
+      "hash_hex": "dda55cb80807888b9793ef403c77e4adb45845b0be7eee7700da0e8e64e4c839",
+      "lines": [],
+      "round_id": "7",
+      "split_version": "0"
+    }
+  ],
+  "test_keys": "the private keys below are derived from public seeds for these vectors only and are not secrets; never use them for funds"
+}
