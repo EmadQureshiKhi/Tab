@@ -1,0 +1,170 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExecuteMsg",
+  "oneOf": [
+    {
+      "description": "Reads the sender's ME ID live and emits it as attributes: `found`, `did`, `active`, `kyc_level`, `region`, `sub_account`, `main` and `tier`. An empty value is written `none` (wasmd 0.43 refuses empty attribute values). An address with no ME ID succeeds with `found=false` and `tier=0`; any other read failure aborts.",
+      "type": "object",
+      "required": [
+        "whoami"
+      ],
+      "properties": {
+        "whoami": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Gas test: one secp256k1 check of a 64-byte signature over a 32-byte digest. Fails unless the signature is valid.",
+      "type": "object",
+      "required": [
+        "verify_sig"
+      ],
+      "properties": {
+        "verify_sig": {
+          "type": "object",
+          "required": [
+            "digest",
+            "pubkey",
+            "signature"
+          ],
+          "properties": {
+            "digest": {
+              "description": "32-byte message digest (SHA-256 of the signed bytes).",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Binary"
+                }
+              ]
+            },
+            "pubkey": {
+              "description": "33-byte compressed or 65-byte uncompressed public key.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Binary"
+                }
+              ]
+            },
+            "signature": {
+              "description": "64-byte compact signature, r then s.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Binary"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Gas test: pays `outputs` from the attached coin in one `multi_send`. The outputs must add up to exactly the one coin attached.",
+      "type": "object",
+      "required": [
+        "multi_send"
+      ],
+      "properties": {
+        "multi_send": {
+          "type": "object",
+          "required": [
+            "outputs"
+          ],
+          "properties": {
+            "outputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Output"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Gas test: one credit-limit computation over `records` synthetic settlement records spread over 32 counterparties (at most 512).",
+      "type": "object",
+      "required": [
+        "limit_bench"
+      ],
+      "properties": {
+        "limit_bench": {
+          "type": "object",
+          "required": [
+            "records"
+          ],
+          "properties": {
+            "records": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Gas test: makes the contract's stored synthetic history exactly `records` long (writing only what is missing and removing any surplus), then reads all of it back from storage and computes the limit, as tab-book does at delivery and settlement. Call it twice with the same size: the second call measures the read and the computation alone.",
+      "type": "object",
+      "required": [
+        "limit_bench_storage"
+      ],
+      "properties": {
+        "limit_bench_storage": {
+          "type": "object",
+          "required": [
+            "records"
+          ],
+          "properties": {
+            "records": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ],
+  "definitions": {
+    "Binary": {
+      "description": "Bytes, base64-encoded.",
+      "type": "string"
+    },
+    "Output": {
+      "description": "One recipient of the `multi_send` gas test.",
+      "type": "object",
+      "required": [
+        "address",
+        "amount"
+      ],
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "amount": {
+          "description": "Amount in the attached denom.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}
