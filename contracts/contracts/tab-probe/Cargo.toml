@@ -1,0 +1,35 @@
+[package]
+name = "tab-probe"
+description = "Tab probe on ME Network: live ME ID reads, signature checks, multi_send and gas measurements"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Leaves out the entry points so another contract can use these types.
+library = []
+
+[dependencies]
+cosmwasm-schema = { workspace = true }
+cosmwasm-std = { workspace = true }
+cw-storage-plus = { workspace = true }
+cw-utils = { workspace = true }
+cw2 = { workspace = true }
+me-id = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+tab-limit = { workspace = true }
+tab-types = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+anyhow = { workspace = true }
+cw-multi-test = { workspace = true }
+k256 = { version = "0.13", features = ["ecdsa"] }
+sha2 = { workspace = true }
+tab-testing = { workspace = true }
