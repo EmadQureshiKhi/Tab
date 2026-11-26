@@ -1,0 +1,396 @@
+{
+  "contract_name": "tab-probe",
+  "contract_version": "0.1.0",
+  "idl_version": "1.0.0",
+  "instantiate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "InstantiateMsg",
+    "description": "Takes no settings.",
+    "type": "object",
+    "additionalProperties": false
+  },
+  "execute": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "ExecuteMsg",
+    "oneOf": [
+      {
+        "description": "Reads the sender's ME ID live and emits it as attributes: `found`, `did`, `active`, `kyc_level`, `region`, `sub_account`, `main` and `tier`. An empty value is written `none` (wasmd 0.43 refuses empty attribute values). An address with no ME ID succeeds with `found=false` and `tier=0`; any other read failure aborts.",
+        "type": "object",
+        "required": [
+          "whoami"
+        ],
+        "properties": {
+          "whoami": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Gas test: one secp256k1 check of a 64-byte signature over a 32-byte digest. Fails unless the signature is valid.",
+        "type": "object",
+        "required": [
+          "verify_sig"
+        ],
+        "properties": {
+          "verify_sig": {
+            "type": "object",
+            "required": [
+              "digest",
+              "pubkey",
+              "signature"
+            ],
+            "properties": {
+              "digest": {
+                "description": "32-byte message digest (SHA-256 of the signed bytes).",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/Binary"
+                  }
+                ]
+              },
+              "pubkey": {
+                "description": "33-byte compressed or 65-byte uncompressed public key.",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/Binary"
+                  }
+                ]
+              },
+              "signature": {
+                "description": "64-byte compact signature, r then s.",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/Binary"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Gas test: pays `outputs` from the attached coin in one `multi_send`. The outputs must add up to exactly the one coin attached.",
+        "type": "object",
+        "required": [
+          "multi_send"
+        ],
+        "properties": {
+          "multi_send": {
+            "type": "object",
+            "required": [
+              "outputs"
+            ],
+            "properties": {
+              "outputs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/Output"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Gas test: one credit-limit computation over `records` synthetic settlement records spread over 32 counterparties (at most 512).",
+        "type": "object",
+        "required": [
+          "limit_bench"
+        ],
+        "properties": {
+          "limit_bench": {
+            "type": "object",
+            "required": [
+              "records"
+            ],
+            "properties": {
+              "records": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Gas test: makes the contract's stored synthetic history exactly `records` long (writing only what is missing and removing any surplus), then reads all of it back from storage and computes the limit, as tab-book does at delivery and settlement. Call it twice with the same size: the second call measures the read and the computation alone.",
+        "type": "object",
+        "required": [
+          "limit_bench_storage"
+        ],
+        "properties": {
+          "limit_bench_storage": {
+            "type": "object",
+            "required": [
+              "records"
+            ],
+            "properties": {
+              "records": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ],
+    "definitions": {
+      "Binary": {
+        "description": "Bytes, base64-encoded.",
+        "type": "string"
+      },
+      "Output": {
+        "description": "One recipient of the `multi_send` gas test.",
+        "type": "object",
+        "required": [
+          "address",
+          "amount"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "description": "Amount in the attached denom.",
+            "allOf": [
+              {
+                "$ref": "#/definitions/Uint128"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Uint128": {
+        "description": "A 128-bit unsigned integer, as a decimal string.",
+        "type": "string"
+      }
+    }
+  },
+  "query": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "QueryMsg",
+    "oneOf": [
+      {
+        "description": "The parsed live ME ID of `address` and its tier.",
+        "type": "object",
+        "required": [
+          "whois"
+        ],
+        "properties": {
+          "whois": {
+            "type": "object",
+            "required": [
+              "address"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "The chain's raw answer to `Did` for `address`, or its error text verbatim. The address is passed through unchecked, so invalid input shows the chain's own error.",
+        "type": "object",
+        "required": [
+          "did_raw"
+        ],
+        "properties": {
+          "did_raw": {
+            "type": "object",
+            "required": [
+              "address"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ]
+  },
+  "migrate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "MigrateMsg",
+    "description": "Takes no settings.",
+    "type": "object",
+    "additionalProperties": false
+  },
+  "sudo": null,
+  "responses": {
+    "did_raw": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "DidRawResponse",
+      "type": "object",
+      "required": [
+        "outcome",
+        "text"
+      ],
+      "properties": {
+        "outcome": {
+          "$ref": "#/definitions/DidRawOutcome"
+        },
+        "raw": {
+          "description": "The answer bytes, when there was an answer.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Binary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "The answer as UTF-8 (lossy), or the error text exactly as the contract saw it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Binary": {
+          "description": "Bytes, base64-encoded.",
+          "type": "string"
+        },
+        "DidRawOutcome": {
+          "oneOf": [
+            {
+              "description": "The chain answered with a document.",
+              "type": "string",
+              "enum": [
+                "ok"
+              ]
+            },
+            {
+              "description": "The chain answered with an error (for example code 111).",
+              "type": "string",
+              "enum": [
+                "error"
+              ]
+            },
+            {
+              "description": "The query itself was refused by the host.",
+              "type": "string",
+              "enum": [
+                "system_error"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "whois": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "WhoisResponse",
+      "type": "object",
+      "required": [
+        "address",
+        "lookup",
+        "tier"
+      ],
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "lookup": {
+          "$ref": "#/definitions/Lookup"
+        },
+        "tier": {
+          "description": "0 refused, 1 verified (prepaid and payouts), 2 credit.",
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Lookup": {
+          "description": "Result of one `Did` read.",
+          "oneOf": [
+            {
+              "description": "The address is a main address with an ME ID.",
+              "type": "object",
+              "required": [
+                "found"
+              ],
+              "properties": {
+                "found": {
+                  "$ref": "#/definitions/MeId"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "description": "The chain has no ME ID for this address as a main address.",
+              "type": "string",
+              "enum": [
+                "not_found"
+              ]
+            }
+          ]
+        },
+        "MeId": {
+          "description": "The parts of `metaearth.did.DidInfo` a contract acts on.",
+          "type": "object",
+          "required": [
+            "active",
+            "address",
+            "did",
+            "kyc_level",
+            "region_id",
+            "sub_account"
+          ],
+          "properties": {
+            "active": {
+              "description": "`true` for `DID_STATUS_ACTIVE`, `false` for `DID_STATUS_INACTIVE`.",
+              "type": "boolean"
+            },
+            "address": {
+              "description": "The main address the ME ID is bound to; always the queried address.",
+              "type": "string"
+            },
+            "did": {
+              "description": "The ME ID number, for example `1000000000001`.",
+              "type": "string"
+            },
+            "kyc_level": {
+              "description": "KYC level 0 (`KYC_LEVEL_NONE`) to 5 (`KYC_LEVEL_FIVE`).",
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0.0
+            },
+            "region_id": {
+              "description": "Region id such as `ken`, `nga` or `me_earth`; empty when the chain has none.",
+              "type": "string"
+            },
+            "sub_account": {
+              "description": "The EVM-form address bound to this ME ID, or empty.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

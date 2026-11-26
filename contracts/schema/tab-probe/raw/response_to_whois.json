@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WhoisResponse",
+  "type": "object",
+  "required": [
+    "address",
+    "lookup",
+    "tier"
+  ],
+  "properties": {
+    "address": {
+      "type": "string"
+    },
+    "lookup": {
+      "$ref": "#/definitions/Lookup"
+    },
+    "tier": {
+      "description": "0 refused, 1 verified (prepaid and payouts), 2 credit.",
+      "type": "integer",
+      "format": "uint8",
+      "minimum": 0.0
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Lookup": {
+      "description": "Result of one `Did` read.",
+      "oneOf": [
+        {
+          "description": "The address is a main address with an ME ID.",
+          "type": "object",
+          "required": [
+            "found"
+          ],
+          "properties": {
+            "found": {
+              "$ref": "#/definitions/MeId"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "The chain has no ME ID for this address as a main address.",
+          "type": "string",
+          "enum": [
+            "not_found"
+          ]
+        }
+      ]
+    },
+    "MeId": {
+      "description": "The parts of `metaearth.did.DidInfo` a contract acts on.",
+      "type": "object",
+      "required": [
+        "active",
+        "address",
+        "did",
+        "kyc_level",
+        "region_id",
+        "sub_account"
+      ],
+      "properties": {
+        "active": {
+          "description": "`true` for `DID_STATUS_ACTIVE`, `false` for `DID_STATUS_INACTIVE`.",
+          "type": "boolean"
+        },
+        "address": {
+          "description": "The main address the ME ID is bound to; always the queried address.",
+          "type": "string"
+        },
+        "did": {
+          "description": "The ME ID number, for example `1000000000001`.",
+          "type": "string"
+        },
+        "kyc_level": {
+          "description": "KYC level 0 (`KYC_LEVEL_NONE`) to 5 (`KYC_LEVEL_FIVE`).",
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0.0
+        },
+        "region_id": {
+          "description": "Region id such as `ken`, `nga` or `me_earth`; empty when the chain has none.",
+          "type": "string"
+        },
+        "sub_account": {
+          "description": "The EVM-form address bound to this ME ID, or empty.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
