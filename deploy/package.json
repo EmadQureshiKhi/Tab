@@ -1,0 +1,30 @@
+{
+  "name": "@tabai/deploy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deploy, probe and launch scripts for Tab's CosmWasm contracts on ME Network (mainnet only through approved batches)",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.11.0"
+  },
+  "scripts": {
+    "keygen": "node keygen.mjs",
+    "did-check": "node did-check.mjs --network testnet",
+    "probe": "node probe.mjs --network testnet",
+    "deploy": "node deploy.mjs --network testnet",
+    "migrate-check": "node migrate-check.mjs --network testnet",
+    "test": "node --test test/*.test.mjs",
+    "preflight:mainnet": "node probe.mjs --network mainnet --preflight",
+    "plan:mainnet": "node mainnet.mjs plan"
+  },
+  "dependencies": {
+    "@cosmjs/cosmwasm": "0.38.1",
+    "@cosmjs/cosmwasm-stargate": "0.38.1",
+    "@cosmjs/crypto": "0.38.1",
+    "@cosmjs/encoding": "0.38.1",
+    "@cosmjs/proto-signing": "0.38.1",
+    "@cosmjs/stargate": "0.38.1",
+    "cosmjs-types": "0.11.0"
+  }
+}
