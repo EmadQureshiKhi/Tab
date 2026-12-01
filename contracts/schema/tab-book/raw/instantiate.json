@@ -1,0 +1,183 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "InstantiateMsg",
+  "type": "object",
+  "required": [
+    "bond",
+    "claim_max_age_secs",
+    "credit",
+    "curation",
+    "dispute_cap_bps",
+    "escalation_window_secs",
+    "growth_factor_bps",
+    "max_open_disputes",
+    "min_dispute_window_secs",
+    "min_settlement_window_secs",
+    "protocol_fee_bps",
+    "ramp_secs",
+    "registry",
+    "response_window_secs",
+    "ruling_window_secs",
+    "treasury"
+  ],
+  "properties": {
+    "bond": {
+      "type": "string"
+    },
+    "claim_max_age_secs": {
+      "description": "Oldest a claim may be when recorded: 300.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "credit": {
+      "description": "Tier-2 baseline and ceiling per denom. A denom without an entry gives no credit (prepaid only); tiers 0 and 1 never get credit.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/DenomCredit"
+      }
+    },
+    "curation": {
+      "description": "The curation multisig. Must equal the registry's curation when the book is instantiated; the book keeps no copy and reads curation live from the registry's `config` for every curation-only action (ruling a dispute, proposing or cancelling the vault).",
+      "type": "string"
+    },
+    "dispute_cap_bps": {
+      "description": "Most of a person's unsettled delivery value in a denom (over all their tabs) that may be in dispute: 2000 (20%). A tab with no open dispute may always open one, whatever the cap.",
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0.0
+    },
+    "escalation_window_secs": {
+      "description": "How long an owner has to escalate a contested dispute: 24 h (120 s on testnet).",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "growth_factor_bps": {
+      "description": "Share of weighted history that becomes growth: 5000, at most 10000 (checked at instantiation with `tab_limit::validate_params`). The bond cap (9500) and concentration cap (2500) are fixed in `tab-limit`.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "max_open_disputes": {
+      "description": "Most open disputes per tab: 16.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "min_dispute_window_secs": {
+      "description": "Shortest dispute window a delivery gets: 6 h in production, 240 s on testnet. Above zero.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "min_settlement_window_secs": {
+      "description": "Shortest settlement window a delivery gets, whatever the service set: 6 h in production, 300 s on testnet. At least `min_dispute_window_secs`.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "protocol_fee_bps": {
+      "description": "Fee on the service's share of settled, released and prepaid volume: 50. Financed volume pays no fee here: the vault receives its face value.",
+      "type": "integer",
+      "format": "uint16",
+      "minimum": 0.0
+    },
+    "ramp_secs": {
+      "description": "Age ramp length, a positive multiple of 30: 30 days (30 minutes on testnet).",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "registry": {
+      "type": "string"
+    },
+    "response_window_secs": {
+      "description": "How long a service has to accept or contest a dispute: 24 h (120 s on testnet).",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "ruling_window_secs": {
+      "description": "How long curation has to rule on an escalated dispute: 72 h (300 s on testnet).",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "treasury": {
+      "description": "Receives the protocol fee. Never a blocked module account or a Tab contract (this book, the registry, the bond or one the registry lists), refused at instantiation. If it can no longer be paid later (curation lists its address as a Tab contract, or the blocked list grows), no fee is taken and the whole share goes to the service: settling, prepaying and releasing escrow never fail on the treasury.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "CreditTerms": {
+      "description": "Baseline and ceiling for one tier and denom.",
+      "type": "object",
+      "required": [
+        "baseline",
+        "ceiling"
+      ],
+      "properties": {
+        "baseline": {
+          "description": "Credit before any history, in base units.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "ceiling": {
+          "description": "The most credit this tier may ever have, in base units.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "DenomCredit": {
+      "description": "Credit terms for tier 2 in one denom.",
+      "type": "object",
+      "required": [
+        "denom",
+        "tier_two"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "min_bond": {
+          "description": "Least free Bond in this denom a service must hold when it is paid for the settlement to count as bonded (and so toward the limit at all): a quarter of the tier-2 ceiling in production. Above zero at instantiation; zero only in a book migrated from before 0.5.0, where it means one base unit, the earlier rule.",
+          "default": "0",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "min_counterparty_contribution": {
+          "description": "Weighted on-time volume a counterparty needs to count toward the three-counterparty minimum; `None` means 10% of the tier-2 baseline.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tier_two": {
+          "$ref": "#/definitions/CreditTerms"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

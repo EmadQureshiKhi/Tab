@@ -1,0 +1,1801 @@
+{
+  "contract_name": "tab-rounds",
+  "contract_version": "0.1.0",
+  "idl_version": "1.0.0",
+  "instantiate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "InstantiateMsg",
+    "type": "object",
+    "required": [
+      "max_chunk"
+    ],
+    "properties": {
+      "max_chunk": {
+        "description": "Outputs per `multi_send` message: 100 to start.",
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0.0
+      }
+    },
+    "additionalProperties": false
+  },
+  "execute": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "ExecuteMsg",
+    "oneOf": [
+      {
+        "description": "Creates a round funded with the one attached coin in `denom` (the pool). The creator needs an active ME ID at KYC level 1 or more. `region` is a region id such as `ken`; `min_kyc` 1 to 5 (default 1); 2 to 9 approvers, each an active ME ID at KYC level 1 or more in any region, each DID once, fixed for the life of the round; `2 <= quorum <= approvers`; `now < approve_by <= now + 21 days`; `approve_by + 60 s <= pay_by <= approve_by + 7 days`; `refund_to` not this contract and not a blocked module account; `title` 1 to 128 bytes of printable text, not only spaces; `purpose_hash` 32 bytes; `mode` `lines` (the default when absent) or `merkle`, fixed for the round.",
+        "type": "object",
+        "required": [
+          "create_round"
+        ],
+        "properties": {
+          "create_round": {
+            "type": "object",
+            "required": [
+              "approve_by",
+              "approvers",
+              "denom",
+              "pay_by",
+              "purpose_hash",
+              "quorum",
+              "refund_to",
+              "region",
+              "title"
+            ],
+            "properties": {
+              "approve_by": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "approvers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "denom": {
+                "type": "string"
+              },
+              "min_kyc": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint8",
+                "minimum": 0.0
+              },
+              "mode": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/RoundMode"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "pay_by": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "purpose_hash": {
+                "$ref": "#/definitions/HexBinary"
+              },
+              "quorum": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "refund_to": {
+                "type": "string"
+              },
+              "region": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Adds the one attached coin (in the round's denom) to the pool. Anyone, before the round is approved and before `approve_by`; no ME ID read. Added funds join the pool on the creator's terms: whatever is not paid out goes to the creator's `refund_to`, including when the creator cancels, never back to the funder.",
+        "type": "object",
+        "required": [
+          "fund"
+        ],
+        "properties": {
+          "fund": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Opens a new split version. The creator, before quorum and before `approve_by`, in either mode.",
+        "type": "object",
+        "required": [
+          "propose_split"
+        ],
+        "properties": {
+          "propose_split": {
+            "type": "object",
+            "required": [
+              "draft_hash",
+              "records_hash",
+              "round_id"
+            ],
+            "properties": {
+              "draft_hash": {
+                "description": "SHA-256 of the AI draft as reviewed.",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/HexBinary"
+                  }
+                ]
+              },
+              "records_hash": {
+                "description": "SHA-256 of the task records the draft was built from.",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/HexBinary"
+                  }
+                ]
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Adds up to 50 lines to the current draft. The creator, before `approve_by`. Each line is refused (failing the message) for an invalid address, a blocked module account (`accounts::is_blocked_module_account`), a zero amount, a note hash that is not 32 bytes, an address or a DID already in the split, no ME ID, an inactive ID, the wrong region or too low a KYC level; the drafter filters these first, so this is a backstop. Lines mode only.",
+        "type": "object",
+        "required": [
+          "append_lines"
+        ],
+        "properties": {
+          "append_lines": {
+            "type": "object",
+            "required": [
+              "lines",
+              "round_id"
+            ],
+            "properties": {
+              "lines": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/LineInput"
+                }
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Fixes the split: checks the total against the pool and sets `split_hash`. The creator, before `approve_by`. Reads no ME ID (lines were checked on append). Lines mode only.",
+        "type": "object",
+        "required": [
+          "seal_split"
+        ],
+        "properties": {
+          "seal_split": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Fixes a Merkle-mode split: the root of the tree of `line_count` leaves (1 to 65,536) whose amounts add up to `total` (above zero, at most the pool), and sets `split_hash` to the tree split hash of the three (`tab_merkle::tree_split_hash`). The creator, while drafting (after `propose_split`), before `approve_by`. Reads no ME ID: payees are read when they claim. The contract cannot add up the leaves; approvers' devices rebuild the tree from the published lines and check all three before approving, and claims never pay out more than `total`.",
+        "type": "object",
+        "required": [
+          "seal_tree"
+        ],
+        "properties": {
+          "seal_tree": {
+            "type": "object",
+            "required": [
+              "line_count",
+              "root",
+              "round_id",
+              "total"
+            ],
+            "properties": {
+              "line_count": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "root": {
+                "$ref": "#/definitions/HexBinary"
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "total": {
+                "$ref": "#/definitions/Uint128"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Approves the sealed split with this exact hash. An approver whose live ME ID is active at KYC level 1 or more and holds the DID recorded at creation, before `approve_by`. When this approval reaches quorum, every earlier approval is read again; one whose approver no longer qualifies is removed (`tab_approval_dropped`), this approval stands, and the round is approved only if the approvals left still reach quorum.",
+        "type": "object",
+        "required": [
+          "approve_split"
+        ],
+        "properties": {
+          "approve_split": {
+            "type": "object",
+            "required": [
+              "round_id",
+              "split_hash"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "split_hash": {
+                "$ref": "#/definitions/HexBinary"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Withdraws the sender's approval, before quorum. Reads no ME ID.",
+        "type": "object",
+        "required": [
+          "revoke_approval"
+        ],
+        "properties": {
+          "revoke_approval": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pays up to `limit` pending lines (1 to 50, default 50) in index order from the cursor, passing over lines `pay_lines` already processed, after quorum and before `pay_by`. Anyone. Each payee's ME ID is read again; eligible lines go into `multi_send` messages, the others are marked skipped with a reason. The cursor moves only if the transaction succeeds. An ME ID read that fails other than \"not found\" aborts the call; the keeper then pays the other lines with `pay_lines`. Sets the response data to a `PayResult`. Lines mode only.",
+        "type": "object",
+        "required": [
+          "pay"
+        ],
+        "properties": {
+          "pay": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pays the lines at `indices` (1 to 50, each once, each pending or skipped), after quorum and before `pay_by`. Anyone. Checks and outcomes as in `pay`; a skipped line that now qualifies is paid and its amount moves from `skipped` to `paid`, and one that still does not stays skipped with its current reason. A line already paid is passed over, and the call fails only if every named line is. The cursor does not move. Sets the response data to a `PayResult`. Lines mode only.",
+        "type": "object",
+        "required": [
+          "pay_lines"
+        ],
+        "properties": {
+          "pay_lines": {
+            "type": "object",
+            "required": [
+              "indices",
+              "round_id"
+            ],
+            "properties": {
+              "indices": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0.0
+                }
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pays Merkle-mode leaves, 1 to 50 per call, each index once, after quorum and before `pay_by`. Anyone. Each claim must prove its leaf against the sealed root (index below `line_count`, exactly `depth(line_count)` proof hashes). A bad proof, a malformed field, a blocked module account, a DID already paid in this round at another leaf, or `paid + skipped` passing the sealed total fails the message. A leaf already paid is passed over, as is an eligible leaf whose address was already paid at another leaf of this round (so each address, like each DID, is paid at most once per round); the call fails only if every claim is passed over. Each payee's ME ID is read as `pay_lines` reads it: active, the round's region, at least `min_kyc`, and still the DID in the leaf; an eligible leaf is paid in `multi_send` messages, another is marked skipped with a reason and may be claimed again until `pay_by`. Sets the response data to a `ClaimResult`.",
+        "type": "object",
+        "required": [
+          "claim"
+        ],
+        "properties": {
+          "claim": {
+            "type": "object",
+            "required": [
+              "claims",
+              "round_id"
+            ],
+            "properties": {
+              "claims": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/ClaimInput"
+                }
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Returns the remainder (skipped lines and anything unallocated) to `refund_to` and closes the round. Anyone: before `pay_by` once every line is paid (none pending, none skipped), from `approve_by` without quorum, or from `pay_by` in any case. Skips become final and lines still pending stay pending; their amounts are returned.",
+        "type": "object",
+        "required": [
+          "close_round"
+        ],
+        "properties": {
+          "close_round": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Returns the whole pool, the creator's and any funder's, to `refund_to`. The creator, before quorum.",
+        "type": "object",
+        "required": [
+          "cancel_round"
+        ],
+        "properties": {
+          "cancel_round": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ],
+    "definitions": {
+      "ClaimInput": {
+        "description": "One Merkle leaf and its proof, as `claim` takes it.",
+        "type": "object",
+        "required": [
+          "address",
+          "amount",
+          "did",
+          "index",
+          "note_hash",
+          "proof"
+        ],
+        "properties": {
+          "address": {
+            "description": "The payee's address, as the chain normalises it.",
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/definitions/Uint128"
+          },
+          "did": {
+            "description": "The payee's DID in the leaf.",
+            "type": "string"
+          },
+          "index": {
+            "description": "The leaf's index in the tree.",
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "note_hash": {
+            "description": "SHA-256 of the line's note.",
+            "allOf": [
+              {
+                "$ref": "#/definitions/HexBinary"
+              }
+            ]
+          },
+          "proof": {
+            "description": "Sibling hashes from the leaf up, `depth(line_count)` of them.",
+            "type": "array",
+            "items": {
+              "$ref": "#/definitions/HexBinary"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "HexBinary": {
+        "description": "Bytes, hex-encoded.",
+        "type": "string"
+      },
+      "LineInput": {
+        "description": "One payee line as the creator submits it.",
+        "type": "object",
+        "required": [
+          "address",
+          "amount",
+          "note_hash"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/definitions/Uint128"
+          },
+          "note_hash": {
+            "description": "SHA-256 of the line's note (for example the task it pays for).",
+            "allOf": [
+              {
+                "$ref": "#/definitions/HexBinary"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RoundMode": {
+        "description": "How a round's split is held, fixed at `create_round`.",
+        "oneOf": [
+          {
+            "description": "Up to 200 lines appended on chain and paid by `pay` and `pay_lines`.",
+            "type": "string",
+            "enum": [
+              "lines"
+            ]
+          },
+          {
+            "description": "A Merkle root over up to 65,536 lines, paid by `claim`.",
+            "type": "string",
+            "enum": [
+              "merkle"
+            ]
+          }
+        ]
+      },
+      "Uint128": {
+        "description": "A 128-bit unsigned integer, as a decimal string.",
+        "type": "string"
+      }
+    }
+  },
+  "query": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "QueryMsg",
+    "oneOf": [
+      {
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "properties": {
+          "config": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Fails if the round does not exist.",
+        "type": "object",
+        "required": [
+          "round"
+        ],
+        "properties": {
+          "round": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Ordered by id.",
+        "type": "object",
+        "required": [
+          "rounds"
+        ],
+        "properties": {
+          "rounds": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "start_after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Lines of the current split version, ordered by index.",
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "start_after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Approvals of the current split version (at most 9).",
+        "type": "object",
+        "required": [
+          "approvals"
+        ],
+        "properties": {
+          "approvals": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Whether a Merkle-mode leaf is pending, paid or skipped. Fails if the round does not exist, is not in Merkle mode, or has no leaf `index`.",
+        "type": "object",
+        "required": [
+          "claim_state"
+        ],
+        "properties": {
+          "claim_state": {
+            "type": "object",
+            "required": [
+              "index",
+              "round_id"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Merkle-mode leaves of the current split already paid or skipped, ordered by index; a leaf not listed is pending.",
+        "type": "object",
+        "required": [
+          "claims"
+        ],
+        "properties": {
+          "claims": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "start_after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ]
+  },
+  "migrate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "MigrateMsg",
+    "description": "Every Tab contract takes this empty message on migration.",
+    "type": "object",
+    "additionalProperties": false
+  },
+  "sudo": null,
+  "responses": {
+    "approvals": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ApprovalsResponse",
+      "type": "object",
+      "required": [
+        "approvals",
+        "round_id",
+        "split_version"
+      ],
+      "properties": {
+        "approvals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Approval"
+          }
+        },
+        "round_id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "split_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "Approval": {
+          "type": "object",
+          "required": [
+            "address",
+            "approved_at",
+            "did",
+            "split_version"
+          ],
+          "properties": {
+            "address": {
+              "$ref": "#/definitions/Addr"
+            },
+            "approved_at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "did": {
+              "type": "string"
+            },
+            "split_version": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "claim_state": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ClaimStateResponse",
+      "type": "object",
+      "required": [
+        "index",
+        "round_id",
+        "state"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "round_id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "state": {
+          "$ref": "#/definitions/LineState"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "LineState": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "pending",
+                "paid"
+              ]
+            },
+            {
+              "description": "Paid by a later `pay_lines` if the payee qualifies again before close.",
+              "type": "object",
+              "required": [
+                "skipped"
+              ],
+              "properties": {
+                "skipped": {
+                  "type": "object",
+                  "required": [
+                    "reason"
+                  ],
+                  "properties": {
+                    "reason": {
+                      "$ref": "#/definitions/SkipReason"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "SkipReason": {
+          "description": "Why `pay` or `pay_lines` skipped a line, checked in this order.",
+          "oneOf": [
+            {
+              "description": "The address has no ME ID any more, or no longer holds the DID its line was appended with.",
+              "type": "string",
+              "enum": [
+                "no_id"
+              ]
+            },
+            {
+              "description": "The ME ID is not active.",
+              "type": "string",
+              "enum": [
+                "inactive"
+              ]
+            },
+            {
+              "description": "The ME ID is now in another region.",
+              "type": "string",
+              "enum": [
+                "region"
+              ]
+            },
+            {
+              "description": "The KYC level is below the round's minimum.",
+              "type": "string",
+              "enum": [
+                "kyc"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "claims": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ClaimsResponse",
+      "type": "object",
+      "required": [
+        "claims",
+        "round_id",
+        "split_version"
+      ],
+      "properties": {
+        "claims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ClaimStatus"
+          }
+        },
+        "round_id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "split_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "ClaimStatus": {
+          "description": "One Merkle-mode leaf already paid or skipped.",
+          "type": "object",
+          "required": [
+            "index",
+            "state"
+          ],
+          "properties": {
+            "index": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "state": {
+              "$ref": "#/definitions/LineState"
+            }
+          },
+          "additionalProperties": false
+        },
+        "LineState": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "pending",
+                "paid"
+              ]
+            },
+            {
+              "description": "Paid by a later `pay_lines` if the payee qualifies again before close.",
+              "type": "object",
+              "required": [
+                "skipped"
+              ],
+              "properties": {
+                "skipped": {
+                  "type": "object",
+                  "required": [
+                    "reason"
+                  ],
+                  "properties": {
+                    "reason": {
+                      "$ref": "#/definitions/SkipReason"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "SkipReason": {
+          "description": "Why `pay` or `pay_lines` skipped a line, checked in this order.",
+          "oneOf": [
+            {
+              "description": "The address has no ME ID any more, or no longer holds the DID its line was appended with.",
+              "type": "string",
+              "enum": [
+                "no_id"
+              ]
+            },
+            {
+              "description": "The ME ID is not active.",
+              "type": "string",
+              "enum": [
+                "inactive"
+              ]
+            },
+            {
+              "description": "The ME ID is now in another region.",
+              "type": "string",
+              "enum": [
+                "region"
+              ]
+            },
+            {
+              "description": "The KYC level is below the round's minimum.",
+              "type": "string",
+              "enum": [
+                "kyc"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "config": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ConfigResponse",
+      "type": "object",
+      "required": [
+        "max_chunk"
+      ],
+      "properties": {
+        "max_chunk": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "lines": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "LinesResponse",
+      "type": "object",
+      "required": [
+        "lines",
+        "round_id",
+        "split_version"
+      ],
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Line"
+          }
+        },
+        "round_id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "split_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "HexBinary": {
+          "description": "Bytes, hex-encoded.",
+          "type": "string"
+        },
+        "Line": {
+          "type": "object",
+          "required": [
+            "address",
+            "amount",
+            "did",
+            "index",
+            "note_hash",
+            "state"
+          ],
+          "properties": {
+            "address": {
+              "$ref": "#/definitions/Addr"
+            },
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "did": {
+              "description": "The payee's DID when the line was appended.",
+              "type": "string"
+            },
+            "index": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "note_hash": {
+              "$ref": "#/definitions/HexBinary"
+            },
+            "state": {
+              "$ref": "#/definitions/LineState"
+            }
+          },
+          "additionalProperties": false
+        },
+        "LineState": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "pending",
+                "paid"
+              ]
+            },
+            {
+              "description": "Paid by a later `pay_lines` if the payee qualifies again before close.",
+              "type": "object",
+              "required": [
+                "skipped"
+              ],
+              "properties": {
+                "skipped": {
+                  "type": "object",
+                  "required": [
+                    "reason"
+                  ],
+                  "properties": {
+                    "reason": {
+                      "$ref": "#/definitions/SkipReason"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "SkipReason": {
+          "description": "Why `pay` or `pay_lines` skipped a line, checked in this order.",
+          "oneOf": [
+            {
+              "description": "The address has no ME ID any more, or no longer holds the DID its line was appended with.",
+              "type": "string",
+              "enum": [
+                "no_id"
+              ]
+            },
+            {
+              "description": "The ME ID is not active.",
+              "type": "string",
+              "enum": [
+                "inactive"
+              ]
+            },
+            {
+              "description": "The ME ID is now in another region.",
+              "type": "string",
+              "enum": [
+                "region"
+              ]
+            },
+            {
+              "description": "The KYC level is below the round's minimum.",
+              "type": "string",
+              "enum": [
+                "kyc"
+              ]
+            }
+          ]
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "round": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "RoundResponse",
+      "type": "object",
+      "required": [
+        "round"
+      ],
+      "properties": {
+        "round": {
+          "$ref": "#/definitions/RoundInfo"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "Approver": {
+          "type": "object",
+          "required": [
+            "address",
+            "did"
+          ],
+          "properties": {
+            "address": {
+              "$ref": "#/definitions/Addr"
+            },
+            "did": {
+              "description": "The DID read at `create_round`; approvals must come from it.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "HexBinary": {
+          "description": "Bytes, hex-encoded.",
+          "type": "string"
+        },
+        "RoundInfo": {
+          "type": "object",
+          "required": [
+            "approvals",
+            "approve_by",
+            "approvers",
+            "created_at",
+            "creator",
+            "creator_did",
+            "cursor",
+            "denom",
+            "id",
+            "line_count",
+            "min_kyc",
+            "paid",
+            "pay_by",
+            "pool",
+            "processed",
+            "purpose_hash",
+            "quorum",
+            "refund_to",
+            "refunded",
+            "region",
+            "skipped",
+            "split_version",
+            "status",
+            "title",
+            "total"
+          ],
+          "properties": {
+            "approvals": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "approve_by": {
+              "description": "Funding, drafting and approving are open while block time is before this.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "approvers": {
+              "description": "Fixed at `create_round`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Approver"
+              }
+            },
+            "created_at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "creator": {
+              "$ref": "#/definitions/Addr"
+            },
+            "creator_did": {
+              "type": "string"
+            },
+            "cursor": {
+              "description": "Next line index `pay` looks at; every line before it is processed.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "denom": {
+              "type": "string"
+            },
+            "draft_hash": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "line_count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "min_kyc": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0.0
+            },
+            "mode": {
+              "description": "`lines` or `merkle`. A round stored before 0.3.0 has no mode and reads as `lines`.",
+              "default": "lines",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/RoundMode"
+                }
+              ]
+            },
+            "paid": {
+              "description": "Sum of the lines paid.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "pay_by": {
+              "description": "`pay` and `pay_lines` are open while block time is before this.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "pool": {
+              "description": "Everything funded so far.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "processed": {
+              "description": "Lines paid or skipped; the round is done when this equals `line_count`.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "purpose_hash": {
+              "$ref": "#/definitions/HexBinary"
+            },
+            "quorum": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "records_hash": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "refund_to": {
+              "$ref": "#/definitions/Addr"
+            },
+            "refunded": {
+              "description": "Set at close or cancel: the rest of the pool returned to `refund_to`, beyond the skipped lines (never allocated, or in lines still pending). Once closed or cancelled, `paid + skipped + refunded == pool`.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "region": {
+              "type": "string"
+            },
+            "root": {
+              "description": "Merkle mode: the root `seal_tree` set, cleared by the next `propose_split`.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "skipped": {
+              "description": "Sum of the lines skipped and not paid since; returned to `refund_to` at close.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "split_hash": {
+              "description": "Set by `seal_split`: [`split_hash`] of the current lines.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "split_version": {
+              "description": "Starts at 0; each `propose_split` adds one.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "status": {
+              "$ref": "#/definitions/RoundStatus"
+            },
+            "title": {
+              "type": "string"
+            },
+            "total": {
+              "description": "Sum of the current split's lines.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "RoundMode": {
+          "description": "How a round's split is held, fixed at `create_round`.",
+          "oneOf": [
+            {
+              "description": "Up to 200 lines appended on chain and paid by `pay` and `pay_lines`.",
+              "type": "string",
+              "enum": [
+                "lines"
+              ]
+            },
+            {
+              "description": "A Merkle root over up to 65,536 lines, paid by `claim`.",
+              "type": "string",
+              "enum": [
+                "merkle"
+              ]
+            }
+          ]
+        },
+        "RoundStatus": {
+          "type": "string",
+          "enum": [
+            "open",
+            "drafting",
+            "sealed",
+            "approved",
+            "closed",
+            "cancelled"
+          ]
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "rounds": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "RoundsResponse",
+      "type": "object",
+      "required": [
+        "rounds"
+      ],
+      "properties": {
+        "rounds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RoundInfo"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "Approver": {
+          "type": "object",
+          "required": [
+            "address",
+            "did"
+          ],
+          "properties": {
+            "address": {
+              "$ref": "#/definitions/Addr"
+            },
+            "did": {
+              "description": "The DID read at `create_round`; approvals must come from it.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "HexBinary": {
+          "description": "Bytes, hex-encoded.",
+          "type": "string"
+        },
+        "RoundInfo": {
+          "type": "object",
+          "required": [
+            "approvals",
+            "approve_by",
+            "approvers",
+            "created_at",
+            "creator",
+            "creator_did",
+            "cursor",
+            "denom",
+            "id",
+            "line_count",
+            "min_kyc",
+            "paid",
+            "pay_by",
+            "pool",
+            "processed",
+            "purpose_hash",
+            "quorum",
+            "refund_to",
+            "refunded",
+            "region",
+            "skipped",
+            "split_version",
+            "status",
+            "title",
+            "total"
+          ],
+          "properties": {
+            "approvals": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "approve_by": {
+              "description": "Funding, drafting and approving are open while block time is before this.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "approvers": {
+              "description": "Fixed at `create_round`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Approver"
+              }
+            },
+            "created_at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "creator": {
+              "$ref": "#/definitions/Addr"
+            },
+            "creator_did": {
+              "type": "string"
+            },
+            "cursor": {
+              "description": "Next line index `pay` looks at; every line before it is processed.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "denom": {
+              "type": "string"
+            },
+            "draft_hash": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "line_count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "min_kyc": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0.0
+            },
+            "mode": {
+              "description": "`lines` or `merkle`. A round stored before 0.3.0 has no mode and reads as `lines`.",
+              "default": "lines",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/RoundMode"
+                }
+              ]
+            },
+            "paid": {
+              "description": "Sum of the lines paid.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "pay_by": {
+              "description": "`pay` and `pay_lines` are open while block time is before this.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "pool": {
+              "description": "Everything funded so far.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "processed": {
+              "description": "Lines paid or skipped; the round is done when this equals `line_count`.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "purpose_hash": {
+              "$ref": "#/definitions/HexBinary"
+            },
+            "quorum": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "records_hash": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "refund_to": {
+              "$ref": "#/definitions/Addr"
+            },
+            "refunded": {
+              "description": "Set at close or cancel: the rest of the pool returned to `refund_to`, beyond the skipped lines (never allocated, or in lines still pending). Once closed or cancelled, `paid + skipped + refunded == pool`.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "region": {
+              "type": "string"
+            },
+            "root": {
+              "description": "Merkle mode: the root `seal_tree` set, cleared by the next `propose_split`.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "skipped": {
+              "description": "Sum of the lines skipped and not paid since; returned to `refund_to` at close.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "split_hash": {
+              "description": "Set by `seal_split`: [`split_hash`] of the current lines.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "split_version": {
+              "description": "Starts at 0; each `propose_split` adds one.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "status": {
+              "$ref": "#/definitions/RoundStatus"
+            },
+            "title": {
+              "type": "string"
+            },
+            "total": {
+              "description": "Sum of the current split's lines.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "RoundMode": {
+          "description": "How a round's split is held, fixed at `create_round`.",
+          "oneOf": [
+            {
+              "description": "Up to 200 lines appended on chain and paid by `pay` and `pay_lines`.",
+              "type": "string",
+              "enum": [
+                "lines"
+              ]
+            },
+            {
+              "description": "A Merkle root over up to 65,536 lines, paid by `claim`.",
+              "type": "string",
+              "enum": [
+                "merkle"
+              ]
+            }
+          ]
+        },
+        "RoundStatus": {
+          "type": "string",
+          "enum": [
+            "open",
+            "drafting",
+            "sealed",
+            "approved",
+            "closed",
+            "cancelled"
+          ]
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

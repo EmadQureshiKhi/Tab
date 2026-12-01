@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "VaultHooksResponse",
+  "type": "object",
+  "required": [
+    "hooks"
+  ],
+  "properties": {
+    "hooks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/VaultHookInfo"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    },
+    "VaultHookInfo": {
+      "description": "Money held for the vault: the hook it belongs to failed.",
+      "type": "object",
+      "required": [
+        "amount",
+        "denom",
+        "did",
+        "id",
+        "seq",
+        "service_id",
+        "source",
+        "vault"
+      ],
+      "properties": {
+        "amount": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "denom": {
+          "type": "string"
+        },
+        "did": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/definitions/VaultHookSource"
+        },
+        "vault": {
+          "description": "The vault it belongs to: the one that financed the deliveries.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "VaultHookSource": {
+      "description": "Which vault hook a held payment belongs to.",
+      "oneOf": [
+        {
+          "description": "`on_settlement`; `seq` is the settlement's `through_seq`.",
+          "type": "string",
+          "enum": [
+            "settlement"
+          ]
+        },
+        {
+          "description": "`on_dispute_release`; `seq` is the released delivery.",
+          "type": "string",
+          "enum": [
+            "dispute_release"
+          ]
+        }
+      ]
+    }
+  }
+}

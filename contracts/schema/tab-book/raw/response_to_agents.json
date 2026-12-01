@@ -1,0 +1,104 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AgentsResponse",
+  "type": "object",
+  "required": [
+    "agents"
+  ],
+  "properties": {
+    "agents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AgentInfo"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "AgentCapInfo": {
+      "description": "A cap with what has been charged against it.",
+      "type": "object",
+      "required": [
+        "denom",
+        "max_spend",
+        "spent"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "max_spend": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "spent": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false
+    },
+    "AgentInfo": {
+      "type": "object",
+      "required": [
+        "added_at",
+        "address",
+        "caps",
+        "did",
+        "expiry",
+        "label",
+        "pubkey",
+        "revoked"
+      ],
+      "properties": {
+        "added_at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "address": {
+          "$ref": "#/definitions/Addr"
+        },
+        "caps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AgentCapInfo"
+          }
+        },
+        "did": {
+          "type": "string"
+        },
+        "expiry": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "label": {
+          "type": "string"
+        },
+        "pubkey": {
+          "description": "33-byte compressed secp256k1 key.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Binary"
+            }
+          ]
+        },
+        "revoked": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Binary": {
+      "description": "Bytes, base64-encoded.",
+      "type": "string"
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

@@ -1,0 +1,258 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExecuteMsg",
+  "oneOf": [
+    {
+      "description": "Adds the one attached coin to the service's Bond. Anyone; the service must exist and accept the denom.",
+      "type": "object",
+      "required": [
+        "deposit"
+      ],
+      "properties": {
+        "deposit": {
+          "type": "object",
+          "required": [
+            "service_id"
+          ],
+          "properties": {
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Moves `amount` from free to pending and (re)starts the notice period. A second request adds to the pending amount and restarts the clock.",
+      "type": "object",
+      "required": [
+        "request_withdraw"
+      ],
+      "properties": {
+        "request_withdraw": {
+          "type": "object",
+          "required": [
+            "amount",
+            "denom",
+            "service_id"
+          ],
+          "properties": {
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "denom": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Returns the whole pending amount to free.",
+      "type": "object",
+      "required": [
+        "cancel_withdraw"
+      ],
+      "properties": {
+        "cancel_withdraw": {
+          "type": "object",
+          "required": [
+            "denom",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Pays the pending amount to the sender (the service owner) once the notice has passed, after checking the vault requirement again.",
+      "type": "object",
+      "required": [
+        "withdraw"
+      ],
+      "properties": {
+        "withdraw": {
+          "type": "object",
+          "required": [
+            "denom",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Pays `amount` to `to` from the free Bond first, then from the amount pending withdrawal. The vault only, for a loss on a tab it financed. `to` must not be the bond itself or a module account the bank refuses to pay.",
+      "type": "object",
+      "required": [
+        "take"
+      ],
+      "properties": {
+        "take": {
+          "type": "object",
+          "required": [
+            "amount",
+            "denom",
+            "service_id",
+            "to"
+          ],
+          "properties": {
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "denom": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Proposes the vault, or a replacement for it (not the vault in force). The registry's current curation only. `vault` must be a contract whose admin is the registry (so curation can always migrate it) and that answers `required_bond` for `VAULT_PROBE_SERVICE_ID` in `VAULT_PROBE_DENOM`. Replaces an earlier proposal and restarts its delay.",
+      "type": "object",
+      "required": [
+        "propose_vault"
+      ],
+      "properties": {
+        "propose_vault": {
+          "type": "object",
+          "required": [
+            "vault"
+          ],
+          "properties": {
+            "vault": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Sets the proposed vault in place of any earlier one. Anyone, from `accept_after` (twice the notice plus one second after the proposal), while the registry's curation is still the one that proposed it and the vault still answers the probe.",
+      "type": "object",
+      "required": [
+        "accept_vault"
+      ],
+      "properties": {
+        "accept_vault": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Drops the proposal. The registry's current curation only.",
+      "type": "object",
+      "required": [
+        "cancel_vault"
+      ],
+      "properties": {
+        "cancel_vault": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Stops holding replaced vaults to their requirement once their pool reports nothing advanced and nothing owed back. Anyone.",
+      "type": "object",
+      "required": [
+        "release_vaults"
+      ],
+      "properties": {
+        "release_vaults": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Proposes to stop holding a retiring vault. When the witness shows it does not answer as a vault must (its `required_bond{service_id, denom}` fails, or is above that service's Bond in that denom, free plus pending, which a vault never requires; `VAULT_PROBE_SERVICE_ID` in `VAULT_PROBE_DENOM` has no Bond), the removal comes into force one notice later if it still does not; otherwise after the registry's `migrate_delay_secs`, whatever it answers. The registry's current curation only. Replaces an earlier proposal and restarts its delay.",
+      "type": "object",
+      "required": [
+        "propose_removal"
+      ],
+      "properties": {
+        "propose_removal": {
+          "type": "object",
+          "required": [
+            "denom",
+            "service_id",
+            "vault"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "vault": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Records the proposed removal for good. Anyone, from `remove_after`, while the registry's curation is still the one that proposed it, the vault is still retiring and, for a witnessed removal, it still does not answer as a vault must on the witness. The same conditions already stop the bond holding services to it and letting it take before this call.",
+      "type": "object",
+      "required": [
+        "remove_vault"
+      ],
+      "properties": {
+        "remove_vault": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ],
+  "definitions": {
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}
