@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MigrateMsg",
+  "description": "The registry's migrate message. Migrating from 0.1.x, which had no migrate delay, must set `migrate_delay_secs` (same rules as at instantiation); from 0.2.0 on it must be `None`, since the delay never changes.",
+  "type": "object",
+  "properties": {
+    "migrate_delay_secs": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  },
+  "additionalProperties": false
+}

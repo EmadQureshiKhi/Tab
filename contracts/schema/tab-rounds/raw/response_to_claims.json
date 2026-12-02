@@ -1,0 +1,116 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ClaimsResponse",
+  "type": "object",
+  "required": [
+    "claims",
+    "round_id",
+    "split_version"
+  ],
+  "properties": {
+    "claims": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ClaimStatus"
+      }
+    },
+    "round_id": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "split_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "ClaimStatus": {
+      "description": "One Merkle-mode leaf already paid or skipped.",
+      "type": "object",
+      "required": [
+        "index",
+        "state"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "state": {
+          "$ref": "#/definitions/LineState"
+        }
+      },
+      "additionalProperties": false
+    },
+    "LineState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "pending",
+            "paid"
+          ]
+        },
+        {
+          "description": "Paid by a later `pay_lines` if the payee qualifies again before close.",
+          "type": "object",
+          "required": [
+            "skipped"
+          ],
+          "properties": {
+            "skipped": {
+              "type": "object",
+              "required": [
+                "reason"
+              ],
+              "properties": {
+                "reason": {
+                  "$ref": "#/definitions/SkipReason"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "SkipReason": {
+      "description": "Why `pay` or `pay_lines` skipped a line, checked in this order.",
+      "oneOf": [
+        {
+          "description": "The address has no ME ID any more, or no longer holds the DID its line was appended with.",
+          "type": "string",
+          "enum": [
+            "no_id"
+          ]
+        },
+        {
+          "description": "The ME ID is not active.",
+          "type": "string",
+          "enum": [
+            "inactive"
+          ]
+        },
+        {
+          "description": "The ME ID is now in another region.",
+          "type": "string",
+          "enum": [
+            "region"
+          ]
+        },
+        {
+          "description": "The KYC level is below the round's minimum.",
+          "type": "string",
+          "enum": [
+            "kyc"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "QueryMsg",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "config"
+      ],
+      "properties": {
+        "config": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Zero for an unknown service, or an unknown or malformed denom.",
+      "type": "object",
+      "required": [
+        "free"
+      ],
+      "properties": {
+        "free": {
+          "type": "object",
+          "required": [
+            "denom",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Free Bonds of up to 32 services in one denom, and their sum. Fails for more than 32 ids or an id listed twice, so a Bond is never counted twice.",
+      "type": "object",
+      "required": [
+        "free_sum"
+      ],
+      "properties": {
+        "free_sum": {
+          "type": "object",
+          "required": [
+            "denom",
+            "service_ids"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "service_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Every denom of one service.",
+      "type": "object",
+      "required": [
+        "ledger"
+      ],
+      "properties": {
+        "ledger": {
+          "type": "object",
+          "required": [
+            "service_id"
+          ],
+          "properties": {
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

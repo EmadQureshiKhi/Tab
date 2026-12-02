@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OwnerResponse",
+  "type": "object",
+  "required": [
+    "owner"
+  ],
+  "properties": {
+    "owner": {
+      "$ref": "#/definitions/Owner"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "Owner": {
+      "description": "A person's owner record.\n\n`main` is fixed at registration. If the person's ME ID later answers from another main address (the ME ID was moved), that address cannot act as owner and the old one no longer reads as this DID, so owner actions that read ME ID are refused; agents keep working within their caps until they expire, the guardian can still freeze, and anyone can still settle. Moving an owner record needs a migration; there is no rebind message.",
+      "type": "object",
+      "required": [
+        "delinquent_tabs",
+        "did",
+        "frozen",
+        "main",
+        "registered_at"
+      ],
+      "properties": {
+        "delinquent_tabs": {
+          "description": "Tabs currently marked delinquent; any above zero blocks every agent.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "did": {
+          "type": "string"
+        },
+        "frozen": {
+          "type": "boolean"
+        },
+        "guardian": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "main": {
+          "description": "The ME ID main address that registered; the only address that acts as owner.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            }
+          ]
+        },
+        "registered_at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
