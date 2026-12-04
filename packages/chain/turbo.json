@@ -1,0 +1,25 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "lint": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/contracts/schema/**",
+        "$TURBO_ROOT$/contracts/EVENTS.md",
+        "$TURBO_ROOT$/contracts/INTERFACES.md",
+        "$TURBO_ROOT$/contracts/packages/tab-types/src/codes.rs"
+      ]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/contracts/EVENTS.md",
+        "$TURBO_ROOT$/contracts/packages/tab-types/src/codes.rs",
+        "$TURBO_ROOT$/contracts/packages/tab-types/golden/claims.json",
+        "$TURBO_ROOT$/contracts/packages/tab-limit/golden/vectors.json",
+        "$TURBO_ROOT$/deploy/records/testnet-did-check.json"
+      ]
+    }
+  }
+}
