@@ -1,0 +1,54 @@
+{
+  "name": "@tabai/chain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The ME Network chain layer for Tab: typed contract clients, accounts and signers for both ME key types, transactions, fee grants, ME ID reads, metering claims and the credit-limit rule.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.11.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/.tsbuildinfo"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "test": "tsc -b && c8 --config .c8rc.json node --test test/*.test.mjs",
+    "lint": "node scripts/codegen.mjs --check",
+    "test:live": "tsc -b && TAB_LIVE_TESTNET=1 node --test --test-concurrency=1 test/live/*.test.mjs",
+    "codegen": "node scripts/codegen.mjs",
+    "codegen:check": "node scripts/codegen.mjs --check"
+  },
+  "dependencies": {
+    "@cosmjs/amino": "0.38.1",
+    "@cosmjs/cosmwasm-stargate": "0.38.1",
+    "@cosmjs/crypto": "0.38.1",
+    "@cosmjs/encoding": "0.38.1",
+    "@cosmjs/proto-signing": "0.38.1",
+    "@cosmjs/stargate": "0.38.1",
+    "@cosmjs/tendermint-rpc": "0.38.1",
+    "@tabai/shared": "workspace:*",
+    "cosmjs-types": "0.11.0"
+  },
+  "devDependencies": {
+    "@cosmwasm/ts-codegen": "1.15.1",
+    "@types/node": "22.20.1",
+    "c8": "12.0.0"
+  }
+}
