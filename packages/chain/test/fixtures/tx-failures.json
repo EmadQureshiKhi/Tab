@@ -1,0 +1,111 @@
+{
+  "source": "real answers from ME testnet (mechain_400-1, app v2.0.20), captured on 2026-12-13 and 2026-12-14 by sending each failing transaction once",
+  "samples": [
+    {
+      "name": "sponsored bank send under an allowance for contract executions only",
+      "stage": "check",
+      "code": 7,
+      "codespace": "feegrant",
+      "log": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m not allowed to pay fees from me17g0wymwdaemlrf8648ynp909sex2034ha3fqfd: message does not exist in allowed messages: message not allowed",
+      "expected": "FEE_GRANT_UNAVAILABLE"
+    },
+    {
+      "name": "sponsored fee above what the allowance has left",
+      "stage": "check",
+      "code": 2,
+      "codespace": "feegrant",
+      "log": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m not allowed to pay fees from me17g0wymwdaemlrf8648ynp909sex2034ha3fqfd: basic allowance: fee limit exceeded",
+      "expected": "FEE_GRANT_EXHAUSTED"
+    },
+    {
+      "name": "sponsored fee with no allowance at all",
+      "stage": "check",
+      "code": 38,
+      "codespace": "sdk",
+      "log": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m not allowed to pay fees from me17g0wymwdaemlrf8648ynp909sex2034ha3fqfd: fee-grant not found: not found",
+      "expected": "FEE_GRANT_UNAVAILABLE"
+    },
+    {
+      "name": "fee one unit below the floor",
+      "stage": "check",
+      "code": 13,
+      "codespace": "sdk",
+      "log": "fee must greater than or equal 10000umec: got 9999umec: insufficient fee",
+      "expected": "INSUFFICIENT_FEE"
+    },
+    {
+      "name": "gas limit below what the transaction needs",
+      "stage": "check",
+      "code": 11,
+      "codespace": "sdk",
+      "log": "out of gas in location: txSize; gasWanted: 60000, gasUsed: 77529: out of gas",
+      "expected": "OUT_OF_GAS"
+    },
+    {
+      "name": "stale sequence",
+      "stage": "check",
+      "code": 32,
+      "codespace": "sdk",
+      "log": "account sequence mismatch, expected 35, got 34: incorrect account sequence",
+      "expected": "SEQUENCE_MISMATCH"
+    },
+    {
+      "name": "contract refusal in simulation",
+      "stage": "simulate",
+      "code": 6,
+      "codespace": "",
+      "log": "rpc error: code = Unknown desc = failed to execute message; message index: 0: signature check could not run: Invalid hash format: execute wasm contract failed [CosmWasm/wasmd@v0.43.0/x/wasm/keeper/keeper.go:395] With gas wanted: '18446744073709551615' and gas used: '234921' : unknown request",
+      "expected": "CONTRACT_ERROR",
+      "contractMessage": "signature check could not run: Invalid hash format"
+    },
+    {
+      "name": "contract refusal in a block",
+      "stage": "deliver",
+      "code": 5,
+      "codespace": "wasm",
+      "log": "failed to execute message; message index: 0: signature check could not run: Invalid hash format: execute wasm contract failed",
+      "expected": "CONTRACT_ERROR",
+      "contractMessage": "signature check could not run: Invalid hash format"
+    },
+    {
+      "name": "funds above the balance",
+      "stage": "check",
+      "code": 5,
+      "codespace": "sdk",
+      "log": "check funds for me17g0wymwdaemlrf8648ynp909sex2034ha3fqfd; got: 990000umec required: 100000010000umec: insufficient funds",
+      "expected": "INSUFFICIENT_FUNDS"
+    },
+    {
+      "name": "EVM-style key under the public key type cosmjs writes",
+      "stage": "check",
+      "code": 2,
+      "codespace": "sdk",
+      "log": "unable to resolve type URL /cosmos.evm.crypto.v1.ethsecp256k1.PubKey: tx parse error",
+      "expected": "SIGNATURE_REJECTED"
+    },
+    {
+      "name": "delegate settle above the settlement grant's budget left (MsgExec)",
+      "stage": "deliver",
+      "code": 4,
+      "codespace": "sdk",
+      "log": "failed to execute message; message index: 0: unauthorized",
+      "expected": "AUTHZ_REFUSED"
+    },
+    {
+      "name": "delegate MsgExec of a tab-book message the grant's key filter does not let through",
+      "stage": "deliver",
+      "code": 4,
+      "codespace": "sdk",
+      "log": "failed to execute message; message index: 0: unauthorized",
+      "expected": "AUTHZ_REFUSED"
+    },
+    {
+      "name": "delegate settle after the owner revoked the grant (MsgExec)",
+      "stage": "deliver",
+      "code": 2,
+      "codespace": "authz",
+      "log": "failed to execute message; message index: 0: failed to update grant with key ???7??Wr??w?RG????`i?a????u???????o??`??6??/cosmwasm.wasm.v1.MsgExecuteContract: authorization not found",
+      "expected": "AUTHZ_NOT_FOUND"
+    }
+  ]
+}
