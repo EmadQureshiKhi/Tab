@@ -1,0 +1,34 @@
+/**
+ * The SDK's seams, filled for ME Network by `@tabai/chain`:
+ *
+ * - `createMeClaimSigner` is the Agent's `MeteringClaimSigner`, and
+ *   `createMeClaimVerifier` the Service's check of the same claim;
+ * - `createMeTabBookClient` is the `TabBookClient` a Service records through;
+ * - `createMeStrategy` is the one `PaymentStrategy` that settles on ME;
+ * - `createMePrepayPayer` and `createMePrepayVerifier` are the two halves of the
+ *   prepaid fallback, and `newPrepayRef` mints the single-use reference.
+ *
+ * Keys, networks and the signing client come from `@tabai/chain`; the most used
+ * pieces are re-exported here so a `tab.config` needs one import.
+ */
+
+export * from "./claims.js";
+export * from "./tab-book-client.js";
+export * from "./strategy.js";
+export * from "./prepay.js";
+
+export {
+  chainConfig,
+  chainConfigFromEnv,
+  keySigner,
+  MeChainClient,
+  MeKey,
+  MeSigningClient,
+  TabBook,
+  txLink,
+  accountLink,
+  walletSigner,
+} from "@tabai/chain";
+export type { MeChainConfig, MeKeyKind, MeTxSigner, TxOutcome } from "@tabai/chain";
+export { loadKey, loadKeyFromEnv } from "@tabai/chain/node";
+export type { KeySource } from "@tabai/chain/node";
