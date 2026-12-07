@@ -1,0 +1,772 @@
+/**
+ * `tab`: the executable entry point of this package.
+ *
+ * `mcp` serves the four tools, and is what the `mcpServers`
+ * stanza launches. `agent new` creates the agent's own key in a mode 600 file
+ * and prints the address, public key and signed consent its owner adds; `key`
+ * prints a configured key's address and public key. `connect` writes the
+ * stanza. `doctor` checks the key, the network, the contracts and the agent's
+ * registration. `status` and `settle` are the two tools a person reaches for
+ * outside a model, one to see what is owed and one to pay it. `authorise`
+ * lets a service bill the agent. `delegate` (in `delegate.ts`) lets a person
+ * grant an address the right to settle their tabs from their balance, and
+ * `settle --as` is that delegate's side.
+ *
+ * ## stdout belongs to the protocol
+ *
+ * Under `mcp` the process speaks MCP over stdout, so this file writes every
+ * human-readable line to stderr and every machine-readable payload to stdout,
+ * and the two never mix. `--json` on `status`, `settle` and `doctor` puts a
+ * single JSON document on stdout and nothing else, which is what makes the
+ * commands scriptable.
+ *
+ * ## `settle` does not broadcast unless it is told to
+ *
+ * A settlement spends real funds, and a command that spends by default is a
+ * command somebody runs to see what it does. So `tab settle` is a dry run unless
+ * `--broadcast` is passed: it resolves the strategy and the service, reports
+ * exactly what would be sent, and sends nothing. The MCP
+ * tool has the same `dryRun` field for the same reason, defaulted the other way
+ * because a model calling `tab_settle` has already decided.
+ */
+
+import { resolve as resolvePath } from "node:path";
+
+import { chainConfig, createMnemonicFile, loadKeyFromEnv, signAddAgentConsent, type MeKey } from "@tabai/chain/node";
+import { isMeAddress, ok, type Result } from "@tabai/shared";
+
+import { validationError } from "../errors.js";
+import { AGENT_KEY_PREFIX } from "../mcp/settings.js";
+import { TAB_MCP_SERVER_INFO, createTabMcpServer, stderrLogger, type ServingHttp } from "../mcp/server.js";
+import { resolveTabMcpSettings, type TabMcpSettings } from "../mcp/settings.js";
+import { detectMcpClients } from "./client-config.js";
+import type { IndexerFetch } from "../mcp/indexer-client.js";
+import { runConnect } from "./connect.js";
+import { runDoctor, type CheckStatus, type DoctorReport } from "./doctor.js";
+import { createChainContext, type McpChain } from "../mcp/chain-context.js";
+import {
+  authoriseSigner,
+  checkAgainstCap,
+  DEFAULT_AUTHORISE_EXPIRY,
+  parseExpiry,
+  readAuthorisationBounds,
+  sendAuthorise,
+  sendRevokeAuthorisation,
+} from "../mcp/authorise.js";
+import type { TabToolsetOptions } from "../mcp/toolset.js";
+import { runDelegate, runSettleAs, type DelegateOptions } from "./delegate.js";
+
+/** The name the help text uses: the package's `bin` entry. */
+export const CLI_NAME = "tab";
+
+export interface CliIo {
+  /** Machine-readable output. Under `mcp` this is the protocol stream and nothing else writes to it. */
+  out(line: string): void;
+  /** Everything a person reads. */
+  err(line: string): void;
+}
+
+const processIo: CliIo = {
+  out: (line) => process.stdout.write(`${line}\n`),
+  err: (line) => process.stderr.write(`${line}\n`),
+};
+
+export interface CliOptions {
+  readonly io?: CliIo;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly cwd?: string;
+  /** Blocks `settle --broadcast`, the one command that spends, so a test can never broadcast. */
+  readonly allowBroadcast?: boolean;
+  /** The fetch `doctor` reads REST and service endpoints with, so a test never reaches the network. */
+  readonly fetchImpl?: IndexerFetch;
+  /** A ready chain client for `connect`, `doctor`, `status` and `settle`; a test hands in a stand-in. */
+  readonly chain?: McpChain;
+  readonly signingFor?: TabToolsetOptions["signingFor"];
+  /** Milliseconds since the epoch, for expiries; injected in tests. */
+  readonly now?: () => number;
+  /** Receives the listening server once `mcp --http` has bound it, so a test can close it. */
+  readonly onServing?: (serving: ServingHttp) => void;
+}
+
+// ---------------------------------------------------------------- flags
+
+/** A flag parse. Everything is `--name value`, or `--name` (optionally `--name=true|false`) for a boolean. */
+export interface Flags {
+  readonly positional: readonly string[];
+  readonly values: Readonly<Record<string, string>>;
+  readonly booleans: ReadonlySet<string>;
+}
+
+const BOOLEAN_FLAGS = new Set(["help", "version", "json", "dry-run", "broadcast", "http"]);
+
+export function parseFlags(argv: readonly string[]): Result<Flags> {
+  const positional: string[] = [];
+  const values: Record<string, string> = {};
+  const booleans = new Set<string>();
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index]!;
+    if (!token.startsWith("--")) {
+      positional.push(token);
+      continue;
+    }
+    const body = token.slice(2);
+    const equals = body.indexOf("=");
+    if (equals >= 0) {
+      const name = body.slice(0, equals);
+      const written = body.slice(equals + 1);
+      if (BOOLEAN_FLAGS.has(name)) {
+        // A boolean written out takes `true` or `false` and nothing else.
+        if (written !== "true" && written !== "false") {
+          return validationError("FLAG_NOT_BOOLEAN", `\`--${name}\` takes no value; write \`--${name}\` or \`--${name}=false\``, { details: { flag: name } });
+        }
+        if (written === "true") booleans.add(name);
+        continue;
+      }
+      values[name] = written;
+      continue;
+    }
+    // A boolean flag never takes the token after it, so `--dry-run claude-code`
+    // stays a dry run with `claude-code` left as a positional.
+    if (BOOLEAN_FLAGS.has(body)) {
+      booleans.add(body);
+      continue;
+    }
+    const next = argv[index + 1];
+    if (next === undefined || next.startsWith("--")) {
+      return validationError("FLAG_VALUE_MISSING", `\`--${body}\` needs a value`, { details: { flag: body } });
+    }
+    values[body] = next;
+    index += 1;
+  }
+  return ok({ positional, values, booleans });
+}
+
+// ---------------------------------------------------------------- rendering
+
+/** Fixed-width so the check names line up in a terminal. */
+const markOf = (status: CheckStatus): string =>
+  status === "pass" ? "  ok  " : status === "warn" ? " warn " : status === "fail" ? " FAIL " : " skip ";
+
+function renderDoctor(report: DoctorReport, io: CliIo): void {
+  io.err("");
+  for (const check of report.checks) {
+    io.err(`[${markOf(check.status)}] ${check.name}: ${check.detail}`);
+    if (check.hint !== undefined) io.err(`           ${check.hint}`);
+  }
+  io.err("");
+  io.err(
+    `${report.counts.pass} passed, ${report.counts.warn} warned, ${report.counts.fail} failed, ${report.counts.skip} skipped`,
+  );
+  io.err(report.ok ? "This installation can read the deployment." : "This installation is not usable as configured.");
+}
+
+const HELP = `${CLI_NAME} - post-paid billing for AI agents on ME Network
+
+Usage
+  ${CLI_NAME} <command> [options]
+
+Commands
+  mcp                Serve the four Tab tools over MCP. This is what an MCP client launches.
+  connect            Write the tab server into an MCP client's config. Never writes a key.
+  doctor             Check the installation. Every check is a keyless read.
+  agent new          Create this agent's own key (mode 600 file, never printed) and print what its owner pastes
+                     into the Tab app: the address, the public key and the agent's signed consent.
+  key                The agent key's address and public key (--new <path> creates a key without a consent).
+  authorise          Let one service bill this agent, up to a maximum, until an expiry (signed with the agent key);
+                     --revoke <service_id> ends it. Shows the owner's cap and the person's limit first.
+  status             What the person owes, may still spend, and has settled.
+  settle             Pay down a tab. A dry run unless --broadcast is given.
+                     --as <owner me1..> settles the owner's due tabs from their balance under their grant to you.
+  delegate           Delegated settlement through authz: grant <me1..> lets an address settle your tabs on tab-book
+                     with your funds (settle_own and settle_batch_own only, which pay only your tabs; a budget, an expiry; signed with your own key,
+                     never the agent key); revoke <me1..> ends it; list shows grants.
+
+Options
+  mcp        --http [--port <n>] [--host <h>] [--endpoint <p>]   serve streamable HTTP instead of stdio
+  connect    --client <id> | --config <path> | --dry-run
+             clients: ${detectMcpClients()
+               .filter((target) => target.configPath !== undefined)
+               .map((target) => target.id)
+               .join(", ")}
+  doctor     --client <id> | --config <path> | --json
+  agent new  --owner-did <did> [--network testnet|mainnet] [--book <me1..>] [--out <path>] [--json]
+  key        [--new <path>] [--json]
+  authorise  <service_id> [--denom <d>] --max <baseUnits> [--expiry 30d|<date>] [--dry-run] [--json]
+             --revoke <service_id> [--denom <d>] [--json]
+  status     --agent <me1..> --did <id> --asset <chainId:denom> --history-limit <n> --json
+  settle     --service <id> [--asset <chainId:denom>] [--amount <baseUnits>]
+             [--mode auto|agent|link] [--strategy <id>] --broadcast --json
+             --as <owner me1..> [--service <id>] [--denom <d>] [--key-file <path>] [--key-style standard|evm]
+             [--broadcast] [--json]
+  delegate   grant <me1..> --budget <baseUnits> [--denom <d>] [--expiry 7d|<date>] [--calls <n>]
+             [--keys settle_own,settle_batch_own] [--key-file <path>] [--key-style standard|evm] [--dry-run] [--json]
+             revoke <me1..> [--key-file <path>] [--key-style standard|evm] [--dry-run] [--json]
+             list --owner <me1..> | --delegate <me1..> [--denom <d>] [--json]
+
+Environment
+  ME_CHAIN_ID                 mechain_400-1 for testnet (the default), me-chain for mainnet
+  ME_RPC_URL, ME_REST_URL     the chain's endpoints; default to the network's public ones
+  TAB_BOOK_ADDRESS            tab-book, and TAB_REGISTRY_ADDRESS, TAB_BOND_ADDRESS
+  TAB_AGENT_MNEMONIC_FILE     a mode 600 file holding the Agent's own mnemonic (never the owner's)
+  TAB_AGENT_FEE_GRANTER       the owner address that sponsors the Agent's gas, if any
+  TAB_OWNER_MNEMONIC_FILE     the person's own key, for delegate grant and revoke only (or --key-file)
+  TAB_DELEGATE_MNEMONIC_FILE  the delegate's key, for settle --as (or --key-file)
+  TAB_SERVICE_DIRECTORY       where services are called: a JSON file or a gateway's /services URL
+  TAB_PREPAY_MAX_BASE_UNITS   prepay one call on a 402 up to this much; unset never prepays
+  NEXT_PUBLIC_APP_URL         the Tab web app, for the owner's settle link
+  TAB_AUTO_SETTLE_AT          settle automatically once the open amount reaches this many base units
+
+Run it with one line from a checkout (or a packed tarball):
+  node packages/sdk/bin/tab.mjs mcp
+
+Configuration
+  tab.config.mjs beside your project may also declare the Agent address, service
+  endpoints, a claim signer, a prepay payer and payment strategies. The chain records
+  no service endpoint, so tab_call needs one from the directory or the config.
+  connect writes only a key file's path, never a key.
+`;
+
+// ---------------------------------------------------------------- commands
+
+async function settingsFor(flags: Flags, options: CliOptions): Promise<TabMcpSettings> {
+  return resolveTabMcpSettings({
+    ...(flags.values["agent"] === undefined ? {} : { agent: flags.values["agent"] }),
+    ...(flags.values["indexer-url"] === undefined ? {} : { indexerUrl: flags.values["indexer-url"] }),
+    ...(flags.values["rest-url"] === undefined ? {} : { restUrl: flags.values["rest-url"] }),
+    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    ...(options.env === undefined ? {} : { env: options.env }),
+    logger: stderrLogger,
+  });
+}
+
+async function commandMcp(flags: Flags, options: CliOptions): Promise<number> {
+  const io = options.io ?? processIo;
+  const server = await createTabMcpServer({
+    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    ...(options.env === undefined ? {} : { env: options.env }),
+    logger: stderrLogger,
+  });
+
+  if (flags.booleans.has("http") || flags.values["port"] !== undefined) {
+    const port = Number.parseInt(flags.values["port"] ?? "44014", 10);
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+      io.err(`tab: --port must be a TCP port, received \`${flags.values["port"] ?? ""}\``);
+      return 1;
+    }
+    const served = await server.serveHttp({
+      port,
+      ...(flags.values["host"] === undefined ? {} : { host: flags.values["host"] }),
+      ...(flags.values["endpoint"] === undefined ? {} : { endpoint: flags.values["endpoint"] }),
+    });
+    if (!served.ok) {
+      io.err(`tab: ${served.error.message}`);
+      return 1;
+    }
+    io.err(`tab: MCP over streamable HTTP at http://${served.value.host}:${served.value.port}${served.value.endpoint}`);
+    options.onServing?.(served.value);
+    // Held open by the listening socket. The process exits when it is closed.
+    return 0;
+  }
+
+  const served = await server.serveStdio();
+  if (!served.ok) {
+    io.err(`tab: ${served.error.message}`);
+    return 1;
+  }
+  return 0;
+}
+
+async function commandConnect(flags: Flags, options: CliOptions): Promise<number> {
+  const io = options.io ?? processIo;
+  const settings = await settingsFor(flags, options);
+  const report = await runConnect({
+    settings,
+    ...(flags.values["client"] === undefined ? {} : { client: flags.values["client"] }),
+    ...(flags.values["config"] === undefined ? {} : { configPath: flags.values["config"] }),
+    ...(options.env === undefined ? {} : { env: options.env }),
+    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    ...(options.chain === undefined ? {} : { chain: options.chain }),
+    dryRun: flags.booleans.has("dry-run"),
+    logger: stderrLogger,
+  });
+
+  if (!report.ok) {
+    io.err(`tab connect: ${report.error.message}`);
+    return 1;
+  }
+
+  const value = report.value;
+  io.err("");
+  io.err(`Client   ${value.client}`);
+  io.err(`Config   ${value.configPath}`);
+  io.err(`Registry ${value.preflight.registry ?? "not configured"}`);
+  io.err(`         ${value.preflight.note}`);
+  io.err("");
+
+  if (!value.changed) {
+    io.err(`Already connected. \`${value.configPath}\` already runs the tab server, so nothing was written.`);
+  } else if (value.dryRun) {
+    io.err("Dry run. Nothing was written. This is the change that would be made:");
+    io.err("");
+    io.err(value.diff);
+  } else {
+    io.err(value.hadStanza ? "Updated the tab server stanza." : "Added the tab server stanza.");
+    if (value.backupPath !== undefined) io.err(`Backed up the previous config to ${value.backupPath}`);
+    io.err("");
+    io.err(value.diff);
+  }
+
+  io.err("");
+  io.err("No private key was written: the agent key is named only by its file's path (TAB_AGENT_MNEMONIC_FILE).");
+  io.err("");
+  io.err("Next");
+  io.err(
+    value.client === "custom"
+      ? "  1. Restart the client that reads that file, so it picks up the new server."
+      : `  1. Restart ${value.client} so it picks up the new server.`,
+  );
+  io.err("  2. Ask it to run tab_discover, which lists the services registered on Tab.");
+  io.err(`  3. Check the whole installation with: ${CLI_NAME} doctor --config ${value.configPath}`);
+  return 0;
+}
+
+async function commandDoctor(flags: Flags, options: CliOptions): Promise<number> {
+  const io = options.io ?? processIo;
+  const settings = await settingsFor(flags, options);
+
+  let clientConfigPath = flags.values["config"];
+  if (clientConfigPath === undefined) {
+    const detected = detectMcpClients({
+      ...(options.env === undefined ? {} : { env: options.env }),
+      ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    });
+    const named = flags.values["client"];
+    const chosen = named === undefined ? detected.find((t) => t.present) : detected.find((t) => t.id === named);
+    clientConfigPath = chosen?.configPath;
+  }
+
+  const report = await runDoctor({
+    settings,
+    ...(options.env === undefined ? {} : { env: options.env }),
+    ...(clientConfigPath === undefined ? {} : { clientConfigPath }),
+    ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
+    ...(options.chain === undefined ? {} : { chain: options.chain }),
+    logger: stderrLogger,
+  });
+
+  if (flags.booleans.has("json")) {
+    io.out(JSON.stringify(report, null, 2));
+  } else {
+    renderDoctor(report, io);
+  }
+  return report.ok ? 0 : 1;
+}
+
+async function commandStatus(flags: Flags, options: CliOptions): Promise<number> {
+  const io = options.io ?? processIo;
+  const settings = await settingsFor(flags, options);
+  const server = await createTabMcpServer({ settings, logger: stderrLogger, ...(options.chain === undefined ? {} : { chain: options.chain }) });
+
+  const output = await server.toolset.status({
+    ...(flags.values["agent"] === undefined ? {} : { agent: flags.values["agent"] }),
+    ...(flags.values["did"] === undefined ? {} : { did: flags.values["did"] }),
+    ...(flags.values["asset"] === undefined ? {} : { asset: flags.values["asset"] }),
+    ...(flags.values["history-limit"] === undefined
+      ? {}
+      : { historyLimit: Number.parseInt(flags.values["history-limit"], 10) }),
+  });
+
+  if (flags.booleans.has("json")) {
+    io.out(JSON.stringify(output, null, 2));
+    return output.error === undefined ? 0 : 1;
+  }
+
+  io.err("");
+  io.err(`Agent  ${output.agent ?? "not configured"}`);
+  io.err(`Person ${output.did ?? "unknown"}`);
+  if (output.error !== undefined) {
+    io.err(`  ${output.error.code}: ${output.error.message}`);
+    return 1;
+  }
+  const person = output.person;
+  if (person !== null) {
+    io.err(`  ME ID        ${person.meId}${person.kycLevel === null ? "" : `, KYC level ${person.kycLevel}`}${person.region === null ? "" : `, region ${person.region}`}`);
+    io.err(`  tier         ${person.tier}${person.frozen ? " (frozen)" : ""}`);
+  }
+  for (const entry of output.perAsset) {
+    io.err(`  ${entry.asset}`);
+    io.err(`    credit limit  ${entry.creditLimitBaseUnits}`);
+    io.err(`    open amount   ${entry.openAmountBaseUnits}`);
+    io.err(`    headroom      ${entry.headroomBaseUnits}`);
+    io.err(`    delinquent    ${String(entry.delinquent)}`);
+    for (const tab of entry.tabs) io.err(`    tab ${tab.serviceId}: open ${tab.openBaseUnits}, deliveries ${tab.settledSeq + 1} to ${tab.lastSeq} unsettled`);
+  }
+  io.err(`  open disputes ${output.openDisputes}`);
+  io.err(`  settlements ${output.settlements.length}`);
+  for (const settlement of output.settlements) {
+    io.err(`    ${settlement.serviceId}  ${settlement.amountBaseUnits} ${settlement.asset}  ${settlement.onTime ? "on time" : "late"}`);
+  }
+  return 0;
+}
+
+/** The options the delegated-settlement commands take. */
+async function delegateOptions(flags: Flags, options: CliOptions): Promise<DelegateOptions> {
+  const signing = options.signingFor;
+  return {
+    io: options.io ?? processIo,
+    settings: await settingsFor(flags, options),
+    env: options.env ?? process.env,
+    ...(options.chain === undefined ? {} : { chain: options.chain }),
+    ...(signing === undefined ? {} : { signingFor: (key: MeKey, chain: McpChain) => signing(key, chain, undefined) }),
+    ...(options.allowBroadcast === undefined ? {} : { allowBroadcast: options.allowBroadcast }),
+    ...(options.now === undefined ? {} : { now: options.now }),
+  };
+}
+
+async function commandSettle(flags: Flags, options: CliOptions): Promise<number> {
+  if (flags.values["as"] !== undefined) return runSettleAs(flags, await delegateOptions(flags, options));
+  const io = options.io ?? processIo;
+  const broadcast = flags.booleans.has("broadcast");
+
+  if (broadcast && options.allowBroadcast === false) {
+    io.err("tab settle: broadcasting is disabled in this process");
+    return 1;
+  }
+
+  // The strategy comes from `tab.config`, loaded by the toolset the first time a
+  // Settlement needs one. Nothing is loaded here, so a dry run that fails for
+  // another reason never touches a signer.
+  const settings = await settingsFor(flags, options);
+  const server = await createTabMcpServer({
+    settings,
+    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    ...(options.chain === undefined ? {} : { chain: options.chain }),
+    ...(options.signingFor === undefined ? {} : { signingFor: options.signingFor }),
+    logger: stderrLogger,
+  });
+
+  const output = await server.toolset.settle({
+    ...(flags.values["service"] === undefined ? {} : { serviceId: flags.values["service"] }),
+    ...(flags.values["asset"] === undefined ? {} : { asset: flags.values["asset"] }),
+    ...(flags.values["amount"] === undefined ? {} : { amountBaseUnits: flags.values["amount"] }),
+    ...(flags.values["strategy"] === undefined ? {} : { strategyId: flags.values["strategy"] }),
+    ...(flags.values["mode"] === undefined ? {} : { mode: flags.values["mode"] }),
+    dryRun: !broadcast,
+  });
+
+  if (flags.booleans.has("json")) {
+    io.out(JSON.stringify(output, null, 2));
+    return output.ok ? 0 : 1;
+  }
+
+  io.err("");
+  if (!output.ok) {
+    io.err(`tab settle: ${output.error?.code ?? "FAILED"}: ${output.error?.message ?? "the settlement was not built"}`);
+    return 1;
+  }
+  if (output.outcome === "owner_link") {
+    io.err("Your owner pays this one. Nothing was sent.");
+    io.err(`  amount      ${output.amountBaseUnits}`);
+    io.err(`  link        ${output.settleLink ?? "none"}`);
+    if (output.note !== undefined && output.note !== null) io.err(`  ${output.note}`);
+    return 0;
+  }
+  if (output.dryRun) {
+    io.err("Dry run. Nothing was broadcast.");
+    io.err(`  chain id    ${String(output.chainId)}`);
+    io.err(`  amount      ${output.amountBaseUnits} (due ${output.dueBaseUnits ?? "unknown"})`);
+    if (output.note !== undefined && output.note !== null) io.err(`  ${output.note}`);
+    io.err("");
+    io.err("Add --broadcast to send it. This spends real funds.");
+    return 0;
+  }
+  io.err("Broadcast.");
+  io.err(`  tx          ${output.txHash ?? "unknown"}`);
+  io.err(`  amount      ${output.amountBaseUnits}`);
+  io.err(`  through seq ${output.settledThroughSeq ?? "pending"}`);
+  return 0;
+}
+
+/**
+ * `tab key`: the agent's own key, for its owner to add.
+ *
+ * `--new <path>` creates a fresh 24-word mnemonic in a new mode 600 file (never
+ * over an existing one) and prints what the owner pastes into the Tab app's add
+ * agent screen: the address and the 33-byte public key in base64. Without it,
+ * the key `TAB_AGENT_MNEMONIC_FILE` names is loaded and the same two lines are
+ * printed. The mnemonic itself is never printed. `--json` prints one document.
+ */
+async function commandKey(flags: Flags, options: CliOptions): Promise<number> {
+  const io = options.io ?? processIo;
+  const created = flags.values["new"];
+  let key: MeKey;
+  if (created !== undefined) {
+    const made = await createMnemonicFile(created);
+    if (!made.ok) {
+      io.err(`tab key: ${made.error.message}`);
+      return 1;
+    }
+    key = made.value;
+  } else {
+    const loaded = await loadKeyFromEnv(options.env ?? process.env, AGENT_KEY_PREFIX);
+    if (!loaded.ok) {
+      io.err(`tab key: ${loaded.error.message}`);
+      return 1;
+    }
+    key = loaded.value;
+  }
+  const pubkey = Buffer.from(key.pubkey).toString("base64");
+  if (flags.booleans.has("json")) {
+    io.out(JSON.stringify({ address: key.address, pubkey, ...(created === undefined ? {} : { mnemonicFile: created }) }, null, 2));
+    return 0;
+  }
+  io.out(`address ${key.address}`);
+  io.out(`pubkey  ${pubkey}`);
+  if (created !== undefined) {
+    io.err("");
+    io.err(`The mnemonic is in ${created} (mode 600). Back it up; it is never printed.`);
+    io.err("Next: your owner adds this agent in the Tab app with the address and public key above,");
+    io.err(`then run: TAB_AGENT_MNEMONIC_FILE=${created} ${CLI_NAME} connect`);
+  }
+  return 0;
+}
+
+/**
+ * `tab agent new`: the one step on the agent's side before its owner adds it.
+ *
+ * Creates a fresh 24-word mnemonic in a new mode 600 file (default
+ * `tab-agent.mnemonic` here; never over an existing file, never printed),
+ * derives the standard secp256k1 agent key, and signs tab-book's add-agent
+ * consent for the named owner (`tab-on-me/add-agent/v1`, chain id, tab-book
+ * address, owner DID). It prints the three values the owner pastes into the
+ * Tab app's add agent screen: address, public key (base64, 33 bytes) and
+ * consent signature (base64, 64 bytes).
+ */
+async function commandAgent(flags: Flags, options: CliOptions): Promise<number> {
+  const io = options.io ?? processIo;
+  if (flags.positional[1] !== "new") {
+    io.err(`tab agent: the subcommand is \`new\`, for example: ${CLI_NAME} agent new --owner-did <did> --network testnet`);
+    return 1;
+  }
+  const ownerDid = flags.values["owner-did"]?.trim();
+  if (ownerDid === undefined || !/^[A-Za-z0-9:._-]{1,128}$/.test(ownerDid)) {
+    io.err("tab agent new: --owner-did must name the owner's ME ID number (DID), as their Tab app shows it");
+    return 1;
+  }
+  const env = options.env ?? process.env;
+  const network = chainConfig(flags.values["network"] ?? env["ME_CHAIN_ID"]?.trim() ?? "testnet");
+  if (!network.ok) {
+    io.err(`tab agent new: ${network.error.message}`);
+    return 1;
+  }
+  const book = (flags.values["book"] ?? env["TAB_BOOK_ADDRESS"] ?? "").trim();
+  if (!isMeAddress(book)) {
+    io.err("tab agent new: name the tab-book contract with --book or TAB_BOOK_ADDRESS; the consent is bound to it");
+    return 1;
+  }
+  const out = resolvePath(options.cwd ?? process.cwd(), flags.values["out"] ?? "tab-agent.mnemonic");
+  const made = await createMnemonicFile(out);
+  if (!made.ok) {
+    io.err(`tab agent new: ${made.error.message}`);
+    return 1;
+  }
+  const consent = signAddAgentConsent({ chainId: network.value.network.chainId, book, ownerDid }, made.value);
+  if (!consent.ok) {
+    io.err(`tab agent new: ${consent.error.message}`);
+    return 1;
+  }
+  const printed = {
+    address: made.value.address,
+    pubkey: Buffer.from(made.value.pubkey).toString("base64"),
+    consent: Buffer.from(consent.value).toString("base64"),
+    ownerDid,
+    chainId: network.value.network.chainId,
+    book,
+    mnemonicFile: out,
+  };
+  if (flags.booleans.has("json")) {
+    io.out(JSON.stringify(printed, null, 2));
+    return 0;
+  }
+  io.out(`address  ${printed.address}`);
+  io.out(`pubkey   ${printed.pubkey}`);
+  io.out(`consent  ${printed.consent}`);
+  io.err("");
+  io.err(`Give these three lines to the owner of ME ID ${ownerDid}: they add this agent in the Tab app on ${printed.chainId}.`);
+  io.err(`The mnemonic is in ${out} (mode 600). Back it up; it is never printed.`);
+  io.err(`Then: TAB_AGENT_MNEMONIC_FILE=${out} ${CLI_NAME} connect, and ${CLI_NAME} doctor.`);
+  return 0;
+}
+
+/**
+ * `tab authorise <service_id> --denom <d> --max <amount> --expiry <date|duration>`
+ * and `tab authorise --revoke <service_id> --denom <d>`, signed with the agent key.
+ *
+ * Before signing it reads and prints what bounds the authorisation: the
+ * owner's cap on this agent, the person's credit limit and headroom, and the
+ * authorisation in force. A maximum above the cap is refused here, since the
+ * book could never honour it. `--dry-run` stops after printing.
+ */
+async function commandAuthorise(flags: Flags, options: CliOptions): Promise<number> {
+  const io = options.io ?? processIo;
+  const settings = await settingsFor(flags, options);
+  const context = createChainContext({
+    settings,
+    ...(options.chain === undefined ? {} : { chain: options.chain }),
+    ...(options.signingFor === undefined ? {} : { signingFor: options.signingFor }),
+  });
+  const revoking = flags.values["revoke"];
+  const serviceId = revoking ?? flags.positional[1];
+  if (serviceId === undefined) {
+    io.err(`tab authorise: name the service, for example: ${CLI_NAME} authorise tab.explain --denom umec --max 10000000 --expiry 30d`);
+    return 1;
+  }
+  const denom = flags.values["denom"] ?? settings.network.assets[0]?.denom ?? "umec";
+  const json = flags.booleans.has("json");
+  const say = (line: string): void => {
+    if (!json) io.err(line);
+  };
+  const agent = await context.agent();
+  if (!agent.ok || agent.value === undefined) {
+    io.err(`tab authorise: ${agent.ok ? "no agent key is configured; set TAB_AGENT_MNEMONIC_FILE" : agent.error.message}`);
+    return 1;
+  }
+  const chain = await context.chain();
+  const book = await context.book();
+  const registry = context.contract("registry");
+  if (!chain.ok || !book.ok || !registry.ok) {
+    io.err(`tab authorise: ${!chain.ok ? chain.error.message : !book.ok ? book.error.message : !registry.ok ? registry.error.message : ""}`);
+    return 1;
+  }
+  const plan = await readAuthorisationBounds({ chain: chain.value, book: book.value, registry: registry.value }, agent.value, serviceId, denom);
+  if (!plan.ok) {
+    io.err(`tab authorise: ${plan.error.code}: ${plan.error.message}`);
+    return 1;
+  }
+  const p = plan.value;
+  say("");
+  say(`Agent        ${p.agent} (ME ID ${p.did})`);
+  say(`Service      ${p.serviceId} in ${p.denom}`);
+  say(`Owner's cap  ${p.cap.max} (spent ${p.cap.spent})`);
+  say(`Credit limit ${p.limit} (headroom ${p.headroom})`);
+  say(
+    p.existing === undefined
+      ? "In force     no authorisation"
+      : `In force     up to ${p.existing.max} (billed ${p.existing.spent}) until ${new Date(p.existing.expiry * 1000).toISOString()}`,
+  );
+  for (const note of p.notes) say(`Note         ${note}`);
+
+  const signer = async () => {
+    const built = await authoriseSigner(context);
+    if (!built.ok) io.err(`tab authorise: ${built.error.code}: ${built.error.message}`);
+    return built;
+  };
+  const report = (result: Record<string, unknown>): number => {
+    if (json) io.out(JSON.stringify(result, (_key, value) => (typeof value === "bigint" ? value.toString(10) : value), 2));
+    return 0;
+  };
+  const bounds = { cap: p.cap, limit: p.limit, headroom: p.headroom, existing: p.existing ?? null };
+
+  if (revoking !== undefined) {
+    if (p.existing === undefined) {
+      io.err(`tab authorise: ${p.serviceId} is not authorised in ${p.denom}; nothing to revoke`);
+      return 1;
+    }
+    const built = await signer();
+    if (!built.ok) return 1;
+    const sent = await sendRevokeAuthorisation(built.value, p.serviceId, p.denom);
+    if (!sent.ok) {
+      io.err(`tab authorise: ${sent.error.code}: ${sent.error.message}`);
+      return 1;
+    }
+    say(`Revoked. ${p.serviceId} can no longer bill this agent in ${p.denom}. Transaction ${sent.value.hash}`);
+    return report({ action: "revoked", serviceId: p.serviceId, denom: p.denom, txHash: sent.value.hash, ...bounds });
+  }
+
+  const maxText = flags.values["max"];
+  if (maxText === undefined || !/^[0-9]{1,39}$/.test(maxText)) {
+    io.err(`tab authorise: --max must be a whole number of base units; the owner's cap is ${p.cap.max}`);
+    return 1;
+  }
+  const max = BigInt(maxText);
+  const capped = checkAgainstCap(p, max);
+  if (!capped.ok) {
+    io.err(`tab authorise: ${capped.error.code}: ${capped.error.message}`);
+    return 1;
+  }
+  const expiry = parseExpiry(flags.values["expiry"] ?? DEFAULT_AUTHORISE_EXPIRY, Math.floor((options.now?.() ?? Date.now()) / 1000));
+  if (!expiry.ok) {
+    io.err(`tab authorise: ${expiry.error.message}`);
+    return 1;
+  }
+  say(`Authorise    up to ${max} until ${new Date(expiry.value * 1000).toISOString()}`);
+  if (max > p.limit && p.limit > 0n) say(`Note         the maximum is above the person's credit limit; calls beyond the limit answer 402`);
+  if (flags.booleans.has("dry-run")) {
+    say("Dry run. Nothing was signed.");
+    return report({ action: "dry_run", serviceId: p.serviceId, denom: p.denom, max, expiry: expiry.value, ...bounds });
+  }
+  const built = await signer();
+  if (!built.ok) return 1;
+  const sent = await sendAuthorise(built.value, p.serviceId, p.denom, max, expiry.value);
+  if (!sent.ok) {
+    io.err(`tab authorise: ${sent.error.code}: ${sent.error.message}`);
+    return 1;
+  }
+  say(`Authorised. Transaction ${sent.value.hash}`);
+  return report({ action: "authorised", serviceId: p.serviceId, denom: p.denom, max, expiry: expiry.value, txHash: sent.value.hash, ...bounds });
+}
+
+// ---------------------------------------------------------------- entry
+
+/** Runs one invocation and answers a process exit code. Never throws. */
+export async function runCli(argv: readonly string[], options: CliOptions = {}): Promise<number> {
+  const io = options.io ?? processIo;
+  const parsed = parseFlags(argv);
+  if (!parsed.ok) {
+    io.err(`tab: ${parsed.error.message}`);
+    return 1;
+  }
+  const flags = parsed.value;
+  const command = flags.positional[0];
+
+  if (flags.booleans.has("version")) {
+    io.out(TAB_MCP_SERVER_INFO.version);
+    return 0;
+  }
+  if (command === undefined || flags.booleans.has("help") || command === "help") {
+    io.err(HELP);
+    return command === undefined || command === "help" || flags.booleans.has("help") ? 0 : 1;
+  }
+
+  try {
+    switch (command) {
+      case "mcp":
+        return await commandMcp(flags, options);
+      case "connect":
+        return await commandConnect(flags, options);
+      case "doctor":
+        return await commandDoctor(flags, options);
+      case "status":
+        return await commandStatus(flags, options);
+      case "settle":
+        return await commandSettle(flags, options);
+      case "key":
+        return await commandKey(flags, options);
+      case "agent":
+        return await commandAgent(flags, options);
+      case "authorise":
+        return await commandAuthorise(flags, options);
+      case "delegate":
+        return await runDelegate(flags, await delegateOptions(flags, options));
+      default:
+        io.err(`tab: \`${command}\` is not a command. Run \`${CLI_NAME} help\` for the list.`);
+        return 1;
+    }
+  } catch (error) {
+    // The commands are written not to reach here. A bug that does should still
+    // leave a message and an exit code rather than an unhandled rejection.
+    io.err(`tab: ${command} failed unexpectedly: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+}
