@@ -1,0 +1,156 @@
+/**
+ * The agent's own `authorise` and `revoke_authorisation` on tab-book: which
+ * services may bill it, in which denom, up to how much, until when.
+ *
+ * A service the agent never authorised cannot record a delivery against it
+ * (reject codes 17 to 19), so this is a setup step the agent takes once per
+ * service, signed with its own key. It is not an MCP tool: a model never
+ * widens what may bill its person. `tab authorise` sends it.
+ *
+ * {@link planAuthorisation} reads, before anything is signed, what bounds the
+ * authorisation: the owner's cap on this agent in the denom (an authorisation
+ * above it could never be used, so it is refused here), the person's credit
+ * limit and headroom, the service's registration, and any authorisation in
+ * force. {@link authoriseFix} is the exact command line a refusal points to.
+ */
+
+import { isNotFound, type MeChainClient, type TabBook, type TabBookContractTypes, type TabRegistryContractTypes } from "@tabai/chain";
+import { isDenom, isServiceId, ok, type Result } from "@tabai/shared";
+
+import { fail } from "../errors.js";
+import type { ChainContext, McpSigning } from "./chain-context.js";
+
+/** How long an authorisation lasts when nothing else is said. */
+export const DEFAULT_AUTHORISE_EXPIRY = "30d";
+
+/**
+ * Reads an expiry: a duration from now (`90m`, `12h`, `30d`, `2w`, `3600s`),
+ * a date or date-time (`2026-12-31`, `2026-12-31T18:00:00Z`), or Unix seconds.
+ * Answers Unix seconds, which must lie in the future.
+ */
+export function parseExpiry(text: string, nowSeconds: number): Result<number> {
+  const value = text.trim();
+  const duration = /^(\d{1,6})([smhdw])$/.exec(value);
+  let at: number | undefined;
+  if (duration !== null) {
+    const unit = { s: 1, m: 60, h: 3_600, d: 86_400, w: 604_800 }[duration[2] as "s" | "m" | "h" | "d" | "w"];
+    at = nowSeconds + Number(duration[1]) * unit;
+  } else if (/^\d{9,12}$/.test(value)) {
+    at = Number(value);
+  } else if (/^\d{4}-\d{2}-\d{2}([T ][\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(value)) {
+    const millis = Date.parse(value.length === 10 ? `${value}T23:59:59Z` : value);
+    if (Number.isFinite(millis)) at = Math.floor(millis / 1000);
+  }
+  if (at === undefined) {
+    return fail("VALIDATION", "EXPIRY_INVALID", `"${text}" is not an expiry; use a duration such as 30d or 12h, a date such as 2026-12-31, or Unix seconds`);
+  }
+  if (at <= nowSeconds) return fail("VALIDATION", "EXPIRY_PAST", "the expiry must be in the future");
+  return ok(at);
+}
+
+/** The command line that authorises `serviceId` up to `max` in `denom`. */
+export function authoriseFix(serviceId: string, denom: string, max: bigint | string, expiry: string = DEFAULT_AUTHORISE_EXPIRY): string {
+  return `tab authorise ${serviceId} --denom ${denom} --max ${max.toString()} --expiry ${expiry}`;
+}
+
+/** Everything that bounds one authorisation, read before it is signed. */
+export interface AuthorisationPlan {
+  readonly agent: string;
+  readonly did: string;
+  readonly serviceId: string;
+  readonly denom: string;
+  /** The owner's cap on this agent in the denom, and what it has spent. */
+  readonly cap: { readonly max: bigint; readonly spent: bigint };
+  /** The person's credit limit and headroom in the denom, as the book reports them now. */
+  readonly limit: bigint;
+  readonly headroom: bigint;
+  /** The authorisation in force for this service and denom, if any. */
+  readonly existing: TabBookContractTypes.AuthorisationInfo | undefined;
+  /** Things worth saying that do not stop the authorisation. */
+  readonly notes: readonly string[];
+}
+
+/** The live reads behind a plan. */
+export interface AuthoriseReads {
+  readonly chain: Pick<MeChainClient, "smartQuery">;
+  readonly book: Pick<TabBook, "address" | "agent" | "headroom">;
+  readonly registry: string;
+}
+
+/** Reads what bounds an authorisation of `serviceId` in `denom` for `agent`. */
+export async function readAuthorisationBounds(reads: AuthoriseReads, agent: string, serviceId: string, denom: string): Promise<Result<AuthorisationPlan>> {
+  if (!isServiceId(serviceId)) return fail("VALIDATION", "SERVICE_ID_INVALID", `${serviceId} is not a service id`);
+  if (!isDenom(denom)) return fail("VALIDATION", "DENOM_INVALID", `${denom} is not a denom`);
+  const info = await reads.book.agent(agent);
+  if (!info.ok) return info;
+  if (info.value === null) {
+    return fail("NOT_FOUND", "AGENT_NOT_REGISTERED", `${agent} is not an agent on tab-book; its owner adds it first (tab agent new prints what they paste)`);
+  }
+  if (info.value.revoked) return fail("AUTHORISATION", "AGENT_REVOKED", "this agent key was revoked by its owner; a new key is a new agent");
+  const capEntry = info.value.caps.find((cap) => cap.denom === denom);
+  if (capEntry === undefined) {
+    return fail("AUTHORISATION", "CAP_MISSING", `the owner gave this agent no cap in ${denom}, so no service can bill it in ${denom}; the owner sets one in the Tab app`);
+  }
+  const service = await reads.chain.smartQuery<TabRegistryContractTypes.ServiceResponse>(reads.registry, { service: { service_id: serviceId } });
+  if (!service.ok) {
+    return isNotFound(service.error) ? fail("NOT_FOUND", "SERVICE_UNKNOWN", `${serviceId} is not registered on tab-registry`) : service;
+  }
+  if (!service.value.service.collections.some((collection) => collection.denom === denom)) {
+    return fail("VALIDATION", "DENOM_NOT_ACCEPTED", `${serviceId} does not accept ${denom}`);
+  }
+  const headroom = await reads.book.headroom(info.value.did, denom);
+  if (!headroom.ok) return headroom;
+  const auths = await reads.chain.smartQuery<TabBookContractTypes.AuthorisationsResponse>(reads.book.address, { authorisations: { agent, limit: 100 } });
+  if (!auths.ok) return auths;
+  const existing = auths.value.authorisations.find((auth) => auth.service_id === serviceId && auth.denom === denom);
+  const notes: string[] = [];
+  if (headroom.value.delinquent) notes.push("the person is delinquent: nothing is served on credit until the overdue delivery is settled");
+  if (BigInt(headroom.value.limit) === 0n) notes.push(`the person's credit limit in ${denom} is 0, so calls will be refused with a 402 (prepay still works)`);
+  return ok({
+    agent,
+    did: info.value.did,
+    serviceId,
+    denom,
+    cap: { max: BigInt(capEntry.max_spend), spent: BigInt(capEntry.spent) },
+    limit: BigInt(headroom.value.limit),
+    headroom: BigInt(headroom.value.headroom),
+    existing,
+    notes,
+  });
+}
+
+/** Refuses an authorisation the owner's cap could never honour. */
+export function checkAgainstCap(plan: AuthorisationPlan, max: bigint): Result<void> {
+  if (max <= 0n) return fail("VALIDATION", "MAX_INVALID", "the maximum must be above zero; to stop a service billing, use --revoke");
+  if (max > plan.cap.max) {
+    return fail(
+      "LIMIT",
+      "AUTHORISE_ABOVE_CAP",
+      `${max} ${plan.denom} is above the owner's cap of ${plan.cap.max} on this agent; authorise at most ${plan.cap.max}, or ask the owner to raise the cap`,
+      { details: { capBaseUnits: plan.cap.max.toString(10), askedBaseUnits: max.toString(10) } },
+    );
+  }
+  if (plan.existing !== undefined && max < BigInt(plan.existing.spent)) {
+    return fail("VALIDATION", "MAX_BELOW_SPENT", `${plan.serviceId} has already billed ${plan.existing.spent} ${plan.denom} under this authorisation; the maximum is cumulative, so it must be at least that`);
+  }
+  return ok(undefined);
+}
+
+/** The Agent's signing client and the book address, for one authorise or revoke. */
+export async function authoriseSigner(context: ChainContext): Promise<Result<{ readonly signing: McpSigning; readonly book: string }>> {
+  const book = context.contract("book");
+  if (!book.ok) return book;
+  const signing = await context.signing();
+  if (!signing.ok) return signing;
+  return ok({ signing: signing.value, book: book.value });
+}
+
+/** Sends `authorise{service_id, denom, max, expiry}` with the Agent's key. */
+export async function sendAuthorise(signer: { readonly signing: McpSigning; readonly book: string }, serviceId: string, denom: string, max: bigint, expiry: number) {
+  return signer.signing.executeContract(signer.book, { authorise: { service_id: serviceId, denom, max: max.toString(10), expiry } });
+}
+
+/** Sends `revoke_authorisation{service_id, denom}` with the Agent's key. */
+export async function sendRevokeAuthorisation(signer: { readonly signing: McpSigning; readonly book: string }, serviceId: string, denom: string) {
+  return signer.signing.executeContract(signer.book, { revoke_authorisation: { service_id: serviceId, denom } });
+}
