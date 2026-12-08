@@ -1,0 +1,75 @@
+{
+  "about": "Tab's own paid services. The gateway serves them at /<serviceId>/meter/<tool> and proxies each to its port; the deploy step (deploy/services.mjs) registers each service id with these prices (base units of denom, so 1000000 umec is 0.01 MEC) and windows. The registry is the price authority once registered. Every chain-reading tool takes \"network\": \"testnet\" or \"mainnet\" (default: the network the service runs on).",
+  "denom": "umec",
+  "settlementWindowSecs": 300,
+  "disputeWindowSecs": 240,
+  "services": [
+    {
+      "serviceId": "tab.explain",
+      "name": "Transaction explainer",
+      "description": "Plain-language explanations of ME Network transactions: what each message does, who receives what, the ME ID status of the people involved, the fee and how ME Network split it, and, before signing, whether the chain would refuse it. Optional checked AI summary.",
+      "port": 44011,
+      "tools": [
+        {
+          "tool": "explain.tx",
+          "unitPrice": "1000000",
+          "description": "Send {\"hash\": \"<64 hex>\", \"network\"?: \"testnet\"|\"mainnet\", \"summary\"?: true}; get every message explained, the transfers made, the people's ME ID status, the fee split and the error if it failed."
+        },
+        {
+          "tool": "explain.msgs",
+          "unitPrice": "1000000",
+          "description": "Send {\"messages\": [{\"@type\": \"/cosmos.bank.v1beta1.MsgSend\", ...}], \"signer\"?: \"me1...\", \"network\"?, \"summary\"?: true} (chain JSON or cosmjs {typeUrl, value}); get each message explained before signing and a verdict: refused (with the reasons the chain would give), caution or ok."
+        }
+      ]
+    },
+    {
+      "serviceId": "tab.watch",
+      "name": "Transaction and bridge watcher",
+      "description": "Where a transaction, an address or a bridge transfer stands on ME Network, read live: pending, completed or failed with block, fee and events; an address's balances and latest activity; and transfers over ME Network's bridge to and from BNB Smart Chain and Tron.",
+      "port": 44012,
+      "tools": [
+        {
+          "tool": "watch.tx",
+          "unitPrice": "500000",
+          "description": "Send {\"hash\": \"<64 hex>\", \"network\"?}; get pending (mempool), completed or failed with height, time, confirmations, fee, gas, actions and key events, or not_found."
+        },
+        {
+          "tool": "watch.address",
+          "unitPrice": "500000",
+          "description": "Send {\"address\": \"me1...\", \"limit\"?: 1-20, \"network\"?}; get balances and the latest transactions sent and received, one line each."
+        },
+        {
+          "tool": "watch.bridge",
+          "unitPrice": "1000000",
+          "description": "Send {\"hash\": \"<ME tx that bridged out>\"} or {\"chain\": \"bsc\"|\"tron\", \"outgoingTxId\": \"881\"} for an outbound transfer (waiting for a batch, batched, or executed on the other chain), or {\"receiver\": \"me1...\"} for deposits into ME Network (minted, or reported and not minted yet); add \"network\": \"mainnet\" for the live bridge."
+        }
+      ]
+    },
+    {
+      "serviceId": "tab.demo.c",
+      "name": "ME ID check",
+      "description": "Whether an me1 address is a verified human on ME Network, with KYC level, region and the tier Tab gives it, read live from the chain's ME ID module. Never names or personal data.",
+      "port": 44013,
+      "tools": [
+        {
+          "tool": "meid.lookup",
+          "unitPrice": "2000000",
+          "description": "Send {\"address\": \"me1...\"} or {\"addresses\": [up to 20]}, \"network\"?; get verified, KYC level, region and Tab tier for each."
+        }
+      ]
+    },
+    {
+      "serviceId": "tab.grants",
+      "name": "Authorisation reviewer",
+      "description": "Every standing permission an address has given or holds on ME Network: authz grants, fee allowances and, for a Tab agent key, the services it lets bill it, each explained in plain words with its limit, expiry and risk.",
+      "port": 44015,
+      "tools": [
+        {
+          "tool": "grants.review",
+          "unitPrice": "1000000",
+          "description": "Send {\"address\": \"me1...\", \"network\"?}; get each authz grant and fee allowance given and held (who, what it allows, limit, expiry, risk) and any Tab authorisations of an agent key."
+        }
+      ]
+    }
+  ]
+}
