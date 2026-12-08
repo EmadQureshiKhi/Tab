@@ -1,0 +1,25 @@
+{
+  "name": "@tabai/services",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tab's own paid services (transaction explainer, transaction and bridge watcher, ME ID check, authorisation reviewer), each billed per call through the metering gateway.",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "test": "tsc -b && node --test test/*.test.mjs",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.20.0",
+    "@hono/node-server": "2.1.1",
+    "@tabai/chain": "workspace:*",
+    "@tabai/explain": "workspace:*",
+    "@tabai/shared": "workspace:*",
+    "hono": "4.13.13"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1"
+  }
+}

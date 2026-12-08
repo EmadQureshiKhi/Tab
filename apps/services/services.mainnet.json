@@ -1,0 +1,62 @@
+{
+  "about": "Tab's paid services as the mainnet launch registers them on me-chain (deploy/lib/mainnet-batches.mjs): tab.explain, tab.watch and tab.grants at the umec prices of services.json, with 48-hour settlement and dispute windows (deploy/lib/params.mjs MAINNET); the launch also registers uusdt prices of a tenth of these. The hosted mainnet gateway (tab-gateway-mainnet) meters them in umec through GATEWAY_SERVICES_FILE. The registry is the price authority once registered.",
+  "denom": "umec",
+  "settlementWindowSecs": 172800,
+  "disputeWindowSecs": 172800,
+  "services": [
+    {
+      "serviceId": "tab.explain",
+      "name": "Transaction explainer",
+      "description": "Plain-language explanations of ME Network transactions: what each message does, who receives what, the ME ID status of the people involved, the fee and how ME Network split it, and, before signing, whether the chain would refuse it. Optional checked AI summary.",
+      "port": 44011,
+      "tools": [
+        {
+          "tool": "explain.tx",
+          "unitPrice": "1000000",
+          "description": "Send {\"hash\": \"<64 hex>\", \"network\"?: \"testnet\"|\"mainnet\", \"summary\"?: true}; get every message explained, the transfers made, the people's ME ID status, the fee split and the error if it failed."
+        },
+        {
+          "tool": "explain.msgs",
+          "unitPrice": "1000000",
+          "description": "Send {\"messages\": [{\"@type\": \"/cosmos.bank.v1beta1.MsgSend\", ...}], \"signer\"?: \"me1...\", \"network\"?, \"summary\"?: true} (chain JSON or cosmjs {typeUrl, value}); get each message explained before signing and a verdict: refused (with the reasons the chain would give), caution or ok."
+        }
+      ]
+    },
+    {
+      "serviceId": "tab.watch",
+      "name": "Transaction and bridge watcher",
+      "description": "Where a transaction, an address or a bridge transfer stands on ME Network, read live: pending, completed or failed with block, fee and events; an address's balances and latest activity; and transfers over ME Network's bridge to and from BNB Smart Chain and Tron.",
+      "port": 44012,
+      "tools": [
+        {
+          "tool": "watch.tx",
+          "unitPrice": "500000",
+          "description": "Send {\"hash\": \"<64 hex>\", \"network\"?}; get pending (mempool), completed or failed with height, time, confirmations, fee, gas, actions and key events, or not_found."
+        },
+        {
+          "tool": "watch.address",
+          "unitPrice": "500000",
+          "description": "Send {\"address\": \"me1...\", \"limit\"?: 1-20, \"network\"?}; get balances and the latest transactions sent and received, one line each."
+        },
+        {
+          "tool": "watch.bridge",
+          "unitPrice": "1000000",
+          "description": "Send {\"hash\": \"<ME tx that bridged out>\"} or {\"chain\": \"bsc\"|\"tron\", \"outgoingTxId\": \"881\"} for an outbound transfer (waiting for a batch, batched, or executed on the other chain), or {\"receiver\": \"me1...\"} for deposits into ME Network (minted, or reported and not minted yet); add \"network\": \"mainnet\" for the live bridge."
+        }
+      ]
+    },
+    {
+      "serviceId": "tab.grants",
+      "name": "Authorisation reviewer",
+      "description": "Every standing permission an address has given or holds on ME Network: authz grants, fee allowances and, for a Tab agent key, the services it lets bill it, each explained in plain words with its limit, expiry and risk.",
+      "port": 44015,
+      "tools": [
+        {
+          "tool": "grants.review",
+          "unitPrice": "1000000",
+          "description": "Send {\"address\": \"me1...\", \"network\"?}; get each authz grant and fee allowance given and held (who, what it allows, limit, expiry, risk) and any Tab authorisations of an agent key."
+        }
+      ]
+    }
+  ]
+}
