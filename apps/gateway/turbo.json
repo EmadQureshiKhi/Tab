@@ -1,0 +1,8 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/services/services.json", "$TURBO_ROOT$/scripts/demo-agent-steps.mjs"]
+    }
+  }
+}
