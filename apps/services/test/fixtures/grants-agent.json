@@ -1,0 +1,104 @@
+{
+ "about": "Chain answers recorded read-only for tab.grants grants.review; replayed by the services tests.",
+ "request": {
+  "address": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n"
+ },
+ "answers": {
+  "/cosmos/authz/v1beta1/grants/grantee/me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n?pagination.limit=100": {
+   "status": 200,
+   "body": {
+    "grants": [],
+    "pagination": {
+     "next_key": null,
+     "total": "0"
+    }
+   }
+  },
+  "/cosmos/authz/v1beta1/grants/granter/me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n?pagination.limit=100": {
+   "status": 200,
+   "body": {
+    "grants": [],
+    "pagination": {
+     "next_key": null,
+     "total": "0"
+    }
+   }
+  },
+  "/cosmos/feegrant/v1beta1/issued/me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n?pagination.limit=100": {
+   "status": 200,
+   "body": {
+    "allowances": [],
+    "pagination": {
+     "next_key": null,
+     "total": "0"
+    }
+   }
+  },
+  "/cosmos/feegrant/v1beta1/allowances/me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n?pagination.limit=100": {
+   "status": 200,
+   "body": {
+    "allowances": [],
+    "pagination": {
+     "next_key": null,
+     "total": "0"
+    }
+   }
+  },
+  "/cosmwasm/wasm/v1/contract/me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq/smart/eyJhZ2VudCI6eyJhZ2VudCI6Im1lMTVtcTkyamZxYTJkMGdwNTc4YWVkMndwanJkcG53MDA2cTRjbDduIn19": {
+   "status": 200,
+   "body": {
+    "data": {
+     "agent": {
+      "address": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n",
+      "did": "2612138641529",
+      "pubkey": "A9Bbt//Iz/d3ZFXQjqM2I72ejsM9xrbPIgBOx8kIPzNm",
+      "label": "e2e a1",
+      "caps": [
+       {
+        "denom": "umec",
+        "max_spend": "100000000",
+        "spent": "86500000"
+       }
+      ],
+      "expiry": 1797750419,
+      "revoked": false,
+      "added_at": 1797145624
+     }
+    }
+   }
+  },
+  "/cosmwasm/wasm/v1/contract/me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq/smart/eyJhdXRob3Jpc2F0aW9ucyI6eyJhZ2VudCI6Im1lMTVtcTkyamZxYTJkMGdwNTc4YWVkMndwanJkcG53MDA2cTRjbDduIiwic3RhcnRfYWZ0ZXIiOm51bGwsImxpbWl0IjozMH19": {
+   "status": 200,
+   "body": {
+    "data": {
+     "authorisations": [
+      {
+       "agent": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n",
+       "service_id": "tab.demo.a",
+       "denom": "umec",
+       "max": "100000000",
+       "spent": "24000000",
+       "expiry": 1797750498
+      },
+      {
+       "agent": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n",
+       "service_id": "tab.demo.b",
+       "denom": "umec",
+       "max": "100000000",
+       "spent": "42500000",
+       "expiry": 1797750498
+      },
+      {
+       "agent": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n",
+       "service_id": "tab.demo.c",
+       "denom": "umec",
+       "max": "100000000",
+       "spent": "20000000",
+       "expiry": 1797750498
+      }
+     ]
+    }
+   }
+  }
+ }
+}

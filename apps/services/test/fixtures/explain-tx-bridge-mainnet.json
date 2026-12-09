@@ -1,0 +1,630 @@
+{
+ "about": "Chain answers recorded read-only for tab.explain explain.tx; replayed by the services tests.",
+ "request": {
+  "hash": "2ECC273D00E0DD01F8024A52E2B4186F698419C5D629CCFBC1F163DBCC1EC4FD",
+  "network": "mainnet"
+ },
+ "answers": {
+  "/cosmos/tx/v1beta1/txs/2ECC273D00E0DD01F8024A52E2B4186F698419C5D629CCFBC1F163DBCC1EC4FD": {
+   "status": 200,
+   "body": {
+    "tx": {
+     "body": {
+      "messages": [
+       {
+        "@type": "/metaearth.gravity.v1.MsgSendToExternal",
+        "sender": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+        "dest": "0x0A61BEd9c506EBf7fEA2e157113bf5ac3d67b200",
+        "amount": {
+         "denom": "uusdt",
+         "amount": "10382165"
+        },
+        "bridge_fee": {
+         "denom": "uusdt",
+         "amount": "17834"
+        },
+        "chain_name": "bsc"
+       }
+      ],
+      "memo": "",
+      "timeout_height": "0",
+      "extension_options": [],
+      "non_critical_extension_options": []
+     },
+     "auth_info": {
+      "signer_infos": [
+       {
+        "public_key": {
+         "@type": "/cosmos.crypto.secp256k1.PubKey",
+         "key": "AoFfIGXXPMmVg3o53N1tjnWE/vgD45xRZIFBGdE1MGGv"
+        },
+        "mode_info": {
+         "single": {
+          "mode": "SIGN_MODE_DIRECT"
+         }
+        },
+        "sequence": "239"
+       }
+      ],
+      "fee": {
+       "amount": [
+        {
+         "denom": "umec",
+         "amount": "10000"
+        }
+       ],
+       "gas_limit": "500000",
+       "payer": "",
+       "granter": ""
+      },
+      "tip": null
+     },
+     "signatures": [
+      "xNc1F967H4zBJP8USNrN4oDqP/seJHiCF88FeRltuCtmGlp7nJom641O1VF7FiBGsKu3FZKGZfgr34N0Q0xGKQ=="
+     ]
+    },
+    "tx_response": {
+     "height": "16545421",
+     "txhash": "2ECC273D00E0DD01F8024A52E2B4186F698419C5D629CCFBC1F163DBCC1EC4FD",
+     "codespace": "",
+     "code": 0,
+     "data": "12360A2F2F6D65746165617274682E677261766974792E76312E4D736753656E64546F45787465726E616C526573706F6E7365120308F106",
+     "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToExternal\"},{\"key\":\"sender\",\"value\":\"me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5\"},{\"key\":\"amount\",\"value\":\"10399999uusdt\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"10399999uusdt\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"sender\",\"value\":\"me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5\"},{\"key\":\"amount\",\"value\":\"10399999uusdt\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"sender\",\"value\":\"me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"10399999uusdt\"}]},{\"type\":\"burn\",\"attributes\":[{\"key\":\"burner\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"10399999uusdt\"}]},{\"type\":\"send_to_external\",\"attributes\":[{\"key\":\"module\",\"value\":\"bsc\"},{\"key\":\"outgoing_tx_id\",\"value\":\"881\"},{\"key\":\"sender\",\"value\":\"me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5\"},{\"key\":\"receiver\",\"value\":\"0x0A61BEd9c506EBf7fEA2e157113bf5ac3d67b200\"},{\"key\":\"amount\",\"value\":\"10382165uusdt\"},{\"key\":\"bridge_fee\",\"value\":\"17834uusdt\"}]}]}]",
+     "logs": [
+      {
+       "msg_index": 0,
+       "log": "",
+       "events": [
+        {
+         "type": "message",
+         "attributes": [
+          {
+           "key": "action",
+           "value": "/metaearth.gravity.v1.MsgSendToExternal"
+          },
+          {
+           "key": "sender",
+           "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5"
+          }
+         ]
+        },
+        {
+         "type": "coin_spent",
+         "attributes": [
+          {
+           "key": "spender",
+           "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5"
+          },
+          {
+           "key": "amount",
+           "value": "10399999uusdt"
+          }
+         ]
+        },
+        {
+         "type": "coin_received",
+         "attributes": [
+          {
+           "key": "receiver",
+           "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+          },
+          {
+           "key": "amount",
+           "value": "10399999uusdt"
+          }
+         ]
+        },
+        {
+         "type": "transfer",
+         "attributes": [
+          {
+           "key": "recipient",
+           "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+          },
+          {
+           "key": "sender",
+           "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5"
+          },
+          {
+           "key": "amount",
+           "value": "10399999uusdt"
+          }
+         ]
+        },
+        {
+         "type": "message",
+         "attributes": [
+          {
+           "key": "sender",
+           "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5"
+          }
+         ]
+        },
+        {
+         "type": "coin_spent",
+         "attributes": [
+          {
+           "key": "spender",
+           "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+          },
+          {
+           "key": "amount",
+           "value": "10399999uusdt"
+          }
+         ]
+        },
+        {
+         "type": "burn",
+         "attributes": [
+          {
+           "key": "burner",
+           "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+          },
+          {
+           "key": "amount",
+           "value": "10399999uusdt"
+          }
+         ]
+        },
+        {
+         "type": "send_to_external",
+         "attributes": [
+          {
+           "key": "module",
+           "value": "bsc"
+          },
+          {
+           "key": "outgoing_tx_id",
+           "value": "881"
+          },
+          {
+           "key": "sender",
+           "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5"
+          },
+          {
+           "key": "receiver",
+           "value": "0x0A61BEd9c506EBf7fEA2e157113bf5ac3d67b200"
+          },
+          {
+           "key": "amount",
+           "value": "10382165uusdt"
+          },
+          {
+           "key": "bridge_fee",
+           "value": "17834uusdt"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "info": "",
+     "gas_wanted": "500000",
+     "gas_used": "120282",
+     "tx": {
+      "@type": "/cosmos.tx.v1beta1.Tx",
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToExternal",
+         "sender": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+         "dest": "0x0A61BEd9c506EBf7fEA2e157113bf5ac3d67b200",
+         "amount": {
+          "denom": "uusdt",
+          "amount": "10382165"
+         },
+         "bridge_fee": {
+          "denom": "uusdt",
+          "amount": "17834"
+         },
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/cosmos.crypto.secp256k1.PubKey",
+          "key": "AoFfIGXXPMmVg3o53N1tjnWE/vgD45xRZIFBGdE1MGGv"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "239"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "10000"
+         }
+        ],
+        "gas_limit": "500000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "xNc1F967H4zBJP8USNrN4oDqP/seJHiCF88FeRltuCtmGlp7nJom641O1VF7FiBGsKu3FZKGZfgr34N0Q0xGKQ=="
+      ]
+     },
+     "timestamp": "2026-12-14T04:16:03Z",
+     "events": [
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "10000umec",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "me15fujdfshk8uyf9dp4m26lt94w8mef3jhu0w5hn",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1000umec",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "me15fujdfshk8uyf9dp4m26lt94w8mef3jhu0w5hn",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "1000umec",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "me19tlw2fucy3e9cjex8du5trj2cwdsv3jshynurm",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2000umec",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "me19tlw2fucy3e9cjex8du5trj2cwdsv3jshynurm",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "2000umec",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "me1jrkxf9xjuzrudcywl0kwxp5q5qxy43yejrddke",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "7000umec",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "me1jrkxf9xjuzrudcywl0kwxp5q5qxy43yejrddke",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "7000umec",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "fee_to_receivers",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+         "index": true
+        },
+        {
+         "key": "dev_operator",
+         "value": "me15fujdfshk8uyf9dp4m26lt94w8mef3jhu0w5hn",
+         "index": true
+        },
+        {
+         "key": "dev_operator_amount",
+         "value": "1000umec",
+         "index": true
+        },
+        {
+         "key": "kyc_region_owner",
+         "value": "me19tlw2fucy3e9cjex8du5trj2cwdsv3jshynurm",
+         "index": true
+        },
+        {
+         "key": "kyc_region_owner_amount",
+         "value": "2000umec",
+         "index": true
+        },
+        {
+         "key": "global_dao_fee_pool",
+         "value": "me1jrkxf9xjuzrudcywl0kwxp5q5qxy43yejrddke",
+         "index": true
+        },
+        {
+         "key": "global_dao_fee_pool_amount",
+         "value": "7000umec",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "tx",
+       "attributes": [
+        {
+         "key": "fee",
+         "value": "10000umec",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "tx",
+       "attributes": [
+        {
+         "key": "acc_seq",
+         "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5/239",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "tx",
+       "attributes": [
+        {
+         "key": "signature",
+         "value": "xNc1F967H4zBJP8USNrN4oDqP/seJHiCF88FeRltuCtmGlp7nJom641O1VF7FiBGsKu3FZKGZfgr34N0Q0xGKQ==",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/metaearth.gravity.v1.MsgSendToExternal",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "10399999uusdt",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_received",
+       "attributes": [
+        {
+         "key": "receiver",
+         "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "10399999uusdt",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "transfer",
+       "attributes": [
+        {
+         "key": "recipient",
+         "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "10399999uusdt",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "sender",
+         "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "coin_spent",
+       "attributes": [
+        {
+         "key": "spender",
+         "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "10399999uusdt",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "burn",
+       "attributes": [
+        {
+         "key": "burner",
+         "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "10399999uusdt",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "send_to_external",
+       "attributes": [
+        {
+         "key": "module",
+         "value": "bsc",
+         "index": true
+        },
+        {
+         "key": "outgoing_tx_id",
+         "value": "881",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+         "index": true
+        },
+        {
+         "key": "receiver",
+         "value": "0x0A61BEd9c506EBf7fEA2e157113bf5ac3d67b200",
+         "index": true
+        },
+        {
+         "key": "amount",
+         "value": "10382165uusdt",
+         "index": true
+        },
+        {
+         "key": "bridge_fee",
+         "value": "17834uusdt",
+         "index": true
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "/metaearth/did/did?address=me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5": {
+   "status": 200,
+   "body": {
+    "info": {
+     "did": "2502197704634",
+     "address": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+     "pubkey": "",
+     "status": "DID_STATUS_ACTIVE",
+     "regionId": "me_earth",
+     "kycLevel": "KYC_LEVEL_TWO",
+     "sub_account": ""
+    }
+   }
+  },
+  "/metaearth/did/did?address=me15fujdfshk8uyf9dp4m26lt94w8mef3jhu0w5hn": {
+   "status": 500,
+   "body": {
+    "code": 2,
+    "message": "codespace did code 111: DID not found",
+    "details": []
+   }
+  },
+  "/metaearth/did/did?address=me19tlw2fucy3e9cjex8du5trj2cwdsv3jshynurm": {
+   "status": 500,
+   "body": {
+    "code": 2,
+    "message": "codespace did code 111: DID not found",
+    "details": []
+   }
+  },
+  "/metaearth/did/did?address=me1jrkxf9xjuzrudcywl0kwxp5q5qxy43yejrddke": {
+   "status": 500,
+   "body": {
+    "code": 2,
+    "message": "codespace did code 111: DID not found",
+    "details": []
+   }
+  }
+ }
+}

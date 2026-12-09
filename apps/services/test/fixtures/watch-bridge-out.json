@@ -1,0 +1,824 @@
+{
+ "about": "Chain answers recorded read-only for tab.watch watch.bridge; replayed by the services tests.",
+ "request": {
+  "network": "mainnet",
+  "chain": "bsc",
+  "outgoingTxId": "881"
+ },
+ "answers": {
+  "/tx_search?query=%22send_to_external.outgoing_tx_id%3D'881'%20AND%20send_to_external.module%3D'bsc'%22&per_page=%225%22&page=%221%22&order_by=%22desc%22": {
+   "status": 200,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": -1,
+    "result": {
+     "txs": [
+      {
+       "hash": "2ECC273D00E0DD01F8024A52E2B4186F698419C5D629CCFBC1F163DBCC1EC4FD",
+       "height": "16545421",
+       "index": 0,
+       "tx_result": {
+        "code": 0,
+        "data": "EjYKLy9tZXRhZWFydGguZ3Jhdml0eS52MS5Nc2dTZW5kVG9FeHRlcm5hbFJlc3BvbnNlEgMI8QY=",
+        "log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToExternal\"},{\"key\":\"sender\",\"value\":\"me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5\"},{\"key\":\"amount\",\"value\":\"10399999uusdt\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"10399999uusdt\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"sender\",\"value\":\"me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5\"},{\"key\":\"amount\",\"value\":\"10399999uusdt\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"sender\",\"value\":\"me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"10399999uusdt\"}]},{\"type\":\"burn\",\"attributes\":[{\"key\":\"burner\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"10399999uusdt\"}]},{\"type\":\"send_to_external\",\"attributes\":[{\"key\":\"module\",\"value\":\"bsc\"},{\"key\":\"outgoing_tx_id\",\"value\":\"881\"},{\"key\":\"sender\",\"value\":\"me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5\"},{\"key\":\"receiver\",\"value\":\"0x0A61BEd9c506EBf7fEA2e157113bf5ac3d67b200\"},{\"key\":\"amount\",\"value\":\"10382165uusdt\"},{\"key\":\"bridge_fee\",\"value\":\"17834uusdt\"}]}]}]",
+        "info": "",
+        "gas_wanted": "500000",
+        "gas_used": "120282",
+        "events": [
+         {
+          "type": "coin_spent",
+          "attributes": [
+           {
+            "key": "spender",
+            "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "10000umec",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "sender",
+            "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me15fujdfshk8uyf9dp4m26lt94w8mef3jhu0w5hn",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "1000umec",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "transfer",
+          "attributes": [
+           {
+            "key": "recipient",
+            "value": "me15fujdfshk8uyf9dp4m26lt94w8mef3jhu0w5hn",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "1000umec",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me19tlw2fucy3e9cjex8du5trj2cwdsv3jshynurm",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "2000umec",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "transfer",
+          "attributes": [
+           {
+            "key": "recipient",
+            "value": "me19tlw2fucy3e9cjex8du5trj2cwdsv3jshynurm",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "2000umec",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me1jrkxf9xjuzrudcywl0kwxp5q5qxy43yejrddke",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "7000umec",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "transfer",
+          "attributes": [
+           {
+            "key": "recipient",
+            "value": "me1jrkxf9xjuzrudcywl0kwxp5q5qxy43yejrddke",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "7000umec",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "fee_to_receivers",
+          "attributes": [
+           {
+            "key": "sender",
+            "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+            "index": true
+           },
+           {
+            "key": "dev_operator",
+            "value": "me15fujdfshk8uyf9dp4m26lt94w8mef3jhu0w5hn",
+            "index": true
+           },
+           {
+            "key": "dev_operator_amount",
+            "value": "1000umec",
+            "index": true
+           },
+           {
+            "key": "kyc_region_owner",
+            "value": "me19tlw2fucy3e9cjex8du5trj2cwdsv3jshynurm",
+            "index": true
+           },
+           {
+            "key": "kyc_region_owner_amount",
+            "value": "2000umec",
+            "index": true
+           },
+           {
+            "key": "global_dao_fee_pool",
+            "value": "me1jrkxf9xjuzrudcywl0kwxp5q5qxy43yejrddke",
+            "index": true
+           },
+           {
+            "key": "global_dao_fee_pool_amount",
+            "value": "7000umec",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "tx",
+          "attributes": [
+           {
+            "key": "fee",
+            "value": "10000umec",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "tx",
+          "attributes": [
+           {
+            "key": "acc_seq",
+            "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5/239",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "tx",
+          "attributes": [
+           {
+            "key": "signature",
+            "value": "xNc1F967H4zBJP8USNrN4oDqP/seJHiCF88FeRltuCtmGlp7nJom641O1VF7FiBGsKu3FZKGZfgr34N0Q0xGKQ==",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToExternal",
+            "index": true
+           },
+           {
+            "key": "sender",
+            "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "coin_spent",
+          "attributes": [
+           {
+            "key": "spender",
+            "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "10399999uusdt",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "10399999uusdt",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "transfer",
+          "attributes": [
+           {
+            "key": "recipient",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+            "index": true
+           },
+           {
+            "key": "sender",
+            "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "10399999uusdt",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "sender",
+            "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "coin_spent",
+          "attributes": [
+           {
+            "key": "spender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "10399999uusdt",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "burn",
+          "attributes": [
+           {
+            "key": "burner",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "10399999uusdt",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "send_to_external",
+          "attributes": [
+           {
+            "key": "module",
+            "value": "bsc",
+            "index": true
+           },
+           {
+            "key": "outgoing_tx_id",
+            "value": "881",
+            "index": true
+           },
+           {
+            "key": "sender",
+            "value": "me1ng4xh5sqs2gh7zu34xl3wxy57s2r7cd5cje2c5",
+            "index": true
+           },
+           {
+            "key": "receiver",
+            "value": "0x0A61BEd9c506EBf7fEA2e157113bf5ac3d67b200",
+            "index": true
+           },
+           {
+            "key": "amount",
+            "value": "10382165uusdt",
+            "index": true
+           },
+           {
+            "key": "bridge_fee",
+            "value": "17834uusdt",
+            "index": true
+           }
+          ]
+         }
+        ],
+        "codespace": ""
+       },
+       "tx": "Cq0BCqoBCicvbWV0YWVhcnRoLmdyYXZpdHkudjEuTXNnU2VuZFRvRXh0ZXJuYWwSfwopbWUxbmc0eGg1c3FzMmdoN3p1MzR4bDN3eHk1N3MycjdjZDVjamUyYzUSKjB4MEE2MUJFZDljNTA2RUJmN2ZFQTJlMTU3MTEzYmY1YWMzZDY3YjIwMBoRCgV1dXNkdBIIMTAzODIxNjUiDgoFdXVzZHQSBTE3ODM0KgNic2MSaApRCkYKHy9jb3Ntb3MuY3J5cHRvLnNlY3AyNTZrMS5QdWJLZXkSIwohAoFfIGXXPMmVg3o53N1tjnWE/vgD45xRZIFBGdE1MGGvEgQKAggBGO8BEhMKDQoEdW1lYxIFMTAwMDAQoMIeGkDE1zUX3rsfjMEk/xRI2s3igOo/+x4keIIXzwV5GW24K2YaWnucmibrjU7VUXsWIEawq7cVkoZl+Cvfg3RDTEYp"
+      }
+     ],
+     "total_count": "1"
+    }
+   }
+  },
+  "/gravity/v1/unbatched_txs?chain_name=bsc": {
+   "status": 200,
+   "body": {
+    "txs": [],
+    "pagination": {
+     "next_key": null,
+     "total": "0"
+    }
+   }
+  },
+  "/tx_search?query=%22outgoing_batch.outgoing_tx_ids%20CONTAINS%20'881'%20AND%20outgoing_batch.module%3D'bsc'%22&per_page=%2220%22&page=%221%22&order_by=%22desc%22": {
+   "status": 200,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": -1,
+    "result": {
+     "txs": [
+      {
+       "hash": "0A456EB11A7D3CDC95840BC38EE9CAC133761E2B72AD1533190857B155673380",
+       "height": "16545423",
+       "index": 1,
+       "tx_result": {
+        "code": 0,
+        "data": "EjQKLS9tZXRhZWFydGguZ3Jhdml0eS52MS5Nc2dSZXF1ZXN0QmF0Y2hSZXNwb25zZRIDCOcG",
+        "log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgRequestBatch\"},{\"key\":\"sender\",\"value\":\"me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv\"}]},{\"type\":\"outgoing_batch\",\"attributes\":[{\"key\":\"module\",\"value\":\"bsc\"},{\"key\":\"batch_nonce\",\"value\":\"871\"},{\"key\":\"outgoing_tx_ids\",\"value\":\"881\"},{\"key\":\"outgoing_batch_timeout\",\"value\":\"140030164\"},{\"key\":\"token_contract\",\"value\":\"0x55d398326f99059fF775485246999027B3197955\"}]}]}]",
+        "info": "",
+        "gas_wanted": "1000000",
+        "gas_used": "91239",
+        "events": [
+         {
+          "type": "tx",
+          "attributes": [
+           {
+            "key": "acc_seq",
+            "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv/2165",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "tx",
+          "attributes": [
+           {
+            "key": "signature",
+            "value": "N/BTctnqmuD7H7WOdsFRNfELNcaUupGReOG8mInpSbEJPOpr0XbMnNZV26RTFBfroGji52YIL8y2PqB4fenSkgA=",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgRequestBatch",
+            "index": true
+           },
+           {
+            "key": "sender",
+            "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "outgoing_batch",
+          "attributes": [
+           {
+            "key": "module",
+            "value": "bsc",
+            "index": true
+           },
+           {
+            "key": "batch_nonce",
+            "value": "871",
+            "index": true
+           },
+           {
+            "key": "outgoing_tx_ids",
+            "value": "881",
+            "index": true
+           },
+           {
+            "key": "outgoing_batch_timeout",
+            "value": "140030164",
+            "index": true
+           },
+           {
+            "key": "token_contract",
+            "value": "0x55d398326f99059fF775485246999027B3197955",
+            "index": true
+           }
+          ]
+         }
+        ],
+        "codespace": ""
+       },
+       "tx": "CrUBCrIBCiUvbWV0YWVhcnRoLmdyYXZpdHkudjEuTXNnUmVxdWVzdEJhdGNoEogBCiltZTFtOXh4MmNtZzk2OHd6ejZmcDl6bW4ycHdqczBwNnJhdzZleTVudhIFdXVzZHQaETE2MDU1MjgwMDAwMDAwMDAwIioweDNhOWI5MUUyMWIzNzI4MkVFRUNmMmI5ZUQxN0FGRTVGNkQ4NzE1MDEqA2JzYzIQMzIxMTA1NjAwMDAwMDAwMBJxCloKTwooL2V0aGVybWludC5jcnlwdG8udjEuZXRoc2VjcDI1NmsxLlB1YktleRIjCiECwVMMKdHJllJbMj663f3tSxzI+L1qXclvjpir5f3AZmsSBAoCCAEY9RASEwoNCgR1bWVjEgUyMDAwMBDAhD0aQTfwU3LZ6prg+x+1jnbBUTXxCzXGlLqRkXjhvJiJ6UmxCTzqa9F2zJzWVdukUxQX66Bo4udmCC/Mtj6geH3p0pIA"
+      }
+     ],
+     "total_count": "1"
+    }
+   }
+  },
+  "/gravity/v1/projected_batch_timeout_height?chain_name=bsc": {
+   "status": 200,
+   "body": {
+    "timeout_height": "140093064",
+    "projectedCurrentExternalHeight": "139286664"
+   }
+  },
+  "/gravity/v1/outgoing_tx_batches?chain_name=bsc": {
+   "status": 200,
+   "body": {
+    "batches": [],
+    "pagination": {
+     "next_key": null,
+     "total": "0"
+    }
+   }
+  },
+  "/tx_search?query=%22contract_event_claim.claim_type%3D'CLAIM_TYPE_SEND_TO_EXTERNAL'%20AND%20contract_event_claim.module%3D'bsc'%20AND%20tx.height%3E%3D16545423%22&per_page=%2230%22&page=%221%22&order_by=%22asc%22": {
+   "status": 200,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": -1,
+    "result": {
+     "txs": [
+      {
+       "hash": "7C6CCF585F4B5584D443F71985DEE3131CA54CFEEB6B31329DB4DBBA9ACC471D",
+       "height": "16545429",
+       "index": 3,
+       "tx_result": {
+        "code": 0,
+        "data": "EjYKNC9tZXRhZWFydGguZ3Jhdml0eS52MS5Nc2dTZW5kVG9FeHRlcm5hbENsYWltUmVzcG9uc2U=",
+        "log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToExternalClaim\"},{\"key\":\"sender\",\"value\":\"me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv\"}]},{\"type\":\"contract_event_claim\",\"attributes\":[{\"key\":\"module\",\"value\":\"bsc\"},{\"key\":\"claim_type\",\"value\":\"CLAIM_TYPE_SEND_TO_EXTERNAL\"},{\"key\":\"event_nonce\",\"value\":\"1107\"},{\"key\":\"claim_hash\",\"value\":\"a3e5446d128343facf18136c3db079009bcf78305020cc8f56c15bac31e00f50\"},{\"key\":\"block_height\",\"value\":\"139232303\"},{\"key\":\"state_success\",\"value\":\"true\"}]}]}]",
+        "info": "",
+        "gas_wanted": "1000000",
+        "gas_used": "59695",
+        "events": [
+         {
+          "type": "tx",
+          "attributes": [
+           {
+            "key": "acc_seq",
+            "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv/2167",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "tx",
+          "attributes": [
+           {
+            "key": "signature",
+            "value": "p0NDxokO4mBJmzlcZ1kbhZ6cAYUD7cNWG8y1hMvn3VARoKByZeiZfwo/Iq5/0PTyaOaa/1IkbHau1tSsTdGyegA=",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToExternalClaim",
+            "index": true
+           },
+           {
+            "key": "sender",
+            "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+            "index": true
+           }
+          ]
+         },
+         {
+          "type": "contract_event_claim",
+          "attributes": [
+           {
+            "key": "module",
+            "value": "bsc",
+            "index": true
+           },
+           {
+            "key": "claim_type",
+            "value": "CLAIM_TYPE_SEND_TO_EXTERNAL",
+            "index": true
+           },
+           {
+            "key": "event_nonce",
+            "value": "1107",
+            "index": true
+           },
+           {
+            "key": "claim_hash",
+            "value": "a3e5446d128343facf18136c3db079009bcf78305020cc8f56c15bac31e00f50",
+            "index": true
+           },
+           {
+            "key": "block_height",
+            "value": "139232303",
+            "index": true
+           },
+           {
+            "key": "state_success",
+            "value": "true",
+            "index": true
+           }
+          ]
+         }
+        ],
+        "codespace": ""
+       },
+       "tx": "CpoBCpcBCiwvbWV0YWVhcnRoLmdyYXZpdHkudjEuTXNnU2VuZFRvRXh0ZXJuYWxDbGFpbRJnCNMIEK+IskIY5wYiKjB4NTVkMzk4MzI2Zjk5MDU5ZkY3NzU0ODUyNDY5OTkwMjdCMzE5Nzk1NSopbWUxbTl4eDJjbWc5Njh3eno2ZnA5em1uMnB3anMwcDZyYXc2ZXk1bnYyA2JzYxJxCloKTwooL2V0aGVybWludC5jcnlwdG8udjEuZXRoc2VjcDI1NmsxLlB1YktleRIjCiECwVMMKdHJllJbMj663f3tSxzI+L1qXclvjpir5f3AZmsSBAoCCAEY9xASEwoNCgR1bWVjEgUyMDAwMBDAhD0aQadDQ8aJDuJgSZs5XGdZG4WenAGFA+3DVhvMtYTL591QEaCgcmXomX8KPyKuf9D08mjmmv9SJGx2rtbUrE3RsnoA"
+      }
+     ],
+     "total_count": "1"
+    }
+   }
+  },
+  "/cosmos/tx/v1beta1/txs/7C6CCF585F4B5584D443F71985DEE3131CA54CFEEB6B31329DB4DBBA9ACC471D": {
+   "status": 200,
+   "body": {
+    "tx": {
+     "body": {
+      "messages": [
+       {
+        "@type": "/metaearth.gravity.v1.MsgSendToExternalClaim",
+        "event_nonce": "1107",
+        "block_height": "139232303",
+        "batch_nonce": "871",
+        "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+        "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+        "chain_name": "bsc"
+       }
+      ],
+      "memo": "",
+      "timeout_height": "0",
+      "extension_options": [],
+      "non_critical_extension_options": []
+     },
+     "auth_info": {
+      "signer_infos": [
+       {
+        "public_key": {
+         "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+         "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+        },
+        "mode_info": {
+         "single": {
+          "mode": "SIGN_MODE_DIRECT"
+         }
+        },
+        "sequence": "2167"
+       }
+      ],
+      "fee": {
+       "amount": [
+        {
+         "denom": "umec",
+         "amount": "20000"
+        }
+       ],
+       "gas_limit": "1000000",
+       "payer": "",
+       "granter": ""
+      },
+      "tip": null
+     },
+     "signatures": [
+      "p0NDxokO4mBJmzlcZ1kbhZ6cAYUD7cNWG8y1hMvn3VARoKByZeiZfwo/Iq5/0PTyaOaa/1IkbHau1tSsTdGyegA="
+     ]
+    },
+    "tx_response": {
+     "height": "16545429",
+     "txhash": "7C6CCF585F4B5584D443F71985DEE3131CA54CFEEB6B31329DB4DBBA9ACC471D",
+     "codespace": "",
+     "code": 0,
+     "data": "12360A342F6D65746165617274682E677261766974792E76312E4D736753656E64546F45787465726E616C436C61696D526573706F6E7365",
+     "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToExternalClaim\"},{\"key\":\"sender\",\"value\":\"me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv\"}]},{\"type\":\"contract_event_claim\",\"attributes\":[{\"key\":\"module\",\"value\":\"bsc\"},{\"key\":\"claim_type\",\"value\":\"CLAIM_TYPE_SEND_TO_EXTERNAL\"},{\"key\":\"event_nonce\",\"value\":\"1107\"},{\"key\":\"claim_hash\",\"value\":\"a3e5446d128343facf18136c3db079009bcf78305020cc8f56c15bac31e00f50\"},{\"key\":\"block_height\",\"value\":\"139232303\"},{\"key\":\"state_success\",\"value\":\"true\"}]}]}]",
+     "logs": [
+      {
+       "msg_index": 0,
+       "log": "",
+       "events": [
+        {
+         "type": "message",
+         "attributes": [
+          {
+           "key": "action",
+           "value": "/metaearth.gravity.v1.MsgSendToExternalClaim"
+          },
+          {
+           "key": "sender",
+           "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv"
+          }
+         ]
+        },
+        {
+         "type": "contract_event_claim",
+         "attributes": [
+          {
+           "key": "module",
+           "value": "bsc"
+          },
+          {
+           "key": "claim_type",
+           "value": "CLAIM_TYPE_SEND_TO_EXTERNAL"
+          },
+          {
+           "key": "event_nonce",
+           "value": "1107"
+          },
+          {
+           "key": "claim_hash",
+           "value": "a3e5446d128343facf18136c3db079009bcf78305020cc8f56c15bac31e00f50"
+          },
+          {
+           "key": "block_height",
+           "value": "139232303"
+          },
+          {
+           "key": "state_success",
+           "value": "true"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "info": "",
+     "gas_wanted": "1000000",
+     "gas_used": "59695",
+     "tx": {
+      "@type": "/cosmos.tx.v1beta1.Tx",
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToExternalClaim",
+         "event_nonce": "1107",
+         "block_height": "139232303",
+         "batch_nonce": "871",
+         "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+         "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+          "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "2167"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "20000"
+         }
+        ],
+        "gas_limit": "1000000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "p0NDxokO4mBJmzlcZ1kbhZ6cAYUD7cNWG8y1hMvn3VARoKByZeiZfwo/Iq5/0PTyaOaa/1IkbHau1tSsTdGyegA="
+      ]
+     },
+     "timestamp": "2026-12-14T04:16:43Z",
+     "events": [
+      {
+       "type": "tx",
+       "attributes": [
+        {
+         "key": "acc_seq",
+         "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv/2167",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "tx",
+       "attributes": [
+        {
+         "key": "signature",
+         "value": "p0NDxokO4mBJmzlcZ1kbhZ6cAYUD7cNWG8y1hMvn3VARoKByZeiZfwo/Iq5/0PTyaOaa/1IkbHau1tSsTdGyegA=",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "message",
+       "attributes": [
+        {
+         "key": "action",
+         "value": "/metaearth.gravity.v1.MsgSendToExternalClaim",
+         "index": true
+        },
+        {
+         "key": "sender",
+         "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+         "index": true
+        }
+       ]
+      },
+      {
+       "type": "contract_event_claim",
+       "attributes": [
+        {
+         "key": "module",
+         "value": "bsc",
+         "index": true
+        },
+        {
+         "key": "claim_type",
+         "value": "CLAIM_TYPE_SEND_TO_EXTERNAL",
+         "index": true
+        },
+        {
+         "key": "event_nonce",
+         "value": "1107",
+         "index": true
+        },
+        {
+         "key": "claim_hash",
+         "value": "a3e5446d128343facf18136c3db079009bcf78305020cc8f56c15bac31e00f50",
+         "index": true
+        },
+        {
+         "key": "block_height",
+         "value": "139232303",
+         "index": true
+        },
+        {
+         "key": "state_success",
+         "value": "true",
+         "index": true
+        }
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}
