@@ -1,0 +1,28 @@
+{
+  "name": "@tabai/indexer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Indexed read API over Tab's contracts on ME Network, with a credit limit served only where the chain agrees at the same height.",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -b tsconfig.json tsconfig.test.json",
+    "typecheck": "tsc -b tsconfig.json tsconfig.test.json",
+    "test": "tsc -b tsconfig.json tsconfig.test.json && node --import tsx --test --test-concurrency=1 test/*.test.ts",
+    "test:live": "TAB_LIVE_TESTNET=1 node --import tsx --test test/live/*.test.ts",
+    "start": "node dist/main.js",
+    "index:once": "node --import tsx src/main.ts --once",
+    "db:apply": "node --import tsx src/migrate.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.1",
+    "@tabai/chain": "workspace:*",
+    "@tabai/shared": "workspace:*",
+    "hono": "4.13.13",
+    "postgres": "3.4.9"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "tsx": "4.23.15"
+  }
+}
