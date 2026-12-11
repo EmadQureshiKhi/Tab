@@ -1,0 +1,26 @@
+{
+  "name": "@tabai/keeper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The permissionless keeper for Tab: marks overdue tabs, resolves expired disputes, pays approved rounds, closes rounds, refreshes limits and runs the Tab Vault's open tasks, simulating everything before it sends.",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -b tsconfig.json tsconfig.test.json",
+    "typecheck": "tsc -b tsconfig.json tsconfig.test.json",
+    "test": "tsc -b tsconfig.json tsconfig.test.json && node --import tsx --test test/*.test.ts",
+    "once": "node --import tsx src/main.ts --once",
+    "serve": "node --import tsx src/main.ts",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.1",
+    "@tabai/chain": "workspace:*",
+    "@tabai/shared": "workspace:*",
+    "hono": "4.13.13"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "tsx": "4.23.15"
+  }
+}
