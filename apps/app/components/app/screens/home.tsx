@@ -1,0 +1,226 @@
+"use client";
+
+/**
+ * Owner home: tier, credit limit and headroom per denom, open tabs per
+ * service, agents, and a delinquency banner whose one tap settles exactly the
+ * amount that clears it.
+ */
+
+import type { MeIdLookup } from "@tabai/chain";
+
+import { identityCard } from "../../../src/identity";
+import { loadOwnerHome, openTabsOf, settleAllPlan, type DelinquentFix, type OwnerHome, type SettleAllPlan } from "../../../src/screens/owner";
+import { CreditGauge } from "../../custom-ui/credit-gauge";
+import { assetUnitFor } from "../../custom-ui/format";
+import { Button } from "../../ui/button";
+import { useApp, type Loadable } from "../app-state";
+import { ActionButton, Address, Amount, amountText, EmptyLine, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge } from "../kit";
+import { OwnerGate, useQuery } from "../owner-gate";
+import { useRead } from "../use-read";
+
+export interface HomeViewProps {
+  readonly networkName: string;
+  readonly identity: Loadable<MeIdLookup>;
+  readonly frozen: boolean;
+  readonly home: Loadable<OwnerHome>;
+  /** The owner's ME ID, which the batch names. */
+  readonly did?: string | undefined;
+  readonly nowSeconds: number | undefined;
+  readonly onFix: (fix: DelinquentFix) => void;
+  readonly onSettleAll: (plan: SettleAllPlan) => void;
+  readonly onUnfreeze: () => void;
+  readonly onRetry: () => void;
+}
+
+export function HomeView(props: HomeViewProps) {
+  const { home, identity } = props;
+  const card = identity.state === "ready" ? identityCard(identity.value) : undefined;
+  return (
+    <section className="flex flex-col gap-6">
+      <ScreenHeader
+        eyebrow={props.networkName}
+        title="Home"
+        actions={
+          <Button asChild variant="customTallPrimary" size="sm">
+            <a href="/agents/new" className="no-underline">
+              Add an agent
+            </a>
+          </Button>
+        }
+      >
+        {card === undefined ? "Your credit, your tabs and your agents." : card.headline}
+      </ScreenHeader>
+
+      {props.frozen ? (
+        <Notice tone="danger" title="Your agents are frozen" action={<ActionButton size="sm" variant="outline" onClick={props.onUnfreeze}>Unfreeze</ActionButton>}>
+          No agent of yours can be charged until you unfreeze. Your guardian can freeze, but only you can unfreeze.
+        </Notice>
+      ) : null}
+
+      {home.state === "idle" || home.state === "loading" ? (
+        <Loading what="your credit, tabs and agents" />
+      ) : home.state === "error" ? (
+        <ReadError what="your home" message={home.message} onRetry={props.onRetry} />
+      ) : (
+        <>
+          {home.value.delinquent.map((fix) => (
+            <Notice
+              key={`${fix.tab.service_id}-${fix.tab.denom}`}
+              tone="danger"
+              title="Credit is blocked for every agent you run"
+              action={
+                <ActionButton size="sm" variant="danger" onClick={() => props.onFix(fix)} testId="fix-delinquency">
+                  Settle {amountText(fix.due.due, fix.tab.denom)}
+                </ActionButton>
+              }
+            >
+              Delivery {fix.seq} on your tab with {fix.tab.service_id} passed its settlement window unpaid. Settling{" "}
+              {amountText(fix.due.due, fix.tab.denom)} through it clears the block at once.
+            </Notice>
+          ))}
+
+          <div className={home.value.credit.length > 1 ? "grid gap-4 md:grid-cols-2" : "grid gap-4"}>
+            {home.value.credit.map((entry) => (
+              <div key={entry.denom} className="flex flex-col gap-2">
+                <CreditGauge
+                  asset={assetUnitFor(entry.denom)}
+                  creditLimitBaseUnits={BigInt(entry.headroom.limit)}
+                  openAmountBaseUnits={BigInt(entry.headroom.open)}
+                  headroomBaseUnits={BigInt(entry.headroom.headroom)}
+                  delinquent={entry.headroom.delinquent}
+                />
+                <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <StateBadge tone={entry.limit.tier === "credit" ? "settled" : entry.limit.tier === "verified" ? "pending" : "danger"}>
+                    {entry.limit.tier === "credit" ? "Tier 2" : entry.limit.tier === "verified" ? "Tier 1" : "Tier 0"}
+                  </StateBadge>
+                  {entry.limit.tier === "credit"
+                    ? "The limit starts at a baseline and grows only with on-time settlement with bonded services."
+                    : entry.limit.tier === "verified"
+                      ? "KYC level 1: prepaid calls only. Advanced Verification unlocks credit."
+                      : "No credit: this ME ID is refused for new charges."}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <Panel title="Open tabs" aside={<a className="text-sm text-accent underline-offset-2 hover:underline" href="/charges">All charges</a>}>
+            {(() => {
+              const plan = props.did === undefined ? undefined : settleAllPlan(props.did, home.value.due);
+              if (plan === undefined || plan.items.length < 2) return null;
+              return (
+                <div className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-foreground">
+                    {plan.items.length} tabs have something due: {plan.funds.map((coin) => amountText(coin.amount, coin.denom)).join(" and ")} in all. One transaction pays every
+                    service.
+                  </p>
+                  <ActionButton size="sm" onClick={() => props.onSettleAll(plan)} testId="settle-all">
+                    Settle everything due
+                  </ActionButton>
+                </div>
+              );
+            })()}
+            {openTabsOf(home.value.tabs).length === 0 ? (
+              <EmptyLine>No open tabs. When an agent of yours is served on credit, its tab with that service appears here.</EmptyLine>
+            ) : (
+              <ul className="flex flex-col divide-y divide-border/60">
+                {openTabsOf(home.value.tabs).map((tab) => (
+                  <li key={`${tab.service_id}-${tab.denom}`} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <p className="font-mono text-sm font-medium text-foreground">{tab.service_id}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Deliveries {tab.settled_seq + 1} to {tab.last_seq} unpaid
+                        {tab.delinquent_seq === null || tab.delinquent_seq === undefined ? "" : ", overdue"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Amount base={tab.open} denom={tab.denom} strong />
+                      <Button asChild variant="outline" size="sm">
+                        <a className="no-underline" href={`/settle?service=${encodeURIComponent(tab.service_id)}&denom=${tab.denom}`}>
+                          Settle
+                        </a>
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel title="Agents" aside={<a className="text-sm text-accent underline-offset-2 hover:underline" href="/agents">Manage</a>}>
+            {home.value.agents.length === 0 ? (
+              <EmptyLine>No agents yet. Add the key your agent signs with and give it a spending cap.</EmptyLine>
+            ) : (
+              <ul className="flex flex-col divide-y divide-border/60">
+                {home.value.agents.map((agent) => {
+                  const expired = props.nowSeconds !== undefined && agent.expiry <= props.nowSeconds;
+                  return (
+                    <li key={agent.address} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <a href={`/agents/${agent.address}`} className="flex min-w-0 flex-col gap-0.5 no-underline">
+                        <span className="text-sm font-medium text-foreground">{agent.label === "" ? "Unnamed agent" : agent.label}</span>
+                        <Address address={agent.address} />
+                      </a>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {agent.caps.map((cap) => (
+                          <span key={cap.denom} className="text-xs text-muted-foreground">
+                            <Amount base={cap.spent} denom={cap.denom} /> of <Amount base={cap.max_spend} denom={cap.denom} />
+                          </span>
+                        ))}
+                        <StateBadge tone={agent.revoked ? "danger" : expired ? "muted" : "settled"}>{agent.revoked ? "Revoked" : expired ? "Expired" : "Active"}</StateBadge>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function HomeScreen() {
+  const app = useApp();
+  const query = useQuery();
+  const denoms = app.endpoints.network.assets.map((asset) => asset.denom);
+  return (
+    <OwnerGate title="Home">
+      {(gate) => <HomeLoaded did={gate.did} book={gate.book} frozen={gate.frozen} denoms={denoms} query={query} />}
+    </OwnerGate>
+  );
+}
+
+function HomeLoaded({ did, book, frozen, denoms, query }: { did: string; book: string; frozen: boolean; denoms: string[]; query: ReturnType<typeof useQuery> }) {
+  const app = useApp();
+  const [home, reload] = useRead(true, () => loadOwnerHome(query, book, did, denoms), [did, book, denoms.join(",")]);
+  const nowSeconds = app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000);
+  return (
+    <HomeView
+      networkName={app.networkName}
+      identity={app.identity}
+      frozen={frozen}
+      did={did}
+      home={home}
+      nowSeconds={nowSeconds}
+      onRetry={reload}
+      onUnfreeze={() => void app.sign({ type: "execute", kind: "tab-book", contract: book, msg: { unfreeze: {} }, funds: [], title: "Unfreeze your agents" }).then(() => app.refreshIdentity())}
+      onSettleAll={(plan) =>
+        void app
+          .sign({ type: "execute", kind: "tab-book", contract: book, msg: { settle_batch: { items: plan.items } }, funds: plan.funds, title: "Settle everything due" })
+          .then(reload)
+      }
+      onFix={(fix) =>
+        void app
+          .sign({
+            type: "execute",
+            kind: "tab-book",
+            contract: book,
+            msg: { settle: { did, service_id: fix.tab.service_id, denom: fix.tab.denom, through_seq: fix.seq } },
+            funds: [{ denom: fix.tab.denom, amount: fix.due.due }],
+            title: "Clear the delinquency",
+          })
+          .then(reload)
+      }
+    />
+  );
+}
