@@ -1,0 +1,13 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/contracts/schema/**",
+        "$TURBO_ROOT$/contracts/packages/tab-types/golden/**",
+        "$TURBO_ROOT$/deploy/records/**"
+      ]
+    }
+  }
+}
