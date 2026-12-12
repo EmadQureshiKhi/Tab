@@ -1,0 +1,49 @@
+{
+  "id": "msg_01W8sQk3fJmY2nUeE7r4aXb9",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-opus-5-5",
+  "content": [
+    {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "EuYBCkYIBhgCKkCmQe1Fo3zp7yVq9ZkqUkGq0vW4o2bB8yFhH5nJ0mXo1Zr6R9dT4eYw2s7LcQ8pKjN3fV5gU1aH6bX0zE2cR4oEgzW7kY3pL9mN2vT5qFsaDBo8xH4jR1uV7cM2nE0wIjB3eT9kQ5yL1zP6rA8sD2fG4hJ7kL0nM3oP5qR8sT1uV4wX6yZ9aB2cD5eF7gH0iJ"
+    },
+    {
+      "type": "text",
+      "text": "{\"lines\":[{\"address\":\"me1l0humnt28qy3v6dsqcmeksvxe2faduudsr43ju\",\"amount\":\"10000000\",\"reason\":\"Organiser: planned the December beach clean-up, permits and logistics.\"},{\"address\":\"me17sfe08pvy0put5wfckg5k7luw0rjt777jeurtn\",\"amount\":\"10000000\",\"reason\":\"Organiser: coordinated volunteers and the waste pickup schedule.\"},{\"address\":\"me15a2l5rvth5pcegm62qxyd7mxphvc5qnx6txs2h\",\"amount\":\"25714286\",\"reason\":\"Collected and sorted plastics; returned borrowed tools.\"},{\"address\":\"me1hwervl7yek2dqq8lj3tknxeayecj94klpf7yuw\",\"amount\":\"25714286\",\"reason\":\"Collected and sorted plastics on the north beach.\"},{\"address\":\"me1c4e56acux8zgvlna0myuxjddcm9fslqqh86gld\",\"amount\":\"25714286\",\"reason\":\"Ran the water and first-aid table.\"},{\"address\":\"me1s09ckun8lnqyemxy9vcrm38svdrh5ukysfzxfq\",\"amount\":\"25714286\",\"reason\":\"Repaired the community water point.\"},{\"address\":\"me1yn5k70366vvm6fv3lsdv0e9p3c28496y9rffs5\",\"amount\":\"25714286\",\"reason\":\"Photographed the event for the community report.\"},{\"address\":\"me1dh9rll6pahugsdar6gk28fxwpl36n2np3j2q8f\",\"amount\":\"25714285\",\"reason\":\"Drove the waste to the recycling centre.\"},{\"address\":\"me1tl4cu2hpddnmjks8gln5wf26x0cp6fz0adrtqr\",\"amount\":\"25714285\",\"reason\":\"Wrote the collection summary.\"}]}"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "stop_details": null,
+  "usage": {
+    "input_tokens": 1418,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 1906,
+    "output_tokens_details": {
+      "thinking_tokens": 1312
+    },
+    "server_tool_use": null,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "type": "message",
+        "input_tokens": 1418,
+        "output_tokens": 1906,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 0
+        }
+      }
+    ]
+  }
+}
