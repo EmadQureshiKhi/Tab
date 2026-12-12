@@ -1,0 +1,439 @@
+/**
+ * Explainers for every `tab-registry` execute message. Every service change
+ * waits behind one timelocked queue, so queueing, applying, cancelling and
+ * pruning all describe the same change the same way.
+ *
+ * A change applies only from its `eta` until `eta` plus 7 days; after that it
+ * has expired and anyone may prune it. Applying a change drops every earlier
+ * queued change of the same kind on the same target (one contract for
+ * `migrate`), except `set_prices`. A change curation queued applies only while
+ * its proposer is still curation.
+ */
+
+import { amountOf, durationText, symbolOf, timeText } from "./amounts.js";
+import { fromBase64 } from "./bytes.js";
+import {
+  big,
+  checkAddress,
+  checkDenom,
+  checkPayable,
+  checkServiceId,
+  checkTool,
+  didText,
+  gateMeId,
+  listText,
+  noFunds,
+  plural,
+} from "./checks.js";
+import type { Draft, PersonLine } from "./explanation.js";
+import { CHANGES, decodeVariant, type Change, type ChangeTarget, type RegistryMessages } from "./messages.js";
+import type { RegistryConfig, ServiceInfo } from "./queries.js";
+
+type Explainers<M> = { [K in keyof M]: (d: Draft, m: M[K]) => Promise<void> };
+
+/** Most collection addresses per service. */
+const MAX_COLLECTIONS = 8;
+/** Most price entries in one message. */
+const MAX_PRICES_PER_MESSAGE = 64;
+/** Most Tab contracts the registry lists. */
+const MAX_TAB_CONTRACTS = 16;
+/** Longest timelock. */
+const MAX_TIMELOCK_SECS = 30 * 86_400;
+/** Longest maximum settlement window. */
+const SETTLEMENT_WINDOW_CEILING_SECS = 30 * 86_400;
+/** How long after its `eta` a change may still apply. */
+const APPLY_GRACE_SECS = 7 * 86_400;
+/** Largest migrate message, in bytes. */
+const MAX_MIGRATE_MSG_BYTES = 1_024;
+
+/** The changes only the service owner queues; every other kind is curation's. */
+const OWNER_CHANGES = new Set<Change["kind"]>(["set_prices", "set_collections", "set_windows", "set_operator"]);
+const CONFIG_CHANGES = new Set<Change["kind"]>(["set_timelock", "set_max_settlement_window", "set_curation", "set_tab_contracts", "migrate", "renounce_upgrades"]);
+
+const PAUSE_EFFECT =
+  "A paused service takes no new charges, authorisations or prepaid calls; settling its tabs and withdrawing its Bond still work.";
+
+/** The service a target names, or `null` for the registry config. */
+const targetService = (target: ChangeTarget): string | null => ("service" in target ? target.service.service_id : null);
+
+async function service(d: Draft, serviceId: string): Promise<ServiceInfo | null | undefined> {
+  const billing = await d.read(`service ${serviceId}`, d.queries.billing(serviceId, "umec"));
+  return billing === undefined ? undefined : billing.service;
+}
+
+async function collectionParties(
+  d: Draft,
+  collections: readonly { denom: string; address: string }[],
+  role: string,
+  config: RegistryConfig | undefined,
+): Promise<void> {
+  const tabContracts = new Set([d.scope.contractAddress, ...(config?.tab_contracts ?? [])]);
+  const denoms = new Set<string>();
+  const lines: Promise<PersonLine>[] = [];
+  if (collections.length === 0 || collections.length > MAX_COLLECTIONS) {
+    d.warn("refused", "COLLECTION_COUNT", `A service needs 1 to ${MAX_COLLECTIONS} collection addresses; this message gives ${collections.length}. The contract will refuse it.`);
+  }
+  for (const collection of collections) {
+    checkDenom(d, collection.denom);
+    if (denoms.has(collection.denom)) d.warn("refused", "DUPLICATE_DENOM", `Two collection addresses name ${collection.denom}. The contract will refuse it.`);
+    denoms.add(collection.denom);
+    if (tabContracts.has(collection.address)) {
+      d.warn("refused", "COLLECTION_IS_TAB", `The ${collection.denom} collection address (${collection.address}) is one of Tab's own contracts. The contract will refuse it.`);
+      continue;
+    }
+    if (checkPayable(d, collection.address, `The ${collection.denom} collection address`)) {
+      lines.push(d.party(collection.address, `${role} for ${symbolOf(collection.denom)}`, `Receives every settlement and prepayment in ${symbolOf(collection.denom)}.`));
+    }
+  }
+  await d.addParties(lines);
+}
+
+/** The migrate message as text when it is UTF-8 JSON, else its size. */
+function migrateMsgText(base64: string): string {
+  const bytes = fromBase64(base64) ?? new Uint8Array();
+  let text = "";
+  for (const byte of bytes) text += byte < 0x80 ? String.fromCharCode(byte) : "\uFFFD";
+  try {
+    return JSON.stringify(JSON.parse(text));
+  } catch {
+    return `${bytes.length} bytes that are not JSON`;
+  }
+}
+
+function checkWindows(d: Draft, settlement: number, dispute: number, max: number | undefined): void {
+  if (!(dispute > 0 && dispute <= settlement && (max === undefined || settlement <= max))) {
+    d.warn(
+      "refused",
+      "BAD_WINDOWS",
+      `Windows must satisfy 0 < dispute window <= settlement window${max === undefined ? "" : ` <= ${durationText(max)}`}. The contract will refuse it.`,
+    );
+  }
+  d.fact("Settlement window", durationText(settlement));
+  d.fact("Dispute window", durationText(dispute));
+}
+
+/** Records what a change does and returns it as a phrase that completes "... to ...". */
+async function describeChange(
+  d: Draft,
+  serviceId: string | null,
+  change: Change,
+  current: ServiceInfo | null | undefined,
+  config: RegistryConfig | undefined,
+): Promise<string> {
+  const subject = serviceId ?? "the registry";
+  switch (change.kind) {
+    case "set_prices": {
+      const { prices } = change.value;
+      if (prices.length > MAX_PRICES_PER_MESSAGE) d.warn("refused", "TOO_MANY_PRICES", `A change sets at most ${MAX_PRICES_PER_MESSAGE} prices. The contract will refuse it.`);
+      const before = await Promise.all(
+        prices.map((update) =>
+          serviceId === null
+            ? Promise.resolve(undefined)
+            : d.read(`the current price of ${update.tool}`, d.queries.price(serviceId, update.tool, update.denom)),
+        ),
+      );
+      for (const [index, update] of prices.entries()) {
+        checkTool(d, update.tool);
+        const old = before[index];
+        const was = old === undefined ? "?" : old === null ? "unset" : amountOf(update.denom, old).display;
+        const next = update.unit_price ?? null;
+        if (next !== null && big(next) === 0n) d.warn("refused", "ZERO_PRICE", `The price of ${update.tool} must be above zero. The contract will refuse it.`);
+        d.fact(`${update.tool} in ${symbolOf(update.denom)}`, `${was} -> ${next === null ? "removed" : `${amountOf(update.denom, big(next)).display} per unit`}`);
+      }
+      d.warn("info", "OLD_CLAIMS", "Once a price changes, claims signed at the old price are refused; recorded deliveries keep their price.");
+      return `change ${plural(prices.length, "price", "prices")} of ${subject}`;
+    }
+    case "set_collections": {
+      await collectionParties(d, change.value.collections, "New collection address", config);
+      if (current != null) d.fact("Current collection addresses", current.collections.map((item) => `${item.denom}: ${item.address}`).join("; "));
+      return `replace the collection addresses of ${subject}`;
+    }
+    case "set_windows": {
+      checkWindows(d, change.value.settlement_window_secs, change.value.dispute_window_secs, config?.max_settlement_window_secs);
+      if (current != null) {
+        d.fact("Current windows", `settlement ${durationText(current.settlement_window_secs)}, dispute ${durationText(current.dispute_window_secs)}`);
+      }
+      return `set the settlement window of ${subject} to ${durationText(change.value.settlement_window_secs)} and its dispute window to ${durationText(change.value.dispute_window_secs)}`;
+    }
+    case "set_operator": {
+      if (checkAddress(d, change.value.operator, "The operator")) {
+        await d.addParties([d.party(change.value.operator, "New operator", "Records deliveries and answers disputes.")]);
+      }
+      if (current != null) d.fact("Current operator", current.operator);
+      return `make ${change.value.operator} the operator of ${subject}`;
+    }
+    case "set_tier":
+      d.fact("Meant for the service of", didText(change.value.owner_did));
+      if (current != null) {
+        d.fact("Current tier", current.tier);
+        if (current.owner_did !== change.value.owner_did) {
+          d.warn("refused", "OWNER_DID_MISMATCH", `${subject} was registered by ${didText(current.owner_did)}, not ${didText(change.value.owner_did)}. The contract will refuse it.`);
+        }
+      }
+      return `make ${subject} ${change.value.tier}`;
+    case "set_paused":
+      if (current != null) d.fact("Paused now", current.paused ? "yes" : "no");
+      d.warn("info", "PAUSE_EFFECT", PAUSE_EFFECT);
+      return `${change.value.paused ? "pause" : "resume"} ${subject}`;
+    case "set_timelock":
+      if (change.value.timelock_secs < 1 || change.value.timelock_secs > MAX_TIMELOCK_SECS) {
+        d.warn("refused", "BAD_TIMELOCK", `The timelock must be 1 second to ${durationText(MAX_TIMELOCK_SECS)}. The contract will refuse it.`);
+      }
+      return `set the registry timelock to ${durationText(change.value.timelock_secs)}`;
+    case "set_max_settlement_window":
+      if (change.value.max_settlement_window_secs < 1 || change.value.max_settlement_window_secs > SETTLEMENT_WINDOW_CEILING_SECS) {
+        d.warn("refused", "BAD_MAX_WINDOW", `The longest settlement window must be 1 second to ${durationText(SETTLEMENT_WINDOW_CEILING_SECS)}. The contract will refuse it.`);
+      }
+      return `set the longest settlement window a service may choose to ${durationText(change.value.max_settlement_window_secs)}`;
+    case "set_tab_contracts": {
+      const { contracts } = change.value;
+      if (contracts.length > MAX_TAB_CONTRACTS) d.warn("refused", "TOO_MANY_CONTRACTS", `The registry lists at most ${MAX_TAB_CONTRACTS} Tab contracts. The contract will refuse it.`);
+      if (new Set(contracts).size !== contracts.length) d.warn("refused", "DUPLICATE_CONTRACT", "A contract is listed twice. The contract will refuse it.");
+      for (const contract of contracts) {
+        checkAddress(d, contract, "A listed contract");
+        if (contract === d.scope.contractAddress) d.warn("refused", "LISTS_REGISTRY", "The registry may not list itself. The contract will refuse it.");
+      }
+      d.fact("New Tab contracts", contracts.length === 0 ? "none" : contracts.join(", "));
+      if (config !== undefined) d.fact("Current Tab contracts", config.tab_contracts.length === 0 ? "none" : config.tab_contracts.join(", "));
+      d.warn("caution", "MIGRATION_SCOPE", "The listed contracts are the ones the registry may migrate, and no service may collect payments at them.");
+      return `set the Tab contracts the registry looks after to ${plural(contracts.length, "contract", "contracts")}`;
+    }
+    case "migrate": {
+      const { contract, new_code_id, msg } = change.value;
+      const known = contract === d.scope.contractAddress || (config?.tab_contracts ?? []).includes(contract);
+      if (config !== undefined && !known) {
+        d.warn("refused", "NOT_A_TAB_CONTRACT", `${contract} is neither the registry nor a listed Tab contract. The contract will refuse it.`);
+      }
+      if ((fromBase64(msg)?.length ?? 0) > MAX_MIGRATE_MSG_BYTES) d.warn("refused", "MIGRATE_MSG_TOO_LARGE", `The migrate message is larger than ${MAX_MIGRATE_MSG_BYTES} bytes. The contract will refuse it.`);
+      if (config?.upgrades_renounced === true) {
+        d.warn("refused", "UPGRADES_RENOUNCED", "Upgrades were renounced for good: no Tab contract can be migrated. The contract will refuse it.");
+      }
+      d.fact("Contract", contract === d.scope.contractAddress ? `${contract} (the registry itself)` : contract);
+      d.fact("New code id", String(new_code_id));
+      d.fact("Migrate message", migrateMsgText(msg));
+      d.warn("danger", "CODE_REPLACED", "This replaces the contract's code; check the new code id against the published build checksums.");
+      return `migrate ${contract === d.scope.contractAddress ? "the registry itself" : contract} to code id ${new_code_id}`;
+    }
+    case "renounce_upgrades":
+      if (config?.upgrades_renounced === true) {
+        d.warn("refused", "UPGRADES_RENOUNCED", "Upgrades were already renounced. The contract will refuse it.");
+      }
+      d.fact("Contracts made immutable", config === undefined ? "every listed Tab contract and the registry" : [...config.tab_contracts, `${d.scope.contractAddress} (the registry)`].join(", "));
+      d.warn(
+        "danger",
+        "IMMUTABLE",
+        "This clears the wasm admin of every Tab contract and of the registry, for good: no contract can ever be migrated again, to fix a bug or otherwise. Every exit keeps working.",
+      );
+      return "renounce upgrades of every Tab contract for good";
+    case "set_curation":
+      if (checkAddress(d, change.value.curation, "The new curation address")) {
+        await d.addParties([d.party(change.value.curation, "New curation", "Rules disputes, sets tiers and changes Tab's settings.")]);
+      }
+      d.warn("danger", "CURATION_HANDOVER", "This hands curation of Tab's registry to another address.");
+      return `hand curation of the registry to ${change.value.curation}`;
+  }
+}
+
+/** Reads a queued change and decodes its target and change; `undefined` after a warning. */
+async function queued(
+  d: Draft,
+  changeId: number,
+): Promise<{ serviceId: string | null; change: Change; eta: number; expiresAt: number; proposer: string } | undefined> {
+  const pending = await d.read(`queued change ${changeId}`, d.queries.pendingChangeOrNone(changeId));
+  if (pending === undefined) return undefined;
+  if (pending === null) {
+    d.warn(
+      "refused",
+      "CHANGE_UNKNOWN",
+      `There is no queued change ${changeId}: it was never queued, or it was already applied, cancelled or pruned after expiring. The contract will refuse it.`,
+    );
+    return undefined;
+  }
+  const decoded = decodeVariant(CHANGES, pending.change, "a change the registry takes");
+  const target = pending.target as Record<string, unknown> | null;
+  const serviceTarget = target !== null && typeof target === "object" ? (target["service"] as Record<string, unknown> | undefined) : undefined;
+  const serviceId = typeof serviceTarget?.["service_id"] === "string" ? serviceTarget["service_id"] : null;
+  if (!decoded.ok) {
+    d.complete = false;
+    d.warn("caution", "UNKNOWN_CHANGE", `Queued change ${changeId} is of a kind Tab cannot describe (${decoded.reason}). Check it before signing.`);
+    return undefined;
+  }
+  d.fact("Queued by", pending.proposer);
+  d.fact("Applies from", timeText(pending.eta));
+  d.fact("Expires at", timeText(pending.expires_at));
+  return {
+    serviceId,
+    change: { kind: decoded.variant, value: decoded.value } as Change,
+    eta: pending.eta,
+    expiresAt: pending.expires_at,
+    proposer: pending.proposer,
+  };
+}
+
+/** What applying a change does to earlier queued changes of its kind. */
+function supersedeNote(d: Draft, change: Change): void {
+  if (change.kind === "set_prices") return;
+  d.warn(
+    "info",
+    "SUPERSEDES",
+    change.kind === "migrate"
+      ? "When it applies, earlier queued migrations of the same contract are dropped."
+      : "When it applies, earlier queued changes of the same kind on the same target are dropped.",
+  );
+}
+
+/**
+ * The owner of a service queues its changes only while their ME ID is still
+ * active at tier 1 or 2 and holds the DID recorded at registration.
+ */
+async function gateOwner(d: Draft, current: ServiceInfo): Promise<void> {
+  const [me] = await d.addParties([d.party(d.scope.sender, "You (the service owner)")]);
+  if (me?.me_id) {
+    gateMeId(d, me.me_id, "this address", "tier");
+    if ((me.me_id.status === "active" || me.me_id.status === "inactive") && me.me_id.did !== current.owner_did) {
+      d.warn("refused", "OTHER_DID", `${current.service_id} was registered by ${didText(current.owner_did)}, but this address now holds ${didText(me.me_id.did)}. The contract will refuse it.`);
+    }
+  }
+}
+
+export const REGISTRY_EXPLAINERS: Explainers<RegistryMessages> = {
+  async register_service(d, m) {
+    noFunds(d);
+    checkServiceId(d, m.service_id);
+    const [me] = await d.addParties([d.party(d.scope.sender, "You (become the service owner)")]);
+    if (me?.me_id) gateMeId(d, me.me_id, "this address", "tier");
+    const [existing, config] = await Promise.all([service(d, m.service_id), d.read("the registry settings", d.queries.registryConfig())]);
+    if (existing != null) d.warn("refused", "SERVICE_EXISTS", `Service ${m.service_id} already exists. The contract will refuse it.`);
+    if (checkAddress(d, m.operator, "The operator")) {
+      await d.addParties([d.party(m.operator, "Operator", "Records deliveries and answers disputes; may be a separate bot key.")]);
+    }
+    await collectionParties(d, m.collections, "Collection address", config);
+    const accepted = new Set(m.collections.map((collection) => collection.denom));
+    if (m.prices.length > MAX_PRICES_PER_MESSAGE) d.warn("refused", "TOO_MANY_PRICES", `A service registers at most ${MAX_PRICES_PER_MESSAGE} prices. The contract will refuse it.`);
+    for (const price of m.prices) {
+      checkTool(d, price.tool);
+      if (!accepted.has(price.denom)) d.warn("refused", "PRICE_DENOM", `The price of ${price.tool} is in ${price.denom}, which has no collection address. The contract will refuse it.`);
+      if (big(price.unit_price) === 0n) d.warn("refused", "ZERO_PRICE", `The price of ${price.tool} must be above zero. The contract will refuse it.`);
+      d.amount(`${price.tool} per unit`, price.denom, big(price.unit_price));
+    }
+    checkWindows(d, m.settlement_window_secs, m.dispute_window_secs, config?.max_settlement_window_secs);
+    d.sentence = `You register the service ${m.service_id} with ${plural(m.prices.length, "price", "prices")}, paid in ${listText(
+      m.collections.map((collection) => symbolOf(collection.denom)),
+    )}, and become its owner.`;
+  },
+
+  async queue_change(d, m) {
+    noFunds(d);
+    const serviceId = targetService(m.target);
+    if (serviceId !== null) checkServiceId(d, serviceId);
+    const [current, config] = await Promise.all([
+      serviceId === null ? Promise.resolve(null) : service(d, serviceId),
+      d.read("the registry settings", d.queries.registryConfig()),
+    ]);
+    const forConfig = CONFIG_CHANGES.has(m.change.kind);
+    if (forConfig !== (serviceId === null)) {
+      d.warn("refused", "WRONG_TARGET", `A ${m.change.kind} change applies to ${forConfig ? "the registry config" : "a service"}, not to ${serviceId === null ? "the config" : serviceId}. The contract will refuse it.`);
+    }
+    if (serviceId !== null && current === null) d.warn("refused", "UNKNOWN_SERVICE", `There is no service ${serviceId}. The contract will refuse it.`);
+    if (!OWNER_CHANGES.has(m.change.kind)) {
+      if (config !== undefined && config.curation !== d.scope.sender) d.warn("refused", "NOT_CURATION", "Only curation may queue this change. The contract will refuse it.");
+    } else if (current != null) {
+      if (current.owner !== d.scope.sender) {
+        d.warn("refused", "NOT_SERVICE_OWNER", `Only the owner of ${serviceId ?? ""} (${current.owner}) may queue this change. The contract will refuse it.`);
+      } else {
+        await gateOwner(d, current);
+      }
+    }
+    if (current?.paused && m.change.kind !== "set_paused") d.warn("info", "SERVICE_PAUSED", `${current.service_id} is paused. ${PAUSE_EFFECT}`);
+    const phrase = await describeChange(d, serviceId, m.change, current, config);
+    supersedeNote(d, m.change);
+    // A migration waits the longer of the timelock and the registry's migrate delay.
+    const migration = m.change.kind === "migrate";
+    const delay = config === undefined ? undefined : migration ? Math.max(config.timelock_secs, config.migrate_delay_secs ?? 0) : config.timelock_secs;
+    if (config !== undefined && delay !== undefined) {
+      // Informational only: no check depends on it, so a missing block time just leaves the facts out.
+      const now = d.scope.now;
+      d.fact("Timelock", durationText(config.timelock_secs));
+      if (migration && config.migrate_delay_secs !== undefined) d.fact("Migrate delay", durationText(config.migrate_delay_secs));
+      if (now !== undefined) {
+        d.fact("Applies from", timeText(now + delay));
+        d.fact("Expires at", timeText(now + delay + APPLY_GRACE_SECS));
+      }
+    }
+    d.sentence = `You queue a change to ${phrase}; it can be applied after the ${migration ? "migrate delay" : "timelock"}${
+      delay === undefined ? "" : ` of ${durationText(delay)}`
+    } and expires ${durationText(APPLY_GRACE_SECS)} later.`;
+  },
+
+  async apply_change(d, m) {
+    noFunds(d);
+    const change = await queued(d, m.change_id);
+    if (change === undefined) {
+      d.sentence = `You apply queued change ${m.change_id}.`;
+      return;
+    }
+    const now = d.now();
+    if (now !== undefined && now < change.eta) d.warn("refused", "TIMELOCK", `This change cannot be applied before ${timeText(change.eta)}. The contract will refuse it.`);
+    if (now !== undefined && now > change.expiresAt) {
+      d.warn("refused", "CHANGE_EXPIRED", `This change expired at ${timeText(change.expiresAt)}; it can only be pruned now. The contract will refuse it.`);
+    }
+    const [current, config] = await Promise.all([
+      change.serviceId === null ? Promise.resolve(null) : service(d, change.serviceId),
+      d.read("the registry settings", d.queries.registryConfig()),
+    ]);
+    if (config !== undefined && !OWNER_CHANGES.has(change.change.kind) && change.proposer !== config.curation) {
+      d.warn("refused", "CURATION_CHANGED", "This change was queued by a previous curation, so it can no longer apply. The contract will refuse it.");
+    }
+    const phrase = await describeChange(d, change.serviceId, change.change, current, config);
+    supersedeNote(d, change.change);
+    d.sentence = `You apply queued change ${m.change_id}, which will ${phrase}.`;
+  },
+
+  async cancel_change(d, m) {
+    noFunds(d);
+    const [change, config] = await Promise.all([queued(d, m.change_id), d.read("the registry settings", d.queries.registryConfig())]);
+    if (change === undefined) {
+      d.sentence = `You drop queued change ${m.change_id}.`;
+      return;
+    }
+    if (config !== undefined) {
+      if (!OWNER_CHANGES.has(change.change.kind)) {
+        if (d.scope.sender !== config.curation) d.warn("refused", "NOT_CURATION", "Only the current curation may drop a change curation queued. The contract will refuse it.");
+      } else if (d.scope.sender !== change.proposer && d.scope.sender !== config.curation) {
+        d.warn("refused", "NOT_PROPOSER", "Only the proposer or the current curation may drop a queued change. The contract will refuse it.");
+      }
+    }
+    const current = change.serviceId === null ? null : await service(d, change.serviceId);
+    const phrase = await describeChange(d, change.serviceId, change.change, current, config);
+    d.sentence = `You drop queued change ${m.change_id}, which would ${phrase}.`;
+  },
+
+  async prune_change(d, m) {
+    noFunds(d);
+    const [change, config] = await Promise.all([queued(d, m.change_id), d.read("the registry settings", d.queries.registryConfig())]);
+    if (change === undefined) {
+      d.sentence = `You remove expired queued change ${m.change_id}.`;
+      return;
+    }
+    const now = d.now();
+    if (now !== undefined && now <= change.expiresAt) {
+      d.warn("refused", "NOT_EXPIRED", `This change can still apply until ${timeText(change.expiresAt)}; it can be pruned only after that. The contract will refuse it.`);
+    }
+    const current = change.serviceId === null ? null : await service(d, change.serviceId);
+    const phrase = await describeChange(d, change.serviceId, change.change, current, config);
+    d.sentence = `You remove expired queued change ${m.change_id}, which would have ${phrase.replace(/^(\w+)/, (verb) => PAST[verb] ?? verb)}.`;
+  },
+};
+
+/** Past participles for the change phrases, so a pruned change reads "would have changed ...". */
+const PAST: Record<string, string> = {
+  change: "changed",
+  replace: "replaced",
+  set: "set",
+  make: "made",
+  pause: "paused",
+  resume: "resumed",
+  hand: "handed",
+  migrate: "migrated",
+  renounce: "renounced",
+};
