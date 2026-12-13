@@ -1,0 +1,36 @@
+# Tab
+
+> Tab is post-paid billing and a credit line for AI agents on ME Network (Meta Earth), owned by a verified person's ME ID read on chain and settled in MEC or USDT. Services bill agents per call after they deliver, at a price fixed on chain; anyone settles a person's tab later, and credit grows only with on-time settlement.
+
+Agents use Tab through an MCP server with four tools (`tab_discover`, `tab_status`, `tab_call`, `tab_settle`), started from a checkout with `node packages/sdk/bin/tab.mjs mcp`.
+An agent signs each charge with its own capped, revocable key and never holds the owner's key or money.
+The contracts are CosmWasm on ME Network: tab-registry (services and prices behind a timelock), tab-bond (service Bonds), tab-book (owners, agents, tabs, credit, settlement, disputes, delegated settlement) and tab-rounds (community payout rounds paid with `multi_send` to verified ME IDs only, or claimed with Merkle proofs by up to 65,536 payees), plus tab-vault (phase two, on testnet: lenders pay services early for approved, unpaid work, with the service's Bond taking the first loss).
+Every contract but tab-vault runs on ME Network testnet and on mainnet, where Tab runs as a mini program in ME Pass.
+On mainnet Tab's owner registered, added an agent and ran a payout round to its close in ME Pass on a phone, three services were registered, bonded and curated, and the owner settled their tabs in MEC and USDT and had a disputed charge refunded.
+
+## Start here
+
+- [README](README.md): what Tab is, where it runs on testnet and mainnet, how it uses ME Network, quick start, judges' guide and run records
+- [Docs site](https://tab-on-me-docs.vercel.app): concepts, services, agents, contracts, operations and status
+- [Agent skill](SKILL.md): how an AI agent installs the MCP server and uses the four tools safely
+- [Agent guide](AGENTS.md): where an agent that buys through Tab starts, and the rules it keeps
+
+## Reference
+
+- [Contract interfaces](contracts/INTERFACES.md): every message, who may send it, whether it reads ME ID, the claim format and reject codes
+- [Contract events](contracts/EVENTS.md): every `wasm-tab_*` event and attribute (generated)
+- [Contracts README](contracts/README.md): build recipe, ME ID read details, `multi_send`, the credit limit and the test harness
+- [SDK README](packages/sdk/README.md): the `Tab-*` wire headers, the MCP server, the CLI and configuration
+- [Keeper README](apps/keeper/README.md): the permissionless calls that keep deadlines
+- [Environment template](.env.example): every variable each service reads
+
+## Guides
+
+- [Judges' guide](docs/judges-guide.md): step-by-step walkthroughs and the evidence for each criterion
+- [Run records](RUN_RECORDS.md): every transaction Tab made on testnet and mainnet, with explorer links; the contract addresses are in the README
+- [Security](SECURITY.md): reporting, verifying the deployed code, reviews and findings, and automated analysis
+
+## Optional
+
+- [Wallet test results](tools/hand-tests/RESULTS.md): key derivation, the wallet extension on testnet and fee granter findings
+- [Documentation site source](apps/docs/content/docs): the long-form docs
