@@ -1,0 +1,81 @@
+---
+title: "Payout rounds"
+description: "Community payouts drafted by an AI, approved by a quorum of verified members and paid only to active ME IDs of one region."
+---
+
+Community rewards on ME Network are often sent by hand.
+A Tab round does the same job with every step on chain: an AI drafts a split, members confirm that exact split, and the contract pays only verified people of the round's region.
+The AI never decides who is paid, and the contract never judges whether the work was real.
+
+## The life of a round
+
+1. **Create.** `create_round` with the pool as funds names the region, the minimum KYC level, the denom, 2 to 9 approvers and a quorum of 2 or more, the `approve_by` (at most 21 days away) and `pay_by` (60 seconds to 7 days after `approve_by`) deadlines and a `refund_to` address, so no pool is held past 28 days.
+   The creator and every approver need an active ME ID at level 1 or more, in any region, and each approver is pinned to the DID read then.
+2. **Fund.** Anyone may add to the pool with `fund` before quorum; whatever is not paid goes back to `refund_to`.
+3. **Draft.** The creator pastes task records into the app, and the AI service drafts lines of address, amount and reason.
+   Code then checks every line: whole numbers, the exact pool total, valid `me1` addresses, no duplicates and each payee's ME ID, region and level; a line that fails is flagged and left out.
+4. **Propose, append and seal.** `propose_split` opens a version, `append_lines` adds up to 50 lines per call (each payee's ME ID read as it lands), and `seal_split` fixes the split hash once the total fits the pool.
+   A round in this mode (`lines`, the default) holds up to 200 lines; larger rounds use Merkle mode, below.
+5. **Approve.** Each approver sends `approve_split` with the exact split hash, so an approval can never move to another split.
+   A new `propose_split` clears every approval.
+   The approval that reaches quorum re-reads every earlier approver and drops a stale one.
+6. **Pay.** After quorum and before `pay_by`, anyone sends `pay` (up to 50 lines from a cursor) or `pay_lines` (named lines).
+   Each payee's ME ID is read again; eligible lines go out in `multi_send` messages and the others are skipped with a reason: `no_id`, `inactive`, `region` or `kyc`.
+7. **Close.** `close_round` once every line is paid, or from `approve_by` without quorum, or from `pay_by`; the remainder goes to `refund_to`, or to the creator if `refund_to` can no longer be paid.
+   The creator may `cancel_round` before quorum for a full refund.
+
+## The money always adds up
+
+Once a round is closed or cancelled, `paid + skipped + refunded = pool`, and each line is paid at most once.
+A skipped line may still be paid by `pay_lines` until the round closes, if its payee becomes eligible.
+
+## The split hash
+
+Approvers approve SHA-256 of these lines, joined by a newline with no trailing newline:
+
+```text
+tab-on-me/split/v1
+round id
+split version
+address amount note-hash-hex     (one line per payee, in index order)
+```
+
+The app, the explainer and the contract build the same bytes, and the explain sheet shows the hash before an approver signs.
+
+## Merkle mode: thousands of payees
+
+A round created with `mode: "merkle"` keeps its lines off chain and holds one Merkle root, for up to 65,536 payees.
+
+1. **Draft.** For a large round the AI reads only the rule, the CSV header and a sample of rows, and proposes a small allocation plan (which column names the payee, equal or weighted shares, the note); code applies the plan to every row, runs the same checks on every line and builds the tree.
+2. **Seal.** After `propose_split`, the creator sends `seal_tree` with the root, the line count and the total (at most the pool), and the app publishes the tree to the indexer, which stores it only if it rebuilds to that sealed root.
+3. **Approve.** Approvers approve the tree split hash over root, count and total; the app rebuilds the published tree and checks it against the chain before offering approval.
+4. **Claim.** After quorum and before `pay_by`, anyone sends `claim` with up to 50 leaves and their proofs; a payee can claim their own line from the round page, and the keeper claims the rest in batches.
+   Each payee's ME ID is read as for a line; a skipped leaf can be claimed again until `pay_by`.
+5. **Close.** As in lines mode.
+
+Each leaf is paid at most once, and each DID and each address at most once per round, and claims never pay out more than the sealed total, so every exit still returns everything not paid.
+The leaf format and its test vectors are in `contracts/INTERFACES.md`.
+
+### Merkle mode on testnet
+
+Testnet tab-rounds runs 0.3.0 (code 170), reached from code 161 through one curation proposal and the registry's 1,800-second migrate delay, with admin, config and history read back after it.
+Round 5 is a Merkle round run with `scripts/merkle-round-testnet.mjs` (`deploy/records/testnet-merkle-round.json`):
+
+- owner-a created it in `me_earth` with `min_kyc` 2, a pool of 0.005 MEC, approvers 1 and 2, quorum 2 and the shortest pay window, 60 seconds after `approve_by`;
+- the tree was built with `buildMerkleTree` of `@tabai/shared` for four roster payees at 0.001 MEC each (owner-b, payee-1, approver-3 and the services key), and `seal_tree` sealed its root `738ef34d...54a0` with the split hash the builder computed;
+- the tree was published to the hosted indexer, which stored it because it rebuilt to the sealed root, and served owner-b's leaf with the same proof;
+- approver-1 approved, and approver-2's approval reached quorum and claimed all four leaves with their proofs in the same transaction: three were paid and payee-1's leaf was skipped for `kyc`, since payee-1 holds level 1, and it stayed skipped until the round closed;
+- after `pay_by`, `close_round` returned the skipped leaf and the rest of the pool, 0.002 MEC, to owner-a, so paid plus skipped plus refunded equals the pool.
+
+### Merkle mode on mainnet
+
+Round 1 on mainnet (`tab-rounds` code 10) is a Merkle round in region `pak` with a 0.002 MEC pool and two approvers, Tab's owner and service owner, quorum 2.
+The owner created it, proposed the split drafted by Tab's mainnet AI service, sealed the tree of two lines and gave the first approval, all inside the ME Pass mini program; the service owner gave the second from another phone, each after the phone rebuilt the published tree and checked it against the root.
+One `claim` paid both leaves 0.001 MEC each, and `close_round` closed the round with every leaf paid, nothing skipped and nothing left to return ([Status](/status#on-chain)).
+
+## Receipts
+
+A payee does nothing.
+They can open `/receipts/` followed by their address in the app to see each payment and the round it came from.
+The page lists lines-mode lines and Merkle leaves alike: paid with the transaction that paid it, skipped with the reason and whether it can still be paid before `pay_by`, or waiting to be paid or claimed.
+It reads the indexer, which also knows a Merkle leaf no claim has reached yet from the round's published tree; when the indexer is unavailable it reads the node and says so, and then lists the Merkle leaves a claim has already paid or skipped.
