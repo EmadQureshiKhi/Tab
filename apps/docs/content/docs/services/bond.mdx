@@ -1,0 +1,43 @@
+---
+title: "Bond"
+description: "Why a service posts a Bond, and how deposits and withdrawals work in tab-bond."
+---
+
+A Bond is money a service locks in tab-bond.
+It does two jobs: it caps the credit a person can run up with services (a limit never exceeds 95% of the person's counterparties' free Bonds), and in phase two it takes the first loss on tabs the vault financed.
+A service with no Bond gives zero credit: agents can still buy from it with prepaid calls, but nothing on credit.
+
+## Deposit
+
+`deposit{service_id}` with exactly one coin, in a denom the service accepts.
+Anyone may deposit for a registered service, but only its owner can ever withdraw.
+
+## Withdraw
+
+1. The owner sends `request_withdraw{service_id, denom, amount}`, which starts a notice period.
+2. After the notice, `withdraw{service_id, denom}` pays it out; `cancel_withdraw` stops it.
+
+- The notice is fixed at instantiation and covers the longest settlement window plus the response, escalation and ruling windows (at most 90 days), so a service cannot pull its Bond out from under tabs and disputes still running.
+- The notice is also shorter than the registry's migrate delay, so an owner who starts withdrawing when a migration is queued has the Bond out before it can land.
+- A pending withdrawal still bears first loss until it is paid out.
+- A withdrawal that would leave the free Bond below what the vault requires is refused.
+
+### In the app
+
+The service's owner does both steps on the service's page (Services, the service, Bond): Take the Bond back, with an amount or the whole free Bond, then Withdraw once the notice has run.
+From the request on, the page shows the amount leaving with the date it can be withdrawn and a countdown, to anyone who opens it; after the withdrawal it shows the Bond as taken back in full.
+The request leaves the free Bond at once, so the credit it backed goes with it; the people who use the service still have the whole notice to settle or dispute.
+The notice is 840 seconds on testnet and 11.5 days on mainnet.
+On testnet the services key took the whole 0.15 MEC Bond of the paused `tab.demo.b` back this way, through the app's own signing path, sign sheet and tracker (`deploy/records/testnet-bond-exit.json`).
+On mainnet Tab's service owner asked for the whole 0.25 MEC Bond of `tab.watch` back from ME Pass; it left the free Bond at once and went under the 11.5-day notice, and it can be withdrawn from 2026-12-27 12:05 UTC.
+
+## The figures
+
+- `free = staked - withdrawn - taken - pending`, per service and denom.
+- The bond's bank balance in a denom equals the sum of `free + pending`.
+- `free_sum` answers for up to 32 services in one query: the input to the person's Bond cap.
+
+## Who may take from it
+
+Only the vault (phase two), set once in two steps by curation with a waiting period of twice the notice, so an owner who requests a withdrawal within one notice of a proposal withdraws before the vault can take.
+On testnet [Tab Vault](/concepts/vault) is set in the book and the bond (phase two); mainnet has no vault (`deploy/mainnet.mjs` deploys none), so nothing there can take from a Bond.
