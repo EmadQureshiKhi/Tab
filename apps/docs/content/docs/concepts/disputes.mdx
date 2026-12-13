@@ -1,0 +1,39 @@
+---
+title: "Disputes"
+description: "How an owner flags one agent charge, what happens to the money, and who wins when someone stays silent."
+---
+
+A verified identity does not make every charge right, or every agent well behaved.
+Inside a dispute window, the owner can flag one specific delivery, and its amount waits in escrow until the dispute ends.
+
+## Opening
+
+- `open_dispute{did, service_id, denom, seq, reason_hash}` is sent from the owner's main address with exactly the delivery's amount, which the book holds in escrow.
+- The delivery must be open, unsettled and still inside its `dispute_by`.
+- A delivery partly or wholly paid from prepaid credit can be disputed too: the owner escrows only the cash part, a refund returns the cash and gives the credit part back as credit on the tab, and a release leaves the credit spent.
+- The disputed delivery leaves the due amount and cannot start the delinquency clock; the rest of the tab settles and runs as normal.
+- Paying into escrow means a person who will not pay gains nothing by disputing.
+
+## Bounds
+
+- The disputed amount may be at most `dispute_cap_bps` of the person's unsettled charges in that denom over all their tabs (30% on mainnet, 20% on testnet); a tab with no open dispute may always open one.
+- At most 16 disputes are open per tab.
+
+## Answering, escalating and ruling
+
+| Step | Who | Window (mainnet, testnet) | Effect |
+|---|---|---|---|
+| `accept_dispute` | The service's operator or owner | Response window (36 h, 120 s) | Escrow refunded to the owner; the service's lost-dispute count rises |
+| `contest_dispute` | The service's operator or owner | Response window | Moves to contested |
+| `escalate_dispute` | The owner | Escalation window (72 h, 120 s) | Moves to curation |
+| `rule_dispute` | Curation (read live from the registry) | Ruling window (96 h, 300 s) | Refund to the owner or release to the service |
+| `resolve_expired` | Anyone, after the current deadline | | Applies the default for whoever was silent |
+
+## Silence favours the payer
+
+- A service that does not answer: refund to the owner.
+- An owner who does not escalate after a contest: release to the service.
+- Curation that does not rule after an escalation: refund to the owner.
+
+A release pays the service's collection address minus the protocol fee, or the vault if that delivery was financed (phase two).
+The keeper sends `resolve_expired` for every dispute past its deadline, though anyone may.
