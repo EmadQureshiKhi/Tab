@@ -1,0 +1,73 @@
+---
+title: "Tab's paid services"
+description: "The services Tab runs itself, billed per call like any other: what each answers, what to send and what it costs."
+---
+
+Tab runs its own services in `apps/services`: `tab.explain`, `tab.watch` and `tab.grants` on mainnet and testnet, and `tab.demo.c` on testnet.
+They are ordinary Tab services: registered in the registry with a price list, bonded, curated, metered by the gateway and recorded with `record_deliveries`, so an agent pays for them per call on the person's tab and the person settles later.
+Every tool only reads ME Network and takes `"network": "testnet"` or `"mainnet"` (the default is the network the service runs on).
+An agent finds them with `tab_discover`, whose tool descriptions say what to send, and calls them with `tab_call`.
+
+A read the node could not answer is a 502 (`CHAIN_READ_FAILED`, or `MEID_READ_FAILED` for the ME ID check) and is never billed; only a node that says the transaction does not exist gives `TX_NOT_FOUND`.
+
+## `tab.explain`: transaction explainer
+
+| Tool | Price | Send | Get |
+|---|---|---|---|
+| `explain.tx` | 0.01 MEC | `{"hash": "<64 hex>", "summary"?: true}` | Whether it succeeded, each message in one sentence, every bank transfer it made, the people involved with their ME ID status, the fee and how ME Network split it (app developer, region, global DAO pool), and the chain's error if it failed |
+| `explain.msgs` | 0.01 MEC | `{"messages": [...], "signer"?: "me1...", "summary"?: true}` | Each message explained before it is signed, and a verdict: `refused` with the reasons the chain would give, `caution`, or `ok` |
+
+Messages are given in the chain's JSON form (`{"@type": "/cosmos.bank.v1beta1.MsgSend", ...}`) or as cosmjs `{"typeUrl", "value"}` objects.
+The explainer covers bank sends, staking and rewards, governance votes and deposits, authz grants, revokes and `MsgExec` (its inner messages explained too), fee grants, IBC transfers, contract calls, uploads, migrations and admin changes, and the bridge's own messages.
+Calls to Tab's own contracts get Tab's full sign sheet; another contract's call is described by its name and attached funds only, and says so.
+A message type it does not know is listed field by field with a caution, never guessed.
+
+Before signing it predicts refusals by reading the chain: a balance too small for what the message sends, a recipient the bank refuses (a module account), an unknown or jailed validator, a proposal not in its voting period, a missing authz grant for a `MsgExec`, an existing fee allowance, a closed IBC channel, a bridge chain or token that does not exist.
+A read that fails is reported as unread, never as a pass.
+
+With `"summary": true` and an Anthropic key on the service, it adds a short AI-written paragraph, kept only when every number, address and hash in it is copied from the explanation; without a key the answer says the summary is unavailable, and the explanation is complete on its own.
+
+## `tab.watch`: transaction and bridge watcher
+
+| Tool | Price | Send | Get |
+|---|---|---|---|
+| `watch.tx` | 0.005 MEC | `{"hash": "<64 hex>"}` | `pending` (in the node's mempool), `completed` or `failed` with height, time, confirmations, fee, gas, its actions and key events, or `not_found` |
+| `watch.address` | 0.005 MEC | `{"address": "me1...", "limit"?: 1-20}` | Balances and the latest transactions sent and received, one line each |
+| `watch.bridge` | 0.01 MEC | `{"hash": "<ME tx>"}` or `{"chain": "bsc"\|"tron", "outgoingTxId": "881"}` or `{"receiver": "me1..."}` | An outbound transfer's stage (waiting for a batch, batched with its timeout, or executed on the other chain with its block), or the receiver's recent deposits (minted on ME Network, or reported by relayers and not minted yet) |
+
+The bridge is ME Network's gravity module (`/gravity/v1/...?chain_name=bsc|tron`), followed through its own events: `send_to_external`, `outgoing_batch` and the relayers' attested `contract_event_claim`.
+On testnet the bridge has no tokens listed, so use `"network": "mainnet"` for live transfers.
+A stage the chain does not show is `unknown`, never assumed.
+The executed and minted stages were checked against live mainnet transfers; the pending stages (waiting in the pool, batched) read the module's pool and batch queries, whose answer shapes are held by tests.
+
+## `tab.demo.c`: ME ID check (testnet)
+
+| Tool | Price | Send | Get |
+|---|---|---|---|
+| `meid.lookup` | 0.02 MEC | `{"address": "me1..."}` or `{"addresses": [up to 20]}` | Verified human or not, KYC level, region and the tier Tab gives the address |
+
+It reads the chain's `Did` record by the same rules the contracts apply and never returns names or other personal data, nor the ME ID number itself.
+A sub-account or a fresh wallet has no ME ID; the person's main ME Pass address holds it.
+Service ids are permanent, so it keeps the id it was registered under.
+
+## `tab.grants`: authorisation reviewer
+
+| Tool | Price | Send | Get |
+|---|---|---|---|
+| `grants.review` | 0.01 MEC | `{"address": "me1..."}` | Every authz grant and fee allowance the address gave and holds (who, what it allows, its limit, expiry and risk), and, for a Tab agent key, each service it lets bill it with the maximum and what is used |
+
+A grant that can move funds without a limit is marked `danger`, with how to revoke it; `tab.explain`'s `explain.msgs` checks the revoke before it is signed.
+
+## On testnet
+
+`tab.explain`, `tab.watch` and `tab.grants` were registered, bonded (0.05 MEC each) and curated through curation and the registry's timelock by `deploy/services.mjs`, which also paused the demo services `tab.demo.a` and `tab.demo.b` the designed way: their history stays and their open tabs still settle; `tab.demo.c` holds a 0.15 MEC Bond.
+The services key later took `tab.demo.b`'s whole Bond back through the app, the request and then the withdrawal after the notice ([Bond](/services/bond)).
+`scripts/services-testnet.mjs` makes one paid call per tool from an agent through the MCP server and a gateway, waits for the gateway's `record_deliveries` on chain, and has the owner settle.
+Both runs are recorded in `deploy/records/testnet-services.json` and `deploy/records/testnet-services-calls.json`, and listed in the run records.
+
+## On mainnet
+
+`tab.explain`, `tab.watch` and `tab.grants` run on mainnet at the same MEC prices, with uusdt prices of a tenth ([Prices](/services/pricing)), and 48-hour settlement and dispute windows.
+Tab's service owner registered each from a phone in the ME Pass mini program; each holds a 0.25 MEC Bond, `tab.explain` also a 2.5 USDT Bond, and the 2 of 3 curation multisig curated all three through the registry's timelock.
+The hosted mainnet gateway (https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app) meters them from `apps/services/services.mainnet.json`.
+`tab.watch`'s whole 0.25 MEC Bond is under the 11.5-day notice and can be withdrawn from 2026-12-27 12:05 UTC ([Bond](/services/bond)).
