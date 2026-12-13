@@ -1,0 +1,48 @@
+---
+title: "Consent and claims"
+description: "What an agent key signs: its consent to be added, and every metering claim."
+---
+
+An agent key signs two kinds of message, both as 64-byte compact secp256k1 signatures (`r` then `s`, low-S) over SHA-256 of newline-joined lines with no trailing newline.
+tab-book verifies both on chain with `secp256k1_verify`.
+
+## Consent to be added
+
+A key becomes a person's agent only with its holder's consent.
+`add_agent` carries the agent key's signature over these four lines:
+
+```text
+tab-on-me/add-agent/v1
+chain id
+tab-book contract address
+the owner's DID
+```
+
+`tab agent new` prints the signature as `consent` beside the address and public key; the owner pastes all three into the app's add-agent screen, which checks the key against its address before the explain sheet opens.
+Because the DID and the book's address are in the signed bytes, a consent cannot be replayed to another person or another deployment.
+
+## Metering claims
+
+Every call carries a claim over these eleven lines:
+
+```text
+tab-on-me/claim/v1
+chain id
+tab-book contract address
+service id
+agent address
+denom
+tool
+units
+unit price in base units
+issued-at seconds
+nonce
+```
+
+- The signer is the agent's key or an unexpired delegate it registered with `set_delegate`.
+- A claim is refused when `issued_at` is more than 300 seconds behind block time or more than 60 seconds ahead of it.
+- Its nonce must be above the last nonce of that agent with that service, so nothing can be replayed and no claim set grows forever.
+- Because the unit price is signed, a price change between the call and the record is refused (`price_changed_mid_call`).
+- A service therefore cannot charge an agent without a claim the agent signed.
+
+The golden vectors in `contracts/packages/tab-types/golden/claims.json` hold bytes, digests and signatures from fixed test keys; the TypeScript signer in `packages/chain` matches them in its tests.
