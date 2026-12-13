@@ -1,0 +1,155 @@
+---
+title: "Deploy"
+description: "Building the contracts reproducibly, what a deployment must get right, and the parameters it uses."
+---
+
+## Build
+
+From `contracts/`, `./scripts/build.sh` builds every contract with Rust 1.81.0, runs binaryen's `wasm-opt` from npm, fails on any float instruction or host path in the artifact, runs `cosmwasm-check` 1.5.8 and writes SHA-256 sums to `deploy/checksums.txt`.
+The bytes are the same on any host: CI rebuilds in a pinned Linux image (`./scripts/build-in-docker.sh --check`) and fails on any difference.
+Use only this script: a plain `cargo build` or a native `wasm-opt` gives other bytes.
+
+## What a deployment must get right
+
+- **Order.** The registry first: the bond checks its notice against the registry's maximum settlement window at instantiation, and the book and rounds read the registry.
+- **Curation is a contract**, the 2 of 3 multisig, set at the registry's instantiation; the book checks that the curation it is given equals the registry's.
+- **Tab contracts listed from genesis.** Bond and book read the registry when they are instantiated, so they come after it; instantiate2 with fixed salts gives their addresses in advance, and the registry (testnet code 142 and later, and mainnet code 11) lists rounds, bond and book in its genesis `tab_contracts` by those predicted addresses, so no service can ever name a Tab contract as its collection address.
+  The testnet deployment predates this: its registry (code 139) listed rounds at genesis and bond and book through a curation `set_tab_contracts` change, before any service was registered.
+- **The vault comes last.** Tab Vault (phase two, testnet only) is instantiated with the registry as its admin, never listed at genesis: curation sets it in the book and proposes it in the bond in one proposal, anyone accepts both after twice the Bond notice plus one second, and only then does curation list it in `tab_contracts` through the timelock.
+- **The registry as admin.** Each Tab contract's wasm admin is the registry, and the registry is its own admin, so every migration goes through its `migrate` change, which waits the migrate delay (`migrate_delay_secs`, 1,800 s on testnet, 35 days on mainnet).
+  The Bond notice and the dispute windows must fit under that delay, or bond and book refuse to instantiate.
+- **Hashes.** Each stored code's hash must match `deploy/checksums.txt`, and its record names the commit it was built from (`built_from`), so the rebuilt checksums are committed before a code is stored.
+  The build is reproducible per commit: a change to a crate the contracts share changes every contract's bytes, so an older code matches the checksums of its own commit; `pnpm verify:chain` checks each code against `deploy/checksums.txt` at its `built_from`, and each live code against today's as well.
+- **No float, no newer capability.** The chain (wasmd 0.43) offers capabilities up to `cosmwasm_1_4`; the registry needs `cosmwasm_1_2` for its code-info check.
+
+Every deployed address, code id and transaction goes into `deploy/records/` and the generated `RUN_RECORDS.md`; the web app's contract table (`apps/app/src/config/deployments.ts`) is generated from the same records by `pnpm --filter @tabai/app deployments`.
+
+## Parameters
+
+Every number is set at instantiation or by a timelocked change; [Parameters](/operations/parameters) gives each one's bound, reason and the simulation behind it.
+The mainnet column is the set in `deploy/lib/params.mjs` (`MAINNET`) that `deploy/mainnet.mjs` instantiated the mainnet contracts with; the testnet column is what the deployment holds (`parameters` in `deploy/records/testnet-contracts.json`, read back from each contract's `config` query).
+
+| Parameter | Mainnet | Testnet (deployed) |
+|---|---|---|
+| Registry timelock | 1 h at launch, raised to 48 h by a queued change | 120 s |
+| Migrate delay | 35 days | 1,800 s |
+| Settlement window | 48 h for Tab's services (book minimum 6 h, registry maximum 72 h) | 300 s, also the maximum |
+| Dispute window | 48 h for Tab's services (book minimum 6 h) | 240 s |
+| Response, escalation, ruling windows | 36 h, 72 h, 96 h | 120 s, 120 s, 300 s |
+| Dispute cap | 30% of unsettled charges, 16 open per tab | 20%, 16 open per tab |
+| Age ramp | 30 days | 30 minutes |
+| Curated counterparties before growth | 3 | 3 |
+| Tier 2 baseline and ceiling | 0.05 MEC and 1 MEC; 0.5 USDT and 10 USDT | 0.2 MEC and 2 MEC |
+| Minimum Bond for a settlement to count | 0.25 MEC; 2.5 USDT | 0.01 MEC for a fresh deploy; the live book keeps the earlier rule (one base unit) since it was migrated from tab-book 0.4.0 |
+| Bond withdrawal notice | 11.5 days (276 h: the longest settlement window plus the response, escalation and ruling windows) | 840 s |
+| Growth factor, Bond cap, concentration | 50%, 95%, 25% | same |
+| Protocol fee on settled and prepaid volume | 0.5%, paid by the service | same |
+| Claim max age | 300 s | 300 s |
+
+Testnet runs on these demonstration values, so a tab's whole life fits in minutes.
+
+## Deploying to testnet
+
+`deploy/` is a standalone package (`pnpm install --ignore-workspace` there); the scripts below run on testnet and refuse any other network, and mainnet has its own two scripts ([below](#deploying-to-mainnet)).
+
+```bash
+node deploy.mjs --network testnet --dry-run     # what would be stored, instantiated and changed; sends nothing
+node deploy.mjs --network testnet               # the contracts and the vault, wired and listed, then the read-back
+node deploy.mjs --network testnet --services    # register, bond and curate the services in apps/services/services.json
+node services.mjs --network testnet --pause <ids>   # the same on an existing deployment, and pause retired services
+node migrate-check.mjs --network testnet        # the registry migrates itself and tab-book through its timelock
+node upgrade.mjs --network testnet --contract tab-registry --reason "<why>"   # new code through curation and the timelock
+pnpm --filter @tabai/app deployments            # regenerate the app's contract table from the records
+pnpm run-records                                # regenerate RUN_RECORDS.md
+pnpm verify:chain                               # read everything back and check every recorded transaction
+```
+
+`deploy.mjs` checks every artifact against `deploy/checksums.txt` and the deployer's balance, creates the three steward keys if missing (mode 600, never printed), stores every artifact and checks each on-chain code hash, instantiates with instantiate2 and fixed salts so every address is known before anything is sent (the registry listing every Tab contract at genesis), and reads every config, admin and code back.
+`upgrade.mjs` stores new code (its hash checked), has curation queue the registry's `migrate` of that contract, applies it after the timelock and reads the contract back; the testnet registry moved from code 139 to 142, 143 and 162 this way.
+Each step is skipped when its record already holds it, so a run that stops resumes where it stopped.
+`--services` needs an active ME ID on the `services` roster key, and stops and says so without one.
+`services.mjs` does the same for services added later and pauses retired ones, each tier and pause through one curation proposal and the timelock; on testnet it registered, bonded and curated `tab.explain`, `tab.watch` and `tab.grants` and paused `tab.demo.a` and `tab.demo.b` (`deploy/records/testnet-services.json`).
+`node scripts/services-testnet.mjs` (from the repository root, after `pnpm build`) then makes one paid call per tool through the MCP server and a local gateway on free hand-test ports and has owner-a settle (`deploy/records/testnet-services-calls.json`).
+
+The probe and the ME ID checks have their own scripts:
+
+```bash
+node keygen.mjs                          # the deployer address; never overwrites a key
+node did-check.mjs --network testnet     # keyless ME ID checks, written to records/testnet-did-check.json
+node probe.mjs --network testnet         # store, instantiate and exercise tab-probe; records gas
+node simulate.mjs --network testnet --as <address> --contract <address> --msg '<json>'
+```
+
+Every transaction is simulated, paid at the node's live minimum gas price with headroom and never under 10,000 umec, broadcast once and then polled by hash; keys are read from the git-ignored `keys/` and never printed.
+
+## Deploying to mainnet
+
+`deploy/mainnet.mjs` takes the launch through seven batches, each sent only after the owner approves its id:
+
+- `deploy`: the same five contracts with the mainnet parameters, instantiate2 addresses and read-back, the vault left out;
+- `services`: Tab's services registered by their owner in ME Pass, bonded and curated;
+- `owner`: an owner, an agent, metered calls, settlement and an accepted dispute (`--no-delegation` leaves out delegated settlement, as the mainnet launch did);
+- `usdt`: a USDT Bond and calls settled in USDT;
+- `exit`: the service owner asks for one service's whole Bond back in ME Pass after the owner run settled with it; the 11.5-day notice then runs on chain, and the withdrawal is the service owner's own, in the app;
+- `round`: a payout round in Merkle mode;
+- `harden`: the registry's timelock raised from 1 h to 48 h.
+
+All seven batches ran on mainnet on 2026-12-15 and 2026-12-16; every transaction is in `deploy/records/mainnet-launch.json`.
+
+```bash
+node mainnet.mjs keys                                   # stewards, operator, agent and delegate keys (mode 600, never printed)
+node mainnet.mjs plan [--batch <name>]                  # every transaction, signer, coin, fee and the batch ids; sends nothing
+node mainnet.mjs run --batch <name> --approved-batch <id>
+node mainnet.mjs records                                # rewrite mainnet-contracts.json and the views from the launch record
+```
+
+A batch id is SHA-256 of the batch's canonical JSON: every signer, message, coin, parameter and date, and a ceiling on the fees its scripted steps may pay.
+A run refuses any other id, a batch still missing an input (such as a person's address), a different minimum gas price, a halted chain and a scheduled upgrade within about two hours.
+Steps a person signs (in ME Pass, or in Keplr for an authz grant) are part of the batch but never sent by the script: it prints them, then checks their effect on chain before the next scripted step.
+Every transaction goes to `deploy/records/mainnet-launch.json` before it is polled, and the deploy batch writes `mainnet-contracts.json` and the per-contract views, so `pnpm verify:chain` reads mainnet back as it reads testnet.
+`--rehearse` runs the same code on testnet with its own keys and salts, roster keys standing in for the people (`deploy/records/testnet-rehearsal-launch.json`).
+
+## The end-to-end run on testnet
+
+`node scripts/e2e-testnet.mjs` (from the repository root, after `pnpm build`) runs the whole end-to-end path against the deployed contracts.
+It first reads every roster key's ME ID and names any that is missing.
+Its preflight needs no ME ID: the deployment read back from chain, the services, gateway and indexer started locally on their ports, and a wallet with no ME ID refused by `register_owner` on chain.
+The later steps then need every role's ID; without them the run stops after the preflight with the list and exit code 3.
+On testnet the whole path has run to the end: three owners, five agents, the MCP agent to a 402 and a prepay, `settle` and `settle_batch`, both dispute endings, a revoked agent, delinquency across both of one person's agents and its clearing, a level-1 person refused credit and then prepaid, and a payout round paying five verified payees in one `multi_send`.
+
+| Flag | Effect |
+|---|---|
+| `--preflight-only` | Stop after the preflight |
+| `--pg-data <dir>` | Without `DATABASE_URL`, start a local Postgres from this data directory on 44050 (created with `initdb` if new) |
+| `--no-indexer` | Run without the indexer |
+| `--run-dir <dir>` | Where the run's logs go (default a fresh temporary directory) |
+
+Every transaction goes to `deploy/records/testnet-e2e.json`, and nothing recorded is sent again; processes it started are stopped by PID on exit.
+
+## Measured gas
+
+From the end-to-end run's own transactions (`gas` in `deploy/records/testnet-e2e.json`):
+
+| Message | Gas used on testnet |
+|---|---|
+| `record_deliveries`, 1 / 20 / 50 items | 413,587 / 2,319,461 / 5,355,577 |
+| `settle` | 553,311 |
+| `settle_batch`, 5 tabs | 1,095,324 |
+| `append_lines`, 5 payees | 405,149 |
+| `pay`, 5 payees in one `multi_send` | 335,227 |
+
+A batch of 50 deliveries costs about 107,000 gas per item against about 414,000 for one alone, which is why the gateway records in batches.
+The probe's earlier measurements (ME ID reads, signature checks, `multi_send` of up to 100 outputs, credit-limit computation over 512 records) are in `contracts/README.md`.
+
+## Credit growth on testnet
+
+`node scripts/credit-growth-testnet.mjs` shows "the limit rises" on chain.
+It bills owner-a's agent with each of Tab's curated, bonded services in `apps/services/services.json`, has owner-a settle on time in one `settle_batch`, then reads the book's `credit_limit` every few minutes through the 30-minute ramp and explains which bound holds it, recomputed by the TypeScript port and checked against the book, before a final `refresh_limit`.
+Its recorded run, with the demo services `tab.demo.a` to `c` then curated, raised owner-a's limit from 0.1425 MEC, held by 95% of the Bonds, to 0.4125 MEC, held by baseline plus growth, after the services topped their Bonds up to 0.15 MEC each; every snapshot is in `deploy/records/testnet-credit-growth.json`.
+
+## Hosting
+
+The web app and these docs run on Vercel (https://tab-on-me-app.vercel.app and https://tab-on-me-docs.vercel.app); the gateway with Tab's paid services, the indexer with its Postgres, the keeper and the AI service run on Google Cloud Run in asia-southeast1.
+Each back-end service runs once per network: `tab-gateway`, `tab-indexer`, `tab-keeper` and `tab-ai` against testnet, and `tab-gateway-mainnet`, `tab-indexer-mainnet`, `tab-keeper-mainnet` and `tab-ai-mainnet` against mainnet, the mainnet gateway and keeper each with its own key and a daily fee budget of 0.01 MEC.
+`deploy/hosting/` holds the scripts, and `deploy/hosting/gcp.json` and `deploy/hosting/vercel-projects.json` every URL.
+After adding a contract whose events lie below the hosted indexer's cursor, `node deploy/hosting/rescan.mjs <height> [--network mainnet]` makes it read from that height again (see [Indexer](/operations/indexer#reading-again-on-the-hosted-indexer)).

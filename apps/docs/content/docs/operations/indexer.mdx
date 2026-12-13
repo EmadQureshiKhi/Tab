@@ -1,0 +1,81 @@
+---
+title: "Indexer"
+description: "The read API: every Tab event folded into Postgres, with a credit figure served only when it matches the chain."
+---
+
+`apps/indexer` keeps a raw log of every `wasm-tab_*` event from the trusted `TAB_*_ADDRESS` contracts and folds it, in order, into projection tables.
+Nothing in Tab trusts it for money, and the keeper re-judges every candidate it offers against the chain.
+Its one public write stores the published tree of a Merkle-mode payout round, and only a tree that rebuilds to the root, line count, total and split version the round sealed on chain (see below).
+
+## How it ingests
+
+- Each event is keyed by height, transaction index and event index, and folded in the same database transaction that moves the cursor.
+- Catch-up is bounded `tx_search` per contract, always within a height range; the websocket feed only wakes the loop.
+- It stays `INDEXER_CONFIRMATIONS` (1) blocks behind the head, and refuses to pass a height whose transaction the search does not return yet.
+- Failed transactions are skipped.
+- Projections that need state an event lacks (a registration's prices, a queued change's body, a round's lines) read it at the event's height and store it beside the event, so a refold never reads the chain.
+- `--rebuild` folds every projection again from the log; `--rescan-from` with a height moves the cursor back.
+- `node dist/rescan.js --from <height>` only moves the cursor back to `height - 1` (never forward) and exits, for a process that must not start the API; the next ticks read the range again, and any difference from what was stored refolds the log.
+
+## The credit figure
+
+The indexer serves a person's credit limit only when its TypeScript port of `tab-limit` agrees with the contract's `credit_limit` query at the same height.
+Both implementations are held to the same golden vectors.
+
+## Merkle-mode trees
+
+A Merkle-mode round holds only its root on chain, so its leaves travel as a tree document that anyone may post to `POST /rounds/:roundId/tree` (at most 25 MB).
+The indexer refuses it by its declared size, then unless the round is a Merkle round sealed in the index, before it reads the body.
+It then rebuilds the tree from the lines and stores it only when the rebuilt root, line count, total and split version are the round's: `201` when stored, `200` when that tree is already stored, `400` for a document that does not rebuild, `404` for an unknown round, `409` for a round not sealed in Merkle mode or a tree that does not match, `413` past the size.
+The root commits to every leaf, so the only tree that can be stored for a sealed split is the one the round pays.
+Stored trees are not projections: a refold keeps them, and a tree is served only while the round's current split version and root name it.
+Readers check it against the chain round again before trusting it.
+
+## Routes
+
+| Route | Answers |
+|---|---|
+| `/health` (or `/healthz`), `/readyz` | Health, and whether the database answers and the first pass is done; hosted checks use `/health`, since Cloud Run answers `/healthz` itself |
+| `/config` | The registry's applied config, vault links and proposals, and the index position |
+| `/services`, `/services/:serviceId`, `/changes` | Services, prices and queued changes |
+| `/owners/:did`, `/owners/by-address/:address`, `/owners/:did/agents`, `/agents/:address` | Owners and agents |
+| `/owners/:did/tabs`, `/tabs/:did/:serviceId/:denom`, `/deliveries`, `/rejections` | Tabs, deliveries and rejected items |
+| `/owners/:did/credit/:denom`, `/owners/:did/history/:denom` | Credit (when it matches the chain) and settlement history |
+| `/settlements`, `/payments`, `/prepayments`, `/disputes`, `/delinquency` | Money movements, disputes and delinquency |
+| `/rounds`, `/rounds/:roundId`, `/rounds/:roundId/lines`, `/rounds/:roundId/payouts` | Rounds in both modes, with `mode` and the sealed `root`; a Merkle round's lines are the leaves already paid or skipped |
+| `POST /rounds/:roundId/tree`, `GET /rounds/:roundId/tree` | A Merkle round's published tree: stored once when it matches the sealed round, then served as stored |
+| `/rounds/:roundId/claims/:address` | An address's leaf of the stored tree: the `claim` input with its proof, and whether it is pending, paid or skipped |
+| `/payees/:address/receipts` | Every line and Merkle leaf that names an address, across rounds, newest round first: paid or skipped with the transaction, or waiting (a Merkle leaf shows as waiting once its round's tree is stored) |
+| `/run-records` | The transactions it has indexed, by kind and contract, for the run records |
+| `/keeper/overdue`, `/keeper/disputes`, `/keeper/rounds`, `/keeper/limits` | Candidates for the keeper |
+| `/keeper/vault-hooks`, `/keeper/vault-services?vault=`, `/keeper/vault-refunds?vault=` | The keeper's Tab Vault candidates (phase two): held hooks, services the vault dealt with, won disputes on financed deliveries with no loss booked |
+| `POST /tick` | One ingest pass now, as the hosted scheduler calls it |
+
+## Running it
+
+```bash
+docker compose up -d db                          # Postgres 16 on 44050
+pnpm --filter @tabai/indexer db:apply            # migrations in apps/indexer/sql
+pnpm --filter @tabai/indexer start               # the API on 44020
+```
+
+It needs `DATABASE_URL`, the contract addresses and `INDEXER_START_HEIGHT` (the lowest instantiate height of those contracts).
+Its database tests run only with `TAB_TEST_DATABASE_URL` set, and skip with a message otherwise.
+
+## Reading again on the hosted indexer
+
+Each hosted indexer (`tab-indexer` for testnet, `tab-indexer-mainnet` for mainnet) ingests only on its scheduled `POST /tick`, so it has no command line to pass `--rescan-from` to.
+When its cursor is past events it never read, for example after a contract (the Tab Vault) was added to its configuration, the operator runs:
+
+```bash
+node deploy/hosting/rescan.mjs <height> --dry-run   # prints the plan and the indexer's state
+node deploy/hosting/rescan.mjs <height>             # executes the Cloud Run job tab-indexer-rescan
+```
+
+`--network mainnet` does the same to `tab-indexer-mainnet` through its job `tab-indexer-mainnet-rescan`.
+
+The job runs `rescan.js --from <height>` against the hosted database and exits; the ticks then read 500 heights a minute from there.
+Executing a Cloud Run job needs the operator's own Google Cloud access, and no HTTP route moves the cursor.
+Bare, the job has no height and changes nothing.
+Run it only once the indexer revision serving requests has the new configuration, or the old one reads the range again without it.
+One tick that was mid-batch when the cursor moved fails with `CursorMoved`; the next starts from the new cursor.
