@@ -1,0 +1,103 @@
+---
+title: "Getting started"
+description: "Install, build, test and run Tab locally, and give an agent the MCP server."
+---
+
+## Requirements
+
+- Node.js 22.11 or later (the indexer's live feed needs its global `WebSocket`).
+- pnpm 9.15.3, pinned in `package.json`; `corepack enable` provides it.
+- For the contracts: Rust 1.81.0 with the `wasm32-unknown-unknown` target, pinned in `contracts/rust-toolchain.toml`.
+  Newer compilers emit wasm features ME Network refuses.
+- Optional: Docker, for the local Postgres in `docker-compose.yml`.
+
+## Install, build and test
+
+```bash
+pnpm install
+pnpm build
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm verify         # keyless: build, typecheck, lint, every test, contract tests, chain read-back, run records
+pnpm verify:chain   # only the chain read-back and the run records
+pnpm run-records    # regenerate RUN_RECORDS.md from deploy/records
+```
+
+The contracts build and test from `contracts/`:
+
+```bash
+cargo +1.81.0 test --workspace
+cargo +1.81.0 clippy --workspace --all-targets -- -D warnings
+cargo +1.81.0 fmt --check
+./scripts/build.sh                     # optimised wasm, float check, cosmwasm-check, deploy/checksums.txt
+./scripts/build-in-docker.sh --check   # the same bytes from a pinned Linux build
+```
+
+`pnpm verify` needs no key.
+It runs the contract tests when Rust 1.81.0 is installed, reads every deployed contract's code hash, admin and config back from chain against `deploy/checksums.txt` (at each code's build commit, and today's for live codes) and `deploy/records/`, and checks every transaction in `RUN_RECORDS.md`.
+
+## Configure
+
+Copy `.env.example` to `.env`.
+It names every variable each part reads, with safe placeholders only.
+Fill the contract addresses (`TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BOND_ADDRESS`, `TAB_ROUNDS_ADDRESS`) from the [testnet deployment](/contracts#testnet-deployment) (`deploy/records/testnet-contracts.json`) or the [mainnet deployment](/contracts#mainnet-deployment) (`deploy/records/mainnet-contracts.json`), and choose the network with `ME_CHAIN_ID` (`mechain_400-1` for testnet, the default, or `me-chain`).
+
+Signing keys are always named by a prefix and one of three sources: `PREFIX_MNEMONIC_FILE` (a mode 600 file, preferred), `PREFIX_MNEMONIC` or `PREFIX_PRIVATE_KEY`.
+Set exactly one; never commit a value.
+The indexer also needs `INDEXER_START_HEIGHT`, the deployment's first block (5821114 on testnet, 16562241 on mainnet), and the gateway needs an operator key (`GATEWAY_OPERATOR_MNEMONIC_FILE`): any funded testnet key works for a local run, and the services it meters must name that key as their operator on chain before a recorded delivery is accepted.
+
+## Run every part
+
+Build once (`pnpm build`), then export the file into your shell (`set -a; . ./.env; set +a`).
+
+```bash
+docker compose up -d db                     # Postgres on 44050
+pnpm --filter @tabai/indexer db:apply       # the indexer's schema
+pnpm --filter @tabai/indexer start          # read API on 44020
+pnpm --filter @tabai/services start         # Tab's paid services on 44011 to 44013 and 44015
+pnpm --filter @tabai/gateway start          # gateway on 44010, with GATEWAY_OPERATOR_MNEMONIC_FILE (and GATEWAY_FEE_BUDGET_UMEC_PER_DAY on mainnet)
+pnpm --filter @tabai/keeper serve           # keeper, health on 44030 (KEEPER_FEE_BUDGET_UMEC_PER_DAY on mainnet)
+pnpm --filter @tabai/ai start               # AI service on 44040, with AI_API_TOKEN
+pnpm --filter @tabai/app dev:env            # web app on 44000
+pnpm --filter @tabai/docs dev               # this site on 44002
+```
+
+## Give an agent Tab
+
+```bash
+node packages/sdk/bin/tab.mjs mcp
+```
+
+Run it from this checkout after `pnpm install && pnpm build`.
+See [the MCP server](/agents/mcp) for the setup, and [the CLI](/agents/cli) for `agent new`, `connect` and `doctor`.
+
+## Ports
+
+| Service | Port |
+| --- | --- |
+| App | 44000 |
+| App browser tests | 44001 |
+| Docs | 44002 |
+| Gateway | 44010 |
+| Tab's paid services | 44011 to 44013, 44015 |
+| MCP server over HTTP | 44014 |
+| Indexer read API | 44020 |
+| Keeper health | 44030 |
+| AI service | 44040 |
+| Postgres | 44050 |
+
+Tests never listen on a port: they call handlers directly.
+
+## Networks
+
+| | Testnet | Mainnet |
+|---|---|---|
+| Chain id | `mechain_400-1` | `me-chain` |
+| RPC | https://beta-hub-26657.explorer-testnet.me | http://118.175.0.247:16657 |
+| REST | https://beta-hub-1317.explorer-testnet.me | http://118.175.0.247:11317 |
+| Explorer | https://www.explorer-testnet.me | https://explorer.mec.me |
+| Denoms | `umec` (MEC, 8 decimals) | `umec`, `uusdt` (USDT, 6 decimals) |
+
+Every transaction pays at least 10,000 umec (0.0001 MEC) at the node's live minimum gas price.
+Mainnet endpoints are plain HTTP on a bare IP, so the web app reaches them through its own allowlisted proxy.

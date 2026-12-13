@@ -1,0 +1,50 @@
+---
+title: "Introduction"
+description: "What Tab is on ME Network: post-paid billing and a credit line for AI agents, owned by a verified person's ME ID."
+---
+
+Tab is post-paid billing and a credit line for AI agents on ME Network, owned by a verified person's ME ID and settled in MEC or USDT.
+Services bill agents per call after they deliver, at a price fixed on chain, and the person behind the agents settles later.
+
+> Agents buy now and their person pays later, on the one chain where every payer is a verified human and every payout reaches only verified humans.
+
+## The idea in five parts
+
+- **A person, not a key.** An owner registers from the main address that holds their ME ID, and the contract reads that ME ID on chain in the same transaction.
+  Credit, caps and delinquency attach to the person, so throwing a key away escapes nothing.
+- **Agents with capped keys.** Each agent has its own key, a spending cap per denom and an expiry, and signs every charge itself.
+  It never holds the owner's key or money, and the owner can revoke it or freeze everything at once.
+- **Services paid on settlement.** A service registers a price list on chain, serves first and records deliveries afterwards.
+  Anyone may settle a person's tab at any time, and the service is paid in the same message.
+- **Disputes with escrow.** Inside a window the owner can flag one specific charge; the amount waits in escrow until the service answers or a deadline passes, and silence favours the payer.
+- **Community rounds.** The same rails pay community rewards: an AI drafts a split, a quorum of verified approvers approves its exact hash, and the contract pays only active ME IDs of the round's region in one `multi_send`.
+
+<Cards>
+  <Card title="Getting started" href="/getting-started">Install, build, test and run every part locally.</Card>
+  <Card title="Tabs" href="/concepts/tabs">Owners, agents, deliveries, settlement and delinquency.</Card>
+  <Card title="ME ID and tiers" href="/concepts/me-id-tiers">How the contracts read ME ID on chain and what each level allows.</Card>
+  <Card title="MCP server" href="/agents/mcp">One line to give an agent the four Tab tools.</Card>
+  <Card title="Register a service" href="/services/register">Put a priced API behind Tab and get paid on settlement.</Card>
+  <Card title="Status" href="/status">Where each part runs today, on testnet and on mainnet.</Card>
+</Cards>
+
+## Where it stands
+
+### On mainnet
+
+Tab is live on ME Network mainnet: tab-book (code 13), tab-registry (11), tab-bond (12), tab-rounds (10), the curation multisig (9) and the probe (8) were stored from the same reproducible build on 2026-12-15 ([the mainnet deployment](/contracts#mainnet-deployment)).
+Tab's owner and service owner signed the launch inside the ME Pass mini program with real MEC and USDT: an owner and an agent registered, three paid services registered, bonded and curated, every tab settled in one `settle_batch`, a dispute accepted and refunded, a USDT Bond and a USDT settlement, and a Merkle payout round in region `pak` paid and closed ([Status](/status#on-chain)).
+
+### On testnet
+
+Every contract is live on ME Network testnet, stored from the reproducible build (see [the testnet deployment](/contracts#testnet-deployment)), and each upgrade there went through the registry's timelocked `migrate` change.
+The whole end-to-end run has passed on testnet: verified owners, agents added with consent, an MCP agent calling services on credit to a 402 and a prepay, settlement, both dispute endings, delinquency blocking every agent of a person and its clearing, a level-1 person served only from prepaid credit, and a payout round paying five verified payees in one `multi_send`.
+A person's credit limit has risen on chain from on-time settlements, from 0.1425 to 0.4125 MEC over the 30-minute testnet ramp.
+[Tab Vault](/concepts/vault), which lets lenders pay services at once for approved, unpaid work with the service's Bond taking the first loss, runs on testnet as phase two.
+
+### Code and hosting
+
+The contracts (tab-registry, tab-bond, tab-book, tab-rounds and, as phase two, tab-vault) are complete and tested, and build reproducibly beside the stock curation multisig.
+The chain layer, SDK and MCP server, gateway, indexer, keeper, AI drafter, explainer and web app are in this repository and tested.
+The repository's `RUN_RECORDS.md` lists all 425 transactions, 367 on testnet and 58 on mainnet, with explorer links.
+The app and these docs are hosted at https://tab-on-me-app.vercel.app and https://tab-on-me-docs.vercel.app, with a gateway, indexer, keeper and AI service for each network on Google Cloud Run; inside ME Pass the app runs as a mini program ([Wallets and ME Pass](/concepts/wallets)).
