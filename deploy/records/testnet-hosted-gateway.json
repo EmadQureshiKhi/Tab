@@ -1,0 +1,81 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "txs": {
+    "owner-a settles the hosted calls": {
+      "hash": "C868D4EB2638A08B14CC3B2691E0B82A281AB73FA937F27D081EA9A445E675A3",
+      "height": 5823025,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 869176,
+      "gas_wanted": 1129929,
+      "gas_used": 807433,
+      "fee_umec": "22599",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/C868D4EB2638A08B14CC3B2691E0B82A281AB73FA937F27D081EA9A445E675A3",
+      "at": "2026-12-13T08:43:07.627Z"
+    },
+    "owner-b settles its lapsed charge": {
+      "hash": "BEF427EE364C100AA59C0B9FC3AFC112AA4A2037C1EA4BD8C684EBF2604E7D15",
+      "height": 5823027,
+      "signer": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+      "gas_simulated": 621315,
+      "gas_wanted": 807710,
+      "gas_used": 559533,
+      "fee_umec": "16155",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/BEF427EE364C100AA59C0B9FC3AFC112AA4A2037C1EA4BD8C684EBF2604E7D15",
+      "at": "2026-12-13T08:43:17.288Z"
+    }
+  },
+  "pending": {},
+  "gateway": "https://tab-gateway-636748575515.asia-southeast1.run.app",
+  "status_before": {
+    "queued": 0,
+    "chainClockOffsetSeconds": -8,
+    "denied": 0,
+    "operator": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+    "nextSequence": null,
+    "unrecorded": [],
+    "chain_height": 5823017,
+    "at": "2026-12-13T08:42:27.836Z"
+  },
+  "updated_at": "2026-12-14T12:29:08.292Z",
+  "calls": [
+    {
+      "serviceId": "tab.demo.a",
+      "tool": "quote.generate",
+      "charged": "1000000",
+      "open": "1000000"
+    },
+    {
+      "serviceId": "tab.demo.b",
+      "tool": "text.stats",
+      "charged": "500000",
+      "open": "500000"
+    },
+    {
+      "serviceId": "tab.demo.c",
+      "tool": "meid.lookup",
+      "charged": "2000000",
+      "open": "2000000"
+    }
+  ],
+  "batch": {
+    "hash": "5118ED4D40CF2CCF8179DD380186423EC4D76C0124CB5C67EC19EF52B6E4B67F",
+    "height": 5823021,
+    "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+    "sent_by": "the hosted gateway (Cloud Run)",
+    "gas_used": 751829,
+    "deliveries": 3,
+    "link": "https://www.explorer-testnet.me/en-US/transactions/5118ED4D40CF2CCF8179DD380186423EC4D76C0124CB5C67EC19EF52B6E4B67F",
+    "at": "2026-12-13T08:42:41Z"
+  },
+  "status_after": {
+    "queued": 0,
+    "chainClockOffsetSeconds": -8,
+    "denied": 0,
+    "operator": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+    "nextSequence": 28,
+    "unrecorded": [],
+    "at": "2026-12-13T08:42:54.315Z"
+  },
+  "done_at": "2026-12-14T12:29:08.292Z"
+}
