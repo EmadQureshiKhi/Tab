@@ -1,0 +1,30 @@
+# Builds Tab's four back-end images from one source upload (a `git archive`
+# of one commit, so nothing untracked can enter an image) and pushes them to
+# Artifact Registry, tagged with the commit.
+#
+#   gcloud builds submit <archive dir> --config deploy/hosting/cloudbuild.yaml \
+#     --substitutions=_REGISTRY=...,_TAG=<commit>
+#
+# deploy/hosting/gcp.mjs runs this; the steps run one after another on the
+# default pool, which the free build minutes cover.
+steps:
+  - id: gateway
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "apps/gateway/Dockerfile", "-t", "${_REGISTRY}/gateway:${_TAG}", "."]
+  - id: indexer
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "apps/indexer/Dockerfile", "-t", "${_REGISTRY}/indexer:${_TAG}", "."]
+  - id: keeper
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "apps/keeper/Dockerfile", "-t", "${_REGISTRY}/keeper:${_TAG}", "."]
+  - id: ai
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "apps/ai/Dockerfile", "-t", "${_REGISTRY}/ai:${_TAG}", "."]
+images:
+  - "${_REGISTRY}/gateway:${_TAG}"
+  - "${_REGISTRY}/indexer:${_TAG}"
+  - "${_REGISTRY}/keeper:${_TAG}"
+  - "${_REGISTRY}/ai:${_TAG}"
+timeout: 2400s
+options:
+  logging: CLOUD_LOGGING_ONLY

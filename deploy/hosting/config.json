@@ -1,0 +1,59 @@
+{
+  "network": "testnet",
+  "chainId": "mechain_400-1",
+  "mainnet": {
+    "network": "mainnet",
+    "chainId": "me-chain",
+    "database": "tab_mainnet",
+    "writers": true,
+    "ledgerBucket": "tab-on-me-gateway-ledger-mainnet",
+    "servicesFile": "apps/services/services.mainnet.json",
+    "serviceAccounts": ["tab-gateway-mainnet", "tab-keeper-mainnet"],
+    "secrets": {
+      "operatorMnemonic": { "name": "tab-mainnet-operator-mnemonic", "keyFile": "mainnet/operator.mnemonic" },
+      "keeperMnemonic": { "name": "tab-mainnet-keeper-mnemonic", "keyFile": "mainnet/keeper.mnemonic" }
+    },
+    "schedule": {
+      "indexerTick": { "name": "tab-indexer-mainnet-tick", "cron": "* * * * *" },
+      "keeperTick": { "name": "tab-keeper-mainnet-tick", "cron": "* * * * *" }
+    }
+  },
+  "gcp": {
+    "project": "tab-on-me",
+    "region": "asia-southeast1",
+    "gcloudConfiguration": "tab",
+    "registry": "asia-southeast1-docker.pkg.dev/tab-on-me/tab",
+    "sql": {
+      "instance": "tab-pg",
+      "version": "POSTGRES_16",
+      "tier": "db-f1-micro",
+      "edition": "ENTERPRISE",
+      "storageType": "HDD",
+      "storageGb": 10,
+      "database": "tab",
+      "user": "tab"
+    },
+    "ledgerBucket": "tab-on-me-gateway-ledger",
+    "serviceAccounts": ["tab-gateway", "tab-indexer", "tab-keeper", "tab-ai"],
+    "secrets": {
+      "operatorMnemonic": { "name": "tab-gateway-operator-mnemonic", "keyFile": "testnet/services.mnemonic" },
+      "keeperMnemonic": { "name": "tab-keeper-mnemonic", "keyFile": "testnet/keeper.mnemonic" },
+      "agentMnemonic": { "name": "tab-agent-mnemonic", "keyFile": "testnet/agent.mnemonic" },
+      "aiApiToken": { "name": "tab-ai-api-token", "generate": 32 },
+      "keeperSharedSecret": { "name": "tab-keeper-shared-secret", "generate": 32 },
+      "indexerTickSecret": { "name": "tab-indexer-tick-secret", "generate": 32 },
+      "demoServicesToken": { "name": "tab-demo-services-token", "generate": 32 },
+      "dbPassword": { "name": "tab-db-password", "generate": 32 },
+      "anthropicApiKey": { "name": "tab-anthropic-api-key", "optional": true }
+    },
+    "schedule": {
+      "keeperTick": { "name": "tab-keeper-tick", "cron": "* * * * *" },
+      "indexerTick": { "name": "tab-indexer-tick", "cron": "* * * * *" }
+    }
+  },
+  "vercel": {
+    "app": { "project": "tab-on-me-app", "rootDirectory": "apps/app" },
+    "docs": { "project": "tab-on-me-docs", "rootDirectory": "apps/docs" },
+    "nodeVersion": "22.x"
+  }
+}
