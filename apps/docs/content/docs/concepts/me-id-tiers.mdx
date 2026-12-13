@@ -1,0 +1,44 @@
+---
+title: "ME ID and tiers"
+description: "How Tab's contracts read a person's ME ID on chain, and what each level allows."
+---
+
+Every account holder on ME Network can hold an ME ID: a DID with a status, a KYC level and a region.
+Tab's contracts read it directly from the chain, in the same transaction that depends on it, with no oracle and no off-chain signer.
+
+## The read
+
+- The contract sends a Stargate query to `/metaearth.did.Query/Did` with `deps.querier.raw_query`.
+- The request is the protobuf `QueryDid { string address = 1; }`, written by hand: the byte `0x0a`, a varint length, then the address bytes.
+- wasmd answers with the proto-JSON record itself: `did`, `address`, `pubkey`, `status`, `regionId`, `kycLevel` and `sub_account`.
+- The error text `codespace: did, code: 111` means the address has no ME ID.
+- Any other error, or a record with an unknown status or level, aborts the transaction: an outage never charges, refuses or skips anyone by mistake.
+- The code lives in `contracts/packages/me-id`; the live findings it is built on are in `contracts/README.md`.
+
+Off chain, the app, the AI drafter, the MCP server's `tab_status` and the ME ID check service on testnet (`tab.demo.c`) read the same record from REST `GET /metaearth/did/did?address=`, with the same rules.
+
+## Tiers
+
+| ME ID | Tier | What it allows |
+|---|---|---|
+| None, inactive or KYC level 0 | 0 | Refused for every role; open tabs stay payable |
+| KYC level 1 | 1 | A verified human: register, add agents, prepaid calls, receive payouts, approve rounds; no credit |
+| KYC level 2 to 5 | 2 | Everything in tier 1, plus a credit line |
+
+Levels rise as well as fall, so a tier always comes from a live read, never from a stored value.
+
+## Where it is read, and where it never is
+
+- Read: `register_service`, a service owner's `queue_change`, `register_owner`, `add_agent`, `update_agent`, `unfreeze`, `authorise`, every item of `record_deliveries` (each person once per execute), `refresh_limit`, the `credit_limit` query, `create_round` (creator and approvers), `append_lines` (each payee), `approve_split` (the approver, and every earlier approver at quorum), and `pay`, `pay_lines` and `claim` (each payee again).
+- Never read: `settle`, `settle_batch`, `prepay`, revoking, freezing, disputes and every refund, so paying and getting money back always work.
+
+## Main addresses only
+
+- Identity is the main address that holds the ME ID.
+- An EVM-style sub-account bound to an ME ID reads as "not found" to a contract, and a record that names the queried address only as its `sub_account` is treated the same way; the app says "use your main ME Pass address".
+- `DidInfo.pubkey` is never used: on faucet-issued IDs it is the issuer's key, not the holder's.
+
+## One person, many keys
+
+Tab relies on one ME ID per person, which ME Network's identity process provides; the contracts do not link wallets.
+Because everything that matters (credit, caps, delinquency, approvals, payouts) follows the DID, a person who abandons a key abandons nothing else.
