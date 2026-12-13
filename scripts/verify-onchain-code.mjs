@@ -1,0 +1,345 @@
+#!/usr/bin/env node
+// Source verification for Tab's contracts: every wasm code id that
+// deploy/records names is read back from its chain, and its on-chain SHA-256
+// (`code_info.data_hash`) must equal the hash this repository says it is.
+//
+// Each stored code records the commit it was built from (`built_from`): the
+// earliest commit whose deploy/checksums.txt lists that hash for that
+// artifact. The build is reproducible per commit, so rebuilding that commit
+// gives those bytes; a later change to a shared crate changes the bytes of
+// every contract built with it, so an older code only ever matches the
+// checksums of its own commit. The checks, per code:
+//   1. `git show <built_from>:deploy/checksums.txt` lists the recorded hash
+//      for the artifact (and the commit is in this clone and an ancestor of
+//      HEAD);
+//   2. a live code of <network>-contracts.json (`codes`: the code each Tab
+//      contract and curation runs now) also equals today's
+//      deploy/checksums.txt, so the deployment runs the code of this commit;
+//      probe codes and superseded codes are checked against their own commit
+//      only;
+//   3. the on-chain hash equals the recorded one.
+// Probe code 134 on testnet was stored before the reproducible build and never
+// listed in deploy/checksums.txt; its record says so (`reproducible: false`)
+// and it is compared with the hash its record kept only.
+//
+//   1. contracts/scripts/build-in-docker.sh --check   rebuild from source; the
+//      artifacts must equal deploy/checksums.txt byte for byte;
+//   2. node scripts/verify-onchain-code.mjs           every code on chain as above.
+// Optionally, --artifacts <dir> also hashes locally built artifacts against
+// deploy/checksums.txt, so one command covers both steps after a build.
+//
+// Which code ids are ours: the `codes` and `superseded_codes` of
+// <network>-contracts.json, and the `code_id` and `superseded` entries of
+// <network>-probe.json. Other records may mention code ids of contracts we did
+// not write (testnet-did-check.json reads code 128, an existing contract on the
+// testnet, to observe the chain's Did error); those are never compared.
+//
+//   node scripts/verify-onchain-code.mjs [--network testnet|mainnet] [--artifacts <dir>] [--json]
+//   node scripts/verify-onchain-code.mjs --built-from <artifact> <sha256>   print the commit that built it
+//
+// `pnpm verify:chain` runs the same checks through scripts/verify.mjs.
+// Needs the git history (a full clone, not a shallow one); otherwise
+// dependency-free: fetch, git and node built-ins only.
+
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+export const RECORDS = join(REPO, "deploy", "records");
+export const CHECKSUMS = join(REPO, "deploy", "checksums.txt");
+
+export const ENDPOINTS = {
+  testnet: { chainId: "mechain_400-1", rest: "https://beta-hub-1317.explorer-testnet.me" },
+  mainnet: { chainId: "me-chain", rest: "http://118.175.0.247:11317" },
+};
+
+/** GET a REST path on a network; reads only, so a server error or timeout is retried. */
+export async function rest(network, path) {
+  const url = `${ENDPOINTS[network].rest}${path}`;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+      const text = await response.text();
+      let body;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = text;
+      }
+      if (response.status >= 500 && attempt < 3 && !/code 111|not found/i.test(text)) throw new Error(`HTTP ${response.status}`);
+      return { status: response.status, body };
+    } catch (err) {
+      if (attempt >= 3) return { status: 0, body: String(err.message) };
+      await new Promise((done) => setTimeout(done, 2_000 * attempt));
+    }
+  }
+}
+
+/** The lines of a deploy/checksums.txt as { artifact: sha256 }. */
+export function parseChecksums(text) {
+  return Object.fromEntries(
+    text
+      .split("\n")
+      .map((line) => line.match(/^([0-9a-f]{64})\s+\*?(\S+)$/))
+      .filter(Boolean)
+      .map((m) => [m[2], m[1]]),
+  );
+}
+
+/** deploy/checksums.txt as { artifact: sha256 }. */
+export function loadChecksums(file = CHECKSUMS) {
+  return parseChecksums(readFileSync(file, "utf8"));
+}
+
+/** The artifact file a Tab contract name is built into. */
+export const artifactOf = (contract) => (contract === "curation" ? "cw3_fixed_multisig.wasm" : `${contract.replaceAll("-", "_")}.wasm`);
+
+/** Runs git in `repo`; its output, or `undefined` when it fails. */
+function git(repo, args) {
+  const result = spawnSync("git", args, { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return result.status === 0 ? result.stdout : undefined;
+}
+
+const commitChecksums = new Map();
+
+/**
+ * deploy/checksums.txt as it was at `commit`, as { checksums } or { error }:
+ * the commit must be a full 40-digit id, present in this clone and an
+ * ancestor of HEAD (so it is part of the history this checkout was built on).
+ */
+export function checksumsAt(commit, { repo = REPO } = {}) {
+  const key = `${repo}\n${commit}`;
+  if (commitChecksums.has(key)) return commitChecksums.get(key);
+  let answer;
+  if (typeof commit !== "string" || !/^[0-9a-f]{40}$/.test(commit)) {
+    answer = { error: `built_from ${JSON.stringify(commit)} is not a full commit id` };
+  } else if (git(repo, ["cat-file", "-e", `${commit}^{commit}`]) === undefined) {
+    answer = { error: `commit ${commit} is not in this clone (a shallow clone? run git fetch --unshallow)` };
+  } else if (spawnSync("git", ["merge-base", "--is-ancestor", commit, "HEAD"], { cwd: repo }).status !== 0) {
+    answer = { error: `commit ${commit} is not an ancestor of HEAD` };
+  } else {
+    const text = git(repo, ["show", `${commit}:deploy/checksums.txt`]);
+    answer = text === undefined ? { error: `commit ${commit} has no deploy/checksums.txt` } : { checksums: parseChecksums(text) };
+  }
+  commitChecksums.set(key, answer);
+  return answer;
+}
+
+/**
+ * The commit a stored code was built from: the earliest commit, parents before
+ * children, whose deploy/checksums.txt lists `sha256` for `artifact`, or
+ * `undefined` when no commit in HEAD's history does. Merges are searched too,
+ * since a merge can settle a checksum line itself.
+ */
+export function findBuiltFrom(artifact, sha256, { repo = REPO } = {}) {
+  const list = git(repo, ["log", "--format=%H", "--full-history", "--topo-order", "--reverse", "HEAD", "--", "deploy/checksums.txt"]);
+  if (list === undefined) throw new Error("git log failed: findBuiltFrom needs this checkout's git history");
+  for (const commit of list.split("\n").filter(Boolean)) {
+    const { checksums } = checksumsAt(commit, { repo });
+    if (checksums?.[artifact] === sha256) return commit;
+  }
+  return undefined;
+}
+
+const readRecord = (dir, file) => JSON.parse(readFileSync(join(dir, file), "utf8"));
+
+/**
+ * Every code id of ours that the records name on `network`, with the hash the
+ * record keeps, the commit it was built from and whether it is a live code
+ * (which must also equal today's deploy/checksums.txt).
+ */
+export function collectCodes(network, { recordsDir = RECORDS, checksums = loadChecksums() } = {}) {
+  const codes = [];
+  const contractsFile = `${network}-contracts.json`;
+  if (existsSync(join(recordsDir, contractsFile))) {
+    const record = readRecord(recordsDir, contractsFile);
+    for (const [name, code] of Object.entries(record.codes ?? {})) {
+      codes.push({
+        network,
+        label: name,
+        codeId: Number(code.code_id),
+        artifact: code.artifact,
+        recorded: code.sha256,
+        builtFrom: code.built_from,
+        live: true,
+        today: checksums[code.artifact],
+        file: contractsFile,
+      });
+    }
+    for (const old of record.superseded_codes ?? []) {
+      codes.push({
+        network,
+        label: `${old.contract} (superseded)`,
+        codeId: Number(old.code_id),
+        artifact: old.artifact ?? artifactOf(old.contract),
+        recorded: old.sha256,
+        builtFrom: old.built_from,
+        live: false,
+        file: contractsFile,
+      });
+    }
+  }
+  const probeFile = `${network}-probe.json`;
+  if (existsSync(join(recordsDir, probeFile))) {
+    const probe = readRecord(recordsDir, probeFile);
+    codes.push({
+      network,
+      label: "tab-probe",
+      codeId: Number(probe.code_id),
+      artifact: "tab_probe.wasm",
+      recorded: probe.artifact_stored ?? probe.artifact?.sha256,
+      builtFrom: probe.built_from,
+      live: false,
+      file: probeFile,
+    });
+    for (const old of probe.superseded ?? []) {
+      codes.push({
+        network,
+        label: "tab-probe (superseded)",
+        codeId: Number(old.code_id),
+        artifact: "tab_probe.wasm",
+        recorded: old.artifact_sha256,
+        builtFrom: old.built_from,
+        unreproducible: old.reproducible === false ? (old.reproducible_note ?? "its record says it is not reproducible") : undefined,
+        live: false,
+        file: probeFile,
+      });
+    }
+  }
+  return codes;
+}
+
+/** The on-chain SHA-256 of a stored code, lower-case hex, or an error string. */
+export async function onChainHash(network, codeId) {
+  const { status, body } = await rest(network, `/cosmwasm/wasm/v1/code/${codeId}`);
+  if (status !== 200) return { error: `code ${codeId} not readable (HTTP ${status})` };
+  const hash = String(body?.code_info?.data_hash ?? "").toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(hash)) return { error: `code ${codeId} has no data_hash` };
+  return { hash };
+}
+
+/**
+ * The hash a code must have on chain, from its build commit (and, for a live
+ * code, today's checksums too): `{ expected, source }` or `{ error }`.
+ */
+export function expectedHash(code, { repo = REPO } = {}) {
+  if (!/^[0-9a-f]{64}$/.test(String(code.recorded ?? ""))) return { error: `${code.file} keeps no sha256 for it` };
+  if (code.builtFrom === null && code.unreproducible && !code.live) {
+    return { expected: code.recorded, source: `the hash ${code.file} kept (no build commit: ${code.unreproducible})` };
+  }
+  if (code.builtFrom === undefined || code.builtFrom === null) return { error: `${code.file} names no built_from commit for it` };
+  const { checksums, error } = checksumsAt(code.builtFrom, { repo });
+  if (error) return { error };
+  const listed = checksums[code.artifact];
+  const short = code.builtFrom.slice(0, 12);
+  if (listed !== code.recorded) {
+    return { error: `${code.file} records ${code.recorded}; deploy/checksums.txt at ${short} lists ${listed ?? "nothing"} for ${code.artifact}` };
+  }
+  if (code.live && code.today !== code.recorded) {
+    return { error: `live code ${code.recorded} differs from today's deploy/checksums.txt ${code.today ?? "(no line)"} for ${code.artifact}; upgrade it` };
+  }
+  const note = code.unreproducible ? ` (listed there, but ${code.unreproducible})` : "";
+  return { expected: code.recorded, source: `${code.artifact} at ${short}${code.live ? " and today" : ""}${note}` };
+}
+
+/**
+ * Compares every code in `codes` with its chain. Calls `ok(line)` or
+ * `fail(line)` per code and returns the rows.
+ */
+export async function checkCodes(codes, { ok = () => {}, fail = () => {}, repo = REPO } = {}) {
+  const rows = [];
+  for (const code of codes) {
+    const what = `${code.network} ${code.label}: code ${code.codeId}`;
+    const row = { ...code, expected: null, source: null, onChain: null, match: false };
+    rows.push(row);
+    const { expected, source, error: recordError } = expectedHash(code, { repo });
+    if (recordError) {
+      fail(`${what}: ${recordError}`);
+      continue;
+    }
+    Object.assign(row, { expected, source });
+    const { hash, error } = await onChainHash(code.network, code.codeId);
+    if (error) {
+      fail(`${what}: ${error}`);
+      continue;
+    }
+    row.onChain = hash;
+    if (hash !== expected) {
+      fail(`${what}: on-chain hash ${hash} differs from ${source} ${expected}`);
+      continue;
+    }
+    row.match = true;
+    ok(`${what} on-chain sha256 ${hash.slice(0, 16)}... = ${source}`);
+  }
+  return rows;
+}
+
+/** Hashes each artifact named in deploy/checksums.txt inside `dir`. */
+export function checkArtifacts(dir, { checksums = loadChecksums(), ok = () => {}, fail = () => {} } = {}) {
+  for (const [artifact, expected] of Object.entries(checksums)) {
+    const path = join(dir, artifact);
+    if (!existsSync(path)) {
+      fail(`artifact ${artifact}: not found in ${dir}`);
+      continue;
+    }
+    const got = createHash("sha256").update(readFileSync(path)).digest("hex");
+    if (got !== expected) fail(`artifact ${artifact}: sha256 ${got} differs from deploy/checksums.txt ${expected}`);
+    else ok(`artifact ${artifact}: sha256 ${got.slice(0, 16)}... = deploy/checksums.txt`);
+  }
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const value = (flag) => {
+    const i = args.indexOf(flag);
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  if (args.includes("--built-from")) {
+    const i = args.indexOf("--built-from");
+    const [artifact, sha256] = [args[i + 1], args[i + 2]];
+    const commit = artifact && sha256 ? findBuiltFrom(artifact, sha256) : undefined;
+    if (commit === undefined) {
+      console.error(`no commit in HEAD's history lists ${sha256 ?? "<sha256>"} for ${artifact ?? "<artifact>"} in deploy/checksums.txt`);
+      process.exit(1);
+    }
+    console.log(commit);
+    process.exit(0);
+  }
+  const networks = value("--network") ? [value("--network")] : Object.keys(ENDPOINTS);
+  for (const network of networks) {
+    if (!ENDPOINTS[network]) throw new Error(`unknown network ${network}`);
+  }
+  const json = args.includes("--json");
+  let failures = 0;
+  const ok = (line) => json || console.log(`  ok   ${line}`);
+  const fail = (line) => {
+    failures += 1;
+    if (!json) console.error(`  FAIL ${line}`);
+  };
+
+  const artifacts = value("--artifacts");
+  if (artifacts) {
+    if (!json) console.log(`== local artifacts in ${artifacts}`);
+    checkArtifacts(resolve(artifacts), { ok, fail });
+  }
+  const rows = [];
+  for (const network of networks) {
+    const codes = collectCodes(network);
+    if (!json) console.log(`== ${network} (${ENDPOINTS[network].chainId}): ${codes.length} code id(s) in deploy/records`);
+    rows.push(...(await checkCodes(codes, { ok, fail })));
+  }
+  if (json) {
+    console.log(JSON.stringify({ checked_at: new Date().toISOString(), failures, codes: rows }, null, 2));
+  } else {
+    const matched = rows.filter((r) => r.match).length;
+    console.log(failures === 0 ? `\nverify-onchain-code: ${matched} of ${rows.length} code(s) match` : `\nverify-onchain-code: ${failures} check(s) failed`);
+  }
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  await main();
+}
