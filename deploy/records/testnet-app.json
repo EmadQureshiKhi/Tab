@@ -1,0 +1,269 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "what": "Tab transactions signed through the web app's own Keplr path, sign sheet and tracker (apps/app/scripts/live-app.ts)",
+  "txs": {
+    "operator records charges 12 and 13": {
+      "hash": "385D7215004061EAD60F413C8CAC98431E0B5B95420DF2137A1652DBF486BEE7",
+      "height": 5823126,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/385D7215004061EAD60F413C8CAC98431E0B5B95420DF2137A1652DBF486BEE7",
+      "at": "2026-12-13T08:51:24.301Z",
+      "path": "scripts/live-app.ts with the operator key, not the app"
+    },
+    "owner-a disputes delivery 12 in the app": {
+      "hash": "25216F2515C1F8F7FE7074BE215AE4B9772566F8E00685511532DEE474586B17",
+      "height": 5823129,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/25216F2515C1F8F7FE7074BE215AE4B9772566F8E00685511532DEE474586B17",
+      "at": "2026-12-13T08:51:42.472Z",
+      "path": "app /charges, Keplr path, sign sheet, tracker final"
+    },
+    "operator records charges 14 and 15": {
+      "hash": "A3AD24FB0E55B27F221F71BF38A59D1066E5840B7EE79CE61981D93BB18C4B51",
+      "height": 5823155,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/A3AD24FB0E55B27F221F71BF38A59D1066E5840B7EE79CE61981D93BB18C4B51",
+      "at": "2026-12-13T08:53:44.560Z",
+      "path": "scripts/live-app.ts with the operator key, not the app"
+    },
+    "owner-a settles tab.demo.a through 15 in the app": {
+      "hash": "364B13519CCC654CDD71D00658F46B334A9C4F8E99C327D00307D384136FC050",
+      "height": 5823210,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/364B13519CCC654CDD71D00658F46B334A9C4F8E99C327D00307D384136FC050",
+      "at": "2026-12-13T08:58:23.800Z",
+      "path": "app /settle, Keplr path, sign sheet, tracker final"
+    },
+    "operator records charges 16 and 17": {
+      "hash": "26484B8DAC4AFD4662DC2CBDD3D7E888F1EEDBC16714AAFE5562A7C4BD46D66F",
+      "height": 5823218,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/26484B8DAC4AFD4662DC2CBDD3D7E888F1EEDBC16714AAFE5562A7C4BD46D66F",
+      "at": "2026-12-13T08:58:56.168Z",
+      "path": "scripts/live-app.ts with the operator key, not the app"
+    },
+    "owner-a disputes delivery 16 in the app": {
+      "hash": "A30B123D205398DFDDCCD0C6FFF9BC8AD64378C545B86E7FD75614B5F9C7FFD6",
+      "height": 5823221,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/A30B123D205398DFDDCCD0C6FFF9BC8AD64378C545B86E7FD75614B5F9C7FFD6",
+      "at": "2026-12-13T08:59:17.107Z",
+      "path": "app /charges, Keplr path, sign sheet, tracker final"
+    },
+    "services accepts the dispute on delivery 16 in the app": {
+      "hash": "0A205AFDE02ED4D0715F0A463D5139F502E9F150CB62043C45F39897967B7F86",
+      "height": 5823227,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/0A205AFDE02ED4D0715F0A463D5139F502E9F150CB62043C45F39897967B7F86",
+      "at": "2026-12-13T08:59:46.111Z",
+      "path": "app /services/tab.demo.a, Keplr path, sign sheet, tracker final"
+    },
+    "owner-a settles tab.demo.a through 17 in the app": {
+      "hash": "06002690D06C864EF08CC14AE4CB13CB5FE1343C771F509F0E9181C513FE16D3",
+      "height": 5823237,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/06002690D06C864EF08CC14AE4CB13CB5FE1343C771F509F0E9181C513FE16D3",
+      "at": "2026-12-13T09:00:35.363Z",
+      "path": "app /settle, Keplr path, sign sheet, tracker final"
+    },
+    "operator records charges 18 and 19": {
+      "hash": "3406C27A37DB6EE4A940F3AC461A41B3F89916350C5FCBAC9D1463FFB5995587",
+      "height": 5823259,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/3406C27A37DB6EE4A940F3AC461A41B3F89916350C5FCBAC9D1463FFB5995587",
+      "at": "2026-12-13T09:02:17.041Z",
+      "path": "scripts/live-app.ts with the operator key, not the app"
+    },
+    "owner-a disputes delivery 18 in the app": {
+      "hash": "7C0D68FC4374E82C974A224CC864C5120327DA94A1AE425AC05786827FA0E557",
+      "height": 5823262,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/7C0D68FC4374E82C974A224CC864C5120327DA94A1AE425AC05786827FA0E557",
+      "at": "2026-12-13T09:02:36.273Z",
+      "path": "app /charges, Keplr path, sign sheet, tracker final"
+    },
+    "services accepts the dispute on delivery 18 in the app": {
+      "hash": "B9D4CD961983F7DE1B235953581071A836B85A035E60F73B4282F3370ECA8A89",
+      "height": 5823267,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/B9D4CD961983F7DE1B235953581071A836B85A035E60F73B4282F3370ECA8A89",
+      "at": "2026-12-13T09:03:02.755Z",
+      "path": "app /services/tab.demo.a, Keplr path, sign sheet, tracker final"
+    },
+    "owner-a settles tab.demo.a through 19 in the app": {
+      "hash": "12EB2C28B7F0ED5AEFF2FDE552BC407660EAC6A463E0DE59B01BBA799FB1D49A",
+      "height": 5823275,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/12EB2C28B7F0ED5AEFF2FDE552BC407660EAC6A463E0DE59B01BBA799FB1D49A",
+      "at": "2026-12-13T09:03:42.319Z",
+      "path": "app /settle, Keplr path, sign sheet, tracker final"
+    }
+  },
+  "updated_at": "2026-12-13T09:03:42.319Z",
+  "sheets": {
+    "checked_at": "2026-12-13T09:03:20.836Z",
+    "cases": [
+      {
+        "label": "Accept a dispute",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You accept the dispute on delivery 18: the escrow goes back to the owner of ME ID 2612138641529."
+      },
+      {
+        "label": "Contest a dispute",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You contest the dispute on delivery 18; if the owner does not escalate in time, the escrow is released to tab.demo.a."
+      },
+      {
+        "label": "Escalate a dispute (still open, not contested)",
+        "expect": "refused",
+        "status": "explained",
+        "complete": true,
+        "refused": [
+          "The dispute is open, so it cannot be escalated now. The contract will refuse it."
+        ],
+        "sentence": "You escalate the dispute on delivery 18 to curation; if curation does not rule in time, the escrow comes back to you."
+      },
+      {
+        "label": "Accept a dispute (as owner-a, not the service)",
+        "expect": "refused",
+        "status": "explained",
+        "complete": true,
+        "refused": [
+          "Only the operator or owner of tab.demo.a may accept a dispute. The contract will refuse it."
+        ],
+        "sentence": "You accept the dispute on delivery 18: the escrow goes back to the owner of ME ID 2612138641529."
+      },
+      {
+        "label": "Settle a tab",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You pay 0.01 MEC to settle deliveries 18 to 19 of the tab of ME ID 2612138641529 with tab.demo.a; 0.01 MEC is due."
+      },
+      {
+        "label": "Settle everything due",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You pay 0.01 MEC to settle 1 tab in one message."
+      },
+      {
+        "label": "Dispute a charge",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You dispute delivery 19 from tab.demo.a and place 0.01 MEC in escrow until it is resolved."
+      },
+      {
+        "label": "Add an agent",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You add the agent \"sheet check\" (me1c8h0jsfzhqjyk63ha29kfgypjjvv73lgkmpd8l), which may be charged up to 0.05 MEC in total until 2026-12-14T09:02:00Z."
+      },
+      {
+        "label": "Revoke this agent",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You revoke the agent \"e2e a1\" (me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n) now and for good; it can no longer be charged, and charges already recorded stay payable."
+      },
+      {
+        "label": "Freeze every agent",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You freeze every agent of ME ID 2612138641529: none of them can be charged until you unfreeze."
+      },
+      {
+        "label": "Add to the Bond",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You add 0.01 MEC to the Bond of tab.demo.a; only its owner can withdraw it, after the notice period."
+      },
+      {
+        "label": "Create a round",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You create the payout round \"Sheet check\" with a pool of 0.01 MEC for people in region me_earth with KYC level 1 or more, paid once 2 of 2 approvers approve by 2026-12-14T09:02:00Z."
+      },
+      {
+        "label": "Unfreeze your agents (not frozen)",
+        "expect": "refused",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You lift the freeze on your agents, so they can be charged again within their caps.",
+        "finding": "the contract refuses this, but the sheet does not say so"
+      },
+      {
+        "label": "Register as an owner (already registered)",
+        "expect": "refused",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You register this address as the owner of ME ID 2612138641529 on Tab.",
+        "finding": "the contract refuses this, but the sheet does not say so"
+      },
+      {
+        "label": "Freeze as a guardian (not their guardian)",
+        "expect": "refused",
+        "status": "explained",
+        "complete": false,
+        "refused": [],
+        "sentence": "As guardian, you freeze every agent of ME ID 2612130680195: none of them can be charged until the owner unfreezes.",
+        "finding": "the contract refuses this, but the sheet does not say so"
+      },
+      {
+        "label": "Queue new prices",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You queue a change to change 1 price of tab.demo.a; it can be applied after the timelock of 2 minutes and expires 7 days later."
+      },
+      {
+        "label": "Register a service",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You register the service tab.sheet.mxlm9189 with 1 price, paid in MEC, and become its owner."
+      },
+      {
+        "label": "Add to the Bond (service owner)",
+        "expect": "valid",
+        "status": "explained",
+        "complete": true,
+        "refused": [],
+        "sentence": "You add 0.01 MEC to the Bond of tab.demo.a; only its owner can withdraw it, after the notice period."
+      },
+      {
+        "label": "Cancel a queued change (none queued)",
+        "expect": "refused",
+        "status": "explained",
+        "complete": false,
+        "refused": [],
+        "sentence": "You drop queued change 999999.",
+        "finding": "the contract refuses this, but the sheet does not say so"
+      }
+    ]
+  }
+}
