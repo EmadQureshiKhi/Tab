@@ -1,0 +1,650 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "txs": {
+    "bond top-up tab.demo.a": {
+      "hash": "3868340D68D652A59A0FFBB2882029B47080ABF57D2251A1AD2B5B12BCFF5CE1",
+      "height": 5822360,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 324113,
+      "gas_wanted": 421347,
+      "gas_used": 262370,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/3868340D68D652A59A0FFBB2882029B47080ABF57D2251A1AD2B5B12BCFF5CE1",
+      "at": "2026-12-13T07:48:37.557Z"
+    },
+    "bond top-up tab.demo.b": {
+      "hash": "C59604E2C732099AA18142B9234DD0A6DBF1B945F44B46E004657DC76E7D8887",
+      "height": 5822361,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 324113,
+      "gas_wanted": 421347,
+      "gas_used": 262370,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/C59604E2C732099AA18142B9234DD0A6DBF1B945F44B46E004657DC76E7D8887",
+      "at": "2026-12-13T07:48:42.440Z"
+    },
+    "bond top-up tab.demo.c": {
+      "hash": "895ADC7A0EAF75A5A06A0B59280E0C90F83B7DC98FB4BBE094C4C70F96AF1BFD",
+      "height": 5822362,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 324113,
+      "gas_wanted": 421347,
+      "gas_used": 262370,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/895ADC7A0EAF75A5A06A0B59280E0C90F83B7DC98FB4BBE094C4C70F96AF1BFD",
+      "at": "2026-12-13T07:48:47.246Z"
+    },
+    "record growth volume": {
+      "hash": "0F41BBDEC4FFA754377F7E1A0D0E11435511EAEAE4F24693673E992834DC2C6E",
+      "height": 5822364,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 813619,
+      "gas_wanted": 1057705,
+      "gas_used": 751876,
+      "fee_umec": "21155",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/0F41BBDEC4FFA754377F7E1A0D0E11435511EAEAE4F24693673E992834DC2C6E",
+      "at": "2026-12-13T07:48:59.607Z"
+    },
+    "settle growth volume": {
+      "hash": "25CDC74971387DE7CA7E59995CEC512281E0F2DF980AB80745A549F9976AD5C3",
+      "height": 5822367,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 867234,
+      "gas_wanted": 1127405,
+      "gas_used": 805491,
+      "fee_umec": "22549",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/25CDC74971387DE7CA7E59995CEC512281E0F2DF980AB80745A549F9976AD5C3",
+      "at": "2026-12-13T07:49:13.877Z"
+    },
+    "refresh_limit owner-a": {
+      "hash": "D21053B6A285B7A46D564E531514429CC360310B57278891F2AEF953BD76112D",
+      "height": 5822762,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 325558,
+      "gas_wanted": 423226,
+      "gas_used": 263815,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/D21053B6A285B7A46D564E531514429CC360310B57278891F2AEF953BD76112D",
+      "at": "2026-12-13T08:21:33.702Z"
+    }
+  },
+  "pending": {},
+  "person": {
+    "role": "owner-a",
+    "did": "2612138641529",
+    "main": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+    "agent": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n"
+  },
+  "updated_at": "2026-12-13T08:21:37.501Z",
+  "snapshots": [
+    {
+      "label": "before",
+      "chain_time": 1797148102,
+      "book": {
+        "tier": "credit",
+        "computed": "14250000",
+        "effective": "14250000",
+        "cached": "14250000",
+        "cached_at": 1797146828,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "14250000",
+        "agrees_with_book": true,
+        "held_by": "95% of the Bonds",
+        "baseline": "20000000",
+        "growth": "13518750",
+        "baseline_plus_growth": "33518750",
+        "bond_cap": "14250000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "12250000",
+          "tab.demo.a": "3400000",
+          "tab.demo.b": "11387500"
+        },
+        "counting_records": 8,
+        "free_bonds": {
+          "tab.demo.a": "5000000",
+          "tab.demo.b": "5000000",
+          "tab.demo.c": "5000000"
+        }
+      }
+    },
+    {
+      "label": "just after settling",
+      "chain_time": 1797148151,
+      "book": {
+        "tier": "credit",
+        "computed": "35175000",
+        "effective": "35175000",
+        "cached": "35106250",
+        "cached_at": 1797148146,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "35175000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "15175000",
+        "baseline_plus_growth": "35175000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "13600000",
+          "tab.demo.a": "4250000",
+          "tab.demo.b": "12500000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "ramp +3 min",
+      "chain_time": 1797148333,
+      "book": {
+        "tier": "credit",
+        "computed": "36718750",
+        "effective": "36718750",
+        "cached": "36525000",
+        "cached_at": 1797148323,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "36718750",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "16718750",
+        "baseline_plus_growth": "36718750",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "14850000",
+          "tab.demo.a": "4775000",
+          "tab.demo.b": "13812500"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "ramp +6 min",
+      "chain_time": 1797148520,
+      "book": {
+        "tier": "credit",
+        "computed": "37850000",
+        "effective": "37850000",
+        "cached": "37656250",
+        "cached_at": 1797148505,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "37850000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "17850000",
+        "baseline_plus_growth": "37850000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "15500000",
+          "tab.demo.a": "5150000",
+          "tab.demo.b": "15050000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "ramp +9 min",
+      "chain_time": 1797148702,
+      "book": {
+        "tier": "credit",
+        "computed": "38625000",
+        "effective": "38625000",
+        "cached": "38500000",
+        "cached_at": 1797148682,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "38625000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "18625000",
+        "baseline_plus_growth": "38625000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "15900000",
+          "tab.demo.a": "5425000",
+          "tab.demo.b": "15925000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "ramp +12 min",
+      "chain_time": 1797148889,
+      "book": {
+        "tier": "credit",
+        "computed": "39000000",
+        "effective": "39000000",
+        "cached": "38875000",
+        "cached_at": 1797148864,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "39000000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "19000000",
+        "baseline_plus_growth": "39000000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "16200000",
+          "tab.demo.a": "5650000",
+          "tab.demo.b": "16150000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "ramp +15 min",
+      "chain_time": 1797149071,
+      "book": {
+        "tier": "credit",
+        "computed": "39375000",
+        "effective": "39375000",
+        "cached": "39250000",
+        "cached_at": 1797149041,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "39375000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "19375000",
+        "baseline_plus_growth": "39375000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "16500000",
+          "tab.demo.a": "5875000",
+          "tab.demo.b": "16375000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "ramp +18 min",
+      "chain_time": 1797149257,
+      "book": {
+        "tier": "credit",
+        "computed": "39750000",
+        "effective": "39750000",
+        "cached": "39625000",
+        "cached_at": 1797149223,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "39750000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "19750000",
+        "baseline_plus_growth": "39750000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "16800000",
+          "tab.demo.a": "6100000",
+          "tab.demo.b": "16600000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "ramp +21 min",
+      "chain_time": 1797149439,
+      "book": {
+        "tier": "credit",
+        "computed": "40125000",
+        "effective": "40125000",
+        "cached": "40000000",
+        "cached_at": 1797149405,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "40125000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "20125000",
+        "baseline_plus_growth": "40125000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "17100000",
+          "tab.demo.a": "6325000",
+          "tab.demo.b": "16825000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "ramp +24 min",
+      "chain_time": 1797149626,
+      "book": {
+        "tier": "credit",
+        "computed": "40500000",
+        "effective": "40500000",
+        "cached": "40375000",
+        "cached_at": 1797149582,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "40500000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "20500000",
+        "baseline_plus_growth": "40500000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "17400000",
+          "tab.demo.a": "6550000",
+          "tab.demo.b": "17050000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "ramp +27 min",
+      "chain_time": 1797149812,
+      "book": {
+        "tier": "credit",
+        "computed": "40875000",
+        "effective": "40875000",
+        "cached": "40750000",
+        "cached_at": 1797149763,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "40875000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "20875000",
+        "baseline_plus_growth": "40875000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "17700000",
+          "tab.demo.a": "6775000",
+          "tab.demo.b": "17275000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "ramp +30 min",
+      "chain_time": 1797149994,
+      "book": {
+        "tier": "credit",
+        "computed": "41250000",
+        "effective": "41250000",
+        "cached": "41125000",
+        "cached_at": 1797149940,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "41250000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "21250000",
+        "baseline_plus_growth": "41250000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "18000000",
+          "tab.demo.a": "7000000",
+          "tab.demo.b": "17500000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "ramp +32 min",
+      "chain_time": 1797150073,
+      "book": {
+        "tier": "credit",
+        "computed": "41250000",
+        "effective": "41250000",
+        "cached": "41250000",
+        "cached_at": 1797150004,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "41250000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "21250000",
+        "baseline_plus_growth": "41250000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "18000000",
+          "tab.demo.a": "7000000",
+          "tab.demo.b": "17500000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    },
+    {
+      "label": "after refresh_limit",
+      "chain_time": 1797150088,
+      "book": {
+        "tier": "credit",
+        "computed": "41250000",
+        "effective": "41250000",
+        "cached": "41250000",
+        "cached_at": 1797150088,
+        "delinquent": false
+      },
+      "explained": {
+        "local_computed": "41250000",
+        "agrees_with_book": true,
+        "held_by": "baseline plus growth",
+        "baseline": "20000000",
+        "growth": "21250000",
+        "baseline_plus_growth": "41250000",
+        "bond_cap": "42750000",
+        "ceiling": "200000000",
+        "qualifying_counterparties": 3,
+        "min_contribution": "2000000",
+        "weighted_volume": {
+          "tab.demo.c": "18000000",
+          "tab.demo.a": "7000000",
+          "tab.demo.b": "17500000"
+        },
+        "counting_records": 11,
+        "free_bonds": {
+          "tab.demo.a": "15000000",
+          "tab.demo.b": "15000000",
+          "tab.demo.c": "15000000"
+        }
+      }
+    }
+  ],
+  "before": {
+    "label": "before",
+    "chain_time": 1797148102,
+    "book": {
+      "tier": "credit",
+      "computed": "14250000",
+      "effective": "14250000",
+      "cached": "14250000",
+      "cached_at": 1797146828,
+      "delinquent": false
+    },
+    "explained": {
+      "local_computed": "14250000",
+      "agrees_with_book": true,
+      "held_by": "95% of the Bonds",
+      "baseline": "20000000",
+      "growth": "13518750",
+      "baseline_plus_growth": "33518750",
+      "bond_cap": "14250000",
+      "ceiling": "200000000",
+      "qualifying_counterparties": 3,
+      "min_contribution": "2000000",
+      "weighted_volume": {
+        "tab.demo.c": "12250000",
+        "tab.demo.a": "3400000",
+        "tab.demo.b": "11387500"
+      },
+      "counting_records": 8,
+      "free_bonds": {
+        "tab.demo.a": "5000000",
+        "tab.demo.b": "5000000",
+        "tab.demo.c": "5000000"
+      }
+    }
+  },
+  "settled_at": 1797148146,
+  "after": {
+    "label": "after refresh_limit",
+    "chain_time": 1797150088,
+    "book": {
+      "tier": "credit",
+      "computed": "41250000",
+      "effective": "41250000",
+      "cached": "41250000",
+      "cached_at": 1797150088,
+      "delinquent": false
+    },
+    "explained": {
+      "local_computed": "41250000",
+      "agrees_with_book": true,
+      "held_by": "baseline plus growth",
+      "baseline": "20000000",
+      "growth": "21250000",
+      "baseline_plus_growth": "41250000",
+      "bond_cap": "42750000",
+      "ceiling": "200000000",
+      "qualifying_counterparties": 3,
+      "min_contribution": "2000000",
+      "weighted_volume": {
+        "tab.demo.c": "18000000",
+        "tab.demo.a": "7000000",
+        "tab.demo.b": "17500000"
+      },
+      "counting_records": 11,
+      "free_bonds": {
+        "tab.demo.a": "15000000",
+        "tab.demo.b": "15000000",
+        "tab.demo.c": "15000000"
+      }
+    }
+  },
+  "outcome": {
+    "rose": true,
+    "cached_before": "14250000",
+    "cached_after": "41250000",
+    "held_before_by": "95% of the Bonds",
+    "held_after_by": "baseline plus growth"
+  }
+}
