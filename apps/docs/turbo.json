@@ -1,0 +1,9 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "env": ["NEXT_PUBLIC_*"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/contracts/INTERFACES.md", "$TURBO_ROOT$/contracts/EVENTS.md"]
+    }
+  }
+}
