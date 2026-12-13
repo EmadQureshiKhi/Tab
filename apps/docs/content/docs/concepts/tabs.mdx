@@ -1,0 +1,59 @@
+---
+title: "Tabs"
+description: "Owners, agents, authorisations, deliveries, settlement, prepay and delinquency in tab-book."
+---
+
+A tab is what one person owes one service in one denom.
+It lives in `tab-book`, keyed by the person's DID, the service id and the denom, and every delivery on it has a sequence number.
+
+## Owners
+
+- `register_owner` is sent from the main address that holds an ME ID at tier 1 or 2; the contract reads the ME ID in that transaction and keeps one owner record per DID.
+- An owner may name a guardian (`set_guardian`), who can freeze but never unfreeze.
+- `freeze` stops every agent of the person at once; `unfreeze` is the owner's alone and reads the ME ID again.
+- The owner's main address is fixed at registration.
+
+## Agents
+
+- `add_agent` names a 33-byte compressed secp256k1 public key, caps per denom and an expiry, and carries the agent key's signature of its consent (see [consent and claims](/agents/consent)).
+- The contract derives the agent's address from the key and refuses a mismatch; an address is an agent of one DID only, ever.
+- `update_agent` changes caps and expiry; `revoke_agent` is instant and final, and a new key is a new agent.
+- An agent may register delegate keys (`set_delegate`) that sign claims for it until they expire.
+
+## Authorisations
+
+An agent sends `authorise{service_id, denom, max, expiry}` once per service it buys from; `tab authorise` does it from the agent's key ([the CLI](/agents/cli)).
+A service it never authorised cannot charge it, and the authorisation makes that service one of the person's counterparties, which matters for [credit](/concepts/credit).
+`revoke_authorisation` ends it.
+
+## Deliveries
+
+A service's operator sends `record_deliveries` with up to 50 items, each a claim the agent signed.
+Every item is checked in a fixed order: the agent is live, the owner is not frozen and still holds an active ME ID (read live), the person is not delinquent, the service and price exist and match the signed price, the claim is fresh and its nonce higher, the signature verifies, the cap and authorisation have room, and the shortfall after prepaid credit fits the credit limit.
+An item that fails is skipped with a `tab_delivery_rejected` event naming its reject code, and the rest still apply.
+Each recorded delivery keeps the windows in force when it was recorded: a `settle_by` and a `dispute_by`.
+
+## Settlement
+
+- `settle{did, service_id, denom, through_seq}` is open to anyone: the owner, an agent, a friend, a keeper.
+- The due amount is the charges up to `through_seq` not yet settled, minus what was prepaid and minus anything under dispute.
+- One message pays the financed part to the vault (phase two), the protocol fee to the treasury and the rest to the service's collection address.
+- `settle` takes exactly the due amount, like `settle_batch`: any other amount is refused, so a payment raced by another settle fails and charges nothing instead of overpaying.
+- Prepaid credit on a tab exists only where a settle surplus left it before tab-book 0.4.0; it is spent first on that tab's next deliveries, and the service can pay it back with `return_credit`, which forwards it to the person's main address.
+- If the treasury can no longer be paid, no fee is taken and the whole share goes to the service, so settling never fails on it.
+- `settle_batch` does the same for several tabs at once, one coin per denom; the app's "Settle everything due" on Home sends one for every tab with something due.
+- A settlement never reads ME ID and never fails because of the credit limit.
+- A settlement counts toward credit only if the oldest delivery it paid was still inside its settlement window (`on_time`).
+
+## Prepay
+
+When a person's credit has no headroom, a service may offer to sell one call up front.
+`prepay{service_id, ref}` forwards the coin to the service's collection address minus the protocol fee and emits `tab_prepaid` with the single-use `ref`; it stays outside credit history.
+The gateway's 402 carries the offer, and the agent repeats the call with the transaction hash (see [the gateway](/services/gateway)).
+
+## Delinquency
+
+- Once a delivery is past its `settle_by`, unsettled and not disputed, anyone may send `mark_delinquent`.
+- From then the person's credit is zero in every denom for every agent they run, and new deliveries are refused with `person_delinquent`.
+- Settling through that delivery clears the mark at once.
+- Because delinquency follows the DID, a new key escapes nothing, and a new wallet without an ME ID cannot register at all.
