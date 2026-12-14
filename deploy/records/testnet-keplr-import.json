@@ -1,0 +1,54 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "what": "One recovery phrase made in the official Meta Earth Wallet extension, imported into Keplr, gives the same EVM-style ME address in both, with Keplr set up for ME testnet by the web app's own connect flow",
+  "at": "2026-12-14T11:20:51Z",
+  "browser": "Chrome for Testing 160.0.8195.19 (Playwright build 1259), headless, fresh isolated profile",
+  "extensions": {
+    "meta_earth_wallet": {
+      "id": "baokghoddjopfpobfonciijjedpfbnfc",
+      "version": "3.5.10",
+      "source": "Chrome Web Store item through Google's update service (clients2.google.com/service/update2/crx)",
+      "crx_sha256": "5beb3b44bdc6fcd9eae21d9a12a29112e52ede1bb489a3880e33221ebe32a980"
+    },
+    "keplr": {
+      "id": "dmkamcknogkgcdfhhbddcghachkejeap",
+      "version": "0.13.53",
+      "source": "Chrome Web Store item through Google's update service (clients2.google.com/service/update2/crx)",
+      "crx_sha256": "f8668c23905842aecf2a0b199beffa5dcc27bd8c63c8131471eef0a293c156f5"
+    }
+  },
+  "steps": [
+    "Meta Earth Wallet extension: Create New Wallet, password, User Agreement accepted, new 12-word recovery phrase; the phrase went straight from the page into a mode 600 key file and was never printed or screenshotted",
+    "Keplr: Import an existing wallet, Use recovery phrase or private key, 12 words from the same key file, default path",
+    "Web app (https://tab-on-me-app.vercel.app/connect, testnet, EVM-style selected): Connect on Keplr; Keplr's Add ME Network Testnet to Keplr screen approved",
+    "Web app: Disconnect, then Connect on the Meta Earth Wallet extension; the extension's Authorization Link screen confirmed"
+  ],
+  "chain_setup_suggested_by_the_app": {
+    "chain_id": "mechain_400-1",
+    "bip44_coin_type": 118,
+    "features": ["cosmwasm", "eth-address-gen", "eth-key-sign"]
+  },
+  "addresses": {
+    "meta_earth_wallet_extension": {
+      "address": "me1gwj9e3874jzwsh6s2ss3x084zn4f0dquwflt90",
+      "shown_as": "Account 1, Keccak-256, me1gwj...wflt90 in Wallet Management; the full address from the extension's selected account",
+      "app_connected_address": "me1gwj9e3874jzwsh6s2ss3x084zn4f0dquwflt90"
+    },
+    "keplr": {
+      "address": "me1gwj9e3874jzwsh6s2ss3x084zn4f0dquwflt90",
+      "get_key_algo": "ethsecp256k1",
+      "get_key_pubkey": "AjygWjuM6aTNQJqqlftawAbNq6/L+h642GO+xzSPca6T",
+      "app_connected_address": "me1gwj9e3874jzwsh6s2ss3x084zn4f0dquwflt90",
+      "app_label": "EVM-style address"
+    },
+    "computed_from_the_phrase_at_m/44'/118'/0'/0/0": {
+      "evm_style": "me1gwj9e3874jzwsh6s2ss3x084zn4f0dquwflt90",
+      "standard": "me1u98tsjlqrlmlsnfz39fqpxtgujr7djw05y07fx"
+    }
+  },
+  "result": "same address in the extension, in Keplr and computed: me1gwj9e3874jzwsh6s2ss3x084zn4f0dquwflt90",
+  "key_file": "keys/testnet/keplr-import.mnemonic (git-ignored, mode 600)",
+  "me_id": "none",
+  "transactions": "none: an address comparison only"
+}
