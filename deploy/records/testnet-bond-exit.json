@@ -1,0 +1,100 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "what": "A Bond taken back end to end: the services key, owner of tab.demo.b, requests its whole Bond and withdraws it after the 840-second notice, both through the web app's own Keplr path, sign sheet and tracker (apps/app/scripts/live-bond-exit.ts)",
+  "service_id": "tab.demo.b",
+  "denom": "umec",
+  "states": {
+    "before the request": {
+      "at": "2026-12-14T18:51:23.088Z",
+      "chain_time": 1797274274,
+      "bond": {
+        "denom": "umec",
+        "staked": "15000000",
+        "withdrawn": "0",
+        "taken": "0",
+        "pending": "0",
+        "notice_ends": null,
+        "free": "15000000"
+      },
+      "services_balance_umec": "22402756",
+      "owner_a_effective_limit_umec": "49000000"
+    },
+    "after the request": {
+      "at": "2026-12-14T18:51:42.327Z",
+      "chain_time": 1797274293,
+      "bond": {
+        "denom": "umec",
+        "staked": "15000000",
+        "withdrawn": "0",
+        "taken": "0",
+        "pending": "15000000",
+        "notice_ends": 1797275128,
+        "free": "0"
+      },
+      "services_balance_umec": "22392756",
+      "owner_a_effective_limit_umec": "38666666"
+    },
+    "when the notice ended": {
+      "at": "2026-12-14T19:05:41.193Z",
+      "chain_time": 1797275134,
+      "bond": {
+        "denom": "umec",
+        "staked": "15000000",
+        "withdrawn": "0",
+        "taken": "0",
+        "pending": "15000000",
+        "notice_ends": 1797275128,
+        "free": "0"
+      },
+      "services_balance_umec": "22382756",
+      "owner_a_effective_limit_umec": "38666666"
+    },
+    "after the withdrawal": {
+      "at": "2026-12-14T19:06:02.274Z",
+      "chain_time": 1797275154,
+      "bond": {
+        "denom": "umec",
+        "staked": "15000000",
+        "withdrawn": "15000000",
+        "taken": "0",
+        "pending": "0",
+        "notice_ends": null,
+        "free": "0"
+      },
+      "services_balance_umec": "37372557",
+      "owner_a_effective_limit_umec": "38666666"
+    }
+  },
+  "txs": {
+    "services requests the whole Bond of tab.demo.b in the app": {
+      "hash": "73DDD7B76AD1ABA66E93782C13862FCB48E7CC84DD1DF31EAFC8849C5C89D2C7",
+      "height": 5848024,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/73DDD7B76AD1ABA66E93782C13862FCB48E7CC84DD1DF31EAFC8849C5C89D2C7",
+      "at": "2026-12-14T18:51:40.912Z",
+      "path": "app /services/tab.demo.b, Keplr path, sign sheet, tracker final",
+      "sheet": "You ask to withdraw 0.15 MEC from the Bond of tab.demo.b; it can be withdrawn after a notice of 14 minutes.",
+      "amount_umec": "15000000",
+      "notice_ends": 1797275128
+    },
+    "services withdraws the Bond of tab.demo.b in the app": {
+      "hash": "5F8B81E4250F3609CEB7CF2FBF2B0F35E467C41D1EAD6450BEE078C48F053FDB",
+      "height": 5848198,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/5F8B81E4250F3609CEB7CF2FBF2B0F35E467C41D1EAD6450BEE078C48F053FDB",
+      "at": "2026-12-14T19:05:57.385Z",
+      "path": "app /services/tab.demo.b, Keplr path, sign sheet, tracker final",
+      "sheet": "You withdraw 0.15 MEC from the Bond of tab.demo.b to this address.",
+      "amount_umec": "15000000"
+    }
+  },
+  "checks": {
+    "owner": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+    "paused": true,
+    "vault_required_umec": "0",
+    "notice_secs": 840,
+    "retiring_vaults": 0
+  },
+  "updated_at": "2026-12-14T19:06:05.058Z"
+}
