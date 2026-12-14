@@ -1,0 +1,2619 @@
+{
+  "contract_name": "tab-vault",
+  "contract_version": "0.1.0",
+  "idl_version": "1.0.0",
+  "instantiate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "InstantiateMsg",
+    "type": "object",
+    "required": [
+      "bond",
+      "book",
+      "denom",
+      "params",
+      "registry",
+      "share_decimals",
+      "share_name",
+      "share_symbol",
+      "treasury"
+    ],
+    "properties": {
+      "bond": {
+        "type": "string"
+      },
+      "book": {
+        "type": "string"
+      },
+      "denom": {
+        "description": "The one denom this vault lends: `umec` on testnet; `umec` or `uusdt` on mainnet.",
+        "type": "string"
+      },
+      "params": {
+        "$ref": "#/definitions/VaultParams"
+      },
+      "registry": {
+        "type": "string"
+      },
+      "share_decimals": {
+        "description": "Share token decimals, at most 18; the denom's (8 for `umec`).",
+        "type": "integer",
+        "format": "uint8",
+        "minimum": 0.0
+      },
+      "share_name": {
+        "description": "Share token name, 3 to 50 characters, such as `Tab Vault MEC`.",
+        "type": "string"
+      },
+      "share_symbol": {
+        "description": "Share token symbol, 3 to 12 letters or `-`, such as `tvMEC`.",
+        "type": "string"
+      },
+      "treasury": {
+        "description": "Receives `treasury_share_bps` of each realised discount.",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "definitions": {
+      "VaultParams": {
+        "description": "Rates and caps. Production: 8000, 150, 9500, 500, 1000, 3, 21600 (one settlement window); testnet the same with `min_hold_secs` 300.",
+        "type": "object",
+        "required": [
+          "advance_bps",
+          "bond_cover_bps",
+          "did_cap_bps",
+          "discount_bps",
+          "min_hold_secs",
+          "treasury_share_bps",
+          "write_down_windows"
+        ],
+        "properties": {
+          "advance_bps": {
+            "description": "Share of face advanced: 8000 (80%). From 1 to 10000.",
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "bond_cover_bps": {
+            "description": "Most of a service's free Bond its advanced cash plus what it owes the vault may reach: 9500 (95%). From 1 to `MAX_BOND_COVER_BPS` (10000).",
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "did_cap_bps": {
+            "description": "Most of the vault's assets one person's advanced cash may reach: 500 (5%). From 1 to 10000.",
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "discount_bps": {
+            "description": "Discount on face, taken out of the advance: 150 (1.5%). At most `advance_bps - 5000`, since tab-book refuses financing that pays a service less than half of face (`book::MIN_FINANCE_BPS`).",
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "min_hold_secs": {
+            "description": "How long shares must be held after a deposit (or after they are received) before they can be queued for redemption, so a deposit cannot ride one advance or one settlement in and out: at least one settlement window in production. At most `MAX_MIN_HOLD_SECS`.",
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
+          },
+          "treasury_share_bps": {
+            "description": "Share of the realised discount paid to the treasury: 1000 (10%). At most 10000.",
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "write_down_windows": {
+            "description": "Settlement windows after a financed delivery was recorded before its tab may be written down: 3. From 1 to `MAX_WRITE_DOWN_WINDOWS`.",
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "execute": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "ExecuteMsg",
+    "oneOf": [
+      {
+        "description": "Lends the one attached coin of the vault's denom for shares, at the realised share price, rounded down. Refused if it would mint no share, and while the vault's assets are all lost. The first deposit must be above `DEAD_SHARES`, which it locks for good.",
+        "type": "object",
+        "required": [
+          "deposit"
+        ],
+        "properties": {
+          "deposit": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Refused for shares still held: shares a deposit minted, and shares received that were still held by their sender, stay held until `min_hold_secs` after that deposit; the sender's other shares never are. Moves `shares` from the sender's balance into the redemption queue (the open batch). The queue is filled from idle cash at once, and the sender's filled cash is paid in the same message; the rest is filled pro rata within the batch as cash returns. Queued shares stay exposed to the vault's results until they are filled, at the share price of the moment they are filled.",
+        "type": "object",
+        "required": [
+          "request_redeem"
+        ],
+        "properties": {
+          "request_redeem": {
+            "type": "object",
+            "required": [
+              "shares"
+            ],
+            "properties": {
+              "shares": {
+                "$ref": "#/definitions/Uint128"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pays the sender the cash filled for their queued shares so far.",
+        "type": "object",
+        "required": [
+          "withdraw"
+        ],
+        "properties": {
+          "withdraw": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Fills the queue from idle cash, oldest batch first. Anyone.",
+        "type": "object",
+        "required": [
+          "process_queue"
+        ],
+        "properties": {
+          "process_queue": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pays the sender's share of what came back for a realised loss to the lenders of that moment, in proportion to the shares they held then (queued ones included).",
+        "type": "object",
+        "required": [
+          "claim_recovery"
+        ],
+        "properties": {
+          "claim_recovery": {
+            "type": "object",
+            "required": [
+              "write_down_id"
+            ],
+            "properties": {
+              "write_down_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Finances a person's tab with a curated service through `through_seq`: the open, undisputed, not prepaid deliveries above the tab's settled and financed range. Sender: the service's owner or operator. Pays the service at once; refused for a paused or permissionless service, a delinquent or frozen person, a tab already written down, and beyond any cap.",
+        "type": "object",
+        "required": [
+          "advance"
+        ],
+        "properties": {
+          "advance": {
+            "type": "object",
+            "required": [
+              "denom",
+              "did",
+              "service_id",
+              "through_seq"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "did": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              },
+              "through_seq": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pays a service the holdback and late recoveries the vault owes it, to its collection address for the vault's denom (its owner if that address cannot be paid). Anyone.",
+        "type": "object",
+        "required": [
+          "pay_service"
+        ],
+        "properties": {
+          "pay_service": {
+            "type": "object",
+            "required": [
+              "service_id"
+            ],
+            "properties": {
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Records that the owner won a dispute on financed delivery `seq`: its cash is netted against the service's holdback, then taken from its Bond, and only the rest is a realised loss. Anyone, once per delivery.",
+        "type": "object",
+        "required": [
+          "recover_dispute"
+        ],
+        "properties": {
+          "recover_dispute": {
+            "type": "object",
+            "required": [
+              "did",
+              "seq",
+              "service_id"
+            ],
+            "properties": {
+              "did": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Writes down a person's financed tab with a service once its oldest unpaid financed delivery still owed in cash (open, not paid entirely from credit), which the caller names as `seq`, is past its `settle_by` and `write_down_windows` of its settlement windows old. The vault checks the named delivery and that tab-book's `due` before it is zero, and scans no page of deliveries. The same waterfall as `recover_dispute`, over all the cash still out on that tab. Money that comes in for the tab later goes first to the lenders who bore any realised loss, then to the service. Anyone.",
+        "type": "object",
+        "required": [
+          "write_down"
+        ],
+        "properties": {
+          "write_down": {
+            "type": "object",
+            "required": [
+              "did",
+              "seq",
+              "service_id"
+            ],
+            "properties": {
+              "did": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "A person settled deliveries the vault financed, up to `through_seq`. tab-book only, with the financed amount attached. Never fails for anything tab-book sends.",
+        "type": "object",
+        "required": [
+          "on_settlement"
+        ],
+        "properties": {
+          "on_settlement": {
+            "type": "object",
+            "required": [
+              "denom",
+              "did",
+              "service_id",
+              "through_seq"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "did": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              },
+              "through_seq": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "A dispute on financed delivery `seq` ended for the service; its escrow is attached. tab-book only. Never fails for anything tab-book sends.",
+        "type": "object",
+        "required": [
+          "on_dispute_release"
+        ],
+        "properties": {
+          "on_dispute_release": {
+            "type": "object",
+            "required": [
+              "denom",
+              "did",
+              "seq",
+              "service_id"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "did": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "The owner won the dispute on financed delivery `seq`: the vault books the loss at once, as `recover_dispute` would. tab-book only, no funds; if it fails, `recover_dispute` still records the loss later.",
+        "type": "object",
+        "required": [
+          "on_dispute_refund"
+        ],
+        "properties": {
+          "on_dispute_refund": {
+            "type": "object",
+            "required": [
+              "denom",
+              "did",
+              "seq",
+              "service_id"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "did": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Proposes new parameters. The registry's current curation only; they apply after the registry's timelock in force now. Replaces an earlier proposal.",
+        "type": "object",
+        "required": [
+          "propose_params"
+        ],
+        "properties": {
+          "propose_params": {
+            "type": "object",
+            "required": [
+              "params"
+            ],
+            "properties": {
+              "params": {
+                "$ref": "#/definitions/VaultParams"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Applies the proposed parameters. Anyone, from `eta` until `eta` plus `PARAMS_APPLY_GRACE_SECS`, while the proposing curation is still curation.",
+        "type": "object",
+        "required": [
+          "apply_params"
+        ],
+        "properties": {
+          "apply_params": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Drops the proposal. The registry's current curation only.",
+        "type": "object",
+        "required": [
+          "cancel_params"
+        ],
+        "properties": {
+          "cancel_params": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Moves shares to another address (never the vault itself).",
+        "type": "object",
+        "required": [
+          "transfer"
+        ],
+        "properties": {
+          "transfer": {
+            "type": "object",
+            "required": [
+              "amount",
+              "recipient"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/definitions/Uint128"
+              },
+              "recipient": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Moves shares to a contract and calls its cw20 `receive` hook with `msg`.",
+        "type": "object",
+        "required": [
+          "send"
+        ],
+        "properties": {
+          "send": {
+            "type": "object",
+            "required": [
+              "amount",
+              "contract",
+              "msg"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/definitions/Uint128"
+              },
+              "contract": {
+                "type": "string"
+              },
+              "msg": {
+                "$ref": "#/definitions/Binary"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "required": [
+          "increase_allowance"
+        ],
+        "properties": {
+          "increase_allowance": {
+            "type": "object",
+            "required": [
+              "amount",
+              "spender"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/definitions/Uint128"
+              },
+              "expires": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/ShareExpiry"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "spender": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "required": [
+          "decrease_allowance"
+        ],
+        "properties": {
+          "decrease_allowance": {
+            "type": "object",
+            "required": [
+              "amount",
+              "spender"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/definitions/Uint128"
+              },
+              "expires": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/ShareExpiry"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "spender": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Moves an owner's shares within the sender's allowance.",
+        "type": "object",
+        "required": [
+          "transfer_from"
+        ],
+        "properties": {
+          "transfer_from": {
+            "type": "object",
+            "required": [
+              "amount",
+              "owner",
+              "recipient"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/definitions/Uint128"
+              },
+              "owner": {
+                "type": "string"
+              },
+              "recipient": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Sends an owner's shares to a contract within the sender's allowance.",
+        "type": "object",
+        "required": [
+          "send_from"
+        ],
+        "properties": {
+          "send_from": {
+            "type": "object",
+            "required": [
+              "amount",
+              "contract",
+              "msg",
+              "owner"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/definitions/Uint128"
+              },
+              "contract": {
+                "type": "string"
+              },
+              "msg": {
+                "$ref": "#/definitions/Binary"
+              },
+              "owner": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ],
+    "definitions": {
+      "Binary": {
+        "description": "Bytes, base64-encoded.",
+        "type": "string"
+      },
+      "ShareExpiry": {
+        "description": "An expiry for a share allowance, as cw20 writes it.",
+        "oneOf": [
+          {
+            "description": "Expires at this block height.",
+            "type": "object",
+            "required": [
+              "at_height"
+            ],
+            "properties": {
+              "at_height": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "description": "Expires at this block time.",
+            "type": "object",
+            "required": [
+              "at_time"
+            ],
+            "properties": {
+              "at_time": {
+                "$ref": "#/definitions/Timestamp"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "description": "Never expires.",
+            "type": "object",
+            "required": [
+              "never"
+            ],
+            "properties": {
+              "never": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Timestamp": {
+        "description": "A time in nanoseconds since the Unix epoch, as a decimal string.",
+        "allOf": [
+          {
+            "$ref": "#/definitions/Uint64"
+          }
+        ]
+      },
+      "Uint128": {
+        "description": "A 128-bit unsigned integer, as a decimal string.",
+        "type": "string"
+      },
+      "Uint64": {
+        "description": "A 64-bit unsigned integer, as a decimal string.",
+        "type": "string"
+      },
+      "VaultParams": {
+        "description": "Rates and caps. Production: 8000, 150, 9500, 500, 1000, 3, 21600 (one settlement window); testnet the same with `min_hold_secs` 300.",
+        "type": "object",
+        "required": [
+          "advance_bps",
+          "bond_cover_bps",
+          "did_cap_bps",
+          "discount_bps",
+          "min_hold_secs",
+          "treasury_share_bps",
+          "write_down_windows"
+        ],
+        "properties": {
+          "advance_bps": {
+            "description": "Share of face advanced: 8000 (80%). From 1 to 10000.",
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "bond_cover_bps": {
+            "description": "Most of a service's free Bond its advanced cash plus what it owes the vault may reach: 9500 (95%). From 1 to `MAX_BOND_COVER_BPS` (10000).",
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "did_cap_bps": {
+            "description": "Most of the vault's assets one person's advanced cash may reach: 500 (5%). From 1 to 10000.",
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "discount_bps": {
+            "description": "Discount on face, taken out of the advance: 150 (1.5%). At most `advance_bps - 5000`, since tab-book refuses financing that pays a service less than half of face (`book::MIN_FINANCE_BPS`).",
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "min_hold_secs": {
+            "description": "How long shares must be held after a deposit (or after they are received) before they can be queued for redemption, so a deposit cannot ride one advance or one settlement in and out: at least one settlement window in production. At most `MAX_MIN_HOLD_SECS`.",
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0.0
+          },
+          "treasury_share_bps": {
+            "description": "Share of the realised discount paid to the treasury: 1000 (10%). At most 10000.",
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "write_down_windows": {
+            "description": "Settlement windows after a financed delivery was recorded before its tab may be written down: 3. From 1 to `MAX_WRITE_DOWN_WINDOWS`.",
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0.0
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "query": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "QueryMsg",
+    "oneOf": [
+      {
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "properties": {
+          "config": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pool totals and the realised share price.",
+        "type": "object",
+        "required": [
+          "pool"
+        ],
+        "properties": {
+          "pool": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "The Bond a service must keep free in `denom`: zero for another denom or a service the vault has no exposure to, and never more than the service's Bond (free plus pending, read from tab-bond), so a vault whose cover was tightened holds the whole Bond, never more. Never fails (uncapped when tab-bond cannot be read).",
+        "type": "object",
+        "required": [
+          "required_bond"
+        ],
+        "properties": {
+          "required_bond": {
+            "type": "object",
+            "required": [
+              "denom",
+              "service_id"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "The vault's exposure to one service (zero for an unknown one).",
+        "type": "object",
+        "required": [
+          "service"
+        ],
+        "properties": {
+          "service": {
+            "type": "object",
+            "required": [
+              "service_id"
+            ],
+            "properties": {
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "One person's advanced cash still out.",
+        "type": "object",
+        "required": [
+          "did"
+        ],
+        "properties": {
+          "did": {
+            "type": "object",
+            "required": [
+              "did"
+            ],
+            "properties": {
+              "did": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "One financed tab; fails if the vault holds none for it.",
+        "type": "object",
+        "required": [
+          "position"
+        ],
+        "properties": {
+          "position": {
+            "type": "object",
+            "required": [
+              "did",
+              "service_id"
+            ],
+            "properties": {
+              "did": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Financed tabs, ordered by (DID, service).",
+        "type": "object",
+        "required": [
+          "positions"
+        ],
+        "properties": {
+          "positions": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "start_after": {
+                "anyOf": [
+                  {
+                    "$ref": "#/definitions/PositionKey"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "A lender's shares, queued shares and cash ready to withdraw.",
+        "type": "object",
+        "required": [
+          "lender"
+        ],
+        "properties": {
+          "lender": {
+            "type": "object",
+            "required": [
+              "address"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Redemption batches, oldest first.",
+        "type": "object",
+        "required": [
+          "batches"
+        ],
+        "properties": {
+          "batches": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "start_after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Realised losses that lowered the share price, oldest first.",
+        "type": "object",
+        "required": [
+          "write_downs"
+        ],
+        "properties": {
+          "write_downs": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "start_after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "What `address` may still claim from write-down `write_down_id`.",
+        "type": "object",
+        "required": [
+          "recovery"
+        ],
+        "properties": {
+          "recovery": {
+            "type": "object",
+            "required": [
+              "address",
+              "write_down_id"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "write_down_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Realised share price points, oldest first: one per block in which income or a loss was realised. No projection is ever made.",
+        "type": "object",
+        "required": [
+          "price_history"
+        ],
+        "properties": {
+          "price_history": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "start_after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "required": [
+          "balance"
+        ],
+        "properties": {
+          "balance": {
+            "type": "object",
+            "required": [
+              "address"
+            ],
+            "properties": {
+              "address": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "required": [
+          "token_info"
+        ],
+        "properties": {
+          "token_info": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "required": [
+          "allowance"
+        ],
+        "properties": {
+          "allowance": {
+            "type": "object",
+            "required": [
+              "owner",
+              "spender"
+            ],
+            "properties": {
+              "owner": {
+                "type": "string"
+              },
+              "spender": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "required": [
+          "all_allowances"
+        ],
+        "properties": {
+          "all_allowances": {
+            "type": "object",
+            "required": [
+              "owner"
+            ],
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "owner": {
+                "type": "string"
+              },
+              "start_after": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "required": [
+          "all_accounts"
+        ],
+        "properties": {
+          "all_accounts": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "start_after": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ],
+    "definitions": {
+      "PositionKey": {
+        "type": "object",
+        "required": [
+          "did",
+          "service_id"
+        ],
+        "properties": {
+          "did": {
+            "type": "string"
+          },
+          "service_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "migrate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "MigrateMsg",
+    "description": "Every Tab contract takes this empty message on migration.",
+    "type": "object",
+    "additionalProperties": false
+  },
+  "sudo": null,
+  "responses": {
+    "all_accounts": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "AllAccountsResponse",
+      "type": "object",
+      "required": [
+        "accounts"
+      ],
+      "properties": {
+        "accounts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "all_allowances": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "AllAllowancesResponse",
+      "type": "object",
+      "required": [
+        "allowances"
+      ],
+      "properties": {
+        "allowances": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AllowanceInfo"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "AllowanceInfo": {
+          "type": "object",
+          "required": [
+            "allowance",
+            "expires",
+            "spender"
+          ],
+          "properties": {
+            "allowance": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "expires": {
+              "$ref": "#/definitions/ShareExpiry"
+            },
+            "spender": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "ShareExpiry": {
+          "description": "An expiry for a share allowance, as cw20 writes it.",
+          "oneOf": [
+            {
+              "description": "Expires at this block height.",
+              "type": "object",
+              "required": [
+                "at_height"
+              ],
+              "properties": {
+                "at_height": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "description": "Expires at this block time.",
+              "type": "object",
+              "required": [
+                "at_time"
+              ],
+              "properties": {
+                "at_time": {
+                  "$ref": "#/definitions/Timestamp"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "description": "Never expires.",
+              "type": "object",
+              "required": [
+                "never"
+              ],
+              "properties": {
+                "never": {
+                  "type": "object",
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "Timestamp": {
+          "description": "A time in nanoseconds since the Unix epoch, as a decimal string.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint64"
+            }
+          ]
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        },
+        "Uint64": {
+          "description": "A 64-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "allowance": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "AllowanceResponse",
+      "type": "object",
+      "required": [
+        "allowance",
+        "expires"
+      ],
+      "properties": {
+        "allowance": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "expires": {
+          "$ref": "#/definitions/ShareExpiry"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "ShareExpiry": {
+          "description": "An expiry for a share allowance, as cw20 writes it.",
+          "oneOf": [
+            {
+              "description": "Expires at this block height.",
+              "type": "object",
+              "required": [
+                "at_height"
+              ],
+              "properties": {
+                "at_height": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "description": "Expires at this block time.",
+              "type": "object",
+              "required": [
+                "at_time"
+              ],
+              "properties": {
+                "at_time": {
+                  "$ref": "#/definitions/Timestamp"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "description": "Never expires.",
+              "type": "object",
+              "required": [
+                "never"
+              ],
+              "properties": {
+                "never": {
+                  "type": "object",
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "Timestamp": {
+          "description": "A time in nanoseconds since the Unix epoch, as a decimal string.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint64"
+            }
+          ]
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        },
+        "Uint64": {
+          "description": "A 64-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "balance": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "BalanceResponse",
+      "type": "object",
+      "required": [
+        "balance"
+      ],
+      "properties": {
+        "balance": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "batches": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "BatchesResponse",
+      "type": "object",
+      "required": [
+        "batches",
+        "head",
+        "open_batch"
+      ],
+      "properties": {
+        "batches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BatchInfo"
+          }
+        },
+        "head": {
+          "description": "The oldest batch not fully filled.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "open_batch": {
+          "description": "The batch new requests join.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "BatchInfo": {
+          "description": "One redemption batch. Requests join the open batch until cash first reaches it; from then its members are fixed and every fill is shared pro rata by the shares each put in.",
+          "type": "object",
+          "required": [
+            "cash",
+            "filled",
+            "id",
+            "open",
+            "shares"
+          ],
+          "properties": {
+            "cash": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "filled": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "open": {
+              "type": "boolean"
+            },
+            "shares": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "config": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ConfigResponse",
+      "type": "object",
+      "required": [
+        "bond",
+        "book",
+        "denom",
+        "params",
+        "registry",
+        "treasury"
+      ],
+      "properties": {
+        "bond": {
+          "$ref": "#/definitions/Addr"
+        },
+        "book": {
+          "$ref": "#/definitions/Addr"
+        },
+        "denom": {
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/definitions/VaultParams"
+        },
+        "pending_params": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/PendingParams"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "registry": {
+          "$ref": "#/definitions/Addr"
+        },
+        "treasury": {
+          "$ref": "#/definitions/Addr"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "PendingParams": {
+          "description": "Parameters proposed by curation and when they can apply.",
+          "type": "object",
+          "required": [
+            "eta",
+            "params",
+            "proposed_by"
+          ],
+          "properties": {
+            "eta": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "params": {
+              "$ref": "#/definitions/VaultParams"
+            },
+            "proposed_by": {
+              "description": "The curation that proposed them; `apply_params` is refused once the registry names another curation.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Addr"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "VaultParams": {
+          "description": "Rates and caps. Production: 8000, 150, 9500, 500, 1000, 3, 21600 (one settlement window); testnet the same with `min_hold_secs` 300.",
+          "type": "object",
+          "required": [
+            "advance_bps",
+            "bond_cover_bps",
+            "did_cap_bps",
+            "discount_bps",
+            "min_hold_secs",
+            "treasury_share_bps",
+            "write_down_windows"
+          ],
+          "properties": {
+            "advance_bps": {
+              "description": "Share of face advanced: 8000 (80%). From 1 to 10000.",
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0.0
+            },
+            "bond_cover_bps": {
+              "description": "Most of a service's free Bond its advanced cash plus what it owes the vault may reach: 9500 (95%). From 1 to `MAX_BOND_COVER_BPS` (10000).",
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0.0
+            },
+            "did_cap_bps": {
+              "description": "Most of the vault's assets one person's advanced cash may reach: 500 (5%). From 1 to 10000.",
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0.0
+            },
+            "discount_bps": {
+              "description": "Discount on face, taken out of the advance: 150 (1.5%). At most `advance_bps - 5000`, since tab-book refuses financing that pays a service less than half of face (`book::MIN_FINANCE_BPS`).",
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0.0
+            },
+            "min_hold_secs": {
+              "description": "How long shares must be held after a deposit (or after they are received) before they can be queued for redemption, so a deposit cannot ride one advance or one settlement in and out: at least one settlement window in production. At most `MAX_MIN_HOLD_SECS`.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "treasury_share_bps": {
+              "description": "Share of the realised discount paid to the treasury: 1000 (10%). At most 10000.",
+              "type": "integer",
+              "format": "uint16",
+              "minimum": 0.0
+            },
+            "write_down_windows": {
+              "description": "Settlement windows after a financed delivery was recorded before its tab may be written down: 3. From 1 to `MAX_WRITE_DOWN_WINDOWS`.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "did": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "DidExposureResponse",
+      "type": "object",
+      "required": [
+        "advanced",
+        "did"
+      ],
+      "properties": {
+        "advanced": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "did": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "lender": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "LenderResponse",
+      "type": "object",
+      "required": [
+        "address",
+        "claimable",
+        "entries",
+        "queued",
+        "shares",
+        "value"
+      ],
+      "properties": {
+        "address": {
+          "$ref": "#/definitions/Addr"
+        },
+        "claimable": {
+          "description": "Cash ready for `withdraw`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "entries": {
+          "description": "Batches the lender has not fully withdrawn, oldest first (at most 30).",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/QueueEntryInfo"
+          }
+        },
+        "queued": {
+          "description": "Shares waiting in the queue.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "shares": {
+          "description": "Shares in the lender's balance.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "value": {
+          "description": "`shares + queued` at the realised share price, rounded down.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "QueueEntryInfo": {
+          "description": "A lender's place in one redemption batch.",
+          "type": "object",
+          "required": [
+            "batch",
+            "claimable",
+            "queued",
+            "shares",
+            "withdrawn"
+          ],
+          "properties": {
+            "batch": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "claimable": {
+              "description": "Filled cash ready to withdraw.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "queued": {
+              "description": "Of those, still waiting to be filled.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "shares": {
+              "description": "Shares the lender put into the batch.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "withdrawn": {
+              "description": "Filled cash already withdrawn.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "pool": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "PoolResponse",
+      "type": "object",
+      "required": [
+        "advanced",
+        "clawback",
+        "denom",
+        "idle",
+        "income",
+        "losses",
+        "payable",
+        "queue_cash",
+        "queued_shares",
+        "recovery_cash",
+        "share_price",
+        "total_assets",
+        "total_shares"
+      ],
+      "properties": {
+        "advanced": {
+          "description": "Cash paid to services for financed deliveries not yet paid back, at cost.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "clawback": {
+          "description": "Holdback netted against losses: owed back to the vault out of services' future holdback.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "denom": {
+          "type": "string"
+        },
+        "idle": {
+          "description": "Cash free to fill redemptions or to advance.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "income": {
+          "description": "Discount income kept by lenders so far.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "losses": {
+          "description": "Losses that lowered the share price so far.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "payable": {
+          "description": "Holdback and late recoveries owed to services (not an asset).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "queue_cash": {
+          "description": "Cash filled for queued shares and not yet withdrawn (not an asset).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "queued_shares": {
+          "description": "Of `total_shares`, those waiting in the queue.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "recovery_cash": {
+          "description": "Cash recovered for lenders of past losses and not yet claimed (not an asset).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "share_price": {
+          "description": "`total_assets / total_shares` (one before the first deposit): the realised value of one share in base units.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Decimal"
+            }
+          ]
+        },
+        "total_assets": {
+          "description": "`idle + advanced + clawback`: what the shares are worth.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "total_shares": {
+          "description": "Shares in balances plus shares waiting in the queue.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Decimal": {
+          "description": "A decimal number with 18 fractional digits, as a string.",
+          "type": "string"
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "position": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "PositionResponse",
+      "type": "object",
+      "required": [
+        "position"
+      ],
+      "properties": {
+        "position": {
+          "$ref": "#/definitions/PositionInfo"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "PositionInfo": {
+          "description": "A tab the vault financed.",
+          "type": "object",
+          "required": [
+            "did",
+            "discount",
+            "face",
+            "first_advanced_at",
+            "holdback",
+            "last_advanced_at",
+            "principal",
+            "service_id",
+            "through_seq"
+          ],
+          "properties": {
+            "did": {
+              "type": "string"
+            },
+            "discount": {
+              "description": "Discount still to be realised.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "face": {
+              "description": "Face value still to come in: from settlements, dispute releases, or lost through disputes the owner won.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "first_advanced_at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "holdback": {
+              "description": "Holdback still owed to the service.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "last_advanced_at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "principal": {
+              "description": "Cash paid to the service still out, at cost.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "through_seq": {
+              "description": "Highest delivery financed.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "written_down": {
+              "description": "Set once the tab was written down; everything that comes in after goes to its lenders' recovery first and then to the service.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/WrittenDown"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        },
+        "WrittenDown": {
+          "type": "object",
+          "required": [
+            "at",
+            "owed_to_lenders"
+          ],
+          "properties": {
+            "at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "owed_to_lenders": {
+              "description": "Still owed to that loss's lenders out of later money for this tab.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "write_down_id": {
+              "description": "The realised loss record, when the loss went beyond holdback and Bond.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "positions": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "PositionsResponse",
+      "type": "object",
+      "required": [
+        "positions"
+      ],
+      "properties": {
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PositionInfo"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "PositionInfo": {
+          "description": "A tab the vault financed.",
+          "type": "object",
+          "required": [
+            "did",
+            "discount",
+            "face",
+            "first_advanced_at",
+            "holdback",
+            "last_advanced_at",
+            "principal",
+            "service_id",
+            "through_seq"
+          ],
+          "properties": {
+            "did": {
+              "type": "string"
+            },
+            "discount": {
+              "description": "Discount still to be realised.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "face": {
+              "description": "Face value still to come in: from settlements, dispute releases, or lost through disputes the owner won.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "first_advanced_at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "holdback": {
+              "description": "Holdback still owed to the service.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "last_advanced_at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "principal": {
+              "description": "Cash paid to the service still out, at cost.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "through_seq": {
+              "description": "Highest delivery financed.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "written_down": {
+              "description": "Set once the tab was written down; everything that comes in after goes to its lenders' recovery first and then to the service.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/WrittenDown"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        },
+        "WrittenDown": {
+          "type": "object",
+          "required": [
+            "at",
+            "owed_to_lenders"
+          ],
+          "properties": {
+            "at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "owed_to_lenders": {
+              "description": "Still owed to that loss's lenders out of later money for this tab.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "write_down_id": {
+              "description": "The realised loss record, when the loss went beyond holdback and Bond.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "price_history": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "PriceHistoryResponse",
+      "type": "object",
+      "required": [
+        "points"
+      ],
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PricePoint"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Decimal": {
+          "description": "A decimal number with 18 fractional digits, as a string.",
+          "type": "string"
+        },
+        "PricePoint": {
+          "description": "The realised share price at one block.",
+          "type": "object",
+          "required": [
+            "at",
+            "height",
+            "index",
+            "share_price",
+            "total_assets",
+            "total_shares"
+          ],
+          "properties": {
+            "at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "height": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "index": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "share_price": {
+              "$ref": "#/definitions/Decimal"
+            },
+            "total_assets": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "total_shares": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "recovery": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "RecoveryResponse",
+      "type": "object",
+      "required": [
+        "address",
+        "claimed",
+        "entitled",
+        "shares",
+        "write_down_id"
+      ],
+      "properties": {
+        "address": {
+          "$ref": "#/definitions/Addr"
+        },
+        "claimed": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "entitled": {
+          "description": "Its share of what was recovered so far.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "shares": {
+          "description": "The address's shares at the write-down, queued ones included.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "write_down_id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "required_bond": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "RequiredBondResponse",
+      "type": "object",
+      "required": [
+        "denom",
+        "required",
+        "service_id"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "required": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "service_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "service": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ServiceExposureResponse",
+      "type": "object",
+      "required": [
+        "advanced",
+        "clawback",
+        "holdback",
+        "payable",
+        "required_bond",
+        "service_id"
+      ],
+      "properties": {
+        "advanced": {
+          "description": "Advanced cash still out on the service's financed tabs.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "clawback": {
+          "description": "Holdback the vault keeps back for losses already covered.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "holdback": {
+          "description": "Holdback owed to the service once its financed tabs are paid.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "payable": {
+          "description": "Owed to the service now; `pay_service` pays it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "required_bond": {
+          "description": "What `required_bond` answers in the vault's denom.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "service_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "token_info": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "TokenInfoResponse",
+      "type": "object",
+      "required": [
+        "decimals",
+        "name",
+        "symbol",
+        "total_supply"
+      ],
+      "properties": {
+        "decimals": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0.0
+        },
+        "name": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "total_supply": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "write_downs": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "WriteDownsResponse",
+      "type": "object",
+      "required": [
+        "write_downs"
+      ],
+      "properties": {
+        "write_downs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/WriteDownInfo"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "LossCause": {
+          "description": "What a write-down or a lost dispute did.",
+          "oneOf": [
+            {
+              "description": "The owner won a dispute on a financed delivery.",
+              "type": "string",
+              "enum": [
+                "dispute"
+              ]
+            },
+            {
+              "description": "The tab stayed unpaid for `write_down_windows` settlement windows.",
+              "type": "string",
+              "enum": [
+                "write_down"
+              ]
+            }
+          ]
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        },
+        "WriteDownInfo": {
+          "description": "A realised loss that lowered the share price, with the shares of that moment.",
+          "type": "object",
+          "required": [
+            "at",
+            "cause",
+            "claimed",
+            "did",
+            "id",
+            "loss",
+            "recovered",
+            "service_id",
+            "shares"
+          ],
+          "properties": {
+            "at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "cause": {
+              "$ref": "#/definitions/LossCause"
+            },
+            "claimed": {
+              "description": "Of `recovered`, claimed so far.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "did": {
+              "type": "string"
+            },
+            "id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "loss": {
+              "description": "The part of the loss neither holdback nor Bond covered.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "recovered": {
+              "description": "Money that came in later for the tab and went to these lenders.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "shares": {
+              "description": "Every share at that moment, queued ones included.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

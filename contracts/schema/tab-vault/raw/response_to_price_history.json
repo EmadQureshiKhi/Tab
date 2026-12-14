@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PriceHistoryResponse",
+  "type": "object",
+  "required": [
+    "points"
+  ],
+  "properties": {
+    "points": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/PricePoint"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Decimal": {
+      "description": "A decimal number with 18 fractional digits, as a string.",
+      "type": "string"
+    },
+    "PricePoint": {
+      "description": "The realised share price at one block.",
+      "type": "object",
+      "required": [
+        "at",
+        "height",
+        "index",
+        "share_price",
+        "total_assets",
+        "total_shares"
+      ],
+      "properties": {
+        "at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "height": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "share_price": {
+          "$ref": "#/definitions/Decimal"
+        },
+        "total_assets": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "total_shares": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

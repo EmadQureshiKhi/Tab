@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BatchesResponse",
+  "type": "object",
+  "required": [
+    "batches",
+    "head",
+    "open_batch"
+  ],
+  "properties": {
+    "batches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/BatchInfo"
+      }
+    },
+    "head": {
+      "description": "The oldest batch not fully filled.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "open_batch": {
+      "description": "The batch new requests join.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "BatchInfo": {
+      "description": "One redemption batch. Requests join the open batch until cash first reaches it; from then its members are fixed and every fill is shared pro rata by the shares each put in.",
+      "type": "object",
+      "required": [
+        "cash",
+        "filled",
+        "id",
+        "open",
+        "shares"
+      ],
+      "properties": {
+        "cash": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "filled": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "shares": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}
