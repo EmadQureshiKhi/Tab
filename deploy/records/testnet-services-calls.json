@@ -1,0 +1,242 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "about": "Agent a1 pays per call for every tool of Tab's paid services through the MCP server and a gateway signing with the services key; owner-a settles. Written by scripts/services-testnet.mjs.",
+  "txs": {
+    "a1 authorises tab.explain": {
+      "hash": "209903F3392A7132AEFC7959B030A0FB696468F4FB449AD931672B8C52103415",
+      "height": 5842569,
+      "signer": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n",
+      "gas_simulated": 327153,
+      "gas_wanted": 425299,
+      "gas_used": 262859,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/209903F3392A7132AEFC7959B030A0FB696468F4FB449AD931672B8C52103415",
+      "at": "2026-12-14T11:24:28.019Z"
+    },
+    "a1 authorises tab.watch": {
+      "hash": "D06357007088EA1E22DA65C1F76773726BEFE2098D9992E69BEA296142EB38FA",
+      "height": 5842570,
+      "signer": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n",
+      "gas_simulated": 327277,
+      "gas_wanted": 425461,
+      "gas_used": 263100,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/D06357007088EA1E22DA65C1F76773726BEFE2098D9992E69BEA296142EB38FA",
+      "at": "2026-12-14T11:24:33.166Z"
+    },
+    "a1 authorises tab.grants": {
+      "hash": "90A508FC96A9FC90040911C18F23294E351F743E0DFA6DB0ABED0F70C58331F0",
+      "height": 5842572,
+      "signer": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n",
+      "gas_simulated": 327844,
+      "gas_wanted": 426198,
+      "gas_used": 263610,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/90A508FC96A9FC90040911C18F23294E351F743E0DFA6DB0ABED0F70C58331F0",
+      "at": "2026-12-14T11:24:41.970Z"
+    },
+    "fund owner-a from the services key": {
+      "hash": "9B87E1AA30F37A1B6E2A9EA392F56E4E246973B5C675EA655700CA451C64ED0E",
+      "height": 5842574,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 176602,
+      "gas_wanted": 229583,
+      "gas_used": 107260,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9B87E1AA30F37A1B6E2A9EA392F56E4E246973B5C675EA655700CA451C64ED0E",
+      "at": "2026-12-14T11:24:52.112Z"
+    },
+    "owner-a settles the paid services": {
+      "hash": "6DCCAED63DA44C3341FF27E7C3F02069CB4B59D680E06DFC8E0475F1FCF163A7",
+      "height": 5842623,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 1016763,
+      "gas_wanted": 1321792,
+      "gas_used": 955020,
+      "fee_umec": "26436",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/6DCCAED63DA44C3341FF27E7C3F02069CB4B59D680E06DFC8E0475F1FCF163A7",
+      "at": "2026-12-14T11:28:52.700Z"
+    }
+  },
+  "pending": {},
+  "updated_at": "2026-12-14T11:28:52.701Z",
+  "gateway": {
+    "url": "http://127.0.0.1:44090",
+    "operator": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+    "started_at_height": 5842593
+  },
+  "calls": [
+    {
+      "service_id": "tab.explain",
+      "tool": "explain.tx",
+      "arguments": {
+        "hash": "12EB2C28B7F0ED5AEFF2FDE552BC407660EAC6A463E0DE59B01BBA799FB1D49A"
+      },
+      "charged_umec": "1000000",
+      "answer": "This transaction succeeded at block 5823275: You pay 0.01 MEC toward the tab of ME ID 2612138641529 with tab.demo.a, through delivery 19."
+    },
+    {
+      "service_id": "tab.explain",
+      "tool": "explain.msgs",
+      "arguments": {
+        "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+        "messages": [
+          {
+            "@type": "/cosmos.bank.v1beta1.MsgSend",
+            "from_address": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+            "to_address": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+            "amount": [
+              {
+                "denom": "umec",
+                "amount": "1000"
+              }
+            ]
+          }
+        ]
+      },
+      "charged_umec": "1000000",
+      "answer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame sends 0.00001 MEC to me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0."
+    },
+    {
+      "service_id": "tab.watch",
+      "tool": "watch.tx",
+      "arguments": {
+        "hash": "12EB2C28B7F0ED5AEFF2FDE552BC407660EAC6A463E0DE59B01BBA799FB1D49A"
+      },
+      "charged_umec": "500000",
+      "answer": "Completed in block 5823275 (19331 confirmations): MsgExecuteContract."
+    },
+    {
+      "service_id": "tab.watch",
+      "tool": "watch.address",
+      "arguments": {
+        "address": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+        "limit": 3
+      },
+      "charged_umec": "500000",
+      "answer": "{\"network\":\"mechain_400-1\",\"address\":\"me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame\",\"balances\":[\"0.14 MEC\"],\"latest\":[{\"hash\":\"9B87E1AA30F37A1B6E2A9EA392F56E4E246973B5C675EA655700CA451C64ED0E\",\"height\":5842574,\"time\":\"2026-12-14T11:24:45Z\",\"status\":\"completed\",\"actions\":[\"MsgSend\"],\"sentence\":\"MsgSend;"
+    },
+    {
+      "service_id": "tab.watch",
+      "tool": "watch.bridge",
+      "arguments": {
+        "network": "mainnet",
+        "chain": "bsc",
+        "outgoingTxId": "881"
+      },
+      "charged_umec": "1000000",
+      "answer": "Executed on BNB Smart Chain in batch 871 at BNB Smart Chain block 139232303; ME Network's relayers confirmed it at ME block 16545429."
+    },
+    {
+      "service_id": "tab.demo.c",
+      "tool": "meid.lookup",
+      "arguments": {
+        "addresses": [
+          "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+          "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n"
+        ]
+      },
+      "charged_umec": "2000000",
+      "answer": "{\"network\":\"mechain_400-1\",\"results\":[{\"address\":\"me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame\",\"verifiedHuman\":true,\"hasMeId\":true,\"active\":true,\"kycLevel\":2,\"region\":\"me_earth\",\"tabTier\":2,\"summary\":\"Verified human, KYC level 2, region me_earth.\",\"network\":\"mechain_400-1\"},{\"address\":\"me15mq92jfqa2d0"
+    },
+    {
+      "service_id": "tab.grants",
+      "tool": "grants.review",
+      "arguments": {
+        "address": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n"
+      },
+      "charged_umec": "1000000",
+      "answer": "6 live permission(s) given, 0 held; 0 can move this address's funds or drain its balance."
+    }
+  ],
+  "record_deliveries": [
+    {
+      "hash": "D46EDACF3C4EB66B64DF1E6F4A8364CB20444724E750424185CF4EE13A355760",
+      "height": 5842616,
+      "mine": 1,
+      "deliveries": 1,
+      "gas_used": 418882,
+      "at": "2026-12-14T11:28:12Z",
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "sent_by": "the local gateway (services key)",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/D46EDACF3C4EB66B64DF1E6F4A8364CB20444724E750424185CF4EE13A355760"
+    },
+    {
+      "hash": "69F0D0BB38DA039F591D6D945496E5F01106DF677B07FE2E65FD736E15454545",
+      "height": 5842614,
+      "mine": 1,
+      "deliveries": 1,
+      "gas_used": 418433,
+      "at": "2026-12-14T11:28:02Z",
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "sent_by": "the local gateway (services key)",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/69F0D0BB38DA039F591D6D945496E5F01106DF677B07FE2E65FD736E15454545"
+    },
+    {
+      "hash": "FA18A6F4EAB0F3E0B1987654B7151CEE05542C5C562B5BCF68EB2199FB5F7CE6",
+      "height": 5842611,
+      "mine": 1,
+      "deliveries": 1,
+      "gas_used": 418387,
+      "at": "2026-12-14T11:27:47Z",
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "sent_by": "the local gateway (services key)",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/FA18A6F4EAB0F3E0B1987654B7151CEE05542C5C562B5BCF68EB2199FB5F7CE6"
+    },
+    {
+      "hash": "19C047E92048AB257A5E17A3B28C0E9CC84B9C79761153EE304423EB2345E30B",
+      "height": 5842608,
+      "mine": 1,
+      "deliveries": 1,
+      "gas_used": 420967,
+      "at": "2026-12-14T11:27:32Z",
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "sent_by": "the local gateway (services key)",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/19C047E92048AB257A5E17A3B28C0E9CC84B9C79761153EE304423EB2345E30B"
+    },
+    {
+      "hash": "D2F0DD4BEADE07A5F1120933F599B30387778C9BAC3A68C7DF84DACC25E8DEDA",
+      "height": 5842603,
+      "mine": 1,
+      "deliveries": 1,
+      "gas_used": 418853,
+      "at": "2026-12-14T11:27:08Z",
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "sent_by": "the local gateway (services key)",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/D2F0DD4BEADE07A5F1120933F599B30387778C9BAC3A68C7DF84DACC25E8DEDA"
+    },
+    {
+      "hash": "6602813FFF3E01C1BFFA33F407738A88E5A57FB0304F072A4D04EFA0F5629B3A",
+      "height": 5842601,
+      "mine": 1,
+      "deliveries": 1,
+      "gas_used": 421930,
+      "at": "2026-12-14T11:26:58Z",
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "sent_by": "the local gateway (services key)",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/6602813FFF3E01C1BFFA33F407738A88E5A57FB0304F072A4D04EFA0F5629B3A"
+    },
+    {
+      "hash": "09E69D1FCF75CA1D260F64D2287F6A943E60FCE2C5330FD272DFEC09D6C9FE2B",
+      "height": 5842619,
+      "mine": 1,
+      "deliveries": 1,
+      "gas_used": 422187,
+      "at": "2026-12-14T11:28:26Z",
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "sent_by": "the local gateway (services key)",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/09E69D1FCF75CA1D260F64D2287F6A943E60FCE2C5330FD272DFEC09D6C9FE2B"
+    }
+  ],
+  "settled": {
+    "tabs": [
+      "tab.watch",
+      "tab.demo.c",
+      "tab.grants",
+      "tab.explain"
+    ],
+    "amount_umec": "7000000",
+    "settled_events": 4
+  }
+}

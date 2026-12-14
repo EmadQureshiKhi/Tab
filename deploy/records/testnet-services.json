@@ -1,0 +1,433 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "about": "Tab's paid services on testnet: registration, Bonds, curation and the pause of retired services, written by deploy/services.mjs.",
+  "txs": {
+    "register tab.explain": {
+      "hash": "9D67B2BF3658086B4009325AF6579F47108E6B60A0BFC36A0EC99194FFE99F88",
+      "height": 5842454,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 307586,
+      "gas_wanted": 399862,
+      "gas_used": 245855,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9D67B2BF3658086B4009325AF6579F47108E6B60A0BFC36A0EC99194FFE99F88",
+      "at": "2026-12-14T11:15:02.256Z"
+    },
+    "bond tab.explain": {
+      "hash": "E5D04288EBFAD090A1BB3F1552BB48C82E21F4C7F5E6C3D0D5023FF56C177C17",
+      "height": 5842456,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 323900,
+      "gas_wanted": 421070,
+      "gas_used": 262157,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/E5D04288EBFAD090A1BB3F1552BB48C82E21F4C7F5E6C3D0D5023FF56C177C17",
+      "at": "2026-12-14T11:15:11.960Z"
+    },
+    "register tab.watch": {
+      "hash": "17374AF7CD5B938AD5C8D429F0E3410C9AACF89661BB96A8A8C413CB071F7E33",
+      "height": 5842458,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 323506,
+      "gas_wanted": 420558,
+      "gas_used": 261775,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/17374AF7CD5B938AD5C8D429F0E3410C9AACF89661BB96A8A8C413CB071F7E33",
+      "at": "2026-12-14T11:15:22.781Z"
+    },
+    "bond tab.watch": {
+      "hash": "4A1186972764AA4360BFF3B751BB69170C776593196BAE8CE50108A477DB4083",
+      "height": 5842461,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 323620,
+      "gas_wanted": 420706,
+      "gas_used": 261877,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/4A1186972764AA4360BFF3B751BB69170C776593196BAE8CE50108A477DB4083",
+      "at": "2026-12-14T11:15:36.012Z"
+    },
+    "register tab.grants": {
+      "hash": "9F98821B749D98F21CB89068C0AA01EA0C629A2F89C3FC22701D35ACA2F8EA29",
+      "height": 5842463,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 290801,
+      "gas_wanted": 378042,
+      "gas_used": 229070,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9F98821B749D98F21CB89068C0AA01EA0C629A2F89C3FC22701D35ACA2F8EA29",
+      "at": "2026-12-14T11:15:47.384Z"
+    },
+    "bond tab.grants": {
+      "hash": "F4B75C97540A233A16603B8369B99E9FB974ABF50C3A563E0C0DBDF7690CCC45",
+      "height": 5842465,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 323762,
+      "gas_wanted": 420891,
+      "gas_used": 262019,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/F4B75C97540A233A16603B8369B99E9FB974ABF50C3A563E0C0DBDF7690CCC45",
+      "at": "2026-12-14T11:15:56.862Z"
+    },
+    "curation propose curate tab.explain, tab.watch, tab.grants": {
+      "hash": "B382E7DC73000061B639C23E80BF2B1DA985D0C668ECA7538B8ED919527CC496",
+      "height": 5842467,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 399435,
+      "gas_wanted": 519266,
+      "gas_used": 335024,
+      "fee_umec": "10386",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/B382E7DC73000061B639C23E80BF2B1DA985D0C668ECA7538B8ED919527CC496",
+      "at": "2026-12-14T11:16:07.274Z"
+    },
+    "curation vote curate tab.explain, tab.watch, tab.grants": {
+      "hash": "7D7000291CA426403FF3DC3285313288EF3976A9239B7C4611189BDA810FEE05",
+      "height": 5842469,
+      "signer": "me10rjty9cc0c50hqsdvl0xz6llpuk2tf0h2f8vjm",
+      "gas_simulated": 289385,
+      "gas_wanted": 376201,
+      "gas_used": 224914,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/7D7000291CA426403FF3DC3285313288EF3976A9239B7C4611189BDA810FEE05",
+      "at": "2026-12-14T11:16:15.570Z"
+    },
+    "curation execute curate tab.explain, tab.watch, tab.grants": {
+      "hash": "E3491461371E674084A9E2295E300DD348222ADB3C0D56D48132CEF400B0C4FA",
+      "height": 5842471,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 562913,
+      "gas_wanted": 731787,
+      "gas_used": 498442,
+      "fee_umec": "14636",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/E3491461371E674084A9E2295E300DD348222ADB3C0D56D48132CEF400B0C4FA",
+      "at": "2026-12-14T11:16:26.608Z"
+    },
+    "apply curate tab.explain, tab.watch, tab.grants 14": {
+      "hash": "285E566A47DC177C9B59417D871C1F8937C0B998441E6D9DD96C452E087365BE",
+      "height": 5842499,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 254091,
+      "gas_wanted": 330319,
+      "gas_used": 192360,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/285E566A47DC177C9B59417D871C1F8937C0B998441E6D9DD96C452E087365BE",
+      "at": "2026-12-14T11:18:42.279Z"
+    },
+    "apply curate tab.explain, tab.watch, tab.grants 15": {
+      "hash": "5ED1AE0BB9644BBB12A76ACEEB13D395BE36156A50FD157637002BC4C56F4A33",
+      "height": 5842501,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 254014,
+      "gas_wanted": 330219,
+      "gas_used": 192283,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/5ED1AE0BB9644BBB12A76ACEEB13D395BE36156A50FD157637002BC4C56F4A33",
+      "at": "2026-12-14T11:18:54.271Z"
+    },
+    "apply curate tab.explain, tab.watch, tab.grants 16": {
+      "hash": "B418275A49B51396A14A210EDB4D8B3AF83B6E6B8A60B59796CC86A8DDB0C68A",
+      "height": 5842503,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 254052,
+      "gas_wanted": 330268,
+      "gas_used": 192321,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/B418275A49B51396A14A210EDB4D8B3AF83B6E6B8A60B59796CC86A8DDB0C68A",
+      "at": "2026-12-14T11:19:04.198Z"
+    },
+    "curation propose pause tab.demo.a, tab.demo.b": {
+      "hash": "951CDD20172D5005BEC45DEEA5B06B07863C32D5C4FE6FE3F3742498A2D9E6E4",
+      "height": 5842659,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 348576,
+      "gas_wanted": 453149,
+      "gas_used": 284105,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/951CDD20172D5005BEC45DEEA5B06B07863C32D5C4FE6FE3F3742498A2D9E6E4",
+      "at": "2026-12-14T11:31:51.340Z"
+    },
+    "curation vote pause tab.demo.a, tab.demo.b": {
+      "hash": "E7B87C5D05512AE6EEEE1F9FD92A2E6EA0238C47190972A1504E374A2CF8F4DB",
+      "height": 5842661,
+      "signer": "me10rjty9cc0c50hqsdvl0xz6llpuk2tf0h2f8vjm",
+      "gas_simulated": 276524,
+      "gas_wanted": 359482,
+      "gas_used": 212122,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/E7B87C5D05512AE6EEEE1F9FD92A2E6EA0238C47190972A1504E374A2CF8F4DB",
+      "at": "2026-12-14T11:31:58.988Z"
+    },
+    "curation execute pause tab.demo.a, tab.demo.b": {
+      "hash": "3467A8780F93E9CBF63E486481E8582D11210B4CE80FAAB6A10AF99742E4E5C7",
+      "height": 5842663,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 454134,
+      "gas_wanted": 590375,
+      "gas_used": 389663,
+      "fee_umec": "11808",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/3467A8780F93E9CBF63E486481E8582D11210B4CE80FAAB6A10AF99742E4E5C7",
+      "at": "2026-12-14T11:32:10.726Z"
+    },
+    "apply pause tab.demo.a, tab.demo.b 17": {
+      "hash": "42CAA46844B01ABD0B28A26BA58548AA390F82D5BCCCB914A61E8A91F81E7365",
+      "height": 5842691,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 253917,
+      "gas_wanted": 330093,
+      "gas_used": 192186,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/42CAA46844B01ABD0B28A26BA58548AA390F82D5BCCCB914A61E8A91F81E7365",
+      "at": "2026-12-14T11:34:26.369Z"
+    },
+    "apply pause tab.demo.a, tab.demo.b 18": {
+      "hash": "FCBDAD0B017C1FA45F8FADB5C713EF19BAACF5B35C34D25C6F3AFF5937DC035D",
+      "height": 5842693,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 253917,
+      "gas_wanted": 330093,
+      "gas_used": 192186,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/FCBDAD0B017C1FA45F8FADB5C713EF19BAACF5B35C34D25C6F3AFF5937DC035D",
+      "at": "2026-12-14T11:34:35.764Z"
+    }
+  },
+  "pending": {},
+  "owner": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+  "bond_umec_each": "5000000",
+  "services_file": [
+    {
+      "service_id": "tab.explain",
+      "name": "Transaction explainer",
+      "prices": [
+        {
+          "tool": "explain.tx",
+          "denom": "umec",
+          "unit_price": "1000000"
+        },
+        {
+          "tool": "explain.msgs",
+          "denom": "umec",
+          "unit_price": "1000000"
+        }
+      ]
+    },
+    {
+      "service_id": "tab.watch",
+      "name": "Transaction and bridge watcher",
+      "prices": [
+        {
+          "tool": "watch.tx",
+          "denom": "umec",
+          "unit_price": "500000"
+        },
+        {
+          "tool": "watch.address",
+          "denom": "umec",
+          "unit_price": "500000"
+        },
+        {
+          "tool": "watch.bridge",
+          "denom": "umec",
+          "unit_price": "1000000"
+        }
+      ]
+    },
+    {
+      "service_id": "tab.demo.c",
+      "name": "ME ID check",
+      "prices": [
+        {
+          "tool": "meid.lookup",
+          "denom": "umec",
+          "unit_price": "2000000"
+        }
+      ]
+    },
+    {
+      "service_id": "tab.grants",
+      "name": "Authorisation reviewer",
+      "prices": [
+        {
+          "tool": "grants.review",
+          "denom": "umec",
+          "unit_price": "1000000"
+        }
+      ]
+    }
+  ],
+  "updated_at": "2026-12-14T11:34:44.213Z",
+  "changes": {
+    "curate tab.explain, tab.watch, tab.grants": {
+      "title": "Curated tier for tab.explain, tab.watch, tab.grants",
+      "proposal_id": 9,
+      "queued": [
+        {
+          "change_id": 14,
+          "target": "tab.explain",
+          "kind": "set_tier",
+          "eta": 1797247099,
+          "applied_at_height": 5842499
+        },
+        {
+          "change_id": 15,
+          "target": "tab.watch",
+          "kind": "set_tier",
+          "eta": 1797247099,
+          "applied_at_height": 5842501
+        },
+        {
+          "change_id": 16,
+          "target": "tab.grants",
+          "kind": "set_tier",
+          "eta": 1797247099,
+          "applied_at_height": 5842503
+        }
+      ]
+    },
+    "pause tab.demo.a, tab.demo.b": {
+      "title": "Pause tab.demo.a, tab.demo.b",
+      "proposal_id": 10,
+      "queued": [
+        {
+          "change_id": 17,
+          "target": "tab.demo.a",
+          "kind": "set_paused",
+          "eta": 1797248043,
+          "applied_at_height": 5842691
+        },
+        {
+          "change_id": 18,
+          "target": "tab.demo.b",
+          "kind": "set_paused",
+          "eta": 1797248043,
+          "applied_at_height": 5842693
+        }
+      ]
+    }
+  },
+  "read_back": {
+    "tab.explain": {
+      "tier": "curated",
+      "paused": false,
+      "operator": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "prices": [
+        {
+          "tool": "explain.tx",
+          "unit_price": "1000000"
+        },
+        {
+          "tool": "explain.msgs",
+          "unit_price": "1000000"
+        }
+      ],
+      "bond": {
+        "denom": "umec",
+        "staked": "5000000",
+        "withdrawn": "0",
+        "taken": "0",
+        "pending": "0",
+        "notice_ends": null,
+        "free": "5000000"
+      }
+    },
+    "tab.watch": {
+      "tier": "curated",
+      "paused": false,
+      "operator": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "prices": [
+        {
+          "tool": "watch.tx",
+          "unit_price": "500000"
+        },
+        {
+          "tool": "watch.address",
+          "unit_price": "500000"
+        },
+        {
+          "tool": "watch.bridge",
+          "unit_price": "1000000"
+        }
+      ],
+      "bond": {
+        "denom": "umec",
+        "staked": "5000000",
+        "withdrawn": "0",
+        "taken": "0",
+        "pending": "0",
+        "notice_ends": null,
+        "free": "5000000"
+      }
+    },
+    "tab.demo.c": {
+      "tier": "curated",
+      "paused": false,
+      "operator": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "prices": [
+        {
+          "tool": "meid.lookup",
+          "unit_price": "2000000"
+        }
+      ],
+      "bond": {
+        "denom": "umec",
+        "staked": "15000000",
+        "withdrawn": "0",
+        "taken": "0",
+        "pending": "0",
+        "notice_ends": null,
+        "free": "15000000"
+      }
+    },
+    "tab.grants": {
+      "tier": "curated",
+      "paused": false,
+      "operator": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "prices": [
+        {
+          "tool": "grants.review",
+          "unit_price": "1000000"
+        }
+      ],
+      "bond": {
+        "denom": "umec",
+        "staked": "5000000",
+        "withdrawn": "0",
+        "taken": "0",
+        "pending": "0",
+        "notice_ends": null,
+        "free": "5000000"
+      }
+    },
+    "tab.demo.a": {
+      "tier": "curated",
+      "paused": true,
+      "operator": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "prices": [],
+      "bond": {
+        "denom": "umec",
+        "staked": "15100000",
+        "withdrawn": "0",
+        "taken": "0",
+        "pending": "0",
+        "notice_ends": null,
+        "free": "15100000"
+      }
+    },
+    "tab.demo.b": {
+      "tier": "curated",
+      "paused": true,
+      "operator": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "prices": [],
+      "bond": {
+        "denom": "umec",
+        "staked": "15000000",
+        "withdrawn": "0",
+        "taken": "0",
+        "pending": "0",
+        "notice_ends": null,
+        "free": "15000000"
+      }
+    }
+  },
+  "read_back_at": "2026-12-14T11:34:44.213Z"
+}
