@@ -1,0 +1,29 @@
+{
+ "about": "Chain answers recorded read-only for tab.watch watch.tx; replayed by the services tests.",
+ "request": {
+  "hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+ },
+ "answers": {
+  "/cosmos/tx/v1beta1/txs/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA": {
+   "status": 404,
+   "body": {
+    "code": 5,
+    "message": "tx not found: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "details": []
+   }
+  },
+  "/unconfirmed_txs?limit=100": {
+   "status": 200,
+   "body": {
+    "jsonrpc": "2.0",
+    "id": -1,
+    "result": {
+     "n_txs": "0",
+     "total": "0",
+     "total_bytes": "0",
+     "txs": []
+    }
+   }
+  }
+ }
+}

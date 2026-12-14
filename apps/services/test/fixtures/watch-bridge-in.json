@@ -1,0 +1,3022 @@
+{
+ "about": "Chain answers recorded read-only for tab.watch watch.bridge; replayed by the services tests.",
+ "request": {
+  "network": "mainnet",
+  "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+  "chain": "bsc"
+ },
+ "answers": {
+  "/gravity/v1/last_observed_block_height?chain_name=bsc": {
+   "status": 200,
+   "body": {
+    "external_block_height": "139285784",
+    "block_height": "16550126",
+    "last_observed_event_nonce": "1108"
+   }
+  },
+  "/gravity/v1/bridge_tokens?chain_name=bsc": {
+   "status": 200,
+   "body": {
+    "bridge_tokens": [
+     {
+      "contract_address": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+      "denom": "uusdc",
+      "name": "USD Coin",
+      "symbol": "USDC",
+      "decimal": "18",
+      "supply": "14060925244"
+     },
+     {
+      "contract_address": "0x55d398326f99059fF775485246999027B3197955",
+      "denom": "uusdt",
+      "name": "Tether USD",
+      "symbol": "USDT",
+      "decimal": "18",
+      "supply": "17280057695"
+     }
+    ],
+    "pagination": {
+     "next_key": null,
+     "total": "2"
+    }
+   }
+  },
+  "/cosmos/tx/v1beta1/txs?events=contract_event_claim.claim_type%3D'CLAIM_TYPE_SEND_TO_ME'&order_by=ORDER_BY_DESC&limit=50&page=1": {
+   "status": 200,
+   "body": {
+    "txs": [
+     {
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+         "event_nonce": "1108",
+         "block_height": "139285784",
+         "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+         "amount": "5000000000000000000",
+         "sender": "0x531975f457fd8C8537b7aDB1e33f48FbCfEbD4C8",
+         "receiver": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940",
+         "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+          "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "2168"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "20000"
+         }
+        ],
+        "gas_limit": "1000000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "qGvVG48xe6/IrINkxsrs4+k6On8yvnXcsc5pZPhLYbEPQq8eeQi/AAkXHv4J8lSx43UZTPxjJHUgE1bmTH0b3gA="
+      ]
+     },
+     {
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+         "event_nonce": "1100",
+         "block_height": "138925558",
+         "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+         "amount": "5950000000000000000",
+         "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+         "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+         "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+          "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "2152"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "20000"
+         }
+        ],
+        "gas_limit": "1000000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "BP4GeJtqmeyN4jhLb2QfIfj5sI9WcdIR8mD+YW12qG9k0Gr9dnNaL4zlQa7jjAJ5QhTAtOm7tdPSdhuDer587QE="
+      ]
+     },
+     {
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+         "event_nonce": "1079",
+         "block_height": "138669000",
+         "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+         "amount": "1475000000000000000000",
+         "sender": "0xe93217A64CB82512A8DD7d1C01eCeF9EB316ED61",
+         "receiver": "me16jpr888ldzmhv4mauz3csyjuehxkxxcy3jyk4q",
+         "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+          "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "2100"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "20000"
+         }
+        ],
+        "gas_limit": "1000000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "iJsy/m6WmKTH2+fNsB1FE7wGEu6SKwc7TS9we3DP0MNbkEu/UVPDnQFxS/j0DIAyCPkdIQ0/32ul+d8nwri1WAE="
+      ]
+     }
+    ],
+    "tx_responses": [
+     {
+      "height": "16550126",
+      "txhash": "5895D72ED9916312B8F60E1A6BB1184AB677296200EB802D43B09B40ABFE28ED",
+      "codespace": "",
+      "code": 0,
+      "data": "12300A2E2F6D65746165617274682E677261766974792E76312E4D736753656E64546F4D65436C61696D526573706F6E7365",
+      "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToMeClaim\"},{\"key\":\"sender\",\"value\":\"me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5000000uusdt\"}]},{\"type\":\"coinbase\",\"attributes\":[{\"key\":\"minter\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5000000uusdt\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5000000uusdt\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940\"},{\"key\":\"amount\",\"value\":\"5000000uusdt\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940\"},{\"key\":\"sender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5000000uusdt\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"sender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"}]},{\"type\":\"contract_event_claim\",\"attributes\":[{\"key\":\"module\",\"value\":\"bsc\"},{\"key\":\"claim_type\",\"value\":\"CLAIM_TYPE_SEND_TO_ME\"},{\"key\":\"event_nonce\",\"value\":\"1108\"},{\"key\":\"claim_hash\",\"value\":\"bb5528b833d84716a1acdb7b99d073ab8f350130d555de4fdb6e4f853b781c08\"},{\"key\":\"block_height\",\"value\":\"139285784\"},{\"key\":\"state_success\",\"value\":\"true\"}]}]}]",
+      "logs": [
+       {
+        "msg_index": 0,
+        "log": "",
+        "events": [
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToMeClaim"
+           },
+           {
+            "key": "sender",
+            "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv"
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coinbase",
+          "attributes": [
+           {
+            "key": "minter",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coin_spent",
+          "attributes": [
+           {
+            "key": "spender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940"
+           },
+           {
+            "key": "amount",
+            "value": "5000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "transfer",
+          "attributes": [
+           {
+            "key": "recipient",
+            "value": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940"
+           },
+           {
+            "key": "sender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "sender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           }
+          ]
+         },
+         {
+          "type": "contract_event_claim",
+          "attributes": [
+           {
+            "key": "module",
+            "value": "bsc"
+           },
+           {
+            "key": "claim_type",
+            "value": "CLAIM_TYPE_SEND_TO_ME"
+           },
+           {
+            "key": "event_nonce",
+            "value": "1108"
+           },
+           {
+            "key": "claim_hash",
+            "value": "bb5528b833d84716a1acdb7b99d073ab8f350130d555de4fdb6e4f853b781c08"
+           },
+           {
+            "key": "block_height",
+            "value": "139285784"
+           },
+           {
+            "key": "state_success",
+            "value": "true"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "info": "",
+      "gas_wanted": "1000000",
+      "gas_used": "60695",
+      "tx": {
+       "@type": "/cosmos.tx.v1beta1.Tx",
+       "body": {
+        "messages": [
+         {
+          "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "event_nonce": "1108",
+          "block_height": "139285784",
+          "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+          "amount": "5000000000000000000",
+          "sender": "0x531975f457fd8C8537b7aDB1e33f48FbCfEbD4C8",
+          "receiver": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940",
+          "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+          "chain_name": "bsc"
+         }
+        ],
+        "memo": "",
+        "timeout_height": "0",
+        "extension_options": [],
+        "non_critical_extension_options": []
+       },
+       "auth_info": {
+        "signer_infos": [
+         {
+          "public_key": {
+           "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+           "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+          },
+          "mode_info": {
+           "single": {
+            "mode": "SIGN_MODE_DIRECT"
+           }
+          },
+          "sequence": "2168"
+         }
+        ],
+        "fee": {
+         "amount": [
+          {
+           "denom": "umec",
+           "amount": "20000"
+          }
+         ],
+         "gas_limit": "1000000",
+         "payer": "",
+         "granter": ""
+        },
+        "tip": null
+       },
+       "signatures": [
+        "qGvVG48xe6/IrINkxsrs4+k6On8yvnXcsc5pZPhLYbEPQq8eeQi/AAkXHv4J8lSx43UZTPxjJHUgE1bmTH0b3gA="
+       ]
+      },
+      "timestamp": "2026-12-14T10:58:28Z",
+      "events": [
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "acc_seq",
+          "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv/2168",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "signature",
+          "value": "qGvVG48xe6/IrINkxsrs4+k6On8yvnXcsc5pZPhLYbEPQq8eeQi/AAkXHv4J8lSx43UZTPxjJHUgE1bmTH0b3gA=",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "action",
+          "value": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_received",
+        "attributes": [
+         {
+          "key": "receiver",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coinbase",
+        "attributes": [
+         {
+          "key": "minter",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_spent",
+        "attributes": [
+         {
+          "key": "spender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_received",
+        "attributes": [
+         {
+          "key": "receiver",
+          "value": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "transfer",
+        "attributes": [
+         {
+          "key": "recipient",
+          "value": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "sender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "contract_event_claim",
+        "attributes": [
+         {
+          "key": "module",
+          "value": "bsc",
+          "index": true
+         },
+         {
+          "key": "claim_type",
+          "value": "CLAIM_TYPE_SEND_TO_ME",
+          "index": true
+         },
+         {
+          "key": "event_nonce",
+          "value": "1108",
+          "index": true
+         },
+         {
+          "key": "claim_hash",
+          "value": "bb5528b833d84716a1acdb7b99d073ab8f350130d555de4fdb6e4f853b781c08",
+          "index": true
+         },
+         {
+          "key": "block_height",
+          "value": "139285784",
+          "index": true
+         },
+         {
+          "key": "state_success",
+          "value": "true",
+          "index": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "height": "16518398",
+      "txhash": "10B55EEF4A083DED878FF11033901CF5ABF742E60EB32BCD41ABA6D6F2376E03",
+      "codespace": "",
+      "code": 0,
+      "data": "12300A2E2F6D65746165617274682E677261766974792E76312E4D736753656E64546F4D65436C61696D526573706F6E7365",
+      "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToMeClaim\"},{\"key\":\"sender\",\"value\":\"me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5950000uusdt\"}]},{\"type\":\"coinbase\",\"attributes\":[{\"key\":\"minter\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5950000uusdt\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5950000uusdt\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z\"},{\"key\":\"amount\",\"value\":\"5950000uusdt\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z\"},{\"key\":\"sender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5950000uusdt\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"sender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"}]},{\"type\":\"contract_event_claim\",\"attributes\":[{\"key\":\"module\",\"value\":\"bsc\"},{\"key\":\"claim_type\",\"value\":\"CLAIM_TYPE_SEND_TO_ME\"},{\"key\":\"event_nonce\",\"value\":\"1100\"},{\"key\":\"claim_hash\",\"value\":\"354401e7f21c35824914ba623cb0e3d212d406185e95003e19ff904d73ed94c5\"},{\"key\":\"block_height\",\"value\":\"138925558\"},{\"key\":\"state_success\",\"value\":\"true\"}]}]}]",
+      "logs": [
+       {
+        "msg_index": 0,
+        "log": "",
+        "events": [
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToMeClaim"
+           },
+           {
+            "key": "sender",
+            "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv"
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5950000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coinbase",
+          "attributes": [
+           {
+            "key": "minter",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5950000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coin_spent",
+          "attributes": [
+           {
+            "key": "spender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5950000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z"
+           },
+           {
+            "key": "amount",
+            "value": "5950000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "transfer",
+          "attributes": [
+           {
+            "key": "recipient",
+            "value": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z"
+           },
+           {
+            "key": "sender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5950000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "sender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           }
+          ]
+         },
+         {
+          "type": "contract_event_claim",
+          "attributes": [
+           {
+            "key": "module",
+            "value": "bsc"
+           },
+           {
+            "key": "claim_type",
+            "value": "CLAIM_TYPE_SEND_TO_ME"
+           },
+           {
+            "key": "event_nonce",
+            "value": "1100"
+           },
+           {
+            "key": "claim_hash",
+            "value": "354401e7f21c35824914ba623cb0e3d212d406185e95003e19ff904d73ed94c5"
+           },
+           {
+            "key": "block_height",
+            "value": "138925558"
+           },
+           {
+            "key": "state_success",
+            "value": "true"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "info": "",
+      "gas_wanted": "1000000",
+      "gas_used": "60695",
+      "tx": {
+       "@type": "/cosmos.tx.v1beta1.Tx",
+       "body": {
+        "messages": [
+         {
+          "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "event_nonce": "1100",
+          "block_height": "138925558",
+          "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+          "amount": "5950000000000000000",
+          "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+          "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+          "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+          "chain_name": "bsc"
+         }
+        ],
+        "memo": "",
+        "timeout_height": "0",
+        "extension_options": [],
+        "non_critical_extension_options": []
+       },
+       "auth_info": {
+        "signer_infos": [
+         {
+          "public_key": {
+           "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+           "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+          },
+          "mode_info": {
+           "single": {
+            "mode": "SIGN_MODE_DIRECT"
+           }
+          },
+          "sequence": "2152"
+         }
+        ],
+        "fee": {
+         "amount": [
+          {
+           "denom": "umec",
+           "amount": "20000"
+          }
+         ],
+         "gas_limit": "1000000",
+         "payer": "",
+         "granter": ""
+        },
+        "tip": null
+       },
+       "signatures": [
+        "BP4GeJtqmeyN4jhLb2QfIfj5sI9WcdIR8mD+YW12qG9k0Gr9dnNaL4zlQa7jjAJ5QhTAtOm7tdPSdhuDer587QE="
+       ]
+      },
+      "timestamp": "2026-12-12T13:54:29Z",
+      "events": [
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "acc_seq",
+          "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv/2152",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "signature",
+          "value": "BP4GeJtqmeyN4jhLb2QfIfj5sI9WcdIR8mD+YW12qG9k0Gr9dnNaL4zlQa7jjAJ5QhTAtOm7tdPSdhuDer587QE=",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "action",
+          "value": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_received",
+        "attributes": [
+         {
+          "key": "receiver",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5950000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coinbase",
+        "attributes": [
+         {
+          "key": "minter",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5950000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_spent",
+        "attributes": [
+         {
+          "key": "spender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5950000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_received",
+        "attributes": [
+         {
+          "key": "receiver",
+          "value": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5950000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "transfer",
+        "attributes": [
+         {
+          "key": "recipient",
+          "value": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5950000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "sender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "contract_event_claim",
+        "attributes": [
+         {
+          "key": "module",
+          "value": "bsc",
+          "index": true
+         },
+         {
+          "key": "claim_type",
+          "value": "CLAIM_TYPE_SEND_TO_ME",
+          "index": true
+         },
+         {
+          "key": "event_nonce",
+          "value": "1100",
+          "index": true
+         },
+         {
+          "key": "claim_hash",
+          "value": "354401e7f21c35824914ba623cb0e3d212d406185e95003e19ff904d73ed94c5",
+          "index": true
+         },
+         {
+          "key": "block_height",
+          "value": "138925558",
+          "index": true
+         },
+         {
+          "key": "state_success",
+          "value": "true",
+          "index": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "height": "16495788",
+      "txhash": "A7E2FECB097C936229ABF9DEE464118BE8C4AD5A452821530CB5C7322D1BBD4B",
+      "codespace": "",
+      "code": 0,
+      "data": "12300A2E2F6D65746165617274682E677261766974792E76312E4D736753656E64546F4D65436C61696D526573706F6E7365",
+      "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToMeClaim\"},{\"key\":\"sender\",\"value\":\"me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"1475000000uusdt\"}]},{\"type\":\"coinbase\",\"attributes\":[{\"key\":\"minter\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"1475000000uusdt\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"1475000000uusdt\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me16jpr888ldzmhv4mauz3csyjuehxkxxcy3jyk4q\"},{\"key\":\"amount\",\"value\":\"1475000000uusdt\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"me16jpr888ldzmhv4mauz3csyjuehxkxxcy3jyk4q\"},{\"key\":\"sender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"1475000000uusdt\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"sender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"}]},{\"type\":\"contract_event_claim\",\"attributes\":[{\"key\":\"module\",\"value\":\"bsc\"},{\"key\":\"claim_type\",\"value\":\"CLAIM_TYPE_SEND_TO_ME\"},{\"key\":\"event_nonce\",\"value\":\"1079\"},{\"key\":\"claim_hash\",\"value\":\"b11e686a7b52a64b9b805a5c9188f8dfe538a95efc75f5fe64c58d307319a464\"},{\"key\":\"block_height\",\"value\":\"138669000\"},{\"key\":\"state_success\",\"value\":\"true\"}]}]}]",
+      "logs": [
+       {
+        "msg_index": 0,
+        "log": "",
+        "events": [
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToMeClaim"
+           },
+           {
+            "key": "sender",
+            "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv"
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "1475000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coinbase",
+          "attributes": [
+           {
+            "key": "minter",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "1475000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coin_spent",
+          "attributes": [
+           {
+            "key": "spender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "1475000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me16jpr888ldzmhv4mauz3csyjuehxkxxcy3jyk4q"
+           },
+           {
+            "key": "amount",
+            "value": "1475000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "transfer",
+          "attributes": [
+           {
+            "key": "recipient",
+            "value": "me16jpr888ldzmhv4mauz3csyjuehxkxxcy3jyk4q"
+           },
+           {
+            "key": "sender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "1475000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "sender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           }
+          ]
+         },
+         {
+          "type": "contract_event_claim",
+          "attributes": [
+           {
+            "key": "module",
+            "value": "bsc"
+           },
+           {
+            "key": "claim_type",
+            "value": "CLAIM_TYPE_SEND_TO_ME"
+           },
+           {
+            "key": "event_nonce",
+            "value": "1079"
+           },
+           {
+            "key": "claim_hash",
+            "value": "b11e686a7b52a64b9b805a5c9188f8dfe538a95efc75f5fe64c58d307319a464"
+           },
+           {
+            "key": "block_height",
+            "value": "138669000"
+           },
+           {
+            "key": "state_success",
+            "value": "true"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "info": "",
+      "gas_wanted": "1000000",
+      "gas_used": "60725",
+      "tx": {
+       "@type": "/cosmos.tx.v1beta1.Tx",
+       "body": {
+        "messages": [
+         {
+          "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "event_nonce": "1079",
+          "block_height": "138669000",
+          "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+          "amount": "1475000000000000000000",
+          "sender": "0xe93217A64CB82512A8DD7d1C01eCeF9EB316ED61",
+          "receiver": "me16jpr888ldzmhv4mauz3csyjuehxkxxcy3jyk4q",
+          "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+          "chain_name": "bsc"
+         }
+        ],
+        "memo": "",
+        "timeout_height": "0",
+        "extension_options": [],
+        "non_critical_extension_options": []
+       },
+       "auth_info": {
+        "signer_infos": [
+         {
+          "public_key": {
+           "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+           "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+          },
+          "mode_info": {
+           "single": {
+            "mode": "SIGN_MODE_DIRECT"
+           }
+          },
+          "sequence": "2100"
+         }
+        ],
+        "fee": {
+         "amount": [
+          {
+           "denom": "umec",
+           "amount": "20000"
+          }
+         ],
+         "gas_limit": "1000000",
+         "payer": "",
+         "granter": ""
+        },
+        "tip": null
+       },
+       "signatures": [
+        "iJsy/m6WmKTH2+fNsB1FE7wGEu6SKwc7TS9we3DP0MNbkEu/UVPDnQFxS/j0DIAyCPkdIQ0/32ul+d8nwri1WAE="
+       ]
+      },
+      "timestamp": "2026-12-11T05:48:18Z",
+      "events": [
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "acc_seq",
+          "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv/2100",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "signature",
+          "value": "iJsy/m6WmKTH2+fNsB1FE7wGEu6SKwc7TS9we3DP0MNbkEu/UVPDnQFxS/j0DIAyCPkdIQ0/32ul+d8nwri1WAE=",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "action",
+          "value": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_received",
+        "attributes": [
+         {
+          "key": "receiver",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "1475000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coinbase",
+        "attributes": [
+         {
+          "key": "minter",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "1475000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_spent",
+        "attributes": [
+         {
+          "key": "spender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "1475000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_received",
+        "attributes": [
+         {
+          "key": "receiver",
+          "value": "me16jpr888ldzmhv4mauz3csyjuehxkxxcy3jyk4q",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "1475000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "transfer",
+        "attributes": [
+         {
+          "key": "recipient",
+          "value": "me16jpr888ldzmhv4mauz3csyjuehxkxxcy3jyk4q",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "1475000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "sender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "contract_event_claim",
+        "attributes": [
+         {
+          "key": "module",
+          "value": "bsc",
+          "index": true
+         },
+         {
+          "key": "claim_type",
+          "value": "CLAIM_TYPE_SEND_TO_ME",
+          "index": true
+         },
+         {
+          "key": "event_nonce",
+          "value": "1079",
+          "index": true
+         },
+         {
+          "key": "claim_hash",
+          "value": "b11e686a7b52a64b9b805a5c9188f8dfe538a95efc75f5fe64c58d307319a464",
+          "index": true
+         },
+         {
+          "key": "block_height",
+          "value": "138669000",
+          "index": true
+         },
+         {
+          "key": "state_success",
+          "value": "true",
+          "index": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "pagination": null,
+    "total": "3"
+   }
+  },
+  "/cosmos/tx/v1beta1/txs?events=message.action%3D'%2Fmetaearth.gravity.v1.MsgSendToMeClaim'&order_by=ORDER_BY_DESC&limit=50&page=1": {
+   "status": 200,
+   "body": {
+    "txs": [
+     {
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+         "event_nonce": "1108",
+         "block_height": "139285784",
+         "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+         "amount": "5000000000000000000",
+         "sender": "0x531975f457fd8C8537b7aDB1e33f48FbCfEbD4C8",
+         "receiver": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940",
+         "relayer_address": "me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy",
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+          "key": "AiGb5aYOzrmOi2TdF6ufI0dZrfdxrnPVcMobGGnljkyW"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "2120"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "20000"
+         }
+        ],
+        "gas_limit": "1000000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "lZnbEvcxMpxn49uPWl7/mgjO/2HjlIVGxcJJ+TIwQRFkpsMfR8GGuQCumpBvbz9rNqMiu+4+5orQo+7ZmEiyEwA="
+      ]
+     },
+     {
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+         "event_nonce": "1108",
+         "block_height": "139285784",
+         "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+         "amount": "5000000000000000000",
+         "sender": "0x531975f457fd8C8537b7aDB1e33f48FbCfEbD4C8",
+         "receiver": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940",
+         "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+          "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "2168"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "20000"
+         }
+        ],
+        "gas_limit": "1000000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "qGvVG48xe6/IrINkxsrs4+k6On8yvnXcsc5pZPhLYbEPQq8eeQi/AAkXHv4J8lSx43UZTPxjJHUgE1bmTH0b3gA="
+      ]
+     },
+     {
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+         "event_nonce": "1100",
+         "block_height": "138925558",
+         "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+         "amount": "5950000000000000000",
+         "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+         "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+         "relayer_address": "me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy",
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+          "key": "AiGb5aYOzrmOi2TdF6ufI0dZrfdxrnPVcMobGGnljkyW"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "2103"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "20000"
+         }
+        ],
+        "gas_limit": "1000000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "uDnxwV5LYAgaMcSP7/j3Pz9Q0YWlHBqyby0fY+oyiJEWdFdI50S2+q/whUK28uP/moiQAeK4ycqpmjODtlPn9wA="
+      ]
+     },
+     {
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+         "event_nonce": "1100",
+         "block_height": "138925558",
+         "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+         "amount": "5950000000000000000",
+         "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+         "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+         "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+          "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "2152"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "20000"
+         }
+        ],
+        "gas_limit": "1000000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "BP4GeJtqmeyN4jhLb2QfIfj5sI9WcdIR8mD+YW12qG9k0Gr9dnNaL4zlQa7jjAJ5QhTAtOm7tdPSdhuDer587QE="
+      ]
+     },
+     {
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+         "event_nonce": "1100",
+         "block_height": "138925558",
+         "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+         "amount": "5950000000000000000",
+         "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+         "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+         "relayer_address": "me1vt4g54t870c5tnxf0phw2y6j9mjjn5xx5e9qrc",
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+          "key": "A3CDCM/H7mIec0cQkVipRyTseDQ8hlVLv5EB9u6sYUP9"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "1938"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "20000"
+         }
+        ],
+        "gas_limit": "1000000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "Si5wo7lwEhb5KnT3EuQscv2g8AgdE8CD0Ts7nBBXBkNCHD6BRwNgUDS9X5yfyd1wuyNHSTqVNpOe+aapWSJYBgA="
+      ]
+     },
+     {
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+         "event_nonce": "1100",
+         "block_height": "138925558",
+         "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+         "amount": "5950000000000000000",
+         "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+         "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+         "relayer_address": "me1nzzy6732l6z2282ed82p2lwk957hj00lnqcr92",
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+          "key": "A8t7DLZ3Dc2kAyK5yrrGaQXpmm1Zw82gM1FcqzgGd91M"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "2051"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "20000"
+         }
+        ],
+        "gas_limit": "1000000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "xoBO2zJa0JSVbFuDrLZ4lvLwCsDrcDEQLRZJh+6zexErD5NLVph6m3Vy1Yxr2CHFxZ8Ij+Hc248uX/LN7wXxIwE="
+      ]
+     },
+     {
+      "body": {
+       "messages": [
+        {
+         "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+         "event_nonce": "1100",
+         "block_height": "138925558",
+         "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+         "amount": "5950000000000000000",
+         "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+         "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+         "relayer_address": "me1fwc7z0h63p5c49882n3r8uz3zsucjy82yu7f78",
+         "chain_name": "bsc"
+        }
+       ],
+       "memo": "",
+       "timeout_height": "0",
+       "extension_options": [],
+       "non_critical_extension_options": []
+      },
+      "auth_info": {
+       "signer_infos": [
+        {
+         "public_key": {
+          "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+          "key": "A2zlMVRbiE8pRfqIANmODonei1n4DpSiGyIG5d7KvIU7"
+         },
+         "mode_info": {
+          "single": {
+           "mode": "SIGN_MODE_DIRECT"
+          }
+         },
+         "sequence": "2101"
+        }
+       ],
+       "fee": {
+        "amount": [
+         {
+          "denom": "umec",
+          "amount": "20000"
+         }
+        ],
+        "gas_limit": "1000000",
+        "payer": "",
+        "granter": ""
+       },
+       "tip": null
+      },
+      "signatures": [
+       "VgcuXHHTRgMatG4+xkw9Zcry89RKAu8ts4R34fhPBf5e6ZEJv/6PMWXh9/zz/qG2xXde1AcOdn6taaXMqk2yiwE="
+      ]
+     }
+    ],
+    "tx_responses": [
+     {
+      "height": "16550126",
+      "txhash": "40BEE3EF582A1A63A9F4AE626E53032830AF834299B8C1FC84359E86831148BB",
+      "codespace": "",
+      "code": 0,
+      "data": "12300A2E2F6D65746165617274682E677261766974792E76312E4D736753656E64546F4D65436C61696D526573706F6E7365",
+      "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToMeClaim\"},{\"key\":\"sender\",\"value\":\"me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy\"},{\"key\":\"module\",\"value\":\"gravity\"}]}]}]",
+      "logs": [
+       {
+        "msg_index": 0,
+        "log": "",
+        "events": [
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToMeClaim"
+           },
+           {
+            "key": "sender",
+            "value": "me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy"
+           },
+           {
+            "key": "module",
+            "value": "gravity"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "info": "",
+      "gas_wanted": "1000000",
+      "gas_used": "60689",
+      "tx": {
+       "@type": "/cosmos.tx.v1beta1.Tx",
+       "body": {
+        "messages": [
+         {
+          "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "event_nonce": "1108",
+          "block_height": "139285784",
+          "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+          "amount": "5000000000000000000",
+          "sender": "0x531975f457fd8C8537b7aDB1e33f48FbCfEbD4C8",
+          "receiver": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940",
+          "relayer_address": "me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy",
+          "chain_name": "bsc"
+         }
+        ],
+        "memo": "",
+        "timeout_height": "0",
+        "extension_options": [],
+        "non_critical_extension_options": []
+       },
+       "auth_info": {
+        "signer_infos": [
+         {
+          "public_key": {
+           "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+           "key": "AiGb5aYOzrmOi2TdF6ufI0dZrfdxrnPVcMobGGnljkyW"
+          },
+          "mode_info": {
+           "single": {
+            "mode": "SIGN_MODE_DIRECT"
+           }
+          },
+          "sequence": "2120"
+         }
+        ],
+        "fee": {
+         "amount": [
+          {
+           "denom": "umec",
+           "amount": "20000"
+          }
+         ],
+         "gas_limit": "1000000",
+         "payer": "",
+         "granter": ""
+        },
+        "tip": null
+       },
+       "signatures": [
+        "lZnbEvcxMpxn49uPWl7/mgjO/2HjlIVGxcJJ+TIwQRFkpsMfR8GGuQCumpBvbz9rNqMiu+4+5orQo+7ZmEiyEwA="
+       ]
+      },
+      "timestamp": "2026-12-14T10:58:28Z",
+      "events": [
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "acc_seq",
+          "value": "me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy/2120",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "signature",
+          "value": "lZnbEvcxMpxn49uPWl7/mgjO/2HjlIVGxcJJ+TIwQRFkpsMfR8GGuQCumpBvbz9rNqMiu+4+5orQo+7ZmEiyEwA=",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "action",
+          "value": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy",
+          "index": true
+         },
+         {
+          "key": "module",
+          "value": "gravity",
+          "index": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "height": "16550126",
+      "txhash": "5895D72ED9916312B8F60E1A6BB1184AB677296200EB802D43B09B40ABFE28ED",
+      "codespace": "",
+      "code": 0,
+      "data": "12300A2E2F6D65746165617274682E677261766974792E76312E4D736753656E64546F4D65436C61696D526573706F6E7365",
+      "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToMeClaim\"},{\"key\":\"sender\",\"value\":\"me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5000000uusdt\"}]},{\"type\":\"coinbase\",\"attributes\":[{\"key\":\"minter\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5000000uusdt\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5000000uusdt\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940\"},{\"key\":\"amount\",\"value\":\"5000000uusdt\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940\"},{\"key\":\"sender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5000000uusdt\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"sender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"}]},{\"type\":\"contract_event_claim\",\"attributes\":[{\"key\":\"module\",\"value\":\"bsc\"},{\"key\":\"claim_type\",\"value\":\"CLAIM_TYPE_SEND_TO_ME\"},{\"key\":\"event_nonce\",\"value\":\"1108\"},{\"key\":\"claim_hash\",\"value\":\"bb5528b833d84716a1acdb7b99d073ab8f350130d555de4fdb6e4f853b781c08\"},{\"key\":\"block_height\",\"value\":\"139285784\"},{\"key\":\"state_success\",\"value\":\"true\"}]}]}]",
+      "logs": [
+       {
+        "msg_index": 0,
+        "log": "",
+        "events": [
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToMeClaim"
+           },
+           {
+            "key": "sender",
+            "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv"
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coinbase",
+          "attributes": [
+           {
+            "key": "minter",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coin_spent",
+          "attributes": [
+           {
+            "key": "spender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940"
+           },
+           {
+            "key": "amount",
+            "value": "5000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "transfer",
+          "attributes": [
+           {
+            "key": "recipient",
+            "value": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940"
+           },
+           {
+            "key": "sender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5000000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "sender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           }
+          ]
+         },
+         {
+          "type": "contract_event_claim",
+          "attributes": [
+           {
+            "key": "module",
+            "value": "bsc"
+           },
+           {
+            "key": "claim_type",
+            "value": "CLAIM_TYPE_SEND_TO_ME"
+           },
+           {
+            "key": "event_nonce",
+            "value": "1108"
+           },
+           {
+            "key": "claim_hash",
+            "value": "bb5528b833d84716a1acdb7b99d073ab8f350130d555de4fdb6e4f853b781c08"
+           },
+           {
+            "key": "block_height",
+            "value": "139285784"
+           },
+           {
+            "key": "state_success",
+            "value": "true"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "info": "",
+      "gas_wanted": "1000000",
+      "gas_used": "60695",
+      "tx": {
+       "@type": "/cosmos.tx.v1beta1.Tx",
+       "body": {
+        "messages": [
+         {
+          "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "event_nonce": "1108",
+          "block_height": "139285784",
+          "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+          "amount": "5000000000000000000",
+          "sender": "0x531975f457fd8C8537b7aDB1e33f48FbCfEbD4C8",
+          "receiver": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940",
+          "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+          "chain_name": "bsc"
+         }
+        ],
+        "memo": "",
+        "timeout_height": "0",
+        "extension_options": [],
+        "non_critical_extension_options": []
+       },
+       "auth_info": {
+        "signer_infos": [
+         {
+          "public_key": {
+           "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+           "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+          },
+          "mode_info": {
+           "single": {
+            "mode": "SIGN_MODE_DIRECT"
+           }
+          },
+          "sequence": "2168"
+         }
+        ],
+        "fee": {
+         "amount": [
+          {
+           "denom": "umec",
+           "amount": "20000"
+          }
+         ],
+         "gas_limit": "1000000",
+         "payer": "",
+         "granter": ""
+        },
+        "tip": null
+       },
+       "signatures": [
+        "qGvVG48xe6/IrINkxsrs4+k6On8yvnXcsc5pZPhLYbEPQq8eeQi/AAkXHv4J8lSx43UZTPxjJHUgE1bmTH0b3gA="
+       ]
+      },
+      "timestamp": "2026-12-14T10:58:28Z",
+      "events": [
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "acc_seq",
+          "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv/2168",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "signature",
+          "value": "qGvVG48xe6/IrINkxsrs4+k6On8yvnXcsc5pZPhLYbEPQq8eeQi/AAkXHv4J8lSx43UZTPxjJHUgE1bmTH0b3gA=",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "action",
+          "value": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_received",
+        "attributes": [
+         {
+          "key": "receiver",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coinbase",
+        "attributes": [
+         {
+          "key": "minter",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_spent",
+        "attributes": [
+         {
+          "key": "spender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_received",
+        "attributes": [
+         {
+          "key": "receiver",
+          "value": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "transfer",
+        "attributes": [
+         {
+          "key": "recipient",
+          "value": "me1r2sav24x76q2hyrzh487vu5jkjgstc4a7pu940",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5000000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "sender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "contract_event_claim",
+        "attributes": [
+         {
+          "key": "module",
+          "value": "bsc",
+          "index": true
+         },
+         {
+          "key": "claim_type",
+          "value": "CLAIM_TYPE_SEND_TO_ME",
+          "index": true
+         },
+         {
+          "key": "event_nonce",
+          "value": "1108",
+          "index": true
+         },
+         {
+          "key": "claim_hash",
+          "value": "bb5528b833d84716a1acdb7b99d073ab8f350130d555de4fdb6e4f853b781c08",
+          "index": true
+         },
+         {
+          "key": "block_height",
+          "value": "139285784",
+          "index": true
+         },
+         {
+          "key": "state_success",
+          "value": "true",
+          "index": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "height": "16518398",
+      "txhash": "389F0813386E110933AC52746735E257A025F588999B5F1042D74034EFBF05AA",
+      "codespace": "",
+      "code": 0,
+      "data": "12300A2E2F6D65746165617274682E677261766974792E76312E4D736753656E64546F4D65436C61696D526573706F6E7365",
+      "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToMeClaim\"},{\"key\":\"sender\",\"value\":\"me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy\"},{\"key\":\"module\",\"value\":\"gravity\"}]}]}]",
+      "logs": [
+       {
+        "msg_index": 0,
+        "log": "",
+        "events": [
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToMeClaim"
+           },
+           {
+            "key": "sender",
+            "value": "me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy"
+           },
+           {
+            "key": "module",
+            "value": "gravity"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "info": "",
+      "gas_wanted": "1000000",
+      "gas_used": "60689",
+      "tx": {
+       "@type": "/cosmos.tx.v1beta1.Tx",
+       "body": {
+        "messages": [
+         {
+          "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "event_nonce": "1100",
+          "block_height": "138925558",
+          "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+          "amount": "5950000000000000000",
+          "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+          "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+          "relayer_address": "me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy",
+          "chain_name": "bsc"
+         }
+        ],
+        "memo": "",
+        "timeout_height": "0",
+        "extension_options": [],
+        "non_critical_extension_options": []
+       },
+       "auth_info": {
+        "signer_infos": [
+         {
+          "public_key": {
+           "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+           "key": "AiGb5aYOzrmOi2TdF6ufI0dZrfdxrnPVcMobGGnljkyW"
+          },
+          "mode_info": {
+           "single": {
+            "mode": "SIGN_MODE_DIRECT"
+           }
+          },
+          "sequence": "2103"
+         }
+        ],
+        "fee": {
+         "amount": [
+          {
+           "denom": "umec",
+           "amount": "20000"
+          }
+         ],
+         "gas_limit": "1000000",
+         "payer": "",
+         "granter": ""
+        },
+        "tip": null
+       },
+       "signatures": [
+        "uDnxwV5LYAgaMcSP7/j3Pz9Q0YWlHBqyby0fY+oyiJEWdFdI50S2+q/whUK28uP/moiQAeK4ycqpmjODtlPn9wA="
+       ]
+      },
+      "timestamp": "2026-12-12T13:54:29Z",
+      "events": [
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "acc_seq",
+          "value": "me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy/2103",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "signature",
+          "value": "uDnxwV5LYAgaMcSP7/j3Pz9Q0YWlHBqyby0fY+oyiJEWdFdI50S2+q/whUK28uP/moiQAeK4ycqpmjODtlPn9wA=",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "action",
+          "value": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me17mc94a3ptqv9lsw03fqj8w4l69dkg20295pkmy",
+          "index": true
+         },
+         {
+          "key": "module",
+          "value": "gravity",
+          "index": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "height": "16518398",
+      "txhash": "10B55EEF4A083DED878FF11033901CF5ABF742E60EB32BCD41ABA6D6F2376E03",
+      "codespace": "",
+      "code": 0,
+      "data": "12300A2E2F6D65746165617274682E677261766974792E76312E4D736753656E64546F4D65436C61696D526573706F6E7365",
+      "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToMeClaim\"},{\"key\":\"sender\",\"value\":\"me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5950000uusdt\"}]},{\"type\":\"coinbase\",\"attributes\":[{\"key\":\"minter\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5950000uusdt\"}]},{\"type\":\"coin_spent\",\"attributes\":[{\"key\":\"spender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5950000uusdt\"}]},{\"type\":\"coin_received\",\"attributes\":[{\"key\":\"receiver\",\"value\":\"me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z\"},{\"key\":\"amount\",\"value\":\"5950000uusdt\"}]},{\"type\":\"transfer\",\"attributes\":[{\"key\":\"recipient\",\"value\":\"me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z\"},{\"key\":\"sender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"},{\"key\":\"amount\",\"value\":\"5950000uusdt\"}]},{\"type\":\"message\",\"attributes\":[{\"key\":\"sender\",\"value\":\"me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps\"}]},{\"type\":\"contract_event_claim\",\"attributes\":[{\"key\":\"module\",\"value\":\"bsc\"},{\"key\":\"claim_type\",\"value\":\"CLAIM_TYPE_SEND_TO_ME\"},{\"key\":\"event_nonce\",\"value\":\"1100\"},{\"key\":\"claim_hash\",\"value\":\"354401e7f21c35824914ba623cb0e3d212d406185e95003e19ff904d73ed94c5\"},{\"key\":\"block_height\",\"value\":\"138925558\"},{\"key\":\"state_success\",\"value\":\"true\"}]}]}]",
+      "logs": [
+       {
+        "msg_index": 0,
+        "log": "",
+        "events": [
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToMeClaim"
+           },
+           {
+            "key": "sender",
+            "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv"
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5950000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coinbase",
+          "attributes": [
+           {
+            "key": "minter",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5950000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coin_spent",
+          "attributes": [
+           {
+            "key": "spender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5950000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "coin_received",
+          "attributes": [
+           {
+            "key": "receiver",
+            "value": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z"
+           },
+           {
+            "key": "amount",
+            "value": "5950000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "transfer",
+          "attributes": [
+           {
+            "key": "recipient",
+            "value": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z"
+           },
+           {
+            "key": "sender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           },
+           {
+            "key": "amount",
+            "value": "5950000uusdt"
+           }
+          ]
+         },
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "sender",
+            "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps"
+           }
+          ]
+         },
+         {
+          "type": "contract_event_claim",
+          "attributes": [
+           {
+            "key": "module",
+            "value": "bsc"
+           },
+           {
+            "key": "claim_type",
+            "value": "CLAIM_TYPE_SEND_TO_ME"
+           },
+           {
+            "key": "event_nonce",
+            "value": "1100"
+           },
+           {
+            "key": "claim_hash",
+            "value": "354401e7f21c35824914ba623cb0e3d212d406185e95003e19ff904d73ed94c5"
+           },
+           {
+            "key": "block_height",
+            "value": "138925558"
+           },
+           {
+            "key": "state_success",
+            "value": "true"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "info": "",
+      "gas_wanted": "1000000",
+      "gas_used": "60695",
+      "tx": {
+       "@type": "/cosmos.tx.v1beta1.Tx",
+       "body": {
+        "messages": [
+         {
+          "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "event_nonce": "1100",
+          "block_height": "138925558",
+          "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+          "amount": "5950000000000000000",
+          "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+          "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+          "relayer_address": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+          "chain_name": "bsc"
+         }
+        ],
+        "memo": "",
+        "timeout_height": "0",
+        "extension_options": [],
+        "non_critical_extension_options": []
+       },
+       "auth_info": {
+        "signer_infos": [
+         {
+          "public_key": {
+           "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+           "key": "AsFTDCnRyZZSWzI+ut397UscyPi9al3Jb46Yq+X9wGZr"
+          },
+          "mode_info": {
+           "single": {
+            "mode": "SIGN_MODE_DIRECT"
+           }
+          },
+          "sequence": "2152"
+         }
+        ],
+        "fee": {
+         "amount": [
+          {
+           "denom": "umec",
+           "amount": "20000"
+          }
+         ],
+         "gas_limit": "1000000",
+         "payer": "",
+         "granter": ""
+        },
+        "tip": null
+       },
+       "signatures": [
+        "BP4GeJtqmeyN4jhLb2QfIfj5sI9WcdIR8mD+YW12qG9k0Gr9dnNaL4zlQa7jjAJ5QhTAtOm7tdPSdhuDer587QE="
+       ]
+      },
+      "timestamp": "2026-12-12T13:54:29Z",
+      "events": [
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "acc_seq",
+          "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv/2152",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "signature",
+          "value": "BP4GeJtqmeyN4jhLb2QfIfj5sI9WcdIR8mD+YW12qG9k0Gr9dnNaL4zlQa7jjAJ5QhTAtOm7tdPSdhuDer587QE=",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "action",
+          "value": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1m9xx2cmg968wzz6fp9zmn2pwjs0p6raw6ey5nv",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_received",
+        "attributes": [
+         {
+          "key": "receiver",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5950000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coinbase",
+        "attributes": [
+         {
+          "key": "minter",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5950000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_spent",
+        "attributes": [
+         {
+          "key": "spender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5950000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "coin_received",
+        "attributes": [
+         {
+          "key": "receiver",
+          "value": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5950000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "transfer",
+        "attributes": [
+         {
+          "key": "recipient",
+          "value": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         },
+         {
+          "key": "amount",
+          "value": "5950000uusdt",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "sender",
+          "value": "me1ta6s2l5camafmfnmrfva85vy7hqrzk5s077rps",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "contract_event_claim",
+        "attributes": [
+         {
+          "key": "module",
+          "value": "bsc",
+          "index": true
+         },
+         {
+          "key": "claim_type",
+          "value": "CLAIM_TYPE_SEND_TO_ME",
+          "index": true
+         },
+         {
+          "key": "event_nonce",
+          "value": "1100",
+          "index": true
+         },
+         {
+          "key": "claim_hash",
+          "value": "354401e7f21c35824914ba623cb0e3d212d406185e95003e19ff904d73ed94c5",
+          "index": true
+         },
+         {
+          "key": "block_height",
+          "value": "138925558",
+          "index": true
+         },
+         {
+          "key": "state_success",
+          "value": "true",
+          "index": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "height": "16518397",
+      "txhash": "9F7BD5AC56E135B4C911B0D565B6C872592F5B795B55FC9B0503D57347709C59",
+      "codespace": "",
+      "code": 0,
+      "data": "12300A2E2F6D65746165617274682E677261766974792E76312E4D736753656E64546F4D65436C61696D526573706F6E7365",
+      "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToMeClaim\"},{\"key\":\"sender\",\"value\":\"me1vt4g54t870c5tnxf0phw2y6j9mjjn5xx5e9qrc\"},{\"key\":\"module\",\"value\":\"gravity\"}]}]}]",
+      "logs": [
+       {
+        "msg_index": 0,
+        "log": "",
+        "events": [
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToMeClaim"
+           },
+           {
+            "key": "sender",
+            "value": "me1vt4g54t870c5tnxf0phw2y6j9mjjn5xx5e9qrc"
+           },
+           {
+            "key": "module",
+            "value": "gravity"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "info": "",
+      "gas_wanted": "1000000",
+      "gas_used": "60695",
+      "tx": {
+       "@type": "/cosmos.tx.v1beta1.Tx",
+       "body": {
+        "messages": [
+         {
+          "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "event_nonce": "1100",
+          "block_height": "138925558",
+          "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+          "amount": "5950000000000000000",
+          "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+          "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+          "relayer_address": "me1vt4g54t870c5tnxf0phw2y6j9mjjn5xx5e9qrc",
+          "chain_name": "bsc"
+         }
+        ],
+        "memo": "",
+        "timeout_height": "0",
+        "extension_options": [],
+        "non_critical_extension_options": []
+       },
+       "auth_info": {
+        "signer_infos": [
+         {
+          "public_key": {
+           "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+           "key": "A3CDCM/H7mIec0cQkVipRyTseDQ8hlVLv5EB9u6sYUP9"
+          },
+          "mode_info": {
+           "single": {
+            "mode": "SIGN_MODE_DIRECT"
+           }
+          },
+          "sequence": "1938"
+         }
+        ],
+        "fee": {
+         "amount": [
+          {
+           "denom": "umec",
+           "amount": "20000"
+          }
+         ],
+         "gas_limit": "1000000",
+         "payer": "",
+         "granter": ""
+        },
+        "tip": null
+       },
+       "signatures": [
+        "Si5wo7lwEhb5KnT3EuQscv2g8AgdE8CD0Ts7nBBXBkNCHD6BRwNgUDS9X5yfyd1wuyNHSTqVNpOe+aapWSJYBgA="
+       ]
+      },
+      "timestamp": "2026-12-12T13:54:24Z",
+      "events": [
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "acc_seq",
+          "value": "me1vt4g54t870c5tnxf0phw2y6j9mjjn5xx5e9qrc/1938",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "signature",
+          "value": "Si5wo7lwEhb5KnT3EuQscv2g8AgdE8CD0Ts7nBBXBkNCHD6BRwNgUDS9X5yfyd1wuyNHSTqVNpOe+aapWSJYBgA=",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "action",
+          "value": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1vt4g54t870c5tnxf0phw2y6j9mjjn5xx5e9qrc",
+          "index": true
+         },
+         {
+          "key": "module",
+          "value": "gravity",
+          "index": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "height": "16518397",
+      "txhash": "722BC9A44E861F5298B27FF3E31ED5454318567C2E3B90D6A90BC4F1A40D1714",
+      "codespace": "",
+      "code": 0,
+      "data": "12300A2E2F6D65746165617274682E677261766974792E76312E4D736753656E64546F4D65436C61696D526573706F6E7365",
+      "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToMeClaim\"},{\"key\":\"sender\",\"value\":\"me1nzzy6732l6z2282ed82p2lwk957hj00lnqcr92\"},{\"key\":\"module\",\"value\":\"gravity\"}]}]}]",
+      "logs": [
+       {
+        "msg_index": 0,
+        "log": "",
+        "events": [
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToMeClaim"
+           },
+           {
+            "key": "sender",
+            "value": "me1nzzy6732l6z2282ed82p2lwk957hj00lnqcr92"
+           },
+           {
+            "key": "module",
+            "value": "gravity"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "info": "",
+      "gas_wanted": "1000000",
+      "gas_used": "60695",
+      "tx": {
+       "@type": "/cosmos.tx.v1beta1.Tx",
+       "body": {
+        "messages": [
+         {
+          "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "event_nonce": "1100",
+          "block_height": "138925558",
+          "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+          "amount": "5950000000000000000",
+          "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+          "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+          "relayer_address": "me1nzzy6732l6z2282ed82p2lwk957hj00lnqcr92",
+          "chain_name": "bsc"
+         }
+        ],
+        "memo": "",
+        "timeout_height": "0",
+        "extension_options": [],
+        "non_critical_extension_options": []
+       },
+       "auth_info": {
+        "signer_infos": [
+         {
+          "public_key": {
+           "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+           "key": "A8t7DLZ3Dc2kAyK5yrrGaQXpmm1Zw82gM1FcqzgGd91M"
+          },
+          "mode_info": {
+           "single": {
+            "mode": "SIGN_MODE_DIRECT"
+           }
+          },
+          "sequence": "2051"
+         }
+        ],
+        "fee": {
+         "amount": [
+          {
+           "denom": "umec",
+           "amount": "20000"
+          }
+         ],
+         "gas_limit": "1000000",
+         "payer": "",
+         "granter": ""
+        },
+        "tip": null
+       },
+       "signatures": [
+        "xoBO2zJa0JSVbFuDrLZ4lvLwCsDrcDEQLRZJh+6zexErD5NLVph6m3Vy1Yxr2CHFxZ8Ij+Hc248uX/LN7wXxIwE="
+       ]
+      },
+      "timestamp": "2026-12-12T13:54:24Z",
+      "events": [
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "acc_seq",
+          "value": "me1nzzy6732l6z2282ed82p2lwk957hj00lnqcr92/2051",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "signature",
+          "value": "xoBO2zJa0JSVbFuDrLZ4lvLwCsDrcDEQLRZJh+6zexErD5NLVph6m3Vy1Yxr2CHFxZ8Ij+Hc248uX/LN7wXxIwE=",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "action",
+          "value": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1nzzy6732l6z2282ed82p2lwk957hj00lnqcr92",
+          "index": true
+         },
+         {
+          "key": "module",
+          "value": "gravity",
+          "index": true
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "height": "16518397",
+      "txhash": "40958CD05EE195A6A0F480DF496821D2C00A424FE17E2B755D1B4B949E372765",
+      "codespace": "",
+      "code": 0,
+      "data": "12300A2E2F6D65746165617274682E677261766974792E76312E4D736753656E64546F4D65436C61696D526573706F6E7365",
+      "raw_log": "[{\"msg_index\":0,\"events\":[{\"type\":\"message\",\"attributes\":[{\"key\":\"action\",\"value\":\"/metaearth.gravity.v1.MsgSendToMeClaim\"},{\"key\":\"sender\",\"value\":\"me1fwc7z0h63p5c49882n3r8uz3zsucjy82yu7f78\"},{\"key\":\"module\",\"value\":\"gravity\"}]}]}]",
+      "logs": [
+       {
+        "msg_index": 0,
+        "log": "",
+        "events": [
+         {
+          "type": "message",
+          "attributes": [
+           {
+            "key": "action",
+            "value": "/metaearth.gravity.v1.MsgSendToMeClaim"
+           },
+           {
+            "key": "sender",
+            "value": "me1fwc7z0h63p5c49882n3r8uz3zsucjy82yu7f78"
+           },
+           {
+            "key": "module",
+            "value": "gravity"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "info": "",
+      "gas_wanted": "1000000",
+      "gas_used": "60695",
+      "tx": {
+       "@type": "/cosmos.tx.v1beta1.Tx",
+       "body": {
+        "messages": [
+         {
+          "@type": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "event_nonce": "1100",
+          "block_height": "138925558",
+          "token_contract": "0x55d398326f99059fF775485246999027B3197955",
+          "amount": "5950000000000000000",
+          "sender": "0x548e98e2a9Fcfd772fda37Af50bD5122dC34177B",
+          "receiver": "me1qqqrp2g84ss846dhct9su4ms3s9y4lwdu6rt9z",
+          "relayer_address": "me1fwc7z0h63p5c49882n3r8uz3zsucjy82yu7f78",
+          "chain_name": "bsc"
+         }
+        ],
+        "memo": "",
+        "timeout_height": "0",
+        "extension_options": [],
+        "non_critical_extension_options": []
+       },
+       "auth_info": {
+        "signer_infos": [
+         {
+          "public_key": {
+           "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+           "key": "A2zlMVRbiE8pRfqIANmODonei1n4DpSiGyIG5d7KvIU7"
+          },
+          "mode_info": {
+           "single": {
+            "mode": "SIGN_MODE_DIRECT"
+           }
+          },
+          "sequence": "2101"
+         }
+        ],
+        "fee": {
+         "amount": [
+          {
+           "denom": "umec",
+           "amount": "20000"
+          }
+         ],
+         "gas_limit": "1000000",
+         "payer": "",
+         "granter": ""
+        },
+        "tip": null
+       },
+       "signatures": [
+        "VgcuXHHTRgMatG4+xkw9Zcry89RKAu8ts4R34fhPBf5e6ZEJv/6PMWXh9/zz/qG2xXde1AcOdn6taaXMqk2yiwE="
+       ]
+      },
+      "timestamp": "2026-12-12T13:54:24Z",
+      "events": [
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "acc_seq",
+          "value": "me1fwc7z0h63p5c49882n3r8uz3zsucjy82yu7f78/2101",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "tx",
+        "attributes": [
+         {
+          "key": "signature",
+          "value": "VgcuXHHTRgMatG4+xkw9Zcry89RKAu8ts4R34fhPBf5e6ZEJv/6PMWXh9/zz/qG2xXde1AcOdn6taaXMqk2yiwE=",
+          "index": true
+         }
+        ]
+       },
+       {
+        "type": "message",
+        "attributes": [
+         {
+          "key": "action",
+          "value": "/metaearth.gravity.v1.MsgSendToMeClaim",
+          "index": true
+         },
+         {
+          "key": "sender",
+          "value": "me1fwc7z0h63p5c49882n3r8uz3zsucjy82yu7f78",
+          "index": true
+         },
+         {
+          "key": "module",
+          "value": "gravity",
+          "index": true
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "pagination": null,
+    "total": "7"
+   }
+  }
+ }
+}
