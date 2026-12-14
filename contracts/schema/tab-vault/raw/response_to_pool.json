@@ -1,0 +1,132 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PoolResponse",
+  "type": "object",
+  "required": [
+    "advanced",
+    "clawback",
+    "denom",
+    "idle",
+    "income",
+    "losses",
+    "payable",
+    "queue_cash",
+    "queued_shares",
+    "recovery_cash",
+    "share_price",
+    "total_assets",
+    "total_shares"
+  ],
+  "properties": {
+    "advanced": {
+      "description": "Cash paid to services for financed deliveries not yet paid back, at cost.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "clawback": {
+      "description": "Holdback netted against losses: owed back to the vault out of services' future holdback.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "denom": {
+      "type": "string"
+    },
+    "idle": {
+      "description": "Cash free to fill redemptions or to advance.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "income": {
+      "description": "Discount income kept by lenders so far.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "losses": {
+      "description": "Losses that lowered the share price so far.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "payable": {
+      "description": "Holdback and late recoveries owed to services (not an asset).",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "queue_cash": {
+      "description": "Cash filled for queued shares and not yet withdrawn (not an asset).",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "queued_shares": {
+      "description": "Of `total_shares`, those waiting in the queue.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "recovery_cash": {
+      "description": "Cash recovered for lenders of past losses and not yet claimed (not an asset).",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "share_price": {
+      "description": "`total_assets / total_shares` (one before the first deposit): the realised value of one share in base units.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Decimal"
+        }
+      ]
+    },
+    "total_assets": {
+      "description": "`idle + advanced + clawback`: what the shares are worth.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "total_shares": {
+      "description": "Shares in balances plus shares waiting in the queue.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Decimal": {
+      "description": "A decimal number with 18 fractional digits, as a string.",
+      "type": "string"
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

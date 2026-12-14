@@ -1,0 +1,119 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LenderResponse",
+  "type": "object",
+  "required": [
+    "address",
+    "claimable",
+    "entries",
+    "queued",
+    "shares",
+    "value"
+  ],
+  "properties": {
+    "address": {
+      "$ref": "#/definitions/Addr"
+    },
+    "claimable": {
+      "description": "Cash ready for `withdraw`.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "entries": {
+      "description": "Batches the lender has not fully withdrawn, oldest first (at most 30).",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/QueueEntryInfo"
+      }
+    },
+    "queued": {
+      "description": "Shares waiting in the queue.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "shares": {
+      "description": "Shares in the lender's balance.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "value": {
+      "description": "`shares + queued` at the realised share price, rounded down.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "QueueEntryInfo": {
+      "description": "A lender's place in one redemption batch.",
+      "type": "object",
+      "required": [
+        "batch",
+        "claimable",
+        "queued",
+        "shares",
+        "withdrawn"
+      ],
+      "properties": {
+        "batch": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "claimable": {
+          "description": "Filled cash ready to withdraw.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "queued": {
+          "description": "Of those, still waiting to be filled.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "shares": {
+          "description": "Shares the lender put into the batch.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "withdrawn": {
+          "description": "Filled cash already withdrawn.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

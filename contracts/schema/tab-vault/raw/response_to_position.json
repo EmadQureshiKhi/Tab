@@ -1,0 +1,135 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PositionResponse",
+  "type": "object",
+  "required": [
+    "position"
+  ],
+  "properties": {
+    "position": {
+      "$ref": "#/definitions/PositionInfo"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "PositionInfo": {
+      "description": "A tab the vault financed.",
+      "type": "object",
+      "required": [
+        "did",
+        "discount",
+        "face",
+        "first_advanced_at",
+        "holdback",
+        "last_advanced_at",
+        "principal",
+        "service_id",
+        "through_seq"
+      ],
+      "properties": {
+        "did": {
+          "type": "string"
+        },
+        "discount": {
+          "description": "Discount still to be realised.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "face": {
+          "description": "Face value still to come in: from settlements, dispute releases, or lost through disputes the owner won.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "first_advanced_at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "holdback": {
+          "description": "Holdback still owed to the service.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "last_advanced_at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "principal": {
+          "description": "Cash paid to the service still out, at cost.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "through_seq": {
+          "description": "Highest delivery financed.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "written_down": {
+          "description": "Set once the tab was written down; everything that comes in after goes to its lenders' recovery first and then to the service.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/WrittenDown"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    },
+    "WrittenDown": {
+      "type": "object",
+      "required": [
+        "at",
+        "owed_to_lenders"
+      ],
+      "properties": {
+        "at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "owed_to_lenders": {
+          "description": "Still owed to that loss's lenders out of later money for this tab.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "write_down_id": {
+          "description": "The realised loss record, when the loss went beyond holdback and Bond.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

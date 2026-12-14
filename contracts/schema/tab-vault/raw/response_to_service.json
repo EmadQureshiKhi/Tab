@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ServiceExposureResponse",
+  "type": "object",
+  "required": [
+    "advanced",
+    "clawback",
+    "holdback",
+    "payable",
+    "required_bond",
+    "service_id"
+  ],
+  "properties": {
+    "advanced": {
+      "description": "Advanced cash still out on the service's financed tabs.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "clawback": {
+      "description": "Holdback the vault keeps back for losses already covered.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "holdback": {
+      "description": "Holdback owed to the service once its financed tabs are paid.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "payable": {
+      "description": "Owed to the service now; `pay_service` pays it.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "required_bond": {
+      "description": "What `required_bond` answers in the vault's denom.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "service_id": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}
