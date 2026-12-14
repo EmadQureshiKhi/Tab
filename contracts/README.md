@@ -113,6 +113,25 @@ Each stored code therefore records `built_from`, the commit whose `deploy/checks
 - Pass validated, normalised addresses: the record must name exactly the queried string.
 - `DidInfo.pubkey` is deliberately not exposed: on testnet, faucet-issued IDs carry the issuer's key there, not the holder's account key, so it must never be used to verify a signature or derive an address.
 
+### Live findings on testnet (`mechain_400-1`, v2.0.20, 2026-12-13)
+
+Read with `deploy/did-check.mjs`, which sends nothing; the raw answers are in `deploy/records/testnet-did-check.json`.
+
+| Address | What a contract sees | What REST `/metaearth/did/did` answers |
+|---|---|---|
+| ME ID at level 2 (`me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq`) | the proto-JSON document above | HTTP 200, the same document |
+| Fresh random address | `codespace: did, code: 111` | HTTP 500, `{"code":2,"message":"codespace did code 111: DID not found","details":[]}` |
+| EVM-form sub-account bound to that ID | `codespace: did, code: 111` | HTTP 500, same as a fresh address |
+| Invalid address (`me1invalid`) | `codespace: undefined, code: 1` | HTTP 400, `{"code":3,"message":"invalid address: decoding bech32 failed: ...","details":[]}` |
+
+- The contract-side texts are read through Tab's own probe (`did_raw` and `whois`).
+- The REST text differs (`codespace did code 111: DID not found`); `me-id` matches only the contract form.
+- An all-uppercase address resolves to the same record, which names the lowercase main address; a mixed-case address is invalid bech32.
+- The testnet DID table holds 338 IDs: 214 at level 2 and 124 at level 1, all active; regions `me_earth` 320, `chn` 16, empty 2.
+- The node's minimum gas price is `0.020000000000000000umec`; every Cosmos transaction also pays at least 10,000 umec.
+- wasmd 0.43 fails a transaction whose contract emits an attribute value that is empty after trimming, or a custom event type of two characters or fewer (`x/wasm/keeper/events.go`); Tab writes `none` for an empty value.
+- The bank refuses to pay all 23 module accounts in me-hub's `MaccPerms`, `gov` included (`tab_types::accounts`).
+
 ## `multi_send` (`tab-types`)
 
 - The JSON shape is taken from `app/keepers/wasm_me_msg.go` at me-hub v2.0.20: `{"multi_send":{"amount":[{"denom","amount"}],"output":[{"address","amount":[{"denom","amount"}]}]}}`.
@@ -163,6 +182,43 @@ assert_eq!(chain.dids.reads_of(&chain.people.level_two), 1);
 | `multi_send {outputs}` | One `MeMsg::MultiSend` paying up to 250 outputs from exactly the one coin attached |
 | `limit_bench {records}` | One credit-limit computation over up to 512 synthetic records held in memory |
 | `limit_bench_storage {records}` | Makes the stored synthetic history exactly that long, reads it all back from storage and computes the limit, as tab-book does |
+
+### Deployed on testnet
+
+Code 136 (267,038 bytes, SHA-256 `1cd9535f...4fa9`, the sum `deploy/checksums.txt` lists at its build commit `e3cd23f`, on every host; later shared-crate changes give today's probe other bytes), contract `me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z`, admin the deployer, at 2026-12-13.
+Every hash and figure is in `deploy/records/testnet-probe.json`.
+Code 135 (`me1awf7h3ej4tfuwacta3yl8gduvut7j7kyz05e858mp32kvy7vyyjqfr0746`) was built before builds were host-independent; it stays in the record as superseded.
+
+### Deployed on mainnet
+
+Code 8 on `me-chain`, stored from the same artifact as testnet code 136 (`1cd9535f...4fa9`, built from `e3cd23f`), contract `me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj`; every transaction is in `deploy/records/mainnet-probe.json`.
+
+- A signed `whoami` from the deployer key, which holds no ME ID, answered "not found" with `did` code 111, the same text as testnet (135,342 gas).
+- Four `whoami` transactions signed in ME Pass on a phone found the signer's ME ID inside the transaction: active, KYC level 2, region `pak`, tier 2, with an EVM-style key (161,603 gas each).
+- The `whois` query is keyless and reads the same record for any address.
+
+### Gas measured on testnet (codes 134 to 136)
+
+| Step | Gas used | Over the empty baseline | Fee (umec) |
+|---|---|---|---|
+| store | 10,935,724 | | 286,189 |
+| instantiate | 195,623 | | 10,000 |
+| `limit_bench` 0 records (baseline execute) | 166,012 | 0 | 10,000 |
+| `whoami` for an address with no ME ID (one `Did` read, code 111) | 165,327 | about 0 | 10,000 |
+| `whoami` for an address with an ME ID (one found `Did` read), level 2 / level 1 key with an ME ID | 179,329 / 179,328 | +13,317 / +13,316 | 10,000 |
+| `verify_sig` (one `secp256k1_verify`) | 187,131 | +21,119 | 10,000 |
+| `multi_send` 1 / 10 / 50 / 100 outputs | 219,770 / 471,690 / 1,590,380 / 2,988,959 | +53,758 / +305,678 / +1,424,368 / +2,822,947 | 10,000 / 13,932 / 43,017 / 79,378 |
+| `limit_bench` 32 / 128 / 512 records in memory | 166,306 / 167,356 / 170,341 | +294 / +1,344 / +4,329 | 10,000 |
+| `limit_bench_storage` 128: write 128 records, then read only | 1,340,262 / 261,707 | +1,174,250 / +95,695 | 36,516 / 10,000 |
+| `limit_bench_storage` 512: write 384 more, then read only | 3,765,976 / 529,924 | +3,599,964 / +363,912 | 99,579 / 15,446 |
+
+- The computation itself is cheap (about 4,300 gas for 512 records), but reading 512 stored records costs about 364,000 gas (about 700 per record), so tab-book uses its limit cache at delivery and recomputes only on settlement and refresh.
+- `multi_send` costs about 28,000 gas per output to fresh accounts, so 100 outputs is about 3 million gas and 0.0008 MEC; testnet has no block gas limit (`max_gas` -1).
+- Signed on code 136 by two testnet keys that hold ME IDs, `whoami` used 179,329 gas (approver-3, level 2, tx `E97F371BC62DBA3C749343C27F95C4AF0F4C205480831CAB443FB1419CAFF286`) and 179,328 gas (payee-1, level 1, tx `9FA781695F25268EB02924C7594BC8DA0344324D2740372AA243933B6C1FEF6D`), both answering `found=true`, `main=true` and their tier.
+  That is about 14,000 gas more than the 165,327 of a signed `whoami` for an address with no ME ID; the transaction holds one found `Did` read and the full event it writes (`whoami_approver-3` and `whoami_payee-1` in `deploy/records/testnet-probe.json`).
+  The same read also runs signed inside every `register_owner` and `record_deliveries`, on testnet and on mainnet.
+- The chain refuses sends to the fee collector with `... is not allowed to receive funds: unauthorized`, the text the harness uses; code 135 refuses such a `multi_send` output itself.
+- Code 134 (`me1pnt3azljgwg2jndcnahx7u2w5w958gu3yzuayhs2rwe7zaj873pq7vt4gl`, SHA-256 `fbd46514...b8e3`) is superseded and listed under `superseded` in the records with the reason: its `whoami` emitted empty attribute values, which wasmd 0.43 refuses, so it reverted for any ME ID without a sub-account.
 
 ## Testnet scripts (`../deploy`)
 
