@@ -1,0 +1,20 @@
+[package]
+name = "tab-merkle"
+description = "Merkle payout trees of tab-rounds' Merkle mode: leaf, node and padding hashes, proofs and the tree split hash"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# A crate of its own, not a module of tab-types: every Tab contract links
+# tab-types, and adding this code there changed the optimised bytes of
+# contracts that never call it. Only tab-rounds depends on this crate.
+
+[dependencies]
+cosmwasm-std = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+cw-multi-test = { workspace = true }
+serde_json = { workspace = true }
