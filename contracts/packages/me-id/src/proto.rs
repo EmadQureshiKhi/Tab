@@ -232,7 +232,7 @@ pub(crate) mod tests {
     #[test]
     fn parses_every_field_and_skips_unknown_ones() {
         let raw = ProtoWriter::default()
-            .string(1, "1000000000001")
+            .string(1, "2612129581092")
             .string(2, "me1main")
             .string(3, "{\"key\":\"x\"}")
             .varint(4, 1)
@@ -244,7 +244,7 @@ pub(crate) mod tests {
             .varint(11, 7)
             .wrap();
         let id = parse_did_response(&raw).unwrap();
-        assert_eq!(id.did, "1000000000001");
+        assert_eq!(id.did, "2612129581092");
         assert_eq!(id.address, "me1main");
         assert!(id.active);
         assert_eq!(id.region_id, "ken");

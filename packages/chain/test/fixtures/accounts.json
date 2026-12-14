@@ -1,0 +1,23 @@
+{
+  "source": "QueryAccountResponse bytes from abci_query /cosmos.auth.v1beta1.Query/Account on ME testnet (mechain_400-1) at height 5818407, 2026-12-13",
+  "accounts": [
+    {
+      "name": "EVM-style account made by the official wallet extension",
+      "address": "me1nkceghphspwlg2swr2vtkr7q7xwuafyn60evts",
+      "pubkey_type": "os/PubKeyEthSecp256k1",
+      "pubkey_base64": "AgI7Is/41uIGBX5NbQM7X5xTp7aU2Wg4WIpwVIPxFauW",
+      "account_number": 4067,
+      "sequence": 4,
+      "response_base64": "CqYBCiAvY29zbW9zLmF1dGgudjFiZXRhMS5CYXNlQWNjb3VudBKBAQopbWUxbmtjZWdocGhzcHdsZzJzd3IydnRrcjdxN3h3dWFmeW42MGV2dHMSTwooL2V0aGVybWludC5jcnlwdG8udjEuZXRoc2VjcDI1NmsxLlB1YktleRIjCiECAjsiz/jW4gYFfk1tAztfnFOntpTZaDhYinBUg/EVq5YY4x8gBA=="
+    },
+    {
+      "name": "standard account (the testnet deployer)",
+      "address": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "pubkey_type": "tendermint/PubKeySecp256k1",
+      "pubkey_base64": "Apsn6Ni9TYjwKCZsYoiKX3AiKXFH/O7/S0tR4sc9KAw9",
+      "account_number": 3899,
+      "sequence": 36,
+      "response_base64": "CpwBCiAvY29zbW9zLmF1dGgudjFiZXRhMS5CYXNlQWNjb3VudBJ4CiltZTFleHdxZjRtZGo5amZxdDRndHNmOTBlanBjenRnZWRnNmtlNDU1bRJGCh8vY29zbW9zLmNyeXB0by5zZWNwMjU2azEuUHViS2V5EiMKIQKbJ+jYvU2I8CgmbGKIil9wIilxR/zu/0tLUeLHPSgMPRi7HiAk"
+    }
+  ]
+}

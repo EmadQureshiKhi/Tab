@@ -1,0 +1,8 @@
+{
+  "note": "ME Pass 4.6.9 sendAuthSign answer txnData captured on a real ME Pass device. TxRaw assembled from these parts was broadcast on ME Network Mainnet; it landed with code 0 as ED445DDDD64F92F025467F82D05C513CF1C0715631186E9E0D2DD66B99DB260A. Public on chain.",
+  "hash": "ED445DDDD64F92F025467F82D05C513CF1C0715631186E9E0D2DD66B99DB260A",
+  "sender": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+  "contract": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
+  "txnData": "{\"signatures\":[\"6T5lF8d/z9R+PiOP89Oro/s4Puj8T9XGPNruAW62hNJHFGcdz4/gIOB6tSeAlPxbqT0A3d6KCdxlGlz/OPHeRA==\"],\"auth_info_bytes\":\"ClkKTwooL2V0aGVybWludC5jcnlwdG8udjEuZXRoc2VjcDI1NmsxLlB1YktleRIjCiECp0oDN9TvFGZdAIjvAkDsfTg/gbh341SIpi8n6jYkaYcSBAoCCAEYAhITCg0KBHVtZWMSBTEwMjczEKDCHg==\",\"body_bytes\":\"CqwBCiQvY29zbXdhc20ud2FzbS52MS5Nc2dFeGVjdXRlQ29udHJhY3QSgwEKKW1lMWd2dHhzczc5a2djdTBzcGRxM2VsaGxwc3ZqeHkzOWw5OHN6bXNhEj1tZTF0cXd3eXRoMzQ1NTBsZzI0MzdtMDVtam5qcDh3N2g1a2E3bTcwanR6cHhuNHVoMmt0c21xdXBoa2NqGhd7CiAgIndob2FtaSIgOiB7CgogIH0KfQ==\"}",
+  "txRaw": "Cq8BCqwBCiQvY29zbXdhc20ud2FzbS52MS5Nc2dFeGVjdXRlQ29udHJhY3QSgwEKKW1lMWd2dHhzczc5a2djdTBzcGRxM2VsaGxwc3ZqeHkzOWw5OHN6bXNhEj1tZTF0cXd3eXRoMzQ1NTBsZzI0MzdtMDVtam5qcDh3N2g1a2E3bTcwanR6cHhuNHVoMmt0c21xdXBoa2NqGhd7CiAgIndob2FtaSIgOiB7CgogIH0KfRJwClkKTwooL2V0aGVybWludC5jcnlwdG8udjEuZXRoc2VjcDI1NmsxLlB1YktleRIjCiECp0oDN9TvFGZdAIjvAkDsfTg/gbh341SIpi8n6jYkaYcSBAoCCAEYAhITCg0KBHVtZWMSBTEwMjczEKDCHhpA6T5lF8d/z9R+PiOP89Oro/s4Puj8T9XGPNruAW62hNJHFGcdz4/gIOB6tSeAlPxbqT0A3d6KCdxlGlz/OPHeRA=="
+}

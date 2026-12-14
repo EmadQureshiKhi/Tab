@@ -5,7 +5,7 @@
 //! `QueryDid { string address = 1; }` and the answer is `QueryDidResponse { DidInfo info = 1; }`.
 //!
 //! wasmd 0.43 hands the answer back as the proto-JSON document itself, for example
-//! `{"info":{"did":"1000000000001","status":"DID_STATUS_ACTIVE","regionId":"me_earth","kycLevel":"KYC_LEVEL_TWO",...}}`,
+//! `{"info":{"did":"2612129581092","status":"DID_STATUS_ACTIVE","regionId":"me_earth","kycLevel":"KYC_LEVEL_TWO",...}}`,
 //! so the request goes through `raw_query` and the bytes are parsed here.
 //! Protobuf bytes are accepted as a fallback, only when the answer starts with `0x0a`.
 //!
@@ -56,7 +56,7 @@ pub const DID_NOT_FOUND_TEXT: &str = "codespace: did, code: 111";
 /// The parts of `metaearth.did.DidInfo` a contract acts on.
 #[cw_serde]
 pub struct MeId {
-    /// The ME ID number, for example `1000000000001`.
+    /// The ME ID number, for example `2612129581092`.
     pub did: String,
     /// The main address the ME ID is bound to; always the queried address.
     pub address: String,
@@ -434,9 +434,9 @@ mod tests {
     use super::proto::tests::ProtoWriter;
     use super::*;
 
-    /// Synthetic proto-JSON for a level-two ME ID, including the escaped JSON
-    /// inside `pubkey`.
-    const TEST_LEVEL_TWO: &str = r#"{"info":{"did":"1000000000001","address":"me129g4z52329g4z52329g4z52329g4z523ngkjjt","pubkey":"{\"@type\":\"/cosmos.crypto.secp256k1.PubKey\",\"key\":\"AhERERERERERERERERERERERERERERERERERERERERER\"}","status":"DID_STATUS_ACTIVE","regionId":"me_earth","kycLevel":"KYC_LEVEL_TWO","sub_account":"me12ff9y5jj2ff9y5jj2ff9y5jj2ff9y5jjzvshea"}}"#;
+    /// Verbatim proto-JSON the chain returned for a testnet ME ID on 2026-12-13,
+    /// including the escaped JSON inside `pubkey`.
+    const LIVE_LEVEL_TWO: &str = r#"{"info":{"did":"2612129581092","address":"me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq","pubkey":"{\"@type\":\"/cosmos.crypto.secp256k1.PubKey\",\"key\":\"A9E0wO8B8qDvymhjRdzUnC8daZjn0DbfUzrhGjTnVcgu\"}","status":"DID_STATUS_ACTIVE","regionId":"me_earth","kycLevel":"KYC_LEVEL_TWO","sub_account":"me1lvhhra885pvu4llkts0eukfkmz8mqj7ezh9nsk"}}"#;
 
     fn json(status: &str, level: &str) -> String {
         format!(
@@ -510,19 +510,19 @@ mod tests {
     fn answer_for_a_sub_account_is_not_found() {
         // The record names the queried address as its sub-account: not a main address.
         assert_eq!(
-            answer(TEST_LEVEL_TWO, "me12ff9y5jj2ff9y5jj2ff9y5jj2ff9y5jjzvshea"),
+            answer(LIVE_LEVEL_TWO, "me1lvhhra885pvu4llkts0eukfkmz8mqj7ezh9nsk"),
             Ok(Lookup::NotFound)
         );
     }
 
     #[test]
     fn answer_for_another_address_aborts() {
-        assert!(malformed(answer(TEST_LEVEL_TWO, "me1someoneelse")));
+        assert!(malformed(answer(LIVE_LEVEL_TWO, "me1someoneelse")));
         let empty = json(r#""DID_STATUS_ACTIVE""#, r#""KYC_LEVEL_TWO""#)
             .replace(r#""address":"me1main""#, r#""address":"""#);
         assert!(malformed(answer(&empty, "me1main")));
         assert!(matches!(
-            answer(TEST_LEVEL_TWO, "me129g4z52329g4z52329g4z52329g4z523ngkjjt"),
+            answer(LIVE_LEVEL_TWO, "me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq"),
             Ok(Lookup::Found(_))
         ));
     }
@@ -610,23 +610,23 @@ mod tests {
 
     #[test]
     fn lookup_sends_the_request_through_raw_query() {
-        let querier = FixedQuerier::new(ok(TEST_LEVEL_TWO.as_bytes()));
+        let querier = FixedQuerier::new(ok(LIVE_LEVEL_TWO.as_bytes()));
         let wrapper: QuerierWrapper<Empty> = QuerierWrapper::new(&querier);
-        let found = lookup(&wrapper, "me129g4z52329g4z52329g4z52329g4z523ngkjjt").unwrap();
+        let found = lookup(&wrapper, "me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq").unwrap();
         assert_eq!(found.tier(), Tier::Credit);
         assert_eq!(
             querier.last_request.borrow().as_slice(),
-            to_json_vec(&did_request("me129g4z52329g4z52329g4z52329g4z523ngkjjt"))
+            to_json_vec(&did_request("me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq"))
                 .unwrap()
                 .as_slice()
         );
     }
 
     #[test]
-    fn parses_a_level_two_testnet_answer() {
+    fn parses_the_live_testnet_answer() {
         let Lookup::Found(id) = classify(
-            "me129g4z52329g4z52329g4z52329g4z523ngkjjt",
-            ok(TEST_LEVEL_TWO.as_bytes()),
+            "me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq",
+            ok(LIVE_LEVEL_TWO.as_bytes()),
         )
         .unwrap() else {
             panic!("expected Found");
@@ -634,16 +634,16 @@ mod tests {
         assert_eq!(
             id,
             MeId {
-                did: "1000000000001".into(),
-                address: "me129g4z52329g4z52329g4z52329g4z523ngkjjt".into(),
+                did: "2612129581092".into(),
+                address: "me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq".into(),
                 active: true,
                 kyc_level: 2,
                 region_id: "me_earth".into(),
-                sub_account: "me12ff9y5jj2ff9y5jj2ff9y5jj2ff9y5jjzvshea".into(),
+                sub_account: "me1lvhhra885pvu4llkts0eukfkmz8mqj7ezh9nsk".into(),
             }
         );
         assert_eq!(id.tier(), Tier::Credit);
-        assert!(id.is_main_address("me129g4z52329g4z52329g4z52329g4z523ngkjjt"));
+        assert!(id.is_main_address("me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq"));
         assert!(!id.is_main_address(&id.sub_account));
     }
 
@@ -887,8 +887,8 @@ mod tests {
             Lookup::NotFound
         );
         // The main address's record carries the binding.
-        let id = parse_response(TEST_LEVEL_TWO.as_bytes()).unwrap();
-        assert_eq!(id.sub_account, "me12ff9y5jj2ff9y5jj2ff9y5jj2ff9y5jjzvshea");
+        let id = parse_response(LIVE_LEVEL_TWO.as_bytes()).unwrap();
+        assert_eq!(id.sub_account, "me1lvhhra885pvu4llkts0eukfkmz8mqj7ezh9nsk");
         assert!(!id.is_main_address(&id.sub_account));
     }
 
@@ -945,10 +945,10 @@ mod tests {
     #[test]
     fn lookup_serialises_for_queries() {
         assert_eq!(to_json_string(&Lookup::NotFound).unwrap(), r#""not_found""#);
-        let id = parse_response(TEST_LEVEL_TWO.as_bytes()).unwrap();
+        let id = parse_response(LIVE_LEVEL_TWO.as_bytes()).unwrap();
         let text = to_json_string(&Lookup::Found(id)).unwrap();
         assert!(
-            text.starts_with(r#"{"found":{"did":"1000000000001""#),
+            text.starts_with(r#"{"found":{"did":"2612129581092""#),
             "{text}"
         );
     }
