@@ -1,0 +1,217 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "what": "Payout rounds pay one region only: tab-rounds refuses a payee whose ME ID is in another region and pays one in the round's region (scripts/region-rounds-testnet.mjs)",
+  "txs": {
+    "create round in ind": {
+      "hash": "EAA9F7A240E5B258908A633D21510885EC810D50AE5A17FD7401DDB87C6B9B3E",
+      "height": 5840161,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 325595,
+      "gas_wanted": 423274,
+      "gas_used": 263819,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/EAA9F7A240E5B258908A633D21510885EC810D50AE5A17FD7401DDB87C6B9B3E",
+      "at": "2026-12-14T08:07:08.338Z"
+    },
+    "propose split in ind": {
+      "hash": "8C5E054C00278C6D911BAA0FEAFC85BD72B28C4E2EE303671FEFE562388850F9",
+      "height": 5840163,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 280816,
+      "gas_wanted": 365061,
+      "gas_used": 219040,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/8C5E054C00278C6D911BAA0FEAFC85BD72B28C4E2EE303671FEFE562388850F9",
+      "at": "2026-12-14T08:07:18.813Z"
+    },
+    "append me_earth payee to the ind round refused": {
+      "hash": "98520E91E57E6175424656A48E935A739FFC8464845923026B35E34F79D2300E",
+      "height": 5840165,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "code": 5,
+      "log": "failed to execute message; message index: 0: the ME ID of me1cnccjxcyc88rkxllta63kxn5qpykm36uxzpz5n is in region \"me_earth\", not \"ind\": execute wasm contract failed",
+      "expect_failure": true,
+      "gas_used": 192880,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/98520E91E57E6175424656A48E935A739FFC8464845923026B35E34F79D2300E",
+      "at": "2026-12-14T08:07:28.991Z"
+    },
+    "cancel the ind round": {
+      "hash": "10674A25E6542E92E07E0AD4E47A255E38656DB9D445455740EC6B841D5AAF10",
+      "height": 5840167,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 277561,
+      "gas_wanted": 360830,
+      "gas_used": 215785,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/10674A25E6542E92E07E0AD4E47A255E38656DB9D445455740EC6B841D5AAF10",
+      "at": "2026-12-14T08:07:38.393Z"
+    },
+    "create round in chn": {
+      "hash": "B4553B6E4F48ABFD965E77114B6F86F500691ECE917C2CE6E04353082DDC3420",
+      "height": 5840170,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 325595,
+      "gas_wanted": 423274,
+      "gas_used": 263819,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/B4553B6E4F48ABFD965E77114B6F86F500691ECE917C2CE6E04353082DDC3420",
+      "at": "2026-12-14T08:07:53.291Z"
+    },
+    "propose split in chn": {
+      "hash": "C264A7103666C0DAEC37A7B161E0CCA13042ED95649BEAAC975DDD70DBDA785F",
+      "height": 5840172,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 280816,
+      "gas_wanted": 365061,
+      "gas_used": 219040,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/C264A7103666C0DAEC37A7B161E0CCA13042ED95649BEAAC975DDD70DBDA785F",
+      "at": "2026-12-14T08:08:01.750Z"
+    },
+    "append the chn payee to the chn round": {
+      "hash": "80B37B7795AC4ADA15E1BD66C86850AF8E9BA548A32A4B8CA3141B33809AAF3E",
+      "height": 5840173,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 305500,
+      "gas_wanted": 397150,
+      "gas_used": 243724,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/80B37B7795AC4ADA15E1BD66C86850AF8E9BA548A32A4B8CA3141B33809AAF3E",
+      "at": "2026-12-14T08:08:07.099Z"
+    },
+    "append me_earth payee to the chn round refused": {
+      "hash": "EB483168E3887F28B48C44E28FCEE78EA74876E74D930430F4A88C8D7AC5E688",
+      "height": 5840175,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "code": 5,
+      "log": "failed to execute message; message index: 0: the ME ID of me1cnccjxcyc88rkxllta63kxn5qpykm36uxzpz5n is in region \"me_earth\", not \"chn\": execute wasm contract failed",
+      "expect_failure": true,
+      "gas_used": 192896,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/EB483168E3887F28B48C44E28FCEE78EA74876E74D930430F4A88C8D7AC5E688",
+      "at": "2026-12-14T08:08:16.905Z"
+    },
+    "seal the chn split": {
+      "hash": "2BFF513CAA03DB6119C9125C5FB15F5F2A3E47C1A7D610605589E591DE21BD19",
+      "height": 5840177,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 268098,
+      "gas_wanted": 348528,
+      "gas_used": 206322,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/2BFF513CAA03DB6119C9125C5FB15F5F2A3E47C1A7D610605589E591DE21BD19",
+      "at": "2026-12-14T08:08:27.908Z"
+    },
+    "approve the chn split (approver-1)": {
+      "hash": "7CB566CB08D9D9E70CFB6D31C0896ECDDFC47762B64549523A3D9D376450FA79",
+      "height": 5840179,
+      "signer": "me1vuh3fqnhj83nzyh4lse3qw0lapwtpc3dgtkn5z",
+      "gas_simulated": 286723,
+      "gas_wanted": 372740,
+      "gas_used": 224908,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/7CB566CB08D9D9E70CFB6D31C0896ECDDFC47762B64549523A3D9D376450FA79",
+      "at": "2026-12-14T08:08:36.042Z"
+    },
+    "approve (quorum), pay and close the chn round (approver-2)": {
+      "hash": "EA41FCE94AD399837AE9B96C45E57BA350A0063FD123383969F8AB76DF8DBEB0",
+      "height": 5840180,
+      "signer": "me1g4lvp8fmxfukkca45xmwswaqajga4rwgt3m3sl",
+      "gas_simulated": 574141,
+      "gas_wanted": 746384,
+      "gas_used": 504721,
+      "fee_umec": "14928",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/EA41FCE94AD399837AE9B96C45E57BA350A0063FD123383969F8AB76DF8DBEB0",
+      "at": "2026-12-14T08:08:42.542Z"
+    },
+    "create round in me_earth": {
+      "hash": "F6368F28337AA19C2F538D0D1A10733A0AAD8536E5F2F91AAD64AA3A659306AF",
+      "height": 5840317,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 326906,
+      "gas_wanted": 424978,
+      "gas_used": 265130,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/F6368F28337AA19C2F538D0D1A10733A0AAD8536E5F2F91AAD64AA3A659306AF",
+      "at": "2026-12-14T08:19:54.279Z"
+    },
+    "propose split in me_earth": {
+      "hash": "CA57F4853BF2DC39940AC69AF480A075E754AA3FF4C4F72AE3D24C8879018F8B",
+      "height": 5840319,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 281147,
+      "gas_wanted": 365492,
+      "gas_used": 219371,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/CA57F4853BF2DC39940AC69AF480A075E754AA3FF4C4F72AE3D24C8879018F8B",
+      "at": "2026-12-14T08:20:05.425Z"
+    },
+    "append the chn address to the me_earth round refused": {
+      "hash": "A2EB1E7B5AD51B4635C0EFB557CECEA0C3862BA39ADFF00F520AD71D07C5160C",
+      "height": 5840321,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "code": 5,
+      "log": "failed to execute message; message index: 0: the ME ID of me1r09qqsqkgrxrwwqg0s5zfypyzypc9zml65gzdt is in region \"chn\", not \"me_earth\": execute wasm contract failed",
+      "expect_failure": true,
+      "gas_used": 192594,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/A2EB1E7B5AD51B4635C0EFB557CECEA0C3862BA39ADFF00F520AD71D07C5160C",
+      "at": "2026-12-14T08:20:13.377Z"
+    },
+    "cancel the me_earth round": {
+      "hash": "7CEA7E611390F794A60574B803B80A441FDAD5D1835C6873A112416D02290117",
+      "height": 5840322,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 277894,
+      "gas_wanted": 361263,
+      "gas_used": 216118,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/7CEA7E611390F794A60574B803B80A441FDAD5D1835C6873A112416D02290117",
+      "at": "2026-12-14T08:20:18.593Z"
+    }
+  },
+  "pending": {},
+  "rounds_contract": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+  "payees": {
+    "me_earth": {
+      "role": "payee-1",
+      "address": "me1cnccjxcyc88rkxllta63kxn5qpykm36uxzpz5n",
+      "found": true,
+      "did": "2612131994277",
+      "active": true,
+      "kyc": 1,
+      "region": "me_earth",
+      "read_at": "2026-12-14T08:19:32.799Z"
+    },
+    "chn": {
+      "role": "a public testnet ME ID, not the team's",
+      "address": "me1q6r9892hl6dn88zhed8rt5d2rrysa84fltnx5p",
+      "found": true,
+      "did": "1788228745701",
+      "active": true,
+      "kyc": 2,
+      "region": "chn",
+      "read_at": "2026-12-14T08:19:32.800Z"
+    },
+    "outsider": {
+      "role": "a public testnet ME ID, not the team's; named only in a refused line",
+      "address": "me1r09qqsqkgrxrwwqg0s5zfypyzypc9zml65gzdt",
+      "found": true,
+      "did": "6842902002313",
+      "active": true,
+      "kyc": 2,
+      "region": "chn",
+      "read_at": "2026-12-14T08:19:32.800Z"
+    }
+  },
+  "updated_at": "2026-12-14T08:20:18.593Z",
+  "round_ind": 2,
+  "round_chn": 3,
+  "outcome": {
+    "round_id": 3,
+    "paid_to": "me1q6r9892hl6dn88zhed8rt5d2rrysa84fltnx5p",
+    "paid_umec": "100000",
+    "refunded_umec": "100000",
+    "at": "2026-12-14T08:08:43.739Z"
+  },
+  "round_me_earth": 4
+}
