@@ -1,0 +1,87 @@
+---
+title: "Tab Vault (phase two)"
+description: "Why services can be paid at once for approved, unpaid work, why the service's Bond takes the first loss, and how the vault runs on testnet as phase two."
+---
+
+Tab Vault is Tab's phase two, live on ME Network testnet: lenders pay curated services at once for approved, unpaid work, and the service's Bond takes the first loss.
+Everything below is built, tested and running on testnet.
+
+## Why it exists
+
+Tab is post-paid: a service delivers first and is paid when the person settles, within the service's settlement window.
+That is what lets an agent call a service on credit, and it is also the cost a service carries: the work is done now and the money arrives later.
+For a small service the gap is real, because its own costs (compute, models, people) are due before its customers pay.
+
+Most of that waiting is not risk.
+Each delivery on a tab carries the agent's signed claim, checked by tab-book when it was recorded; the person stands behind it with a verified ME ID; and once the dispute window has passed without a dispute, the delivery is approved work the person owes.
+Money that is owed, by a verified person, for work nobody disputes, can be paid early by someone who is willing to wait in the service's place.
+
+That is the vault's whole job: lenders put money in, and a curated service sells its approved, unpaid deliveries to the vault for cash now.
+When the person settles, the settlement repays the vault instead of the service.
+
+## How one advance works
+
+1. A curated service's owner or operator calls `advance` on one person's tab.
+   The vault buys the open, undisputed, not prepaid deliveries above what is already settled or financed.
+2. The service is paid at once 80% of their face value minus a 1.5% discount, through tab-book's `set_financed` in the same message.
+   The other 20% is holdback, owed to the service when the person pays.
+3. When the person settles, tab-book pays the financed part to the vault.
+   The vault keeps its cash back and the discount (10% of the discount goes to the treasury), and the holdback becomes payable to the service; `pay_service` pays it, and anyone may send it.
+4. If the person wins a dispute on a financed delivery, the loss is covered from the service's holdback on its other financed deliveries first, then from the service's Bond, and only what is left would lower the share price.
+
+Every rule above is in the contract, and every message a lender or service signs is explained on the sign sheet first, from the exact message and live chain reads.
+
+## Why the Bond takes the first loss
+
+The person a vault advances against was chosen by the service, not by the lenders.
+A service that bills for work it did not do, or for work a person rightly disputes, should pay for that, not the people who lent it money.
+
+So the service's Bond, posted by the service in tab-bond, stands in front of the lenders:
+
+- A service's advanced cash plus anything it owes back stays within 95% of its free Bond, so its Bond can always cover every loss on what it was advanced.
+- tab-bond refuses a withdrawal that would leave the free Bond below what the vault requires (`required_bond`), and the vault can `take` from the Bond only to cover a realised loss.
+- A loss reaches lenders only if a Bond left while the vault was not answering, and even then later money for that tab goes back to the lenders who held shares at the moment of the loss (`claim_recovery`).
+
+One person can draw at most 5% of the vault's assets, so no single tab can move the pool much.
+
+## Why lenders see only realised history
+
+The vault's assets are counted from its own books (idle cash, cash advanced at cost, and holdback set against covered losses), never from its bank balance.
+Income is booked when a settlement actually pays it, and a loss when it actually happens.
+So the share price moves only on realised events, and the contract records each move (`price_history`).
+
+The Vault screen shows that history, the pool, exposure by service and the Bond behind each service, and nothing else.
+It shows no annual rate, no expected return and no projection, because a projection would be a guess about people's future payments, and a lender deserves the record instead.
+
+## Leaving
+
+A lender leaves through a redemption queue: `request_redeem` fills at once from idle cash, and the rest waits for cash to come back.
+Every cash arrival (a deposit, a settlement, a dispute release or a Bond take) fills the queue before anything else, and no advance is made while any share waits, so a lender leaves without anyone's cooperation once cash returns.
+The shares a deposit mints can be queued only some time after that deposit (300 seconds on testnet, one settlement window in production), wherever they move, so a deposit cannot slip in before one settlement's income and out right after it.
+
+## Risks and caps
+
+- **Default.** A person who never pays leaves a financed tab open; after `write_down_windows` settlement windows (three on testnet) anyone may `write_down` it, naming that delivery, and the same order applies: holdback, then Bond, then the share price.
+- **A bad service.** Caught by its Bond first; curation can also pause it, after the registry's timelock, which stops new deliveries and advances.
+- **A bad vault.** Curation can replace a vault (after twice the Bond notice) and propose its removal from tab-bond, so a broken or hostile vault can never hold services' Bonds for good; a replaced vault is still repaid what it financed, so its lenders leave whole.
+- **Concentration.** At most 5% of the vault's assets per person, and at most 95% of each service's free Bond.
+- **Liquidity.** Cash that is advanced is not idle; a lender may wait up to one settlement window, longer if a person pays late.
+- **Rules changing.** The vault's rates and caps change only through curation, after the registry's timelock, and its code only through the registry's migrate delay, which is longer than every exit.
+- **Reviews.** The vault has had three internal security reviews and an adversarial test suite; every finding is fixed but one residual risk accepted with its argument (R-4, bounded by the service's Bond as first loss; see `SECURITY.md`).
+
+Nothing on this page is a promise of income.
+
+## What ran on testnet
+
+The vault was instantiated from code 166 at `me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd` (it runs code 169 since a later timelocked migration), with the registry as its admin; curation set it in the book and the bond, which accepted it after twice the Bond notice, and only then listed it in the registry.
+One run (`deploy/records/testnet-vault.json`, every transaction in `RUN_RECORDS.md`) went through each path once:
+
+- A lender deposited 0.25 MEC.
+- tab.explain and tab.watch each took an advance on one of a person's approved, unpaid deliveries: 0.00785 and 0.003925 MEC paid at once, 0.002 and 0.001 MEC held back.
+- The person disputed the tab.watch delivery and the service accepted: the vault booked the loss at once, and with no other holdback from that service its Bond paid all 0.003925 MEC; lenders lost nothing.
+- After the 300 s hold the lender asked to redeem every share: idle cash paid most of it at once, and 784,000 shares waited behind the tab.explain advance.
+- The person settled tab.explain: the vault was repaid, kept 0.000135 MEC of the discount (0.000015 MEC went to the treasury), filled the waiting shares at the realised price, and owed the service its holdback, which `pay_service` then paid.
+
+## Where it runs
+
+Tab Vault runs on testnet (code 169); on mainnet services are paid at settlement.
