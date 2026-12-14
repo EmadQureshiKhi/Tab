@@ -1,0 +1,269 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "txs": {
+    "open_dispute tab.demo.a": {
+      "hash": "4B3A4464354FC6A56E62573A785A841B00DED1BE120982FDD53D947BEB0533A4",
+      "height": 5842213,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 333785,
+      "gas_wanted": 433921,
+      "gas_used": 272003,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/4B3A4464354FC6A56E62573A785A841B00DED1BE120982FDD53D947BEB0533A4",
+      "at": "2026-12-14T10:55:17.108Z"
+    },
+    "open_dispute tab.demo.b": {
+      "hash": "C6337740692C8C42CC4E14A8B7428B72DF49AF292AE61E1B995658C81CA2416F",
+      "height": 5842215,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 330725,
+      "gas_wanted": 429943,
+      "gas_used": 268904,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/C6337740692C8C42CC4E14A8B7428B72DF49AF292AE61E1B995658C81CA2416F",
+      "at": "2026-12-14T10:55:28.353Z"
+    },
+    "contest_dispute tab.demo.a": {
+      "hash": "93DB0A023FD98B6C732F347EEFA7956C52AC14E3240CC3EDF9AFC0FAD4FA83F2",
+      "height": 5842217,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 349323,
+      "gas_wanted": 454120,
+      "gas_used": 287580,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/93DB0A023FD98B6C732F347EEFA7956C52AC14E3240CC3EDF9AFC0FAD4FA83F2",
+      "at": "2026-12-14T10:55:37.473Z"
+    },
+    "contest_dispute tab.demo.b": {
+      "hash": "74CD26B8DBC088EDDBD7AA06C5E9C98C1F995587B69656D55E04D11512DE06A8",
+      "height": 5842219,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 349364,
+      "gas_wanted": 454174,
+      "gas_used": 287621,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/74CD26B8DBC088EDDBD7AA06C5E9C98C1F995587B69656D55E04D11512DE06A8",
+      "at": "2026-12-14T10:55:47.876Z"
+    },
+    "escalate_dispute tab.demo.a": {
+      "hash": "64D43F60667C15A372D46B7956F2CEC393C4F7A1DBD76293539D679DACCA86F0",
+      "height": 5842221,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 276041,
+      "gas_wanted": 358854,
+      "gas_used": 214220,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/64D43F60667C15A372D46B7956F2CEC393C4F7A1DBD76293539D679DACCA86F0",
+      "at": "2026-12-14T10:55:55.550Z"
+    },
+    "escalate_dispute tab.demo.b": {
+      "hash": "2BA687AD103C71F637965408E9F064EE06090CF65B0B1A16DFE080CBE26B5451",
+      "height": 5842222,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 276081,
+      "gas_wanted": 358906,
+      "gas_used": 214260,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/2BA687AD103C71F637965408E9F064EE06090CF65B0B1A16DFE080CBE26B5451",
+      "at": "2026-12-14T10:56:00.453Z"
+    },
+    "curation propose rule tab.demo.a": {
+      "hash": "F02925A09BA0998E73BC9BEDA1C41FB4318498A0099DC07118F5C80AEB6942B4",
+      "height": 5842223,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 314578,
+      "gas_wanted": 408952,
+      "gas_used": 250107,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/F02925A09BA0998E73BC9BEDA1C41FB4318498A0099DC07118F5C80AEB6942B4",
+      "at": "2026-12-14T10:56:05.491Z"
+    },
+    "curation vote rule tab.demo.a": {
+      "hash": "893B658E49DCCA326E65C9FB6C1FDDB2EB04AF41A4D311EB7607B52608AC3E56",
+      "height": 5842225,
+      "signer": "me10rjty9cc0c50hqsdvl0xz6llpuk2tf0h2f8vjm",
+      "gas_simulated": 267773,
+      "gas_wanted": 348105,
+      "gas_used": 203362,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/893B658E49DCCA326E65C9FB6C1FDDB2EB04AF41A4D311EB7607B52608AC3E56",
+      "at": "2026-12-14T10:56:16.553Z"
+    },
+    "curation execute rule tab.demo.a": {
+      "hash": "9661BA8FC120AC661B511BE0E0513505F5500179B583A4BD5242EA6A0428060C",
+      "height": 5842227,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 467734,
+      "gas_wanted": 608055,
+      "gas_used": 403380,
+      "fee_umec": "12162",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9661BA8FC120AC661B511BE0E0513505F5500179B583A4BD5242EA6A0428060C",
+      "at": "2026-12-14T10:56:27.905Z"
+    },
+    "curation propose rule tab.demo.b": {
+      "hash": "BF0ED378C6F59EC5CCD2EF0D42B26A7908C700256EB0B1BBB2DBB55AB10E0AB6",
+      "height": 5842229,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 315098,
+      "gas_wanted": 409628,
+      "gas_used": 250687,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/BF0ED378C6F59EC5CCD2EF0D42B26A7908C700256EB0B1BBB2DBB55AB10E0AB6",
+      "at": "2026-12-14T10:56:35.370Z"
+    },
+    "curation vote rule tab.demo.b": {
+      "hash": "7BDA31F7B7EED68B40A7F7BE1ECC41B0FFF7475F570B20C8997799C5BF3EA6BE",
+      "height": 5842231,
+      "signer": "me10rjty9cc0c50hqsdvl0xz6llpuk2tf0h2f8vjm",
+      "gas_simulated": 267905,
+      "gas_wanted": 348277,
+      "gas_used": 203551,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/7BDA31F7B7EED68B40A7F7BE1ECC41B0FFF7475F570B20C8997799C5BF3EA6BE",
+      "at": "2026-12-14T10:56:46.233Z"
+    },
+    "curation execute rule tab.demo.b": {
+      "hash": "D97EA894069F68E16D1E9652AA884EDEB367B5E58B966A40D689A9E32813CBD7",
+      "height": 5842233,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 604477,
+      "gas_wanted": 785821,
+      "gas_used": 540066,
+      "fee_umec": "15717",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/D97EA894069F68E16D1E9652AA884EDEB367B5E58B966A40D689A9E32813CBD7",
+      "at": "2026-12-14T10:56:57.193Z"
+    }
+  },
+  "pending": {},
+  "what": "Escalated disputes on real deliveries of two demo services, ruled by curation through its 2 of 3 multisig: one for the owner (refund), one for the service (release)",
+  "book": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+  "curation": "me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6",
+  "owner": {
+    "role": "owner-a",
+    "address": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+    "did": "2612138641529"
+  },
+  "windows": {
+    "response_window_secs": 120,
+    "escalation_window_secs": 120,
+    "ruling_window_secs": 300
+  },
+  "updated_at": "2026-12-14T10:56:58.878Z",
+  "calls": [
+    {
+      "serviceId": "tab.demo.a",
+      "tool": "quote.generate",
+      "charged": "1000000"
+    },
+    {
+      "serviceId": "tab.demo.b",
+      "tool": "text.stats",
+      "charged": "500000"
+    }
+  ],
+  "batch": {
+    "hash": "70C5218728505C12BEF2E44BD5A2126D5858F35E7F3E69EACA14C6D4BF0790E8",
+    "height": 5842210,
+    "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+    "sent_by": "the hosted gateway (Cloud Run)",
+    "gas_used": 583301,
+    "link": "https://www.explorer-testnet.me/en-US/transactions/70C5218728505C12BEF2E44BD5A2126D5858F35E7F3E69EACA14C6D4BF0790E8",
+    "at": "2026-12-14T10:54:56Z"
+  },
+  "cases": {
+    "tab.demo.a": {
+      "ruling": "for the owner",
+      "for_owner": true,
+      "seq": 20,
+      "amount": "1000000",
+      "from_prepaid": "0",
+      "tool": "quote.generate",
+      "escrow": "1000000",
+      "dispute_by": 1797245936,
+      "ruling_deadline": 1797246050,
+      "proposal_id": 7,
+      "ruled": {
+        "_contract_address": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+        "amount": "1000000",
+        "denom": "umec",
+        "did": "2612138641529",
+        "for_owner": "true",
+        "seq": "20",
+        "service_id": "tab.demo.a",
+        "to": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame"
+      },
+      "book_transfers": [
+        {
+          "recipient": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+          "amount": "1000000umec"
+        }
+      ],
+      "dispute_after": {
+        "did": "2612138641529",
+        "service_id": "tab.demo.a",
+        "denom": "umec",
+        "seq": 20,
+        "amount": "1000000",
+        "credit": "0",
+        "opened_at": 1797245711,
+        "reason_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contest_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "status": "refunded",
+        "deadline": 1797246050,
+        "resolved_by": "curation",
+        "resolved_at": 1797245779,
+        "financed": false
+      }
+    },
+    "tab.demo.b": {
+      "ruling": "for the service",
+      "for_owner": false,
+      "seq": 80,
+      "amount": "500000",
+      "from_prepaid": "0",
+      "tool": "text.stats",
+      "escrow": "500000",
+      "dispute_by": 1797245936,
+      "ruling_deadline": 1797246055,
+      "proposal_id": 8,
+      "ruled": {
+        "_contract_address": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+        "amount": "500000",
+        "denom": "umec",
+        "did": "2612138641529",
+        "for_owner": "false",
+        "seq": "80",
+        "service_id": "tab.demo.b",
+        "to": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0"
+      },
+      "book_transfers": [
+        {
+          "recipient": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+          "amount": "2500umec"
+        },
+        {
+          "recipient": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+          "amount": "497500umec"
+        }
+      ],
+      "dispute_after": {
+        "did": "2612138641529",
+        "service_id": "tab.demo.b",
+        "denom": "umec",
+        "seq": 80,
+        "amount": "500000",
+        "credit": "0",
+        "opened_at": 1797245720,
+        "reason_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contest_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "status": "upheld",
+        "deadline": 1797246055,
+        "resolved_by": "curation",
+        "resolved_at": 1797245809,
+        "financed": false
+      }
+    }
+  },
+  "done_at": "2026-12-14T10:56:58.878Z"
+}
