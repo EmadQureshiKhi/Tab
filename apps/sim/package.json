@@ -1,0 +1,21 @@
+{
+  "name": "@tabai/sim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A deterministic, seeded simulation of Tab's credit, Bonds, disputes, fees and vault, used to choose the deployed parameters.",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -b tsconfig.json tsconfig.test.json",
+    "typecheck": "tsc -b tsconfig.json tsconfig.test.json",
+    "test": "tsc -b tsconfig.json tsconfig.test.json && node --import tsx --test test/*.test.ts",
+    "sim": "node --import tsx src/main.ts"
+  },
+  "dependencies": {
+    "@tabai/chain": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "tsx": "4.23.15"
+  }
+}

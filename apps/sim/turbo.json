@@ -1,0 +1,21 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/deploy/lib/params.mjs", "$TURBO_ROOT$/deploy/lib/params.d.mts"]
+    },
+    "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/deploy/lib/params.mjs", "$TURBO_ROOT$/deploy/lib/params.d.mts"]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/deploy/lib/params.mjs",
+        "$TURBO_ROOT$/deploy/lib/params.d.mts",
+        "$TURBO_ROOT$/contracts/packages/tab-limit/golden/random.json",
+        "$TURBO_ROOT$/apps/docs/content/docs/operations/parameters.mdx"
+      ]
+    }
+  }
+}
