@@ -1,0 +1,246 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "txs": {
+    "owner-a funds the delegate's gas": {
+      "hash": "3279C9238382129B2994B677ADFCF4F54FA96FFFA7B18604DB3D157449D323C8",
+      "height": 5842254,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "code": 0,
+      "gas_wanted": 248917,
+      "gas_used": 121893,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/3279C9238382129B2994B677ADFCF4F54FA96FFFA7B18604DB3D157449D323C8",
+      "at": "2026-12-14T10:58:39.906Z"
+    },
+    "delivery 1 for agent a1 (services key)": {
+      "hash": "5690DCE519A5F4CB20453C19CD4FCB0449C231474568EC54D6ABB4E519F786F5",
+      "height": 5842256,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "code": 0,
+      "gas_wanted": 619734,
+      "gas_used": 414775,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/5690DCE519A5F4CB20453C19CD4FCB0449C231474568EC54D6ABB4E519F786F5",
+      "at": "2026-12-14T10:58:48.642Z"
+    },
+    "owner-a grants the delegate settlement": {
+      "hash": "F3A88F693D68CEE93F92B3A778E575D9D2EC5706391D9504C389AA1B78F91B01",
+      "height": 5842258,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "code": 0,
+      "gas_wanted": 270469,
+      "gas_used": 138433,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/F3A88F693D68CEE93F92B3A778E575D9D2EC5706391D9504C389AA1B78F91B01",
+      "at": "2026-12-14T10:58:58.066Z",
+      "budget_umec": "1100000",
+      "expiration": "2026-12-15T10:58:51.080Z",
+      "keys": [
+        "settle",
+        "settle_batch"
+      ],
+      "contract": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq"
+    },
+    "deployer tops up owner-a": {
+      "hash": "A4518A79BA3C0B191312C0BA5A98E4F12E6B452E34588CEA3512ADB26C742513",
+      "height": 5842266,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "code": 0,
+      "gas_wanted": 229670,
+      "gas_used": 104654,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/A4518A79BA3C0B191312C0BA5A98E4F12E6B452E34588CEA3512ADB26C742513",
+      "at": "2026-12-14T10:59:38.213Z"
+    },
+    "delegate settles owner-a's tab (MsgExec)": {
+      "hash": "8AECD7D6807D16E710EA66FB5D869478AEB7DC0AA3CC02706304A16601F3A43B",
+      "height": 5842268,
+      "signer": "me13gl7sa0336j0apu5aphltltqmljrdrkhp4egk4",
+      "code": 0,
+      "gas_wanted": 894360,
+      "gas_used": 616002,
+      "fee_umec": "17888",
+      "settled_umec": "1000000",
+      "through_seq": 21,
+      "settlements": 1,
+      "owner_balance_change_umec": "-1000000",
+      "delegate_balance_change_umec": "-17888",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/8AECD7D6807D16E710EA66FB5D869478AEB7DC0AA3CC02706304A16601F3A43B",
+      "at": "2026-12-14T10:59:47.211Z"
+    },
+    "delivery 2 for agent a1 (services key)": {
+      "hash": "8ADF6CA4B045CBFBF05A268CFCDEDC0237A4E17EC38C3B66C2B0E432EA3767D6",
+      "height": 5842270,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "code": 0,
+      "gas_wanted": 619427,
+      "gas_used": 414539,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/8ADF6CA4B045CBFBF05A268CFCDEDC0237A4E17EC38C3B66C2B0E432EA3767D6",
+      "at": "2026-12-14T10:59:56.915Z"
+    },
+    "delegate settle above the budget (refused)": {
+      "hash": "123259661DD4EDEFA2B41FCD2AC3BEEDE50AD8569C78D116D91108C1E68131F0",
+      "height": 5842272,
+      "signer": "me13gl7sa0336j0apu5aphltltqmljrdrkhp4egk4",
+      "code": 4,
+      "codespace": "sdk",
+      "log": "failed to execute message; message index: 0: unauthorized",
+      "expect_failure": true,
+      "classified_as": "AUTHZ_REFUSED",
+      "gas_wanted": 1500000,
+      "gas_used": 133609,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/123259661DD4EDEFA2B41FCD2AC3BEEDE50AD8569C78D116D91108C1E68131F0",
+      "at": "2026-12-14T11:00:08.477Z",
+      "due_umec": "1000000",
+      "budget_left_umec": "100000"
+    },
+    "delegate sends a message that is not a settlement (refused)": {
+      "hash": "C14F4F783784DAF39789FC136A36C59864BB4F1FDF8BEA42F23A344734609DBA",
+      "height": 5842273,
+      "signer": "me13gl7sa0336j0apu5aphltltqmljrdrkhp4egk4",
+      "code": 4,
+      "codespace": "sdk",
+      "log": "failed to execute message; message index: 0: unauthorized",
+      "expect_failure": true,
+      "classified_as": "AUTHZ_REFUSED",
+      "gas_wanted": 1500000,
+      "gas_used": 128308,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/C14F4F783784DAF39789FC136A36C59864BB4F1FDF8BEA42F23A344734609DBA",
+      "at": "2026-12-14T11:00:13.113Z",
+      "inner_message": "refresh_limit"
+    },
+    "owner-a revokes the delegate": {
+      "hash": "AEB4786B0581E6B016E8ED0470377756D31B82DF35A73BB5E7CAAF1777BEB967",
+      "height": 5842274,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "code": 0,
+      "gas_wanted": 224699,
+      "gas_used": 103264,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/AEB4786B0581E6B016E8ED0470377756D31B82DF35A73BB5E7CAAF1777BEB967",
+      "at": "2026-12-14T11:00:17.689Z"
+    },
+    "delegate settle after the revoke (refused)": {
+      "hash": "630B71A9B991241D331AA03C62628522F5114149CED859B848CE5D3BA1BF0B9C",
+      "height": 5842276,
+      "signer": "me13gl7sa0336j0apu5aphltltqmljrdrkhp4egk4",
+      "code": 2,
+      "codespace": "authz",
+      "log": "failed to execute message; message index: 0: failed to update grant with key ???7??Wr??w?RG????`i?a????u???????o??`??6??/cosmwasm.wasm.v1.MsgExecuteContract: authorization not found",
+      "expect_failure": true,
+      "classified_as": "AUTHZ_NOT_FOUND",
+      "gas_wanted": 1500000,
+      "gas_used": 132775,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/630B71A9B991241D331AA03C62628522F5114149CED859B848CE5D3BA1BF0B9C",
+      "at": "2026-12-14T11:00:29.385Z",
+      "due_umec": "1000000"
+    },
+    "owner-a settles delivery 2 itself": {
+      "hash": "F8B2DF1948A3F708A7D36A6980CB574798EDA2C4C7FB7B2C6755508D138EFEE2",
+      "height": 5842278,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "code": 0,
+      "gas_wanted": 810838,
+      "gas_used": 561739,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/F8B2DF1948A3F708A7D36A6980CB574798EDA2C4C7FB7B2C6755508D138EFEE2",
+      "at": "2026-12-14T11:00:37.185Z",
+      "settled_umec": "1000000"
+    }
+  },
+  "pending": {},
+  "roles": {
+    "owner": {
+      "role": "owner-a",
+      "address": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "did": "2612138641529",
+      "key_style": "secp256k1"
+    },
+    "delegate": {
+      "role": "delegate-1",
+      "address": "me13gl7sa0336j0apu5aphltltqmljrdrkhp4egk4",
+      "key_style": "ethsecp256k1"
+    },
+    "agent": {
+      "role": "agent a1",
+      "address": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n"
+    },
+    "operator": {
+      "role": "services key (operator of the demo services)",
+      "address": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0"
+    },
+    "book": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+    "service": "tab.demo.a"
+  },
+  "updated_at": "2026-12-14T11:36:20.619Z",
+  "grant_read_back": [
+    {
+      "expiration": "2026-12-15T10:58:51.080Z",
+      "grants": [
+        {
+          "contract": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+          "limit": {
+            "kind": "max_funds",
+            "amounts": [
+              {
+                "denom": "umec",
+                "amount": "1100000"
+              }
+            ]
+          },
+          "filter": {
+            "kind": "keys",
+            "keys": [
+              "settle",
+              "settle_batch"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "grant_after_settle": [
+    {
+      "expiration": "2026-12-15T10:58:51.080Z",
+      "grants": [
+        {
+          "contract": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+          "limit": {
+            "kind": "max_funds",
+            "amounts": [
+              {
+                "denom": "umec",
+                "amount": "100000"
+              }
+            ]
+          },
+          "filter": {
+            "kind": "keys",
+            "keys": [
+              "settle",
+              "settle_batch"
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "grants_after_revoke": [],
+  "outcome": {
+    "ok": true,
+    "summary": "owner-a granted a fresh EVM-style delegate a ContractExecutionAuthorization on tab-book (settle and settle_batch only, a budget of the first due plus 100,000 umec, one day); the delegate settled owner-a's due tab with MsgExec from owner-a's balance; a settle above the budget left, a non-settlement message and a settle after the revoke were each refused on chain"
+  },
+  "app": {
+    "txs": {
+      "owner-a grants the delegate in the app": {
+        "hash": "751C85A77243782E27CBA0445DA7D210A5441858E83E2792A800348B4FF2AC9F",
+        "height": 5842710,
+        "signer": "owner-a through the app (Keplr path, stand-in wallet)",
+        "link": "https://www.explorer-testnet.me/en-US/transactions/751C85A77243782E27CBA0445DA7D210A5441858E83E2792A800348B4FF2AC9F",
+        "at": "2026-12-14T11:36:04.769Z"
+      },
+      "owner-a revokes the delegate in the app": {
+        "hash": "7CCE94BDE090B6EF10CD8C95F98C5C48DD83B49D797416A11D1A8E04B46302E3",
+        "height": 5842713,
+        "signer": "owner-a through the app (Keplr path, stand-in wallet)",
+        "link": "https://www.explorer-testnet.me/en-US/transactions/7CCE94BDE090B6EF10CD8C95F98C5C48DD83B49D797416A11D1A8E04B46302E3",
+        "at": "2026-12-14T11:36:20.619Z"
+      }
+    }
+  }
+}
