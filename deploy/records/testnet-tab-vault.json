@@ -1,0 +1,17 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "about": "A view of testnet-contracts.json for one contract, written by the deploy scripts; transactions live there.",
+  "contract": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+  "contract_link": "https://www.explorer-testnet.me/en-US/accountDetails/me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+  "code_id": 169,
+  "code_sha256": "b2b106554983d1d34fdcd6151d427803f8171709e0cc1ef1c68dd5354ad28553",
+  "code_built_from": "ddce6cdedf4e9bfa54f15a6f812c4d6ffb66ece4",
+  "artifact": "tab_vault.wasm",
+  "instantiated_code_id": 166,
+  "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+  "creator": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+  "label": "tab-vault",
+  "instantiate_tx": "67A17C8DCB0B69C07726E94F19326191E41096DD289BDB25928AE736D45D4A25",
+  "instantiate_height": 5844237
+}

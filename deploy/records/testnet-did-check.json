@@ -1,0 +1,172 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "at": "2026-12-13T01:33:20.388Z",
+  "subjects": {
+    "known_level_two": "me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq",
+    "fresh_random": "me17q87u7mqht2l9hyhefxywry5qp68s7qyu8sfux",
+    "sub_account": "me1lvhhra885pvu4llkts0eukfkmz8mqj7ezh9nsk",
+    "invalid": "me1invalid"
+  },
+  "app_version": "v2.0.20",
+  "min_gas_price": "0.020000000000000000umec",
+  "rest": {
+    "known_level_two": {
+      "status": 200,
+      "body": {
+        "info": {
+          "did": "2612129581092",
+          "address": "me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq",
+          "pubkey": "{\"@type\":\"/cosmos.crypto.secp256k1.PubKey\",\"key\":\"A9E0wO8B8qDvymhjRdzUnC8daZjn0DbfUzrhGjTnVcgu\"}",
+          "status": "DID_STATUS_ACTIVE",
+          "regionId": "me_earth",
+          "kycLevel": "KYC_LEVEL_TWO",
+          "sub_account": "me1lvhhra885pvu4llkts0eukfkmz8mqj7ezh9nsk"
+        }
+      }
+    },
+    "fresh_random": {
+      "status": 500,
+      "body": {
+        "code": 2,
+        "message": "codespace did code 111: DID not found",
+        "details": []
+      }
+    },
+    "sub_account": {
+      "status": 500,
+      "body": {
+        "code": 2,
+        "message": "codespace did code 111: DID not found",
+        "details": []
+      }
+    },
+    "invalid": {
+      "status": 400,
+      "body": {
+        "code": 3,
+        "message": "invalid address: decoding bech32 failed: invalid character not part of charset: 105",
+        "details": []
+      }
+    }
+  },
+  "existing_contract": {
+    "address": "me1gv0usa90eudmnh38crsfqza4hle2k9z4e950dr2ny687e76aql4symuwwj",
+    "code_id": 128,
+    "answers": {
+      "known_level_two": {
+        "ok": true,
+        "data": {
+          "ok": true,
+          "text": "{\"info\":{\"did\":\"2612129581092\",\"address\":\"me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq\",\"pubkey\":\"{\\\"@type\\\":\\\"/cosmos.crypto.secp256k1.PubKey\\\",\\\"key\\\":\\\"A9E0wO8B8qDvymhjRdzUnC8daZjn0DbfUzrhGjTnVcgu\\\"}\",\"status\":\"DID_STATUS_ACTIVE\",\"regionId\":\"me_earth\",\"kycLevel\":\"KYC_LEVEL_TWO\",\"sub_account\":\"me1lvhhra885pvu4llkts0eukfkmz8mqj7ezh9nsk\"}}"
+        }
+      },
+      "fresh_random": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "text": "codespace: did, code: 111"
+        }
+      },
+      "sub_account": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "text": "codespace: did, code: 111"
+        }
+      },
+      "invalid": {
+        "ok": true,
+        "data": {
+          "ok": false,
+          "text": "codespace: undefined, code: 1"
+        }
+      }
+    }
+  },
+  "preflight": {
+    "instantiate_tx": "BA89C51B356E8AD705D7621991777C23F2719D7E94770F3045FC19B84415A2A0",
+    "contract_from_event": "me1gv0usa90eudmnh38crsfqza4hle2k9z4e950dr2ny687e76aql4symuwwj",
+    "store_tx": "B9F846710A75F7023D0D51B670D7E55045CD870609EF21C8C0DD812960D7D02D",
+    "code_id_from_event": "128",
+    "get_tx_found": true,
+    "found_by_sequence": true,
+    "ok": true
+  },
+  "tab_probe": {
+    "address": "me1awf7h3ej4tfuwacta3yl8gduvut7j7kyz05e858mp32kvy7vyyjqfr0746",
+    "did_raw": {
+      "known_level_two": {
+        "ok": true,
+        "data": {
+          "outcome": "ok",
+          "text": "{\"info\":{\"did\":\"2612129581092\",\"address\":\"me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq\",\"pubkey\":\"{\\\"@type\\\":\\\"/cosmos.crypto.secp256k1.PubKey\\\",\\\"key\\\":\\\"A9E0wO8B8qDvymhjRdzUnC8daZjn0DbfUzrhGjTnVcgu\\\"}\",\"status\":\"DID_STATUS_ACTIVE\",\"regionId\":\"me_earth\",\"kycLevel\":\"KYC_LEVEL_TWO\",\"sub_account\":\"me1lvhhra885pvu4llkts0eukfkmz8mqj7ezh9nsk\"}}",
+          "raw": "eyJpbmZvIjp7ImRpZCI6IjI2MTIxMjk1ODEwOTIiLCJhZGRyZXNzIjoibWUxNXA3cWVtZXVrN2duMHVsNjJ4cWFxanphcnB6enNkNzd3OGVmcnEiLCJwdWJrZXkiOiJ7XCJAdHlwZVwiOlwiL2Nvc21vcy5jcnlwdG8uc2VjcDI1NmsxLlB1YktleVwiLFwia2V5XCI6XCJBOUUwd084QjhxRHZ5bWhqUmR6VW5DOGRhWmpuMERiZlV6cmhHalRuVmNndVwifSIsInN0YXR1cyI6IkRJRF9TVEFUVVNfQUNUSVZFIiwicmVnaW9uSWQiOiJtZV9lYXJ0aCIsImt5Y0xldmVsIjoiS1lDX0xFVkVMX1RXTyIsInN1Yl9hY2NvdW50IjoibWUxbHZoaHJhODg1cHZ1NGxsa3RzMGV1a2ZrbXo4bXFqN2V6aDluc2sifX0="
+        }
+      },
+      "fresh_random": {
+        "ok": true,
+        "data": {
+          "outcome": "error",
+          "text": "codespace: did, code: 111",
+          "raw": null
+        }
+      },
+      "sub_account": {
+        "ok": true,
+        "data": {
+          "outcome": "error",
+          "text": "codespace: did, code: 111",
+          "raw": null
+        }
+      },
+      "invalid": {
+        "ok": true,
+        "data": {
+          "outcome": "error",
+          "text": "codespace: undefined, code: 1",
+          "raw": null
+        }
+      }
+    },
+    "whois": {
+      "known_level_two": {
+        "ok": true,
+        "data": {
+          "address": "me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq",
+          "lookup": {
+            "found": {
+              "did": "2612129581092",
+              "address": "me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq",
+              "active": true,
+              "kyc_level": 2,
+              "region_id": "me_earth",
+              "sub_account": "me1lvhhra885pvu4llkts0eukfkmz8mqj7ezh9nsk"
+            }
+          },
+          "tier": 2
+        }
+      },
+      "fresh_random": {
+        "ok": true,
+        "data": {
+          "address": "me17q87u7mqht2l9hyhefxywry5qp68s7qyu8sfux",
+          "lookup": "not_found",
+          "tier": 0
+        }
+      },
+      "sub_account": {
+        "ok": true,
+        "data": {
+          "address": "me1lvhhra885pvu4llkts0eukfkmz8mqj7ezh9nsk",
+          "lookup": "not_found",
+          "tier": 0
+        }
+      },
+      "invalid": {
+        "ok": false,
+        "error": "Query failed with (6): Generic error: addr_validate errored: decoding bech32 failed: invalid character not part of charset: 105: query wasm contract failed: unknown request"
+      }
+    }
+  }
+}
