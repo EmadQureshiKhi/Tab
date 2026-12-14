@@ -1,0 +1,447 @@
+{
+ "empty": "690387ea714e66712c94eb6562fcec95ae05dfc3391fc4fe5e27103f5cfec5ea",
+ "leaves": [
+  {
+   "name": "max integers, multibyte DID",
+   "round_id": "18446744073709551615",
+   "split_version": "4294967295",
+   "index": "65535",
+   "amount": "340282366920938463463374607431768211455",
+   "address": "me1g920yuxdmqtfxg4w8a0j9sgaazfryr2c4uqhkr",
+   "did": "日本-did-ü",
+   "note": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "bytes": "007461622d6f6e2d6d652f6d65726b6c652d6c6561662f7631ffffffffffffffffffffffff0000ffffffffffffffffffffffffffffffffffff6ab7a1abde283467e664c456dbc82b3ee32a80f99309b92d96314f27ac31dcad0e6a09768f2afaf1e3e7785dd6af748acfa3a9b411eec2c7d452a86d886ae1fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "hash": "83dcad3d36584d03e49d90a6c35092d5b85dcaf492f96346e7ae2bf3e0a78c51"
+  },
+  {
+   "name": "smallest, 32-byte address, 128-byte DID",
+   "round_id": "1",
+   "split_version": "1",
+   "index": "0",
+   "amount": "1",
+   "address": "me1329rllld5svzczp86yes3jkd7kzwd67yt2fceuzsl63wu6yws5lqqfv8me",
+   "did": "€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€ab",
+   "note": "0000000000000000000000000000000000000000000000000000000000000000",
+   "bytes": "007461622d6f6e2d6d652f6d65726b6c652d6c6561662f76310000000000000001000000010000000000000000000000000000000000000001969797a24e8bcc6bf704ab5e7f492af85101297d1273e28a491fda1b417ceb33f7178b0ec4cbf70e0ab9ba40a44ce4e62c8cabd5be2a48500dd658d0a74ffbff0000000000000000000000000000000000000000000000000000000000000000",
+   "hash": "fab626668d6188b05d1dff83de5a14d8dee7238b49100d90d63a4fa77f8e5deb"
+  }
+ ],
+ "trees": [
+  {
+   "count": "1",
+   "round_id": "42",
+   "split_version": "3",
+   "lines": [
+    {
+     "address": "me1rj8nuysqsdn3uaclmd5c0vswu9krpckjxdgv6t",
+     "did": "2612140000000",
+     "amount": "1000",
+     "note": "e63c05c9a473bdb5bac23dd7f2478dd2a1666e7c6caef1a3034f9dc68ce0dbbb"
+    }
+   ],
+   "root": "798cd3604ce700b9f53acd2f1f3e5f1c91b8e80b36eaea3dc2c175ecf6682207",
+   "total": "1000",
+   "split_hash": "16f88384dd96c332d18930808c3717d0414714ac5161c8342d59ad6f78ee9980",
+   "last_proof": []
+  },
+  {
+   "count": "2",
+   "round_id": "42",
+   "split_version": "3",
+   "lines": [
+    {
+     "address": "me1rj8nuysqsdn3uaclmd5c0vswu9krpckjxdgv6t",
+     "did": "2612140000000",
+     "amount": "1000",
+     "note": "e63c05c9a473bdb5bac23dd7f2478dd2a1666e7c6caef1a3034f9dc68ce0dbbb"
+    },
+    {
+     "address": "me1hgy48hj80ccjvvtclq5cmp3d4qcqvwqyqwpkwwcrewntn3hg2vmq3kf4au",
+     "did": "2612140000001",
+     "amount": "1007",
+     "note": "282832bf5600024e20cb23703e88cb9c287e6c34381c2038559e81b4f74e03bd"
+    }
+   ],
+   "root": "fe98c6c72fba41b7feb5860f07815cc290a703e36231ed7f5c3494c2e56ca72a",
+   "total": "2007",
+   "split_hash": "2164b280761d003224d49c8d3483866dca20f1d381cd1d147ff1ee2bdbf67fbc",
+   "last_proof": [
+    "798cd3604ce700b9f53acd2f1f3e5f1c91b8e80b36eaea3dc2c175ecf6682207"
+   ]
+  },
+  {
+   "count": "3",
+   "round_id": "42",
+   "split_version": "3",
+   "lines": [
+    {
+     "address": "me1rj8nuysqsdn3uaclmd5c0vswu9krpckjxdgv6t",
+     "did": "2612140000000",
+     "amount": "1000",
+     "note": "e63c05c9a473bdb5bac23dd7f2478dd2a1666e7c6caef1a3034f9dc68ce0dbbb"
+    },
+    {
+     "address": "me1hgy48hj80ccjvvtclq5cmp3d4qcqvwqyqwpkwwcrewntn3hg2vmq3kf4au",
+     "did": "2612140000001",
+     "amount": "1007",
+     "note": "282832bf5600024e20cb23703e88cb9c287e6c34381c2038559e81b4f74e03bd"
+    },
+    {
+     "address": "me1evjaksm6mvhakqasyhepydna76vcr4wu7enadd",
+     "did": "2612140000002",
+     "amount": "1014",
+     "note": "3d46d5759c4b3d13868f984299fbd342667b90df44d1b5a67ee89186e5a57f71"
+    }
+   ],
+   "root": "ec8e850462c63ac70921b50659909e44a142fc96a650466ae45614c8557dcddd",
+   "total": "3021",
+   "split_hash": "36088126d6d29c04079addcdc9584cba280d4124ba3719414c0711df9f434e94",
+   "last_proof": [
+    "690387ea714e66712c94eb6562fcec95ae05dfc3391fc4fe5e27103f5cfec5ea",
+    "fe98c6c72fba41b7feb5860f07815cc290a703e36231ed7f5c3494c2e56ca72a"
+   ]
+  },
+  {
+   "count": "5",
+   "round_id": "42",
+   "split_version": "3",
+   "lines": [
+    {
+     "address": "me1rj8nuysqsdn3uaclmd5c0vswu9krpckjxdgv6t",
+     "did": "2612140000000",
+     "amount": "1000",
+     "note": "e63c05c9a473bdb5bac23dd7f2478dd2a1666e7c6caef1a3034f9dc68ce0dbbb"
+    },
+    {
+     "address": "me1hgy48hj80ccjvvtclq5cmp3d4qcqvwqyqwpkwwcrewntn3hg2vmq3kf4au",
+     "did": "2612140000001",
+     "amount": "1007",
+     "note": "282832bf5600024e20cb23703e88cb9c287e6c34381c2038559e81b4f74e03bd"
+    },
+    {
+     "address": "me1evjaksm6mvhakqasyhepydna76vcr4wu7enadd",
+     "did": "2612140000002",
+     "amount": "1014",
+     "note": "3d46d5759c4b3d13868f984299fbd342667b90df44d1b5a67ee89186e5a57f71"
+    },
+    {
+     "address": "me12907dnkdpqpwd024hj32hg4d93g9eq8mttmqrcn2lc2nxmkstr4qz79fdc",
+     "did": "2612140000003",
+     "amount": "1021",
+     "note": "517bd266044a0564123633b400872754a77f8b6bac58de9d40e0ac406aec8d27"
+    },
+    {
+     "address": "me1t0hndcppr3w6adff4skkd22sqaql0xhz7672qd",
+     "did": "2612140000004",
+     "amount": "1028",
+     "note": "58e7056eab9f54d585da44577fcb3d9a9aef61f4154d9be28621f5fc1f9ae674"
+    }
+   ],
+   "root": "bc85d29056fa00f237d10b5ca2dfd98454b1854243675cec5e22d43fe1bada67",
+   "total": "5070",
+   "split_hash": "db2aa56521667121c0ed19c13c2e8ebb3fc541b199aa8d08cf326c143dfa7f21",
+   "last_proof": [
+    "690387ea714e66712c94eb6562fcec95ae05dfc3391fc4fe5e27103f5cfec5ea",
+    "b31355ff6533c7fbce051888eae2c6399e3f51c4540dd4ecd2a6d64ff759c02c",
+    "f50cd0239be5033242872f029649345e03cb07de8186c99d4ac1e621a3405e2b"
+   ]
+  },
+  {
+   "count": "6",
+   "round_id": "42",
+   "split_version": "3",
+   "lines": [
+    {
+     "address": "me1rj8nuysqsdn3uaclmd5c0vswu9krpckjxdgv6t",
+     "did": "2612140000000",
+     "amount": "1000",
+     "note": "e63c05c9a473bdb5bac23dd7f2478dd2a1666e7c6caef1a3034f9dc68ce0dbbb"
+    },
+    {
+     "address": "me1hgy48hj80ccjvvtclq5cmp3d4qcqvwqyqwpkwwcrewntn3hg2vmq3kf4au",
+     "did": "2612140000001",
+     "amount": "1007",
+     "note": "282832bf5600024e20cb23703e88cb9c287e6c34381c2038559e81b4f74e03bd"
+    },
+    {
+     "address": "me1evjaksm6mvhakqasyhepydna76vcr4wu7enadd",
+     "did": "2612140000002",
+     "amount": "1014",
+     "note": "3d46d5759c4b3d13868f984299fbd342667b90df44d1b5a67ee89186e5a57f71"
+    },
+    {
+     "address": "me12907dnkdpqpwd024hj32hg4d93g9eq8mttmqrcn2lc2nxmkstr4qz79fdc",
+     "did": "2612140000003",
+     "amount": "1021",
+     "note": "517bd266044a0564123633b400872754a77f8b6bac58de9d40e0ac406aec8d27"
+    },
+    {
+     "address": "me1t0hndcppr3w6adff4skkd22sqaql0xhz7672qd",
+     "did": "2612140000004",
+     "amount": "1028",
+     "note": "58e7056eab9f54d585da44577fcb3d9a9aef61f4154d9be28621f5fc1f9ae674"
+    },
+    {
+     "address": "me1uemehxlu99anpvtagzl7pl5qtuvc0ulnpfzj8664j6zq3l34chgqkk35ru",
+     "did": "2612140000005",
+     "amount": "1035",
+     "note": "6d705859c34dd4f3f597d058224b3a473ffd70d9b6cedfb38d8d195c482c9fe5"
+    }
+   ],
+   "root": "0e5a4a2ff0f1926c7047bad20200ab19dbd488bd235b0cc25b44214960cf0caf",
+   "total": "6105",
+   "split_hash": "6088175d9556006b8beb4488620e28f7dd34b0e1592fe9f7f2f03a74efcc1868",
+   "last_proof": [
+    "1cec154911b29908d72d3df6bfe8898071e1a2bdb7033491893499c1164a4690",
+    "b31355ff6533c7fbce051888eae2c6399e3f51c4540dd4ecd2a6d64ff759c02c",
+    "f50cd0239be5033242872f029649345e03cb07de8186c99d4ac1e621a3405e2b"
+   ]
+  },
+  {
+   "count": "7",
+   "round_id": "42",
+   "split_version": "3",
+   "lines": [
+    {
+     "address": "me1rj8nuysqsdn3uaclmd5c0vswu9krpckjxdgv6t",
+     "did": "2612140000000",
+     "amount": "1000",
+     "note": "e63c05c9a473bdb5bac23dd7f2478dd2a1666e7c6caef1a3034f9dc68ce0dbbb"
+    },
+    {
+     "address": "me1hgy48hj80ccjvvtclq5cmp3d4qcqvwqyqwpkwwcrewntn3hg2vmq3kf4au",
+     "did": "2612140000001",
+     "amount": "1007",
+     "note": "282832bf5600024e20cb23703e88cb9c287e6c34381c2038559e81b4f74e03bd"
+    },
+    {
+     "address": "me1evjaksm6mvhakqasyhepydna76vcr4wu7enadd",
+     "did": "2612140000002",
+     "amount": "1014",
+     "note": "3d46d5759c4b3d13868f984299fbd342667b90df44d1b5a67ee89186e5a57f71"
+    },
+    {
+     "address": "me12907dnkdpqpwd024hj32hg4d93g9eq8mttmqrcn2lc2nxmkstr4qz79fdc",
+     "did": "2612140000003",
+     "amount": "1021",
+     "note": "517bd266044a0564123633b400872754a77f8b6bac58de9d40e0ac406aec8d27"
+    },
+    {
+     "address": "me1t0hndcppr3w6adff4skkd22sqaql0xhz7672qd",
+     "did": "2612140000004",
+     "amount": "1028",
+     "note": "58e7056eab9f54d585da44577fcb3d9a9aef61f4154d9be28621f5fc1f9ae674"
+    },
+    {
+     "address": "me1uemehxlu99anpvtagzl7pl5qtuvc0ulnpfzj8664j6zq3l34chgqkk35ru",
+     "did": "2612140000005",
+     "amount": "1035",
+     "note": "6d705859c34dd4f3f597d058224b3a473ffd70d9b6cedfb38d8d195c482c9fe5"
+    },
+    {
+     "address": "me1efqskts9fax82ln69hgh6q0e6s87a0c2j29upg",
+     "did": "2612140000006",
+     "amount": "1042",
+     "note": "90f2ac289dca49a92364a3b2856d4a0b12660ec43bafb2596d3a49c3634f5e7a"
+    }
+   ],
+   "root": "d23aead891ab6ba1416c5fff5095a96d313d666f3c79637eccb774f0227e5784",
+   "total": "7147",
+   "split_hash": "584bdf2ae4a025023adbfc8b12e7fcb39ce9e3320094297ace3ad513835b1a4f",
+   "last_proof": [
+    "690387ea714e66712c94eb6562fcec95ae05dfc3391fc4fe5e27103f5cfec5ea",
+    "7356dd0dda22758e30426f88993ed83e94ff21595df274518368be31a31b5f1e",
+    "f50cd0239be5033242872f029649345e03cb07de8186c99d4ac1e621a3405e2b"
+   ]
+  },
+  {
+   "count": "9",
+   "round_id": "42",
+   "split_version": "3",
+   "lines": [
+    {
+     "address": "me1rj8nuysqsdn3uaclmd5c0vswu9krpckjxdgv6t",
+     "did": "2612140000000",
+     "amount": "1000",
+     "note": "e63c05c9a473bdb5bac23dd7f2478dd2a1666e7c6caef1a3034f9dc68ce0dbbb"
+    },
+    {
+     "address": "me1hgy48hj80ccjvvtclq5cmp3d4qcqvwqyqwpkwwcrewntn3hg2vmq3kf4au",
+     "did": "2612140000001",
+     "amount": "1007",
+     "note": "282832bf5600024e20cb23703e88cb9c287e6c34381c2038559e81b4f74e03bd"
+    },
+    {
+     "address": "me1evjaksm6mvhakqasyhepydna76vcr4wu7enadd",
+     "did": "2612140000002",
+     "amount": "1014",
+     "note": "3d46d5759c4b3d13868f984299fbd342667b90df44d1b5a67ee89186e5a57f71"
+    },
+    {
+     "address": "me12907dnkdpqpwd024hj32hg4d93g9eq8mttmqrcn2lc2nxmkstr4qz79fdc",
+     "did": "2612140000003",
+     "amount": "1021",
+     "note": "517bd266044a0564123633b400872754a77f8b6bac58de9d40e0ac406aec8d27"
+    },
+    {
+     "address": "me1t0hndcppr3w6adff4skkd22sqaql0xhz7672qd",
+     "did": "2612140000004",
+     "amount": "1028",
+     "note": "58e7056eab9f54d585da44577fcb3d9a9aef61f4154d9be28621f5fc1f9ae674"
+    },
+    {
+     "address": "me1uemehxlu99anpvtagzl7pl5qtuvc0ulnpfzj8664j6zq3l34chgqkk35ru",
+     "did": "2612140000005",
+     "amount": "1035",
+     "note": "6d705859c34dd4f3f597d058224b3a473ffd70d9b6cedfb38d8d195c482c9fe5"
+    },
+    {
+     "address": "me1efqskts9fax82ln69hgh6q0e6s87a0c2j29upg",
+     "did": "2612140000006",
+     "amount": "1042",
+     "note": "90f2ac289dca49a92364a3b2856d4a0b12660ec43bafb2596d3a49c3634f5e7a"
+    },
+    {
+     "address": "me1ey9lkr7mht5ygsux96hqm224akmpuz54rc9024wjsqwd22cn96gqry74s7",
+     "did": "2612140000007",
+     "amount": "1049",
+     "note": "f9d4e97ea45dcda1e3f05299be4d691db3c319e106d9e192e8f89d0d37eaea30"
+    },
+    {
+     "address": "me1wrrn0tucexdmhutr2mc6p4zw5mkn57ena5vf3l",
+     "did": "2612140000008",
+     "amount": "1056",
+     "note": "9881f5d08ddf12af307491714b7c59eddaca5754a62cf3438bf5776c0a7046b1"
+    }
+   ],
+   "root": "e5266e33fa12af2bd0f2286bdea282b8e9275c46fe1080f671e7f9ae276d6d9c",
+   "total": "9252",
+   "split_hash": "13d540ce09001608a4d736ba00fc0952a12534a0e48b603ecfd8da53145eec7f",
+   "last_proof": [
+    "690387ea714e66712c94eb6562fcec95ae05dfc3391fc4fe5e27103f5cfec5ea",
+    "b31355ff6533c7fbce051888eae2c6399e3f51c4540dd4ecd2a6d64ff759c02c",
+    "3de4c7841c72a5d8caaee8aba910fe405b402d397630a7b2d8968608da39bc0a",
+    "892f0db012d2a4bcbfbc57874abea3a12f115fadade074766df8144f53906424"
+   ]
+  },
+  {
+   "count": "17",
+   "round_id": "42",
+   "split_version": "3",
+   "lines": [
+    {
+     "address": "me1rj8nuysqsdn3uaclmd5c0vswu9krpckjxdgv6t",
+     "did": "2612140000000",
+     "amount": "1000",
+     "note": "e63c05c9a473bdb5bac23dd7f2478dd2a1666e7c6caef1a3034f9dc68ce0dbbb"
+    },
+    {
+     "address": "me1hgy48hj80ccjvvtclq5cmp3d4qcqvwqyqwpkwwcrewntn3hg2vmq3kf4au",
+     "did": "2612140000001",
+     "amount": "1007",
+     "note": "282832bf5600024e20cb23703e88cb9c287e6c34381c2038559e81b4f74e03bd"
+    },
+    {
+     "address": "me1evjaksm6mvhakqasyhepydna76vcr4wu7enadd",
+     "did": "2612140000002",
+     "amount": "1014",
+     "note": "3d46d5759c4b3d13868f984299fbd342667b90df44d1b5a67ee89186e5a57f71"
+    },
+    {
+     "address": "me12907dnkdpqpwd024hj32hg4d93g9eq8mttmqrcn2lc2nxmkstr4qz79fdc",
+     "did": "2612140000003",
+     "amount": "1021",
+     "note": "517bd266044a0564123633b400872754a77f8b6bac58de9d40e0ac406aec8d27"
+    },
+    {
+     "address": "me1t0hndcppr3w6adff4skkd22sqaql0xhz7672qd",
+     "did": "2612140000004",
+     "amount": "1028",
+     "note": "58e7056eab9f54d585da44577fcb3d9a9aef61f4154d9be28621f5fc1f9ae674"
+    },
+    {
+     "address": "me1uemehxlu99anpvtagzl7pl5qtuvc0ulnpfzj8664j6zq3l34chgqkk35ru",
+     "did": "2612140000005",
+     "amount": "1035",
+     "note": "6d705859c34dd4f3f597d058224b3a473ffd70d9b6cedfb38d8d195c482c9fe5"
+    },
+    {
+     "address": "me1efqskts9fax82ln69hgh6q0e6s87a0c2j29upg",
+     "did": "2612140000006",
+     "amount": "1042",
+     "note": "90f2ac289dca49a92364a3b2856d4a0b12660ec43bafb2596d3a49c3634f5e7a"
+    },
+    {
+     "address": "me1ey9lkr7mht5ygsux96hqm224akmpuz54rc9024wjsqwd22cn96gqry74s7",
+     "did": "2612140000007",
+     "amount": "1049",
+     "note": "f9d4e97ea45dcda1e3f05299be4d691db3c319e106d9e192e8f89d0d37eaea30"
+    },
+    {
+     "address": "me1wrrn0tucexdmhutr2mc6p4zw5mkn57ena5vf3l",
+     "did": "2612140000008",
+     "amount": "1056",
+     "note": "9881f5d08ddf12af307491714b7c59eddaca5754a62cf3438bf5776c0a7046b1"
+    },
+    {
+     "address": "me1lt4qc9wngqrqhqnddxg502c9wj4k6exn20vjehk962zklw7ltm9q7mevvu",
+     "did": "2612140000009",
+     "amount": "1063",
+     "note": "e5c39b17535723d6cd990d83aa3a77b1759c7387c4767924b32648723adf6c60"
+    },
+    {
+     "address": "me1kxp93jp2f58q9tv7mqee5tdhspajaxe5kcyh94",
+     "did": "2612140000010",
+     "amount": "1070",
+     "note": "19e79cae827fb0ecd624d21476cc7843efa7d4bde9590146f29d7604ceac697d"
+    },
+    {
+     "address": "me16xq40c60lf5w9efg54097hrmd8t5ng3lnwuduatg67f9ppnsygfsa0gd2h",
+     "did": "2612140000011",
+     "amount": "1077",
+     "note": "9e63fa787edba6582223b123b5786694c84139ae73d08fcf54c5b7d0efd9e041"
+    },
+    {
+     "address": "me13dqwy8jlu6jd6edyqx0csdsm7clc9qx66arqxf",
+     "did": "2612140000012",
+     "amount": "1084",
+     "note": "1659493632fbab9e8faa981d8637b41fbb443cf7d007c9a8e4d2f7127219cb3a"
+    },
+    {
+     "address": "me1huhyhg3syvq7quagusvap5wgtehhl0fxn6lutm3nlvvdm3harqzqh7v6uh",
+     "did": "2612140000013",
+     "amount": "1091",
+     "note": "2e8e0814f9b2f33202f9d18a12aaf96fcc6d4cf77c34e2e6ed91752dd03c7101"
+    },
+    {
+     "address": "me1z0n8dwstaszfheayxl2vv5h5jurzl4ln2mevfd",
+     "did": "2612140000014",
+     "amount": "1098",
+     "note": "b25e245bbcf574e48a0847e9d0b3438a4458be9a806f27445634da345d71a46b"
+    },
+    {
+     "address": "me1lftjxj4pwllwj943qe0mce3dumdaxr6djk45l6kfpdm3h2wa9uwscvw39m",
+     "did": "2612140000015",
+     "amount": "1105",
+     "note": "14d7c9c6563531a219e5749bbe2c8baf7a07954c976e2dc18e552661e363d590"
+    },
+    {
+     "address": "me1388z8fjjtcznwamnrkr3dxep5kx8xjl249hfct",
+     "did": "2612140000016",
+     "amount": "1112",
+     "note": "70e506982eb4619f2fc5325e4e7ca4c3cc3fc31afc2870e1160e9af7b4a19343"
+    }
+   ],
+   "root": "ffee0ac943cbf066feb79cc773ae9787b1131fbee0bc8b5462f5a4b35a713e0b",
+   "total": "17952",
+   "split_hash": "42013923466e5afd8783fec0e0d2610e159f58c51f2f8f7712f1a7ef830a3cbd",
+   "last_proof": [
+    "690387ea714e66712c94eb6562fcec95ae05dfc3391fc4fe5e27103f5cfec5ea",
+    "b31355ff6533c7fbce051888eae2c6399e3f51c4540dd4ecd2a6d64ff759c02c",
+    "3de4c7841c72a5d8caaee8aba910fe405b402d397630a7b2d8968608da39bc0a",
+    "e064062e44e30d1061a3f4ac82bb40f897f5302c7e2ec1ca4bc0a6c602f83ebe",
+    "e7e04d1a31eeac0c28ceaf33f5806c07f32041c673ff57529e16ea28abae87f5"
+   ]
+  }
+ ]
+}
