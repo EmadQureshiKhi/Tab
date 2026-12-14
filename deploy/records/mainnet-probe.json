@@ -1,0 +1,165 @@
+{
+  "network": "mainnet",
+  "chain_id": "me-chain",
+  "txs": {
+    "store": {
+      "hash": "BDF527BE951A2006B6CD7BC333EE848C269B10EAA791914213F317A1A3B25F7C",
+      "height": 16550532,
+      "gas_simulated": 1969754,
+      "gas_wanted": 2560681,
+      "gas_used": 1900847,
+      "fee_umec": "51214",
+      "link": "https://explorer.mec.me/en-US/transactions/BDF527BE951A2006B6CD7BC333EE848C269B10EAA791914213F317A1A3B25F7C",
+      "at": "2026-12-14T11:33:24.574Z",
+      "code_id": "8"
+    },
+    "instantiate": {
+      "hash": "BF47E9EB6B9ABB7387AFFB558AD8E7EF106ADF46EE0E0736C2907B2B648C3F4D",
+      "height": 16550534,
+      "gas_simulated": 235664,
+      "gas_wanted": 306364,
+      "gas_used": 166981,
+      "fee_umec": "10000",
+      "link": "https://explorer.mec.me/en-US/transactions/BF47E9EB6B9ABB7387AFFB558AD8E7EF106ADF46EE0E0736C2907B2B648C3F4D",
+      "at": "2026-12-14T11:33:34.878Z",
+      "contract": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj"
+    },
+    "whoami": {
+      "hash": "1C4CAE1B0762B77A011D342321C3E80C18C27B9B0039A15FB232792FAE6F1BA9",
+      "height": 16550536,
+      "gas_simulated": 196744,
+      "gas_wanted": 255768,
+      "gas_used": 135342,
+      "fee_umec": "10000",
+      "link": "https://explorer.mec.me/en-US/transactions/1C4CAE1B0762B77A011D342321C3E80C18C27B9B0039A15FB232792FAE6F1BA9",
+      "at": "2026-12-14T11:33:43.920Z",
+      "attributes": {
+        "_contract_address": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
+        "action": "whoami",
+        "address": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+        "found": "false",
+        "tier": "0"
+      }
+    },
+    "whoami_mepass": {
+      "hash": "ED445DDDD64F92F025467F82D05C513CF1C0715631186E9E0D2DD66B99DB260A",
+      "height": 16551701,
+      "gas_wanted": 500000,
+      "gas_used": 161603,
+      "fee_umec": "10273",
+      "link": "https://explorer.mec.me/en-US/transactions/ED445DDDD64F92F025467F82D05C513CF1C0715631186E9E0D2DD66B99DB260A",
+      "at": "2026-12-14T13:13:54Z",
+      "signed_with": "ME Pass 4.6.9 (iOS) sendAuthSign inside the Tab mini program; ME Pass returned body_bytes, auth_info_bytes and signatures, and Tab assembled TxRaw and broadcast it",
+      "attributes": {
+        "_contract_address": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
+        "action": "whoami",
+        "address": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+        "found": "true",
+        "did": "2611261685811",
+        "active": "true",
+        "kyc_level": "2",
+        "region": "pak",
+        "sub_account": "none",
+        "main": "true",
+        "tier": "2"
+      }
+    },
+    "whoami_mepass_app": {
+      "hash": "4848AD3FB1F0D3759A701D874F212D79DA200E8CCD5D65827D01BF9EC12DD1CD",
+      "height": 16555074,
+      "gas_wanted": 500000,
+      "gas_used": 161603,
+      "fee_umec": "10289",
+      "link": "https://explorer.mec.me/en-US/transactions/4848AD3FB1F0D3759A701D874F212D79DA200E8CCD5D65827D01BF9EC12DD1CD",
+      "at": "2026-12-14T18:13:15Z",
+      "signed_with": "ME Pass 4.6.9 (iOS) sendAuthSign from the app's Connect wallet test; the app checked the signed bytes (checkSignedExecute) and broadcast them once itself",
+      "attributes": {
+        "_contract_address": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
+        "action": "whoami",
+        "address": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+        "found": "true",
+        "did": "2611261685811",
+        "active": "true",
+        "kyc_level": "2",
+        "region": "pak",
+        "sub_account": "none",
+        "main": "true",
+        "tier": "2"
+      }
+    },
+    "whoami_mepass_check": {
+      "hash": "EEDCE1D67648896842AF2563FD576CD45A0A8FAFA7AEADA60FB99D34904D0584",
+      "height": 16555095,
+      "gas_wanted": 500000,
+      "gas_used": 161603,
+      "fee_umec": "10569",
+      "link": "https://explorer.mec.me/en-US/transactions/EEDCE1D67648896842AF2563FD576CD45A0A8FAFA7AEADA60FB99D34904D0584",
+      "at": "2026-12-14T18:15:07Z",
+      "signed_with": "ME Pass 4.6.9 (iOS) sendAuthSign from the /mepass check page; the app checked the signed bytes and broadcast them once itself",
+      "attributes": {
+        "_contract_address": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
+        "action": "whoami",
+        "address": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+        "found": "true",
+        "did": "2611261685811",
+        "active": "true",
+        "kyc_level": "2",
+        "region": "pak",
+        "sub_account": "none",
+        "main": "true",
+        "tier": "2"
+      }
+    },
+    "whoami_mepass_wallet_test": {
+      "hash": "096E79141B46C924FD1F779E1FFEDAD7AE62C86A0B5FBDD968FDE7C51DF1D349",
+      "height": 16557752,
+      "gas_wanted": 500000,
+      "gas_used": 161603,
+      "fee_umec": "10780",
+      "link": "https://explorer.mec.me/en-US/transactions/096E79141B46C924FD1F779E1FFEDAD7AE62C86A0B5FBDD968FDE7C51DF1D349",
+      "at": "2026-12-14T22:10:49Z",
+      "signed_with": "ME Pass 4.6.9 (iOS) sendAuthSign from Test this wallet in the menu; the app checked the signed bytes, broadcast them once and showed the sent and done toasts",
+      "attributes": {
+        "_contract_address": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
+        "action": "whoami",
+        "address": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+        "found": "true",
+        "did": "2611261685811",
+        "active": "true",
+        "kyc_level": "2",
+        "region": "pak",
+        "sub_account": "none",
+        "main": "true",
+        "tier": "2"
+      }
+    }
+  },
+  "queries": {
+    "did_raw_deployer": {
+      "address": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+      "outcome": "error",
+      "text": "codespace: did, code: 111",
+      "raw": null,
+      "at": "2026-12-14T11:33:44.848Z"
+    }
+  },
+  "pending": {},
+  "superseded": [],
+  "deployer": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+  "deployer_link": "https://explorer.mec.me/en-US/accountDetails/me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+  "app_version": "v2.0.19",
+  "min_gas_price": "0.020000000000000000umec",
+  "fee_floor_umec": "10000",
+  "artifact": {
+    "file": "tab_probe.wasm",
+    "sha256": "1cd9535f8f8e9bbf3b92d6f8343623ac486409ef44a4297d6b8553a15dd54fa9",
+    "bytes": 267038
+  },
+  "updated_at": "2026-12-14T11:33:45.195Z",
+  "code_id": "8",
+  "artifact_stored": "1cd9535f8f8e9bbf3b92d6f8343623ac486409ef44a4297d6b8553a15dd54fa9",
+  "built_from": "e3cd23f8b4bdfa426306c3affa8cc847a3ff4f48",
+  "contract": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
+  "contract_link": "https://explorer.mec.me/en-US/accountDetails/me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
+  "deployer_balance_after_umec": "1432786"
+}
