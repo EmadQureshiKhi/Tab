@@ -1,0 +1,2483 @@
+{
+  "grant settle_own and settle_batch_own with a budget and an expiry": {
+    "status": "explained",
+    "message": "grant",
+    "type_url": "/cosmos.authz.v1beta1.MsgGrant",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+    "sentence": "You let me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n settle tabs on tab-book from your balance with settle_own and settle_batch_own, up to 0.02 MEC in total, until 2026-12-20T00:00:00Z.",
+    "amounts": [
+      {
+        "label": "Most the delegate can spend from your balance",
+        "amount": {
+          "denom": "umec",
+          "base": "2000000",
+          "display": "0.02 MEC",
+          "words": "zero point zero two MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [],
+    "parties": [
+      {
+        "role": "Delegate who may settle for you",
+        "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581094",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": "Pays its own network fees; it never holds your key."
+      }
+    ],
+    "facts": [
+      {
+        "label": "Contract",
+        "value": "Tab's tab-book on ME Network Testnet: me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+      },
+      {
+        "label": "Messages it lets through",
+        "value": "settle_own and settle_batch_own only; anything else is refused by the chain"
+      },
+      {
+        "label": "Whose tabs",
+        "value": "Only yours: tab-book refuses these messages for any tab that is not your own ME ID's"
+      },
+      {
+        "label": "Budget",
+        "value": "0.02 MEC in total, reduced by every settlement and gone once spent"
+      },
+      {
+        "label": "Expires",
+        "value": "2026-12-20T00:00:00Z"
+      },
+      {
+        "label": "Undo",
+        "value": "Revoke it at any time; a revoke takes effect in the next block."
+      }
+    ],
+    "warnings": [],
+    "fee": {
+      "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sponsored": false,
+      "sentence": "You pay the network fee in MEC from this address."
+    },
+    "complete": true,
+    "inner": null
+  },
+  "grant replacing the grant in force": {
+    "status": "explained",
+    "message": "grant",
+    "type_url": "/cosmos.authz.v1beta1.MsgGrant",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+    "sentence": "You let me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n settle tabs on tab-book from your balance with settle_own and settle_batch_own, up to 0.02 MEC in total, until 2026-12-20T00:00:00Z.",
+    "amounts": [
+      {
+        "label": "Most the delegate can spend from your balance",
+        "amount": {
+          "denom": "umec",
+          "base": "2000000",
+          "display": "0.02 MEC",
+          "words": "zero point zero two MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [],
+    "parties": [
+      {
+        "role": "Delegate who may settle for you",
+        "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581094",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": "Pays its own network fees; it never holds your key."
+      }
+    ],
+    "facts": [
+      {
+        "label": "Contract",
+        "value": "Tab's tab-book on ME Network Testnet: me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+      },
+      {
+        "label": "Messages it lets through",
+        "value": "settle_own and settle_batch_own only; anything else is refused by the chain"
+      },
+      {
+        "label": "Whose tabs",
+        "value": "Only yours: tab-book refuses these messages for any tab that is not your own ME ID's"
+      },
+      {
+        "label": "Budget",
+        "value": "0.02 MEC in total, reduced by every settlement and gone once spent"
+      },
+      {
+        "label": "Expires",
+        "value": "2026-12-20T00:00:00Z"
+      },
+      {
+        "label": "Undo",
+        "value": "Revoke it at any time; a revoke takes effect in the next block."
+      }
+    ],
+    "warnings": [
+      {
+        "level": "caution",
+        "code": "REPLACES_GRANT",
+        "message": "This replaces the grant you already gave this address (0.01 MEC left, until 2026-12-14T00:00:00Z); the chain keeps one per delegate."
+      }
+    ],
+    "fee": {
+      "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sponsored": false,
+      "sentence": "You pay the network fee in MEC from this address."
+    },
+    "complete": true,
+    "inner": null
+  },
+  "grant with a call count as well": {
+    "status": "explained",
+    "message": "grant",
+    "type_url": "/cosmos.authz.v1beta1.MsgGrant",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+    "sentence": "You let me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n settle tabs on tab-book from your balance with settle_own, up to 0.02 MEC in total, until 2026-12-20T00:00:00Z.",
+    "amounts": [
+      {
+        "label": "Most the delegate can spend from your balance",
+        "amount": {
+          "denom": "umec",
+          "base": "2000000",
+          "display": "0.02 MEC",
+          "words": "zero point zero two MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [],
+    "parties": [
+      {
+        "role": "Delegate who may settle for you",
+        "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581094",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": "Pays its own network fees; it never holds your key."
+      }
+    ],
+    "facts": [
+      {
+        "label": "Contract",
+        "value": "Tab's tab-book on ME Network Testnet: me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+      },
+      {
+        "label": "Messages it lets through",
+        "value": "settle_own only; anything else is refused by the chain"
+      },
+      {
+        "label": "Whose tabs",
+        "value": "Only yours: tab-book refuses these messages for any tab that is not your own ME ID's"
+      },
+      {
+        "label": "Budget",
+        "value": "0.02 MEC in total, reduced by every settlement and gone once spent"
+      },
+      {
+        "label": "Calls",
+        "value": "at most 5"
+      },
+      {
+        "label": "Expires",
+        "value": "2026-12-20T00:00:00Z"
+      },
+      {
+        "label": "Undo",
+        "value": "Revoke it at any time; a revoke takes effect in the next block."
+      }
+    ],
+    "warnings": [],
+    "fee": {
+      "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sponsored": false,
+      "sentence": "You pay the network fee in MEC from this address."
+    },
+    "complete": true,
+    "inner": null
+  },
+  "grant to a key with no ME ID": {
+    "status": "explained",
+    "message": "grant",
+    "type_url": "/cosmos.authz.v1beta1.MsgGrant",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+    "sentence": "You let me15u2eyftkcnvu0y45et94350jlusr0n0mmhrgf0 settle tabs on tab-book from your balance with settle_own and settle_batch_own, up to 0.02 MEC in total, until 2026-12-20T00:00:00Z.",
+    "amounts": [
+      {
+        "label": "Most the delegate can spend from your balance",
+        "amount": {
+          "denom": "umec",
+          "base": "2000000",
+          "display": "0.02 MEC",
+          "words": "zero point zero two MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [],
+    "parties": [
+      {
+        "role": "Delegate who may settle for you",
+        "address": "me15u2eyftkcnvu0y45et94350jlusr0n0mmhrgf0",
+        "amount": null,
+        "holder": "agent_key",
+        "me_id": null,
+        "first_payment": null,
+        "note": "Pays its own network fees; it never holds your key."
+      }
+    ],
+    "facts": [
+      {
+        "label": "Contract",
+        "value": "Tab's tab-book on ME Network Testnet: me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+      },
+      {
+        "label": "Messages it lets through",
+        "value": "settle_own and settle_batch_own only; anything else is refused by the chain"
+      },
+      {
+        "label": "Whose tabs",
+        "value": "Only yours: tab-book refuses these messages for any tab that is not your own ME ID's"
+      },
+      {
+        "label": "Budget",
+        "value": "0.02 MEC in total, reduced by every settlement and gone once spent"
+      },
+      {
+        "label": "Expires",
+        "value": "2026-12-20T00:00:00Z"
+      },
+      {
+        "label": "Undo",
+        "value": "Revoke it at any time; a revoke takes effect in the next block."
+      }
+    ],
+    "warnings": [],
+    "fee": {
+      "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sponsored": false,
+      "sentence": "You pay the network fee in MEC from this address."
+    },
+    "complete": true,
+    "inner": null
+  },
+  "grant to yourself": {
+    "status": "explained",
+    "message": "grant",
+    "type_url": "/cosmos.authz.v1beta1.MsgGrant",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+    "sentence": "You let me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q settle tabs on tab-book from your balance with settle_own and settle_batch_own, up to 0.02 MEC in total, until 2026-12-20T00:00:00Z.",
+    "amounts": [
+      {
+        "label": "Most the delegate can spend from your balance",
+        "amount": {
+          "denom": "umec",
+          "base": "2000000",
+          "display": "0.02 MEC",
+          "words": "zero point zero two MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [],
+    "parties": [],
+    "facts": [
+      {
+        "label": "Contract",
+        "value": "Tab's tab-book on ME Network Testnet: me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+      },
+      {
+        "label": "Messages it lets through",
+        "value": "settle_own and settle_batch_own only; anything else is refused by the chain"
+      },
+      {
+        "label": "Whose tabs",
+        "value": "Only yours: tab-book refuses these messages for any tab that is not your own ME ID's"
+      },
+      {
+        "label": "Budget",
+        "value": "0.02 MEC in total, reduced by every settlement and gone once spent"
+      },
+      {
+        "label": "Expires",
+        "value": "2026-12-20T00:00:00Z"
+      },
+      {
+        "label": "Undo",
+        "value": "Revoke it at any time; a revoke takes effect in the next block."
+      }
+    ],
+    "warnings": [
+      {
+        "level": "refused",
+        "code": "GRANTEE_IS_GRANTER",
+        "message": "You cannot grant yourself. The chain will refuse it."
+      }
+    ],
+    "fee": {
+      "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sponsored": false,
+      "sentence": "You pay the network fee in MEC from this address."
+    },
+    "complete": true,
+    "inner": null
+  },
+  "grant with an expiry already past": {
+    "status": "explained",
+    "message": "grant",
+    "type_url": "/cosmos.authz.v1beta1.MsgGrant",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+    "sentence": "You let me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n settle tabs on tab-book from your balance with settle_own and settle_batch_own, up to 0.02 MEC in total, until 2026-12-12T23:59:00Z.",
+    "amounts": [
+      {
+        "label": "Most the delegate can spend from your balance",
+        "amount": {
+          "denom": "umec",
+          "base": "2000000",
+          "display": "0.02 MEC",
+          "words": "zero point zero two MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [],
+    "parties": [
+      {
+        "role": "Delegate who may settle for you",
+        "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581094",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": "Pays its own network fees; it never holds your key."
+      }
+    ],
+    "facts": [
+      {
+        "label": "Contract",
+        "value": "Tab's tab-book on ME Network Testnet: me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+      },
+      {
+        "label": "Messages it lets through",
+        "value": "settle_own and settle_batch_own only; anything else is refused by the chain"
+      },
+      {
+        "label": "Whose tabs",
+        "value": "Only yours: tab-book refuses these messages for any tab that is not your own ME ID's"
+      },
+      {
+        "label": "Budget",
+        "value": "0.02 MEC in total, reduced by every settlement and gone once spent"
+      },
+      {
+        "label": "Expires",
+        "value": "2026-12-12T23:59:00Z"
+      },
+      {
+        "label": "Undo",
+        "value": "Revoke it at any time; a revoke takes effect in the next block."
+      }
+    ],
+    "warnings": [
+      {
+        "level": "refused",
+        "code": "EXPIRY_PAST",
+        "message": "The expiry 2026-12-12T23:59:00Z has passed. The chain will refuse it."
+      }
+    ],
+    "fee": {
+      "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sponsored": false,
+      "sentence": "You pay the network fee in MEC from this address."
+    },
+    "complete": true,
+    "inner": null
+  },
+  "grant from an address that is not an owner": {
+    "status": "explained",
+    "message": "grant",
+    "type_url": "/cosmos.authz.v1beta1.MsgGrant",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+    "sentence": "You let me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q settle tabs on tab-book from your balance with settle_own and settle_batch_own, up to 0.02 MEC in total, until 2026-12-20T00:00:00Z.",
+    "amounts": [
+      {
+        "label": "Most the delegate can spend from your balance",
+        "amount": {
+          "denom": "umec",
+          "base": "2000000",
+          "display": "0.02 MEC",
+          "words": "zero point zero two MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [],
+    "parties": [
+      {
+        "role": "Delegate who may settle for you",
+        "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581092",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": "Pays its own network fees; it never holds your key."
+      }
+    ],
+    "facts": [
+      {
+        "label": "Contract",
+        "value": "Tab's tab-book on ME Network Testnet: me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+      },
+      {
+        "label": "Messages it lets through",
+        "value": "settle_own and settle_batch_own only; anything else is refused by the chain"
+      },
+      {
+        "label": "Whose tabs",
+        "value": "Only yours: tab-book refuses these messages for any tab that is not your own ME ID's"
+      },
+      {
+        "label": "Budget",
+        "value": "0.02 MEC in total, reduced by every settlement and gone once spent"
+      },
+      {
+        "label": "Expires",
+        "value": "2026-12-20T00:00:00Z"
+      },
+      {
+        "label": "Undo",
+        "value": "Revoke it at any time; a revoke takes effect in the next block."
+      }
+    ],
+    "warnings": [
+      {
+        "level": "info",
+        "code": "NOT_AN_OWNER",
+        "message": "This address is not a registered owner on tab-book, so it has no tabs of its own to settle yet."
+      }
+    ],
+    "fee": {
+      "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sponsored": false,
+      "sentence": "You pay the network fee in MEC from this address."
+    },
+    "complete": true,
+    "inner": null
+  },
+  "grant when the grant read fails": {
+    "status": "explained",
+    "message": "grant",
+    "type_url": "/cosmos.authz.v1beta1.MsgGrant",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+    "sentence": "You let me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n settle tabs on tab-book from your balance with settle_own and settle_batch_own, up to 0.02 MEC in total, until 2026-12-20T00:00:00Z.",
+    "amounts": [
+      {
+        "label": "Most the delegate can spend from your balance",
+        "amount": {
+          "denom": "umec",
+          "base": "2000000",
+          "display": "0.02 MEC",
+          "words": "zero point zero two MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [],
+    "parties": [
+      {
+        "role": "Delegate who may settle for you",
+        "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581094",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": "Pays its own network fees; it never holds your key."
+      }
+    ],
+    "facts": [
+      {
+        "label": "Contract",
+        "value": "Tab's tab-book on ME Network Testnet: me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+      },
+      {
+        "label": "Messages it lets through",
+        "value": "settle_own and settle_batch_own only; anything else is refused by the chain"
+      },
+      {
+        "label": "Whose tabs",
+        "value": "Only yours: tab-book refuses these messages for any tab that is not your own ME ID's"
+      },
+      {
+        "label": "Budget",
+        "value": "0.02 MEC in total, reduced by every settlement and gone once spent"
+      },
+      {
+        "label": "Expires",
+        "value": "2026-12-20T00:00:00Z"
+      },
+      {
+        "label": "Undo",
+        "value": "Revoke it at any time; a revoke takes effect in the next block."
+      }
+    ],
+    "warnings": [
+      {
+        "level": "caution",
+        "code": "READ_FAILED",
+        "message": "Could not read the grant in force: authz grants read answered HTTP 503. Check it before signing."
+      }
+    ],
+    "fee": {
+      "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sponsored": false,
+      "sentence": "You pay the network fee in MEC from this address."
+    },
+    "complete": false,
+    "inner": null
+  },
+  "grant on a contract that is not tab-book": {
+    "status": "cannot_explain",
+    "code": "UNKNOWN_CONTRACT",
+    "reason": "me1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk is not Tab's tab-book on ME Network Testnet (that is me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps)",
+    "sentence": "Tab cannot explain this message. Do not sign it blindly.",
+    "message_hash": null
+  },
+  "grant letting through a message that is not a settlement": {
+    "status": "cannot_explain",
+    "code": "UNKNOWN_MESSAGE",
+    "reason": "Tab explains only grants that let through settle_own and settle_batch_own, nothing else",
+    "sentence": "Tab cannot explain this message. Do not sign it blindly.",
+    "message_hash": null
+  },
+  "grant letting through plain settle, which pays anyone's tabs": {
+    "status": "cannot_explain",
+    "code": "UNKNOWN_MESSAGE",
+    "reason": "Tab explains only grants that let through settle_own and settle_batch_own, nothing else",
+    "sentence": "Tab cannot explain this message. Do not sign it blindly.",
+    "message_hash": null
+  },
+  "grant with no budget": {
+    "status": "cannot_explain",
+    "code": "MALFORMED_MESSAGE",
+    "reason": "a settlement grant without a budget would let the delegate spend without limit",
+    "sentence": "Tab cannot explain this message. Do not sign it blindly.",
+    "message_hash": null
+  },
+  "revoke the grant in force": {
+    "status": "explained",
+    "message": "revoke",
+    "type_url": "/cosmos.authz.v1beta1.MsgRevoke",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+    "sentence": "You end me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n's permission to settle tabs from your balance. No money moves.",
+    "amounts": [],
+    "recipients": [],
+    "parties": [
+      {
+        "role": "Delegate whose permission ends",
+        "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581094",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "Grant ended",
+        "value": "0.01 MEC left, until 2026-12-14T00:00:00Z"
+      },
+      {
+        "label": "Message type",
+        "value": "/cosmwasm.wasm.v1.MsgExecuteContract (every contract grant you gave this address)"
+      }
+    ],
+    "warnings": [],
+    "fee": {
+      "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sponsored": false,
+      "sentence": "You pay the network fee in MEC from this address."
+    },
+    "complete": true,
+    "inner": null
+  },
+  "revoke with no grant in force": {
+    "status": "explained",
+    "message": "revoke",
+    "type_url": "/cosmos.authz.v1beta1.MsgRevoke",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+    "sentence": "You end me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n's permission to settle tabs from your balance. No money moves.",
+    "amounts": [],
+    "recipients": [],
+    "parties": [
+      {
+        "role": "Delegate whose permission ends",
+        "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581094",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "Message type",
+        "value": "/cosmwasm.wasm.v1.MsgExecuteContract (every contract grant you gave this address)"
+      }
+    ],
+    "warnings": [
+      {
+        "level": "refused",
+        "code": "NO_GRANT",
+        "message": "You have given this address no contract grant to revoke. The chain will refuse it."
+      }
+    ],
+    "fee": {
+      "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sponsored": false,
+      "sentence": "You pay the network fee in MEC from this address."
+    },
+    "complete": true,
+    "inner": null
+  },
+  "delegate settles the person's tab within the grant": {
+    "status": "explained",
+    "message": "exec",
+    "type_url": "/cosmos.authz.v1beta1.MsgExec",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+    "sentence": "As the delegate of me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q, you settle with their funds: they pay 0.008 MEC to settle deliveries 3 to 4 of the tab of ME ID 2612129581092 with tab.demo.a; 0.008 MEC is due. Only their own tab: tab-book refuses settle_own for anyone else's.",
+    "amounts": [
+      {
+        "label": "The person pays, from their balance",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      },
+      {
+        "label": "Due now",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [
+      {
+        "role": "Collection address of tab.demo.a",
+        "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        },
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581093",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": false,
+        "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+      },
+      {
+        "role": "Tab's treasury",
+        "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+        "amount": null,
+        "holder": "tab_contract",
+        "me_id": null,
+        "first_payment": null,
+        "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+      }
+    ],
+    "parties": [
+      {
+        "role": "Person who pays, through their grant to you",
+        "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581092",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "Grant left before this",
+        "value": "0.01 MEC, until 2026-12-14T00:00:00Z"
+      },
+      {
+        "label": "Deliveries 3 to 4",
+        "value": "verify: 1 call, 3 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+      }
+    ],
+    "warnings": [
+      {
+        "level": "info",
+        "code": "CLEARS_DELINQUENCY",
+        "message": "This clears the delinquency mark on delivery 3."
+      }
+    ],
+    "fee": {
+      "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sponsored": false,
+      "sentence": "You, the delegate, pay the network fee in MEC; the settlement itself comes from the person's balance."
+    },
+    "complete": true,
+    "inner": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "settle_own",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You pay 0.008 MEC to settle deliveries 3 to 4 of the tab of ME ID 2612129581092 with tab.demo.a; 0.008 MEC is due. Only your own tab: tab-book refuses settle_own for anyone else's.",
+      "amounts": [
+        {
+          "label": "You pay",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Due now",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": false,
+          "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+        },
+        {
+          "role": "Tab's treasury",
+          "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+          "amount": null,
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Deliveries 3 to 4",
+          "value": "verify: 1 call, 3 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "CLEARS_DELINQUENCY",
+          "message": "This clears the delinquency mark on delivery 3."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n800000umec\n{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "message_hash": "73d6f7b3dbeae3ff124320cee73223f3191797ff5fc6c5d07a2187441a78a7ac"
+      }
+    }
+  },
+  "delegate settle above the budget left": {
+    "status": "explained",
+    "message": "exec",
+    "type_url": "/cosmos.authz.v1beta1.MsgExec",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+    "sentence": "As the delegate of me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q, you settle with their funds: they pay 0.011 MEC to settle deliveries 3 to 6 of the tab of ME ID 2612129581092 with tab.demo.a; 0.011 MEC is due. Only their own tab: tab-book refuses settle_own for anyone else's.",
+    "amounts": [
+      {
+        "label": "The person pays, from their balance",
+        "amount": {
+          "denom": "umec",
+          "base": "1100000",
+          "display": "0.011 MEC",
+          "words": "zero point zero one one MEC",
+          "known": true
+        }
+      },
+      {
+        "label": "Due now",
+        "amount": {
+          "denom": "umec",
+          "base": "1100000",
+          "display": "0.011 MEC",
+          "words": "zero point zero one one MEC",
+          "known": true
+        }
+      },
+      {
+        "label": "In dispute (not due, escrowed separately)",
+        "amount": {
+          "denom": "umec",
+          "base": "300000",
+          "display": "0.003 MEC",
+          "words": "zero point zero zero three MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [
+      {
+        "role": "Collection address of tab.demo.a",
+        "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+        "amount": {
+          "denom": "umec",
+          "base": "1100000",
+          "display": "0.011 MEC",
+          "words": "zero point zero one one MEC",
+          "known": true
+        },
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581093",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": false,
+        "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+      },
+      {
+        "role": "Tab's treasury",
+        "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+        "amount": null,
+        "holder": "tab_contract",
+        "me_id": null,
+        "first_payment": null,
+        "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+      }
+    ],
+    "parties": [
+      {
+        "role": "Person who pays, through their grant to you",
+        "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581092",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "Deliveries 3 to 6",
+        "value": "verify: 3 calls, 9 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+      }
+    ],
+    "warnings": [
+      {
+        "level": "refused",
+        "code": "ABOVE_BUDGET",
+        "message": "This pays 0.011 MEC but the grant has 0.01 MEC left. The chain will refuse it."
+      },
+      {
+        "level": "info",
+        "code": "CLEARS_DELINQUENCY",
+        "message": "This clears the delinquency mark on delivery 3."
+      }
+    ],
+    "fee": {
+      "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sponsored": false,
+      "sentence": "You, the delegate, pay the network fee in MEC; the settlement itself comes from the person's balance."
+    },
+    "complete": true,
+    "inner": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "settle_own",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You pay 0.011 MEC to settle deliveries 3 to 6 of the tab of ME ID 2612129581092 with tab.demo.a; 0.011 MEC is due. Only your own tab: tab-book refuses settle_own for anyone else's.",
+      "amounts": [
+        {
+          "label": "You pay",
+          "amount": {
+            "denom": "umec",
+            "base": "1100000",
+            "display": "0.011 MEC",
+            "words": "zero point zero one one MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Due now",
+          "amount": {
+            "denom": "umec",
+            "base": "1100000",
+            "display": "0.011 MEC",
+            "words": "zero point zero one one MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "In dispute (not due, escrowed separately)",
+          "amount": {
+            "denom": "umec",
+            "base": "300000",
+            "display": "0.003 MEC",
+            "words": "zero point zero zero three MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": {
+            "denom": "umec",
+            "base": "1100000",
+            "display": "0.011 MEC",
+            "words": "zero point zero one one MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": false,
+          "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+        },
+        {
+          "role": "Tab's treasury",
+          "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+          "amount": null,
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Deliveries 3 to 6",
+          "value": "verify: 3 calls, 9 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "CLEARS_DELINQUENCY",
+          "message": "This clears the delinquency mark on delivery 3."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":6}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n1100000umec\n{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":6}}",
+        "message_hash": "cb684a25ecd57848dab28f867d14b53a05c123cfe0e2ea116b798397ccd19418"
+      }
+    }
+  },
+  "delegate settle with no grant": {
+    "status": "explained",
+    "message": "exec",
+    "type_url": "/cosmos.authz.v1beta1.MsgExec",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+    "sentence": "As the delegate of me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q, you settle with their funds: they pay 0.008 MEC to settle deliveries 3 to 4 of the tab of ME ID 2612129581092 with tab.demo.a; 0.008 MEC is due. Only their own tab: tab-book refuses settle_own for anyone else's.",
+    "amounts": [
+      {
+        "label": "The person pays, from their balance",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      },
+      {
+        "label": "Due now",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [
+      {
+        "role": "Collection address of tab.demo.a",
+        "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        },
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581093",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": false,
+        "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+      },
+      {
+        "role": "Tab's treasury",
+        "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+        "amount": null,
+        "holder": "tab_contract",
+        "me_id": null,
+        "first_payment": null,
+        "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+      }
+    ],
+    "parties": [
+      {
+        "role": "Person who pays, through their grant to you",
+        "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581092",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "Deliveries 3 to 4",
+        "value": "verify: 1 call, 3 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+      }
+    ],
+    "warnings": [
+      {
+        "level": "refused",
+        "code": "NO_GRANT",
+        "message": "There is no settlement grant from this person to you in force (never granted, revoked, or used up). The chain will refuse it."
+      },
+      {
+        "level": "info",
+        "code": "CLEARS_DELINQUENCY",
+        "message": "This clears the delinquency mark on delivery 3."
+      }
+    ],
+    "fee": {
+      "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sponsored": false,
+      "sentence": "You, the delegate, pay the network fee in MEC; the settlement itself comes from the person's balance."
+    },
+    "complete": true,
+    "inner": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "settle_own",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You pay 0.008 MEC to settle deliveries 3 to 4 of the tab of ME ID 2612129581092 with tab.demo.a; 0.008 MEC is due. Only your own tab: tab-book refuses settle_own for anyone else's.",
+      "amounts": [
+        {
+          "label": "You pay",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Due now",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": false,
+          "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+        },
+        {
+          "role": "Tab's treasury",
+          "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+          "amount": null,
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Deliveries 3 to 4",
+          "value": "verify: 1 call, 3 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "CLEARS_DELINQUENCY",
+          "message": "This clears the delinquency mark on delivery 3."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n800000umec\n{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "message_hash": "73d6f7b3dbeae3ff124320cee73223f3191797ff5fc6c5d07a2187441a78a7ac"
+      }
+    }
+  },
+  "delegate settle after the grant expired": {
+    "status": "explained",
+    "message": "exec",
+    "type_url": "/cosmos.authz.v1beta1.MsgExec",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+    "sentence": "As the delegate of me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q, you settle with their funds: they pay 0.008 MEC to settle deliveries 3 to 4 of the tab of ME ID 2612129581092 with tab.demo.a; 0.008 MEC is due. Only their own tab: tab-book refuses settle_own for anyone else's.",
+    "amounts": [
+      {
+        "label": "The person pays, from their balance",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      },
+      {
+        "label": "Due now",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [
+      {
+        "role": "Collection address of tab.demo.a",
+        "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        },
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581093",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": false,
+        "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+      },
+      {
+        "role": "Tab's treasury",
+        "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+        "amount": null,
+        "holder": "tab_contract",
+        "me_id": null,
+        "first_payment": null,
+        "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+      }
+    ],
+    "parties": [
+      {
+        "role": "Person who pays, through their grant to you",
+        "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581092",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "Deliveries 3 to 4",
+        "value": "verify: 1 call, 3 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+      }
+    ],
+    "warnings": [
+      {
+        "level": "refused",
+        "code": "GRANT_EXPIRED",
+        "message": "The grant expired at 2026-12-12T23:59:59Z. The chain will refuse it."
+      },
+      {
+        "level": "info",
+        "code": "CLEARS_DELINQUENCY",
+        "message": "This clears the delinquency mark on delivery 3."
+      }
+    ],
+    "fee": {
+      "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sponsored": false,
+      "sentence": "You, the delegate, pay the network fee in MEC; the settlement itself comes from the person's balance."
+    },
+    "complete": true,
+    "inner": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "settle_own",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You pay 0.008 MEC to settle deliveries 3 to 4 of the tab of ME ID 2612129581092 with tab.demo.a; 0.008 MEC is due. Only your own tab: tab-book refuses settle_own for anyone else's.",
+      "amounts": [
+        {
+          "label": "You pay",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Due now",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": false,
+          "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+        },
+        {
+          "role": "Tab's treasury",
+          "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+          "amount": null,
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Deliveries 3 to 4",
+          "value": "verify: 1 call, 3 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "CLEARS_DELINQUENCY",
+          "message": "This clears the delinquency mark on delivery 3."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n800000umec\n{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "message_hash": "73d6f7b3dbeae3ff124320cee73223f3191797ff5fc6c5d07a2187441a78a7ac"
+      }
+    }
+  },
+  "delegate settle_batch_own the grant does not let through": {
+    "status": "explained",
+    "message": "exec",
+    "type_url": "/cosmos.authz.v1beta1.MsgExec",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+    "sentence": "As the delegate of me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q, you settle with their funds: they pay 0.008 MEC to settle 1 tab in one message. Only their own tabs: tab-book refuses settle_batch_own if any is someone else's.",
+    "amounts": [
+      {
+        "label": "The person pays, from their balance",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      },
+      {
+        "label": "Due in MEC",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [
+      {
+        "role": "Collection address of tab.demo.a",
+        "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        },
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581093",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": false,
+        "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+      },
+      {
+        "role": "Tab's treasury",
+        "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+        "amount": null,
+        "holder": "tab_contract",
+        "me_id": null,
+        "first_payment": null,
+        "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+      }
+    ],
+    "parties": [
+      {
+        "role": "Person who pays, through their grant to you",
+        "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581092",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "tab.demo.a, ME ID 2612129581092",
+        "value": "deliveries 3 to 4: 0.008 MEC due"
+      }
+    ],
+    "warnings": [
+      {
+        "level": "refused",
+        "code": "NOT_ALLOWED_BY_GRANT",
+        "message": "The grant does not let settle_batch_own through. The chain will refuse it."
+      }
+    ],
+    "fee": {
+      "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sponsored": false,
+      "sentence": "You, the delegate, pay the network fee in MEC; the settlement itself comes from the person's balance."
+    },
+    "complete": true,
+    "inner": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "settle_batch_own",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You pay 0.008 MEC to settle 1 tab in one message. Only your own tabs: tab-book refuses settle_batch_own if any is someone else's.",
+      "amounts": [
+        {
+          "label": "You pay",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Due in MEC",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": false,
+          "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+        },
+        {
+          "role": "Tab's treasury",
+          "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+          "amount": null,
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "tab.demo.a, ME ID 2612129581092",
+          "value": "deliveries 3 to 4: 0.008 MEC due"
+        }
+      ],
+      "warnings": [],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"settle_batch_own\":{\"items\":[{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}]}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n800000umec\n{\"settle_batch_own\":{\"items\":[{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}]}}",
+        "message_hash": "67c43d7c655cefb0fc751a0e222bca22a029b467d03caff013d4a0d4d50ae14b"
+      }
+    }
+  },
+  "delegate settle with no calls left": {
+    "status": "explained",
+    "message": "exec",
+    "type_url": "/cosmos.authz.v1beta1.MsgExec",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+    "sentence": "As the delegate of me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q, you settle with their funds: they pay 0.008 MEC to settle deliveries 3 to 4 of the tab of ME ID 2612129581092 with tab.demo.a; 0.008 MEC is due. Only their own tab: tab-book refuses settle_own for anyone else's.",
+    "amounts": [
+      {
+        "label": "The person pays, from their balance",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      },
+      {
+        "label": "Due now",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [
+      {
+        "role": "Collection address of tab.demo.a",
+        "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        },
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581093",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": false,
+        "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+      },
+      {
+        "role": "Tab's treasury",
+        "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+        "amount": null,
+        "holder": "tab_contract",
+        "me_id": null,
+        "first_payment": null,
+        "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+      }
+    ],
+    "parties": [
+      {
+        "role": "Person who pays, through their grant to you",
+        "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581092",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "Deliveries 3 to 4",
+        "value": "verify: 1 call, 3 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+      }
+    ],
+    "warnings": [
+      {
+        "level": "refused",
+        "code": "NO_CALLS_LEFT",
+        "message": "The grant has no calls left. The chain will refuse it."
+      },
+      {
+        "level": "info",
+        "code": "CLEARS_DELINQUENCY",
+        "message": "This clears the delinquency mark on delivery 3."
+      }
+    ],
+    "fee": {
+      "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sponsored": false,
+      "sentence": "You, the delegate, pay the network fee in MEC; the settlement itself comes from the person's balance."
+    },
+    "complete": true,
+    "inner": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "settle_own",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You pay 0.008 MEC to settle deliveries 3 to 4 of the tab of ME ID 2612129581092 with tab.demo.a; 0.008 MEC is due. Only your own tab: tab-book refuses settle_own for anyone else's.",
+      "amounts": [
+        {
+          "label": "You pay",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Due now",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": false,
+          "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+        },
+        {
+          "role": "Tab's treasury",
+          "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+          "amount": null,
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Deliveries 3 to 4",
+          "value": "verify: 1 call, 3 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "CLEARS_DELINQUENCY",
+          "message": "This clears the delinquency mark on delivery 3."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n800000umec\n{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "message_hash": "73d6f7b3dbeae3ff124320cee73223f3191797ff5fc6c5d07a2187441a78a7ac"
+      }
+    }
+  },
+  "delegate aims the grant at another person's tab": {
+    "status": "explained",
+    "message": "exec",
+    "type_url": "/cosmos.authz.v1beta1.MsgExec",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+    "sentence": "As the delegate of me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q, you settle with their funds: they pay 0.008 MEC toward the tab of ME ID 2612129581093 with tab.demo.a, through delivery 4. Only their own tab: tab-book refuses settle_own for anyone else's.",
+    "amounts": [
+      {
+        "label": "The person pays, from their balance",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [],
+    "parties": [
+      {
+        "role": "Person who pays, through their grant to you",
+        "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581092",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "Grant left before this",
+        "value": "0.01 MEC, until 2026-12-14T00:00:00Z"
+      }
+    ],
+    "warnings": [
+      {
+        "level": "refused",
+        "code": "NOT_OWN_TAB",
+        "message": "settle_own pays only your own tabs, and the tab of ME ID 2612129581093 belongs to me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u. The contract will refuse it."
+      },
+      {
+        "level": "caution",
+        "code": "READ_FAILED",
+        "message": "Could not read the amount due: the contract refused the query: Generic error: no tab for 2612129581093 with tab.demo.a in umec. Check it before signing."
+      },
+      {
+        "level": "caution",
+        "code": "READ_FAILED",
+        "message": "Could not read the tab: the contract refused the query: Generic error: no tab for 2612129581093 with tab.demo.a in umec. Check it before signing."
+      }
+    ],
+    "fee": {
+      "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sponsored": false,
+      "sentence": "You, the delegate, pay the network fee in MEC; the settlement itself comes from the person's balance."
+    },
+    "complete": false,
+    "inner": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "settle_own",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You pay 0.008 MEC toward the tab of ME ID 2612129581093 with tab.demo.a, through delivery 4. Only your own tab: tab-book refuses settle_own for anyone else's.",
+      "amounts": [
+        {
+          "label": "You pay",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "NOT_OWN_TAB",
+          "message": "settle_own pays only your own tabs, and the tab of ME ID 2612129581093 belongs to me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u. The contract will refuse it."
+        },
+        {
+          "level": "caution",
+          "code": "READ_FAILED",
+          "message": "Could not read the amount due: the contract refused the query: Generic error: no tab for 2612129581093 with tab.demo.a in umec. Check it before signing."
+        },
+        {
+          "level": "caution",
+          "code": "READ_FAILED",
+          "message": "Could not read the tab: the contract refused the query: Generic error: no tab for 2612129581093 with tab.demo.a in umec. Check it before signing."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": false,
+      "canonical": {
+        "msg_json": "{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581093\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n800000umec\n{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581093\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "message_hash": "fffab5012b0a941f4a639e7622d02c29f08c2f11c9d786f18f84fedb582f8830"
+      }
+    }
+  },
+  "delegate settle_batch_own with another person's tab in it": {
+    "status": "explained",
+    "message": "exec",
+    "type_url": "/cosmos.authz.v1beta1.MsgExec",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+    "sentence": "As the delegate of me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q, you settle with their funds: they pay 0.008 MEC to settle 2 tabs in one message. Only their own tabs: tab-book refuses settle_batch_own if any is someone else's.",
+    "amounts": [
+      {
+        "label": "The person pays, from their balance",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      },
+      {
+        "label": "Due in MEC",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [
+      {
+        "role": "Collection address of tab.demo.a",
+        "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        },
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581093",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": false,
+        "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+      },
+      {
+        "role": "Tab's treasury",
+        "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+        "amount": null,
+        "holder": "tab_contract",
+        "me_id": null,
+        "first_payment": null,
+        "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+      }
+    ],
+    "parties": [
+      {
+        "role": "Person who pays, through their grant to you",
+        "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581092",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "Grant left before this",
+        "value": "0.01 MEC, until 2026-12-14T00:00:00Z"
+      },
+      {
+        "label": "tab.demo.a, ME ID 2612129581092",
+        "value": "deliveries 3 to 4: 0.008 MEC due"
+      }
+    ],
+    "warnings": [
+      {
+        "level": "refused",
+        "code": "NOT_OWN_TAB",
+        "message": "settle_batch_own pays only your own tabs, and the tab of ME ID 2612129581093 belongs to me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u. The contract will refuse it."
+      },
+      {
+        "level": "caution",
+        "code": "READ_FAILED",
+        "message": "Could not read the amount due on tab.demo.a for ME ID 2612129581093: the contract refused the query: Generic error: no tab for 2612129581093 with tab.demo.a in umec. Check it before signing."
+      }
+    ],
+    "fee": {
+      "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sponsored": false,
+      "sentence": "You, the delegate, pay the network fee in MEC; the settlement itself comes from the person's balance."
+    },
+    "complete": false,
+    "inner": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "settle_batch_own",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You pay 0.008 MEC to settle 2 tabs in one message. Only your own tabs: tab-book refuses settle_batch_own if any is someone else's.",
+      "amounts": [
+        {
+          "label": "You pay",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Due in MEC",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": false,
+          "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+        },
+        {
+          "role": "Tab's treasury",
+          "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+          "amount": null,
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "tab.demo.a, ME ID 2612129581092",
+          "value": "deliveries 3 to 4: 0.008 MEC due"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "NOT_OWN_TAB",
+          "message": "settle_batch_own pays only your own tabs, and the tab of ME ID 2612129581093 belongs to me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u. The contract will refuse it."
+        },
+        {
+          "level": "caution",
+          "code": "READ_FAILED",
+          "message": "Could not read the amount due on tab.demo.a for ME ID 2612129581093: the contract refused the query: Generic error: no tab for 2612129581093 with tab.demo.a in umec. Check it before signing."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": false,
+      "canonical": {
+        "msg_json": "{\"settle_batch_own\":{\"items\":[{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4},{\"denom\":\"umec\",\"did\":\"2612129581093\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}]}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n800000umec\n{\"settle_batch_own\":{\"items\":[{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4},{\"denom\":\"umec\",\"did\":\"2612129581093\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}]}}",
+        "message_hash": "219ca2d03ec48ba08405c23d7297bbe94bf039b48f5bc4b9ee29afa29a5a25bf"
+      }
+    }
+  },
+  "delegate exec of plain settle, which a grant should never let through": {
+    "status": "cannot_explain",
+    "code": "UNKNOWN_MESSAGE",
+    "reason": "Tab explains a delegate's settle_own and settle_batch_own only, not `settle`",
+    "sentence": "Tab cannot explain this message. Do not sign it blindly.",
+    "message_hash": null
+  },
+  "delegate settle without the block time": {
+    "status": "explained",
+    "message": "exec",
+    "type_url": "/cosmos.authz.v1beta1.MsgExec",
+    "network": {
+      "chain_id": "mechain_400-1",
+      "name": "ME Network Testnet"
+    },
+    "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+    "sentence": "As the delegate of me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q, you settle with their funds: they pay 0.008 MEC to settle deliveries 3 to 4 of the tab of ME ID 2612129581092 with tab.demo.a; 0.008 MEC is due. Only their own tab: tab-book refuses settle_own for anyone else's.",
+    "amounts": [
+      {
+        "label": "The person pays, from their balance",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      },
+      {
+        "label": "Due now",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        }
+      }
+    ],
+    "recipients": [
+      {
+        "role": "Collection address of tab.demo.a",
+        "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+        "amount": {
+          "denom": "umec",
+          "base": "800000",
+          "display": "0.008 MEC",
+          "words": "zero point zero zero eight MEC",
+          "known": true
+        },
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581093",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": false,
+        "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+      },
+      {
+        "role": "Tab's treasury",
+        "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+        "amount": null,
+        "holder": "tab_contract",
+        "me_id": null,
+        "first_payment": null,
+        "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+      }
+    ],
+    "parties": [
+      {
+        "role": "Person who pays, through their grant to you",
+        "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "amount": null,
+        "holder": "person",
+        "me_id": {
+          "status": "active",
+          "did": "2612129581092",
+          "kyc_level": 2,
+          "region": "me_earth",
+          "tier": 2
+        },
+        "first_payment": null,
+        "note": null
+      }
+    ],
+    "facts": [
+      {
+        "label": "Grant left before this",
+        "value": "0.01 MEC, until 2026-12-14T00:00:00Z"
+      },
+      {
+        "label": "Deliveries 3 to 4",
+        "value": "verify: 1 call, 3 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+      }
+    ],
+    "warnings": [
+      {
+        "level": "caution",
+        "code": "TIME_UNCHECKED",
+        "message": "The chain's current time could not be read, so expiries were not checked. Check them before signing."
+      },
+      {
+        "level": "info",
+        "code": "CLEARS_DELINQUENCY",
+        "message": "This clears the delinquency mark on delivery 3."
+      }
+    ],
+    "fee": {
+      "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sponsored": false,
+      "sentence": "You, the delegate, pay the network fee in MEC; the settlement itself comes from the person's balance."
+    },
+    "complete": false,
+    "inner": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "settle_own",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You pay 0.008 MEC to settle deliveries 3 to 4 of the tab of ME ID 2612129581092 with tab.demo.a; 0.008 MEC is due. Only your own tab: tab-book refuses settle_own for anyone else's.",
+      "amounts": [
+        {
+          "label": "You pay",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Due now",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": false,
+          "note": "Receives this minus the 0.5% protocol fee, which the service pays."
+        },
+        {
+          "role": "Tab's treasury",
+          "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
+          "amount": null,
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Deliveries 3 to 4",
+          "value": "verify: 1 call, 3 units at 0.001 MEC each; summarise: 1 call, 2 units at 0.0025 MEC each"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "CLEARS_DELINQUENCY",
+          "message": "This clears the delinquency mark on delivery 3."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n800000umec\n{\"settle_own\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\",\"through_seq\":4}}",
+        "message_hash": "73d6f7b3dbeae3ff124320cee73223f3191797ff5fc6c5d07a2187441a78a7ac"
+      }
+    }
+  },
+  "delegate exec of a message that is not a settlement": {
+    "status": "cannot_explain",
+    "code": "UNKNOWN_MESSAGE",
+    "reason": "Tab explains a delegate's settle_own and settle_batch_own only, not `refresh_limit`",
+    "sentence": "Tab cannot explain this message. Do not sign it blindly.",
+    "message_hash": null
+  },
+  "delegate exec as itself": {
+    "status": "cannot_explain",
+    "code": "MALFORMED_MESSAGE",
+    "reason": "a person settles their own tabs directly, not through a grant to themselves",
+    "sentence": "Tab cannot explain this message. Do not sign it blindly.",
+    "message_hash": null
+  }
+}
