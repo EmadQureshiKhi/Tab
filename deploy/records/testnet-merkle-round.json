@@ -1,0 +1,340 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "what": "A Merkle-mode payout round on testnet with tab-rounds 0.3.0: the tree built with @tabai/shared, its root sealed, the tree published to the hosted indexer, approved by two approvers, every leaf claimed with its proof in one batch (one leaf skipped for KYC level), and the round closed after pay_by (scripts/merkle-round-testnet.mjs)",
+  "txs": {
+    "create the Merkle round (owner-a)": {
+      "hash": "FD907058E88D6A6DC000E2D064C2789B4D41058204C95D3ACE1459260E4F783D",
+      "height": 5845945,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 329532,
+      "gas_wanted": 428392,
+      "gas_used": 267756,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/FD907058E88D6A6DC000E2D064C2789B4D41058204C95D3ACE1459260E4F783D",
+      "at": "2026-12-14T16:01:10.246Z"
+    },
+    "propose the split (owner-a)": {
+      "hash": "CE937FB111D9608BF99EE2B3549106692F58D9DE3E4513BBA0C794F4385B3970",
+      "height": 5845947,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 282075,
+      "gas_wanted": 366698,
+      "gas_used": 220299,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/CE937FB111D9608BF99EE2B3549106692F58D9DE3E4513BBA0C794F4385B3970",
+      "at": "2026-12-14T16:01:20.868Z"
+    },
+    "seal the tree (owner-a)": {
+      "hash": "4B3811DE96AE0A054B7F605344A49DF29D0BAFDA41A32FDB5AFFA0BC497A3F54",
+      "height": 5845949,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 280364,
+      "gas_wanted": 364474,
+      "gas_used": 218588,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/4B3811DE96AE0A054B7F605344A49DF29D0BAFDA41A32FDB5AFFA0BC497A3F54",
+      "at": "2026-12-14T16:01:28.622Z"
+    },
+    "approve the tree (approver-1)": {
+      "hash": "46AC6499B29ABFB0CAD3A607F4E3B3B81AD563993ED01B139654FEE30EC1FF22",
+      "height": 5845958,
+      "signer": "me1vuh3fqnhj83nzyh4lse3qw0lapwtpc3dgtkn5z",
+      "gas_simulated": 290048,
+      "gas_wanted": 377063,
+      "gas_used": 228233,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/46AC6499B29ABFB0CAD3A607F4E3B3B81AD563993ED01B139654FEE30EC1FF22",
+      "at": "2026-12-14T16:02:14.744Z"
+    },
+    "approve the tree (approver-2, quorum) and claim all four leaves with proofs": {
+      "hash": "51365020EBA0A838B8C46AE92C573AAAF2BF9B1978119E7C4F8A30677C7A29D8",
+      "height": 5845960,
+      "signer": "me1g4lvp8fmxfukkca45xmwswaqajga4rwgt3m3sl",
+      "gas_simulated": 647843,
+      "gas_wanted": 842196,
+      "gas_used": 578423,
+      "fee_umec": "16844",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/51365020EBA0A838B8C46AE92C573AAAF2BF9B1978119E7C4F8A30677C7A29D8",
+      "at": "2026-12-14T16:02:23.105Z"
+    },
+    "close the round after pay_by (owner-a)": {
+      "hash": "63D0CF1B6E522412BB9CA8601B99496406CEC456BAC15630108F82FCF0818EE2",
+      "height": 5846141,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 283425,
+      "gas_wanted": 368453,
+      "gas_used": 221649,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/63D0CF1B6E522412BB9CA8601B99496406CEC456BAC15630108F82FCF0818EE2",
+      "at": "2026-12-14T16:17:15.198Z"
+    }
+  },
+  "pending": {},
+  "rounds_contract": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+  "contract_at_run": {
+    "code_id": 170,
+    "sha256": "a866a256b133867c2058563d7a32ead6f003528d89398f52b42e889bb16bd25d",
+    "cw2": {
+      "contract": "tab-rounds",
+      "version": "0.3.0"
+    }
+  },
+  "updated_at": "2026-12-14T16:17:18.945Z",
+  "payees": [
+    {
+      "role": "owner-b",
+      "address": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+      "did": "2612133445921",
+      "kyc": 2,
+      "region": "me_earth",
+      "read_at": "2026-12-14T16:00:59.435Z"
+    },
+    {
+      "role": "payee-1",
+      "address": "me1cnccjxcyc88rkxllta63kxn5qpykm36uxzpz5n",
+      "did": "2612131994277",
+      "kyc": 1,
+      "region": "me_earth",
+      "read_at": "2026-12-14T16:01:01.038Z"
+    },
+    {
+      "role": "approver-3",
+      "address": "me1950s80a0zqm5pdnyfm2c7ectwml92f2txy6vrm",
+      "did": "2612137813938",
+      "kyc": 2,
+      "region": "me_earth",
+      "read_at": "2026-12-14T16:01:01.419Z"
+    },
+    {
+      "role": "services",
+      "address": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "did": "2612130680195",
+      "kyc": 2,
+      "region": "me_earth",
+      "read_at": "2026-12-14T16:01:01.762Z"
+    }
+  ],
+  "round_id": 5,
+  "create_msg": {
+    "region": "me_earth",
+    "min_kyc": 2,
+    "mode": "merkle",
+    "denom": "umec",
+    "approvers": [
+      "me1vuh3fqnhj83nzyh4lse3qw0lapwtpc3dgtkn5z",
+      "me1g4lvp8fmxfukkca45xmwswaqajga4rwgt3m3sl"
+    ],
+    "quorum": 2,
+    "approve_by": 1797264958,
+    "pay_by": 1797265018,
+    "refund_to": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+    "title": "Merkle round on testnet",
+    "purpose_hash": "dad45cf91f94df882fc6c5597afc792eacc1c981a888856531bd95e6a459764c"
+  },
+  "split_version": 1,
+  "tree": {
+    "root": "738ef34d92657753bebe189b44fc3430ff23a92f09b8887bf1e9c512617f54a0",
+    "line_count": 4,
+    "total": "400000",
+    "split_hash": "8e73e97c35b521fd4e493d31280d81ccf83cdd2051f168d5f01a8cec551c5ecd",
+    "depth": 2,
+    "document": {
+      "v": "tab-on-me/merkle-tree/v1",
+      "round_id": 5,
+      "split_version": 1,
+      "root": "738ef34d92657753bebe189b44fc3430ff23a92f09b8887bf1e9c512617f54a0",
+      "line_count": 4,
+      "total": "400000",
+      "lines": [
+        {
+          "address": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+          "did": "2612133445921",
+          "amount": "100000",
+          "note_hash": "52b42f1f87766f7226bcac8d92eb530f7015a4a9ae8da29dc135d117b7bd8b45"
+        },
+        {
+          "address": "me1cnccjxcyc88rkxllta63kxn5qpykm36uxzpz5n",
+          "did": "2612131994277",
+          "amount": "100000",
+          "note_hash": "0f60b8271a2027996b07b04dc749b6cc3ab8c07b8235e2260d8b49e205d485ec"
+        },
+        {
+          "address": "me1950s80a0zqm5pdnyfm2c7ectwml92f2txy6vrm",
+          "did": "2612137813938",
+          "amount": "100000",
+          "note_hash": "4c2aba5bad2950022bce8443fe15940e33a3c65e5156a1b7e7029910e36dfa57"
+        },
+        {
+          "address": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+          "did": "2612130680195",
+          "amount": "100000",
+          "note_hash": "c915d66123a0e412156cae0c7070f96a45a0edd6ffb6d130cd7ec2474ff796ab"
+        }
+      ]
+    }
+  },
+  "publish": {
+    "indexer": "https://tab-indexer-636748575515.asia-southeast1.run.app",
+    "status": 201,
+    "answer": {
+      "stored": true,
+      "round_id": 5,
+      "split_version": 1,
+      "root": "738ef34d92657753bebe189b44fc3430ff23a92f09b8887bf1e9c512617f54a0",
+      "line_count": 4
+    },
+    "leaf_read": {
+      "address": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+      "status": 200
+    },
+    "stored_or_present": true,
+    "at": "2026-12-14T16:02:07.164Z"
+  },
+  "claim": {
+    "claims": [
+      {
+        "index": 0,
+        "address": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+        "proof": [
+          "2d1a43479291b440a7843ab785752b258d9245107e8fce777a8ac38e441964a4",
+          "28732a305e861647e51795dad68236df812f793ea49e690cd61b43d3d3218604"
+        ]
+      },
+      {
+        "index": 1,
+        "address": "me1cnccjxcyc88rkxllta63kxn5qpykm36uxzpz5n",
+        "proof": [
+          "2e88a2d8a8ad76ea512ff8737b5aadddbfcb942c9f365218376643f2256c1105",
+          "28732a305e861647e51795dad68236df812f793ea49e690cd61b43d3d3218604"
+        ]
+      },
+      {
+        "index": 2,
+        "address": "me1950s80a0zqm5pdnyfm2c7ectwml92f2txy6vrm",
+        "proof": [
+          "07647b53f142981900a81fb6c19dcc15e5e53ac0038b70a06f1c0b99ff12c920",
+          "685a5932d83e2e4a2af1764c5c97caccf943d7482b3761e6440d9aa219ef6e3b"
+        ]
+      },
+      {
+        "index": 3,
+        "address": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+        "proof": [
+          "c715e7ab90d3a60bd579fd303654896cba5a7fa8709b1b46ebf66ba707b24a65",
+          "685a5932d83e2e4a2af1764c5c97caccf943d7482b3761e6440d9aa219ef6e3b"
+        ]
+      }
+    ],
+    "events": {
+      "paid": [
+        {
+          "_contract_address": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+          "round_id": "5",
+          "index": "0",
+          "address": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+          "amount": "100000"
+        },
+        {
+          "_contract_address": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+          "round_id": "5",
+          "index": "2",
+          "address": "me1950s80a0zqm5pdnyfm2c7ectwml92f2txy6vrm",
+          "amount": "100000"
+        },
+        {
+          "_contract_address": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+          "round_id": "5",
+          "index": "3",
+          "address": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+          "amount": "100000"
+        }
+      ],
+      "skipped": [
+        {
+          "_contract_address": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+          "round_id": "5",
+          "index": "1",
+          "address": "me1cnccjxcyc88rkxllta63kxn5qpykm36uxzpz5n",
+          "amount": "100000",
+          "reason": "kyc"
+        }
+      ],
+      "claimed": {
+        "_contract_address": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+        "round_id": "5",
+        "paid_count": "3",
+        "skipped_count": "1",
+        "paid_amount": "300000",
+        "skipped_amount": "100000",
+        "processed": "4",
+        "done": "true"
+      }
+    },
+    "height": 5845960,
+    "states": [
+      {
+        "index": 0,
+        "state": "paid"
+      },
+      {
+        "index": 1,
+        "state": {
+          "skipped": {
+            "reason": "kyc"
+          }
+        }
+      },
+      {
+        "index": 2,
+        "state": "paid"
+      },
+      {
+        "index": 3,
+        "state": "paid"
+      }
+    ]
+  },
+  "balances": {
+    "owner-b": {
+      "before": "8437765",
+      "after": "8537765",
+      "height": 5845960
+    },
+    "payee-1": {
+      "before": "990000",
+      "after": "990000",
+      "height": 5845960
+    },
+    "approver-3": {
+      "before": "990000",
+      "after": "1090000",
+      "height": 5845960
+    },
+    "services": {
+      "before": "22212756",
+      "after": "22312756",
+      "height": 5845960
+    }
+  },
+  "retry": {
+    "attempted": false,
+    "payee": "payee-1",
+    "kyc_now": 1,
+    "why": "payee-1 holds KYC level 1, below the round's min_kyc 2; raising a testnet ME ID to level 2 goes through the faucet's captcha, a human step, so the leaf stays skipped and its amount returns at close",
+    "at": "2026-12-14T16:02:28.863Z"
+  },
+  "outcome": {
+    "round_id": 5,
+    "status": "closed",
+    "pool": "500000",
+    "paid": "300000",
+    "skipped": "100000",
+    "refunded": "100000",
+    "returned_to_refund_to": "200000",
+    "approve_by": 1797264958,
+    "pay_by": 1797265018,
+    "closed_at_height": 5846141,
+    "at": "2026-12-14T16:17:18.945Z"
+  }
+}
