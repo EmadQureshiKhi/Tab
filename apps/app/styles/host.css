@@ -1,0 +1,315 @@
+/*
+ * Safe areas, and room for the app Tab runs inside.
+ *
+ * The layout's viewport says `viewport-fit=cover`, so on a phone with a notch,
+ * and inside the ME Pass app (which runs Tab full screen, under the status
+ * bar), `env(safe-area-inset-*)` gives the edges the page must keep clear.
+ * Each inset is 0 where there is nothing to avoid, so none of this changes a
+ * desktop page.
+ *
+ * Inside ME Pass (`data-host="mepass"`, set before the first paint) the host
+ * draws its own capsule (a "..." menu and a close button) at the top right, in
+ * the row just below the status bar. Tab's masthead shares that row rather than
+ * stacking under it: it starts right below the status bar, is one capsule row
+ * tall (`--host-bar`), and keeps the capsule's corner clear on the right
+ * (`--host-capsule`). ME Pass does not tell the page how wide its capsule is,
+ * so the room kept is measured: on an iPhone 12 Pro (ME Pass 4.6.9,
+ * 390 px wide) the capsule is 68 x 28 px and 15 px from the edge, so 91 px
+ * leaves an 8 px gap before it. An Android phone (`data-host-os="android"`,
+ * not measured) keeps 104 px, room for a capsule up to 96 px with its margin. The
+ * room is kept whether or not the phone reports a top inset, because an
+ * Android WebView may report 0 and still draw the capsule.
+ *
+ * Sheets and dialogs cover the full width, so they keep the whole capsule row
+ * clear instead (`--host-clear`).
+ *
+ * These rules sit outside every layer on purpose, so they win over the
+ * utilities' plain paddings.
+ */
+
+:root {
+  --host-bar: 44px;
+  --host-capsule: 0px;
+  --host-top: env(safe-area-inset-top, 0px);
+  --host-clear: var(--host-top);
+}
+
+html[data-host="mepass"] {
+  --host-capsule: 91px;
+  --host-clear: calc(env(safe-area-inset-top, 0px) + var(--host-bar));
+}
+
+[data-shell="masthead"],
+[data-shell="menu"] {
+  padding-top: var(--host-top);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+[data-shell="menu"] {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* The masthead's row inside ME Pass: the capsule row's height, the capsule's corner kept clear. */
+html[data-host="mepass"][data-host-os="android"] {
+  --host-capsule: 104px;
+}
+
+html[data-host="mepass"] [data-shell="masthead"] {
+  padding-right: calc(env(safe-area-inset-right, 0px) + var(--host-capsule));
+}
+
+html[data-host="mepass"] [data-shell="masthead-row"] {
+  min-height: var(--host-bar);
+  padding-top: 0;
+  padding-bottom: 0;
+  gap: 4px;
+}
+
+html[data-host="mepass"] [data-shell="masthead-row"] > * {
+  min-width: 0;
+}
+
+/*
+ * Grouped for the capsule row: the logo and the wallet pill on the left, the
+ * menu and Exit together on the right, ending at the capsule's corner. The
+ * actions group dissolves so its parts join the row, the pill takes the slack
+ * after it, and the row's own right padding goes (the reserve already holds
+ * the gap before the capsule).
+ */
+html[data-host="mepass"] [data-shell="masthead-row"] {
+  display: flex;
+  justify-content: flex-start;
+}
+
+html[data-host="mepass"] [data-shell="masthead-inner"] {
+  padding-right: 0;
+}
+
+html[data-host="mepass"] [data-shell="masthead-actions"] {
+  display: contents;
+}
+
+html[data-host="mepass"] [data-testid="wallet-chip"] {
+  margin-left: 0;
+  margin-right: auto;
+  min-width: 0;
+}
+
+/* A tighter pill, so logo, pill, menu and Exit fit at 320 px without cutting the address. */
+html[data-host="mepass"] [data-shell="chip-pill"] {
+  gap: 6px;
+  padding-left: 6px;
+  padding-right: 6px;
+  letter-spacing: 0;
+}
+
+/* The logo's target is 44 px, with the mark centred in it rather than flush left. */
+html[data-host="mepass"] [data-shell="masthead-row"] a[aria-label="Tab home"] {
+  justify-content: center;
+}
+
+/* Every control in the row is a full-size tap target. */
+html[data-host="mepass"] [data-shell="masthead-row"] :is(a, button) {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* Exit is in the row from the first paint, so nothing moves when the app starts. */
+html[data-host="mepass"] [data-shell="exit"] {
+  display: inline-flex;
+}
+
+/*
+ * Menu and Exit as one pill beside ME Pass's capsule, drawn like it: the same
+ * 28 px height, a hairline outline, a divider between the two glyphs, which
+ * sit 36 px apart as the capsule's do. Each half stays 44 px tall to tap.
+ */
+html[data-host="mepass"] [data-shell="host-tools"] {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+html[data-host="mepass"] [data-shell="host-tools"]::before {
+  content: "";
+  position: absolute;
+  inset: 8px 0;
+  border: 1px solid color-mix(in oklch, var(--foreground) 14%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--background) 70%, transparent);
+  pointer-events: none;
+}
+
+html[data-host="mepass"] [data-shell="host-tools"] > button {
+  position: relative;
+  width: 36px;
+  min-width: 36px;
+  height: 44px;
+  border-radius: 9999px;
+  color: var(--foreground);
+}
+
+html[data-host="mepass"] [data-shell="host-tools"] > [data-shell="exit"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 16px;
+  transform: translateY(-50%);
+  background: color-mix(in oklch, var(--foreground) 18%, transparent);
+}
+
+/* The theme choice moves into the menu: the row has no room for it beside the capsule. */
+html[data-host="mepass"] [data-shell="theme-toggle"] {
+  display: none;
+}
+
+/* The address pill shrinks: its middle goes first, then all but the end. */
+html[data-host="mepass"] [data-chip="full"] {
+  display: none;
+}
+
+html[data-host="mepass"] [data-chip="compact"] {
+  display: inline;
+}
+
+@media (max-width: 399.98px) {
+  html[data-host="mepass"] [data-shell="wordmark"] {
+    display: none;
+  }
+}
+
+@media (max-width: 359.98px) {
+  html[data-host="mepass"] [data-chip="compact"] {
+    display: none;
+  }
+
+  html[data-host="mepass"] [data-chip="tiny"] {
+    display: inline;
+  }
+
+  /* Connect keeps its word and drops its icon, so the row still fits at 320 px. */
+  html[data-host="mepass"] [data-chip-icon] {
+    display: none;
+  }
+}
+
+/* The menu's top row sits in the capsule row too, its close button left of the capsule. */
+html[data-host="mepass"] [data-shell="menu-row"] {
+  min-height: var(--host-bar);
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: var(--host-capsule);
+}
+
+nav[aria-label="App"] {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+main#main-content {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+[data-slot="dialog-scrim"] {
+  padding-top: max(1rem, var(--host-clear));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+[data-slot="dialog-scrim"] > [data-slot="dialog-content"] {
+  max-height: calc(100dvh - max(1rem, var(--host-clear)) - max(1rem, env(safe-area-inset-bottom, 0px)));
+}
+
+/*
+ * Toasts. On a phone they sit under the masthead, clear of the bottom tab bar
+ * and, inside ME Pass, under the capsule row (`--host-clear` already counts
+ * the status bar and the capsule row). On a wide screen, at the bottom right.
+ */
+[data-shell="toasts"] {
+  top: calc(env(safe-area-inset-top, 0px) + 58px);
+}
+
+html[data-host="mepass"] [data-shell="toasts"] {
+  top: calc(var(--host-clear) + 8px);
+}
+
+@media (min-width: 1024px) {
+  [data-shell="toasts"],
+  html[data-host="mepass"] [data-shell="toasts"] {
+    top: auto;
+    bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* The glowing line along a toast's bottom edge: it runs edge to edge over the toast's life, and its end closes the toast. */
+.toast-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: currentColor;
+  box-shadow:
+    0 0 4px 0 currentColor,
+    0 0 10px 1px color-mix(in srgb, currentColor 35%, transparent);
+  transform-origin: left center;
+  animation-name: tab-toast-line;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes tab-toast-line {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.toast-enter {
+  animation: tab-toast-enter 180ms ease-out;
+}
+
+@keyframes tab-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Reduced motion: no sweep and no slide; the line stands full and quiet, and a timer closes the toast. */
+@media (prefers-reduced-motion: reduce) {
+  .toast-line {
+    animation: none;
+    transform: none;
+    opacity: 0.45;
+    box-shadow: none;
+  }
+
+  .toast-enter {
+    animation: none;
+  }
+}
+
+/*
+ * Inside ME Pass every button in the page body is a thumb target: the small
+ * and icon sizes (32 and 36 px on a desktop) grow to 44 px, so a "Try again"
+ * under a failed read is as easy to hit as the buttons around it.
+ */
+html[data-host="mepass"] main [data-slot="button"]:is([data-size="sm"], [data-size="icon"]) {
+  min-height: 44px;
+}
+html[data-host="mepass"] main [data-slot="button"][data-size="icon"] {
+  min-width: 44px;
+}
