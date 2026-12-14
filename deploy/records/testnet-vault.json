@@ -1,0 +1,642 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "about": "Tab Vault (phase two) on testnet: a lender, two advances, a financed dispute covered by the Bond, a queued redemption filled by a settlement, holdback paid out. Written by scripts/vault-testnet.mjs.",
+  "txs": {
+    "fund lender": {
+      "hash": "6682F16CA35C565DBB4B91A8D3A5DCF994F5025DD501B1EA7B1EE2AA260B71E3",
+      "height": 5844631,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 176599,
+      "gas_wanted": 229579,
+      "gas_used": 107257,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/6682F16CA35C565DBB4B91A8D3A5DCF994F5025DD501B1EA7B1EE2AA260B71E3",
+      "at": "2026-12-14T14:13:28.212Z"
+    },
+    "lender deposit": {
+      "hash": "78B784B60AE65F80BC29DDB865D78CE8809A62664716E9CFAC56480F6A11430D",
+      "height": 5844633,
+      "signer": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+      "gas_simulated": 324827,
+      "gas_wanted": 422276,
+      "gas_used": 263099,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/78B784B60AE65F80BC29DDB865D78CE8809A62664716E9CFAC56480F6A11430D",
+      "at": "2026-12-14T14:13:36.288Z"
+    },
+    "record deliveries": {
+      "hash": "FD336ACAB4F04220AB7B5220DEC97EFEEF7DF4B6CD1F8031B39352D8C8646E99",
+      "height": 5844666,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 649633,
+      "gas_wanted": 844523,
+      "gas_used": 587890,
+      "fee_umec": "16891",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/FD336ACAB4F04220AB7B5220DEC97EFEEF7DF4B6CD1F8031B39352D8C8646E99",
+      "at": "2026-12-14T14:16:18.444Z"
+    },
+    "advance tab.explain": {
+      "hash": "E0A6BB4E607AA2A269BBB0B0E63671C669F9B82C54F1AFF3DE003FEE604B7AF1",
+      "height": 5844667,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 1064292,
+      "gas_wanted": 1383580,
+      "gas_used": 1002564,
+      "fee_umec": "27672",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/E0A6BB4E607AA2A269BBB0B0E63671C669F9B82C54F1AFF3DE003FEE604B7AF1",
+      "at": "2026-12-14T14:16:23.353Z"
+    },
+    "advance tab.watch": {
+      "hash": "86F88C1731DF24B32647E1081C79A6DF38AB2EBD3EB5E3972A27A7A32DE4DE78",
+      "height": 5844668,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 1063797,
+      "gas_wanted": 1382937,
+      "gas_used": 1002069,
+      "fee_umec": "27659",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/86F88C1731DF24B32647E1081C79A6DF38AB2EBD3EB5E3972A27A7A32DE4DE78",
+      "at": "2026-12-14T14:16:31.022Z"
+    },
+    "open_dispute tab.watch": {
+      "hash": "E269D8B18B3BDCFBD2E99FAB79FB19FD111CDDF30E163467DA9973D48F8F6155",
+      "height": 5844670,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 337678,
+      "gas_wanted": 438982,
+      "gas_used": 275896,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/E269D8B18B3BDCFBD2E99FAB79FB19FD111CDDF30E163467DA9973D48F8F6155",
+      "at": "2026-12-14T14:16:39.214Z"
+    },
+    "accept_dispute tab.watch": {
+      "hash": "D81B6F25EC5016E6A8AEFB54FF0F406DA0D63130D1073CB711975A7EDE0C7019",
+      "height": 5844671,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 781332,
+      "gas_wanted": 1015732,
+      "gas_used": 719589,
+      "fee_umec": "20315",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/D81B6F25EC5016E6A8AEFB54FF0F406DA0D63130D1073CB711975A7EDE0C7019",
+      "at": "2026-12-14T14:16:44.067Z"
+    },
+    "request_redeem": {
+      "hash": "581802CC04B9F7F066EBC8DB62B9E6C56ED604BC064D61EC3CF677DC456E7A1E",
+      "height": 5844697,
+      "signer": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+      "gas_simulated": 331497,
+      "gas_wanted": 430947,
+      "gas_used": 269691,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/581802CC04B9F7F066EBC8DB62B9E6C56ED604BC064D61EC3CF677DC456E7A1E",
+      "at": "2026-12-14T14:18:51.723Z"
+    },
+    "settle tab.explain": {
+      "hash": "BED02FF9ECE75DBAC5EC7C0A474DFA79D219ACB4C68F249563CDCD3DD2257FB0",
+      "height": 5844699,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 801616,
+      "gas_wanted": 1042101,
+      "gas_used": 739834,
+      "fee_umec": "20843",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/BED02FF9ECE75DBAC5EC7C0A474DFA79D219ACB4C68F249563CDCD3DD2257FB0",
+      "at": "2026-12-14T14:19:03.347Z"
+    },
+    "withdraw": {
+      "hash": "B1E7A3ED4BDA27F1BCA173223EE87855A4FBA0CE4291906C167E46809DCC6CD4",
+      "height": 5844702,
+      "signer": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+      "gas_simulated": 266559,
+      "gas_wanted": 346527,
+      "gas_used": 204831,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/B1E7A3ED4BDA27F1BCA173223EE87855A4FBA0CE4291906C167E46809DCC6CD4",
+      "at": "2026-12-14T14:19:17.513Z"
+    },
+    "pay_service tab.explain": {
+      "hash": "7DD728399D5322852EFCCF2C772108A9D3EB7D4E5EACAC1F08E105B89264490F",
+      "height": 5844704,
+      "signer": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+      "gas_simulated": 394052,
+      "gas_wanted": 512268,
+      "gas_used": 332324,
+      "fee_umec": "10246",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/7DD728399D5322852EFCCF2C772108A9D3EB7D4E5EACAC1F08E105B89264490F",
+      "at": "2026-12-14T14:19:27.947Z"
+    }
+  },
+  "pending": {},
+  "contracts": {
+    "book": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+    "bond": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+    "registry": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+    "vault": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd"
+  },
+  "people": {
+    "owner_a": {
+      "did": "2612138641529",
+      "main": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "agent": "me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n"
+    },
+    "services_key": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+    "lender": {
+      "role": "payee-5",
+      "address": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze"
+    }
+  },
+  "deposit_umec": "25000000",
+  "updated_at": "2026-12-14T14:21:18.167Z",
+  "params": {
+    "advance_bps": 8000,
+    "discount_bps": 150,
+    "bond_cover_bps": 9500,
+    "did_cap_bps": 500,
+    "treasury_share_bps": 1000,
+    "write_down_windows": 3,
+    "min_hold_secs": 300
+  },
+  "snapshots": {
+    "before": {
+      "at": 1797257601,
+      "height": 5844631,
+      "pool": {
+        "denom": "umec",
+        "idle": "0",
+        "advanced": "0",
+        "clawback": "0",
+        "total_assets": "0",
+        "total_shares": "0",
+        "queued_shares": "0",
+        "queue_cash": "0",
+        "recovery_cash": "0",
+        "payable": "0",
+        "income": "0",
+        "losses": "0",
+        "share_price": "1"
+      },
+      "price_points": [],
+      "lender": {
+        "address": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+        "shares": "0",
+        "queued": "0",
+        "claimable": "0",
+        "value": "0",
+        "entries": []
+      },
+      "services": {
+        "tab.explain": {
+          "service_id": "tab.explain",
+          "advanced": "0",
+          "holdback": "0",
+          "clawback": "0",
+          "payable": "0",
+          "required_bond": "0",
+          "free_bond": "5000000"
+        },
+        "tab.watch": {
+          "service_id": "tab.watch",
+          "advanced": "0",
+          "holdback": "0",
+          "clawback": "0",
+          "payable": "0",
+          "required_bond": "0",
+          "free_bond": "5000000"
+        }
+      }
+    },
+    "after the advances": {
+      "at": 1797257782,
+      "height": 5844668,
+      "pool": {
+        "denom": "umec",
+        "idle": "23822500",
+        "advanced": "1177500",
+        "clawback": "0",
+        "total_assets": "25000000",
+        "total_shares": "25000000",
+        "queued_shares": "0",
+        "queue_cash": "0",
+        "recovery_cash": "0",
+        "payable": "0",
+        "income": "0",
+        "losses": "0",
+        "share_price": "1"
+      },
+      "price_points": [],
+      "lender": {
+        "address": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+        "shares": "24999000",
+        "queued": "0",
+        "claimable": "0",
+        "value": "24999000",
+        "entries": []
+      },
+      "services": {
+        "tab.explain": {
+          "service_id": "tab.explain",
+          "advanced": "785000",
+          "holdback": "200000",
+          "clawback": "0",
+          "payable": "0",
+          "required_bond": "826316",
+          "free_bond": "5000000"
+        },
+        "tab.watch": {
+          "service_id": "tab.watch",
+          "advanced": "392500",
+          "holdback": "100000",
+          "clawback": "0",
+          "payable": "0",
+          "required_bond": "413158",
+          "free_bond": "5000000"
+        }
+      }
+    },
+    "after the dispute": {
+      "at": 1797257797,
+      "height": 5844671,
+      "pool": {
+        "denom": "umec",
+        "idle": "24215000",
+        "advanced": "785000",
+        "clawback": "0",
+        "total_assets": "25000000",
+        "total_shares": "25000000",
+        "queued_shares": "0",
+        "queue_cash": "0",
+        "recovery_cash": "0",
+        "payable": "0",
+        "income": "0",
+        "losses": "0",
+        "share_price": "1"
+      },
+      "price_points": [],
+      "lender": {
+        "address": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+        "shares": "24999000",
+        "queued": "0",
+        "claimable": "0",
+        "value": "24999000",
+        "entries": []
+      },
+      "services": {
+        "tab.explain": {
+          "service_id": "tab.explain",
+          "advanced": "785000",
+          "holdback": "200000",
+          "clawback": "0",
+          "payable": "0",
+          "required_bond": "826316",
+          "free_bond": "5000000"
+        },
+        "tab.watch": {
+          "service_id": "tab.watch",
+          "advanced": "0",
+          "holdback": "0",
+          "clawback": "0",
+          "payable": "0",
+          "required_bond": "0",
+          "free_bond": "4607500"
+        }
+      }
+    },
+    "after the redemption request": {
+      "at": 1797257925,
+      "height": 5844697,
+      "pool": {
+        "denom": "umec",
+        "idle": "0",
+        "advanced": "785000",
+        "clawback": "0",
+        "total_assets": "785000",
+        "total_shares": "785000",
+        "queued_shares": "784000",
+        "queue_cash": "0",
+        "recovery_cash": "0",
+        "payable": "0",
+        "income": "0",
+        "losses": "0",
+        "share_price": "1"
+      },
+      "price_points": [],
+      "lender": {
+        "address": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+        "shares": "0",
+        "queued": "784000",
+        "claimable": "0",
+        "value": "784000",
+        "entries": [
+          {
+            "batch": 1,
+            "shares": "24999000",
+            "queued": "784000",
+            "withdrawn": "24215000",
+            "claimable": "0"
+          }
+        ]
+      },
+      "services": {
+        "tab.explain": {
+          "service_id": "tab.explain",
+          "advanced": "785000",
+          "holdback": "200000",
+          "clawback": "0",
+          "payable": "0",
+          "required_bond": "826316",
+          "free_bond": "5000000"
+        },
+        "tab.watch": {
+          "service_id": "tab.watch",
+          "advanced": "0",
+          "holdback": "0",
+          "clawback": "0",
+          "payable": "0",
+          "required_bond": "0",
+          "free_bond": "4607500"
+        }
+      }
+    },
+    "after the settlement": {
+      "at": 1797257935,
+      "height": 5844699,
+      "pool": {
+        "denom": "umec",
+        "idle": "1018",
+        "advanced": "0",
+        "clawback": "0",
+        "total_assets": "1018",
+        "total_shares": "1000",
+        "queued_shares": "0",
+        "queue_cash": "797482",
+        "recovery_cash": "0",
+        "payable": "200000",
+        "income": "13500",
+        "losses": "0",
+        "share_price": "1.018"
+      },
+      "price_points": [
+        {
+          "index": 0,
+          "at": 1797257935,
+          "height": 5844699,
+          "total_assets": "798500",
+          "total_shares": "785000",
+          "share_price": "1.017197452229299363"
+        }
+      ],
+      "lender": {
+        "address": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+        "shares": "0",
+        "queued": "0",
+        "claimable": "797482",
+        "value": "0",
+        "entries": [
+          {
+            "batch": 1,
+            "shares": "24999000",
+            "queued": "0",
+            "withdrawn": "24215000",
+            "claimable": "797482"
+          }
+        ]
+      },
+      "services": {
+        "tab.explain": {
+          "service_id": "tab.explain",
+          "advanced": "0",
+          "holdback": "0",
+          "clawback": "0",
+          "payable": "200000",
+          "required_bond": "0",
+          "free_bond": "5000000"
+        },
+        "tab.watch": {
+          "service_id": "tab.watch",
+          "advanced": "0",
+          "holdback": "0",
+          "clawback": "0",
+          "payable": "0",
+          "required_bond": "0",
+          "free_bond": "4607500"
+        }
+      }
+    },
+    "after": {
+      "at": 1797257959,
+      "height": 5844704,
+      "pool": {
+        "denom": "umec",
+        "idle": "1018",
+        "advanced": "0",
+        "clawback": "0",
+        "total_assets": "1018",
+        "total_shares": "1000",
+        "queued_shares": "0",
+        "queue_cash": "0",
+        "recovery_cash": "0",
+        "payable": "0",
+        "income": "13500",
+        "losses": "0",
+        "share_price": "1.018"
+      },
+      "price_points": [
+        {
+          "index": 0,
+          "at": 1797257935,
+          "height": 5844699,
+          "total_assets": "798500",
+          "total_shares": "785000",
+          "share_price": "1.017197452229299363"
+        }
+      ],
+      "lender": {
+        "address": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+        "shares": "0",
+        "queued": "0",
+        "claimable": "0",
+        "value": "0",
+        "entries": []
+      },
+      "services": {
+        "tab.explain": {
+          "service_id": "tab.explain",
+          "advanced": "0",
+          "holdback": "0",
+          "clawback": "0",
+          "payable": "0",
+          "required_bond": "0",
+          "free_bond": "5000000"
+        },
+        "tab.watch": {
+          "service_id": "tab.watch",
+          "advanced": "0",
+          "holdback": "0",
+          "clawback": "0",
+          "payable": "0",
+          "required_bond": "0",
+          "free_bond": "4607500"
+        }
+      }
+    }
+  },
+  "deposited": {
+    "_contract_address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+    "lender": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+    "amount": "25000000",
+    "shares": "24999000",
+    "total_assets": "25000000",
+    "total_shares": "25000000",
+    "at": 1797257610
+  },
+  "deliveries": {
+    "tab.explain": {
+      "seq": 3,
+      "amount": "1000000"
+    },
+    "tab.watch": {
+      "seq": 4,
+      "amount": "500000"
+    }
+  },
+  "advances": {
+    "tab.explain": {
+      "_contract_address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+      "did": "2612138641529",
+      "service_id": "tab.explain",
+      "from_seq": "3",
+      "through_seq": "3",
+      "face": "1000000",
+      "advance": "800000",
+      "discount": "15000",
+      "paid": "785000",
+      "holdback": "200000"
+    },
+    "tab.watch": {
+      "_contract_address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+      "did": "2612138641529",
+      "service_id": "tab.watch",
+      "from_seq": "4",
+      "through_seq": "4",
+      "face": "500000",
+      "advance": "400000",
+      "discount": "7500",
+      "paid": "392500",
+      "holdback": "100000"
+    }
+  },
+  "dispute_loss": {
+    "loss": {
+      "_contract_address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+      "cause": "dispute",
+      "did": "2612138641529",
+      "face": "500000",
+      "from_bond": "392500",
+      "from_holdback": "0",
+      "loss": "392500",
+      "seq": "4",
+      "service_id": "tab.watch",
+      "uncovered": "0",
+      "write_down_id": "none"
+    },
+    "bond_taken": {
+      "_contract_address": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+      "amount": "392500",
+      "denom": "umec",
+      "free": "4607500",
+      "pending": "0",
+      "service_id": "tab.watch",
+      "to": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd"
+    }
+  },
+  "redeem_shares": "24999000",
+  "redeem": {
+    "requested": {
+      "_contract_address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+      "lender": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+      "shares": "24999000",
+      "batch": "1"
+    },
+    "filled_at_once": {
+      "_contract_address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+      "batches": "1",
+      "shares": "24215000",
+      "cash": "24215000",
+      "queued": "784000",
+      "idle": "0"
+    }
+  },
+  "settle_due": "1000000",
+  "settlement": {
+    "collected": {
+      "_contract_address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+      "amount": "1000000",
+      "clawback": "0",
+      "did": "2612138641529",
+      "fee": "1500",
+      "holdback": "200000",
+      "income": "13500",
+      "principal": "785000",
+      "seq": "3",
+      "service_id": "tab.explain",
+      "source": "settlement",
+      "to_lenders": "0",
+      "to_service": "200000"
+    },
+    "queue_filled": {
+      "_contract_address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+      "batches": "1",
+      "cash": "797482",
+      "idle": "1018",
+      "queued": "0",
+      "shares": "784000"
+    },
+    "settled": {
+      "_contract_address": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+      "did": "2612138641529",
+      "service_id": "tab.explain",
+      "denom": "umec",
+      "from_seq": "3",
+      "through_seq": "3",
+      "due": "1000000",
+      "to_service": "0",
+      "fee": "0",
+      "to_vault": "1000000",
+      "to_prepaid": "0",
+      "on_time": "true",
+      "payer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame"
+    }
+  },
+  "withdrawn": {
+    "_contract_address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+    "lender": "me1fwvjvdcxkp475hre3uhs74l6j4uux86a4su9ze",
+    "amount": "797482"
+  },
+  "service_paid": {
+    "_contract_address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+    "service_id": "tab.explain",
+    "amount": "200000",
+    "to": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0"
+  },
+  "outcome": {
+    "lender_deposited": "25000000",
+    "lender_paid_at_request": "24215000",
+    "lender_withdrew_after_settlement": "797482",
+    "lender_gain_umec": "12482",
+    "queued_at_request_shares": "784000",
+    "realised_income_umec": "13500",
+    "losses_to_lenders_umec": "0",
+    "dispute_loss_from_bond_umec": "392500",
+    "holdback_paid_to_service_umec": "200000",
+    "share_price_points": [
+      {
+        "at": 1797257935,
+        "height": 5844699,
+        "share_price": "1.017197452229299363"
+      }
+    ]
+  },
+  "live_checks": {
+    "indexer": "apps/indexer from height 5844237 with TAB_VAULT_ADDRESS: every event of the run decoded and projected (eventsNotApplied 0); /keeper/vault-services named tab.explain and tab.watch, /keeper/vault-refunds and /keeper/vault-hooks were empty (the loss was booked at once and no hook failed).",
+    "keeper": "apps/keeper --once with TAB_VAULT_ADDRESS and TAB_BOND_ADDRESS at height 5844738, judging only: no error and no vault action due (holdback already paid, queue empty, nothing financed outstanding)."
+  }
+}
