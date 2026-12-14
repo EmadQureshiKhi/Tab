@@ -1,0 +1,101 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "what": "Tab transactions signed in the real Keplr browser extension with an EVM-style ME address, through the web app's own connect flow, sign sheet and tracker",
+  "extension": {
+    "name": "Keplr",
+    "id": "dmkamcknogkgcdfhhbddcghachkejeap",
+    "version": "0.13.53",
+    "source": "Chrome Web Store item through Google's update service (clients2.google.com/service/update2/crx)",
+    "crx_sha256": "f8668c23905842aecf2a0b199beffa5dcc27bd8c63c8131471eef0a293c156f5",
+    "browser": "Chromium 160.0.8195.19 (Playwright build 1259), headless, fresh profile"
+  },
+  "wallet": {
+    "made_in": "Keplr: Create a new wallet, new 12-word recovery phrase, default path",
+    "chain_setup": "suggested by the app: bip44 coinType 118, features cosmwasm, eth-address-gen, eth-key-sign",
+    "keplr_address": "me1x8c3v079chup80n4a8vyjr9gkkgvf999wty88p",
+    "keplr_get_key_algo": "ethsecp256k1",
+    "offline_signer_algo": "secp256k1 (Keplr's offline signer reports this for every key; the app now takes the type from getKey)",
+    "computed_from_phrase": {
+      "evm_style_118": "me1x8c3v079chup80n4a8vyjr9gkkgvf999wty88p",
+      "standard_118": "me1wd6gm8h6tf0nxvvh0ppa23n7z0vgp37yfj32nc"
+    },
+    "me_id": "none"
+  },
+  "txs": {
+    "fund the Keplr test wallet": {
+      "hash": "5C879E4BC10B3B90E28C67D943A0D2549892A2AA980296F79CD6D510EB591F98",
+      "height": 5840222,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 191337,
+      "gas_wanted": 248739,
+      "gas_used": 119591,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/5C879E4BC10B3B90E28C67D943A0D2549892A2AA980296F79CD6D510EB591F98",
+      "at": "2026-12-14T08:12:07.531Z",
+      "to": "me1x8c3v079chup80n4a8vyjr9gkkgvf999wty88p",
+      "amount_umec": "2000000"
+    },
+    "add 0.001 MEC to the Bond of tab.demo.a, signed in Keplr": {
+      "hash": "9D7DA8015D4D60015CDF3309EE69FEF7872F0527FAA67470FC4242669F2AFB56",
+      "height": 5840347,
+      "signer": "me1x8c3v079chup80n4a8vyjr9gkkgvf999wty88p",
+      "code": 0,
+      "signer_key_type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+      "signer_pubkey": "AxXOV9Vhizl2QpueufgdUCnb0+umB44BnhDUyT8Yn254",
+      "gas_wanted": 462122,
+      "gas_used": 291140,
+      "fee_umec": "10000",
+      "events": [
+        {
+          "type": "wasm",
+          "attributes": {
+            "_contract_address": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+            "action": "deposit"
+          }
+        },
+        {
+          "type": "wasm-tab_bond_deposited",
+          "attributes": {
+            "_contract_address": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+            "service_id": "tab.demo.a",
+            "denom": "umec",
+            "amount": "100000",
+            "from": "me1x8c3v079chup80n4a8vyjr9gkkgvf999wty88p",
+            "free": "15100000"
+          }
+        }
+      ],
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9D7DA8015D4D60015CDF3309EE69FEF7872F0527FAA67470FC4242669F2AFB56",
+      "at": "2026-12-14T08:22:16Z",
+      "path": "app /services/tab.demo.a, Review deposit, sign sheet, Keplr's Confirm Transaction popup (Approve), tracker final"
+    },
+    "probe whoami (Test this wallet), signed in Keplr": {
+      "hash": "AF4408BACB3D678CD990F2724E21CD0A11AFC103B7B11F7590D9F3E6E2E31A71",
+      "height": 5840355,
+      "signer": "me1x8c3v079chup80n4a8vyjr9gkkgvf999wty88p",
+      "code": 0,
+      "signer_key_type": "/ethermint.crypto.v1.ethsecp256k1.PubKey",
+      "signer_pubkey": "AxXOV9Vhizl2QpueufgdUCnb0+umB44BnhDUyT8Yn254",
+      "gas_wanted": 326234,
+      "gas_used": 186566,
+      "fee_umec": "10000",
+      "events": [
+        {
+          "type": "wasm",
+          "attributes": {
+            "_contract_address": "me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z",
+            "action": "whoami",
+            "address": "me1x8c3v079chup80n4a8vyjr9gkkgvf999wty88p",
+            "found": "false",
+            "tier": "0"
+          }
+        }
+      ],
+      "link": "https://www.explorer-testnet.me/en-US/transactions/AF4408BACB3D678CD990F2724E21CD0A11AFC103B7B11F7590D9F3E6E2E31A71",
+      "at": "2026-12-14T08:22:55Z",
+      "path": "app /connect, Sign a test transaction, sign sheet, Keplr's Confirm Transaction popup (Approve), tracker final"
+    }
+  },
+  "updated_at": "2026-12-14T08:24:07.022Z"
+}
