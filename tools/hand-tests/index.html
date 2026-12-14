@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Tab hand tests</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23155eef'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+<script nomodule>window.__handTestsNoModule = true;</script>
+<script>
+  // Shown only when the page script cannot start here (for example, a browser too old for JavaScript modules).
+  setTimeout(function () {
+    if (window.__handTestsStarted) return;
+    var box = document.getElementById('env-summary');
+    if (box) {
+      box.className = 'summary bad';
+      box.textContent = 'This page could not start in this browser' + (window.__handTestsNoModule ? ' (no JavaScript module support)' : '') + '. Please note this, with the browser name: ' + navigator.userAgent;
+    }
+  }, 4000);
+</script>
+</head>
+<body>
+<div id="fake-banner" class="fake-banner" hidden></div>
+
+<header class="top">
+  <h1>Tab hand tests</h1>
+  <p class="lede">A test page for four checks done by hand.</p>
+  <p class="warn-line"><strong>This page never asks for a recovery phrase or a private key.</strong> If anything asks you for one, stop and tell the team.</p>
+  <nav class="jump" aria-label="Sections">
+    <a href="#t1">Test 1</a>
+    <a href="#t2">Test 2</a>
+    <a href="#t34">Tests 3 and 4</a>
+    <a href="#track">Track a tx</a>
+    <a href="#log">Log</a>
+  </nav>
+</header>
+
+<main>
+  <section class="card" aria-labelledby="setup-h">
+    <h2 id="setup-h">What this link is set to</h2>
+    <p class="hint">These come from the link itself. To change them, ask for a new link.</p>
+    <dl class="kv">
+      <dt>Network</dt><dd id="cfg-network">-</dd>
+      <dt>Contract</dt><dd id="cfg-contract" class="mono">-</dd>
+      <dt>Message</dt><dd><pre id="cfg-msg" class="mono pre">-</pre></dd>
+      <dt>Funds</dt><dd>None. This page always sends zero funds.</dd>
+      <dt>Callback wait</dt><dd id="cfg-timeout">-</dd>
+    </dl>
+    <p id="cfg-problems" class="bad" hidden></p>
+  </section>
+
+  <section class="card" aria-labelledby="env-h">
+    <h2 id="env-h">What this page found</h2>
+    <p id="env-summary" class="summary">Looking...</p>
+    <ol id="env-list" class="checks"></ol>
+    <p class="hint">Checked in this order: the five ME Pass container channels (1 to 5), then the Meta Earth Wallet extension, then Keplr.</p>
+    <p class="hint small" id="env-ua"></p>
+    <button type="button" id="btn-redetect" class="secondary">Check again</button>
+  </section>
+
+  <section class="card" id="t1" aria-labelledby="t1-h">
+    <h2 id="t1-h"><span class="tag">Test 1</span> Keplr address check</h2>
+    <p>Adds ME to Keplr and shows the address the wallet gives back. You compare it by eye with the address ME Pass shows.</p>
+    <p class="hint">The recovery phrase goes only into the wallet's own window on your own device. Never into this page, a chat or a photo.</p>
+
+    <fieldset class="group">
+      <legend>Address style</legend>
+      <label class="choice"><input type="radio" name="addr-style" value="standard" checked> Standard (secp256k1)</label>
+      <label class="choice"><input type="radio" name="addr-style" value="evm"> EVM-style (eth_secp256k1)</label>
+    </fieldset>
+    <fieldset class="group">
+      <legend>Derivation path coin type</legend>
+      <label class="choice"><input type="radio" name="coin-type" value="118" checked> 118 (m/44'/118'/0'/0/0)</label>
+      <label class="choice"><input type="radio" name="coin-type" value="60"> 60 (m/44'/60'/0'/0/0)</label>
+    </fieldset>
+    <fieldset class="group">
+      <legend>Network to add</legend>
+      <label class="choice"><input type="radio" name="suggest-net" value="testnet" checked> Testnet (enough for this test: the address is the same on both)</label>
+      <label class="choice"><input type="radio" name="suggest-net" value="mainnet"> Mainnet (optional: note whether the wallet accepts it)</label>
+    </fieldset>
+
+    <label class="field">
+      <span>Address ME Pass shows (optional, public)</span>
+      <input id="t1-expected" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="me1...">
+    </label>
+
+    <div class="row">
+      <button type="button" id="btn-keplr">Add to Keplr and show address</button>
+    </div>
+    <div id="t1-result" class="result" hidden></div>
+
+    <details class="sub">
+      <summary>Look up an address's key type</summary>
+      <p class="hint">An account shows its key type only after it has signed at least one transaction.</p>
+      <label class="field">
+        <span>Address (public)</span>
+        <input id="kt-address" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="me1...">
+      </label>
+      <div class="row">
+        <button type="button" id="btn-kt-testnet" class="secondary">Check on testnet here</button>
+        <button type="button" id="btn-kt-mainnet" class="secondary">Show the mainnet link</button>
+      </div>
+      <div id="kt-result" class="result" hidden></div>
+    </details>
+  </section>
+
+  <section class="card" id="t2" aria-labelledby="t2-h">
+    <h2 id="t2-h"><span class="tag">Test 2</span> Meta Earth Wallet extension</h2>
+    <p id="mw-status" class="summary">-</p>
+    <p class="hint">The extension picks the network and the fee itself. Switch it to Meta Earth Testnet before you send.</p>
+    <div class="row">
+      <button type="button" id="btn-mw-connect">Connect</button>
+    </div>
+    <div id="mw-addresses" class="result" hidden></div>
+
+    <details class="sub" id="mw-extra-box">
+      <summary>Extra request fields (only for the fee granter try)</summary>
+      <p class="hint">Leave empty for the first send. For the second send, put a JSON object here, for example a fee granter address. These fields are not documented; the wallet may ignore them.</p>
+      <label class="field">
+        <span>Extra fields, JSON object</span>
+        <textarea id="mw-extra" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder='{"feeGranter":"me1..."}'></textarea>
+      </label>
+      <div class="row">
+        <button type="button" id="btn-mw-allowances" class="secondary">Show fee allowances for the chosen address (testnet)</button>
+      </div>
+      <div id="mw-allowances" class="result" hidden></div>
+    </details>
+
+    <div class="confirm">
+      <p class="confirm-h">You are about to ask the wallet for</p>
+      <p>One <span class="mono">ContractExecution</span> on <span id="mw-contract" class="mono">-</span> with the message shown at the top and zero funds.</p>
+    </div>
+    <div class="row">
+      <button type="button" id="btn-mw-send">Send one ContractExecution</button>
+    </div>
+    <div id="mw-result" class="result" hidden></div>
+  </section>
+
+  <section class="card" id="t34" aria-labelledby="t34-h">
+    <h2 id="t34-h"><span class="tag">Tests 3 and 4</span> ME Pass bridge</h2>
+    <p id="mp-status" class="summary">-</p>
+    <p class="hint">Works only when this page is opened inside ME Pass. ME Pass picks the network itself.</p>
+
+    <h3>Test 3: who is signed in</h3>
+    <div class="row">
+      <button type="button" id="btn-mp-user">Ask ME Pass: getUserInfo</button>
+    </div>
+    <div id="mp-user-result" class="result" hidden></div>
+
+    <h3>Test 4: one signature</h3>
+    <label class="field">
+      <span>feePayer (optional, leave empty for the first try)</span>
+      <input id="mp-feepayer" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="me1...">
+    </label>
+    <div class="confirm">
+      <p class="confirm-h">You are about to ask ME Pass for</p>
+      <p>One <span class="mono">sendAuthSign</span> of type <span class="mono">MsgExecuteContract</span> on <span id="mp-contract" class="mono">-</span> with the message shown at the top and zero funds.</p>
+    </div>
+    <div class="row">
+      <button type="button" id="btn-mp-sign">Send one sendAuthSign</button>
+    </div>
+    <div id="mp-sign-result" class="result" hidden></div>
+    <div id="mp-pending" class="pending" hidden></div>
+  </section>
+
+  <section class="card" id="track" aria-labelledby="track-h">
+    <h2 id="track-h">Track a transaction</h2>
+    <p class="hint">Filled in for you when a wallet returns a hash. You can also paste one.</p>
+    <label class="field">
+      <span>Transaction hash</span>
+      <input id="tx-hash" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="64 hex characters">
+    </label>
+    <fieldset class="group">
+      <legend>Network</legend>
+      <label class="choice"><input type="radio" name="track-net" value="testnet"> Testnet</label>
+      <label class="choice"><input type="radio" name="track-net" value="mainnet"> Mainnet</label>
+    </fieldset>
+    <div class="row">
+      <button type="button" id="btn-track" class="secondary">Track</button>
+    </div>
+    <div id="tx-result" class="result" hidden></div>
+  </section>
+
+  <section class="card" id="log" aria-labelledby="log-h">
+    <h2 id="log-h">Log</h2>
+    <p class="hint">Every request and every raw answer, word for word. The only change: a session <span class="mono">token</span> is replaced by its length. Copy it into the results template.</p>
+    <textarea id="log-box" class="logbox mono" readonly rows="14" aria-label="Log"></textarea>
+    <div class="row">
+      <button type="button" id="btn-copy">Copy log</button>
+      <button type="button" id="btn-select" class="secondary">Select all</button>
+      <button type="button" id="btn-clear" class="secondary">Clear log</button>
+    </div>
+    <p id="copy-note" class="hint" aria-live="polite"></p>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Reads only this page's own files and the public ME testnet REST endpoint. Mainnet is shown as links.</p>
+</footer>
+</body>
+</html>
