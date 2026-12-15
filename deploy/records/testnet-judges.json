@@ -1,0 +1,69 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "about": "The two judge wallets (EVM-style keys with verified test ME IDs): their funding from the deployer and a whoami each signs on the probe. Their phrases are never in the repository.",
+  "wallets": {
+    "judge-1": {
+      "address": "me1rxtnxuz4lcg6cgksv9j9nta6fvv6yphmdh654n",
+      "key_style": "ethsecp256k1 (EVM-style), m/44'/118'/0'/0/0",
+      "did": "2612152709518",
+      "status": "DID_STATUS_ACTIVE",
+      "kyc_level": "KYC_LEVEL_TWO",
+      "region": "me_earth"
+    },
+    "judge-2": {
+      "address": "me1esx8dqyznysgru6rc5as9hcgvyd6dc2yyqpa2q",
+      "key_style": "ethsecp256k1 (EVM-style), m/44'/118'/0'/0/0",
+      "did": "2612154138459",
+      "status": "DID_STATUS_ACTIVE",
+      "kyc_level": "KYC_LEVEL_TWO",
+      "region": "me_earth"
+    }
+  },
+  "txs": {
+    "fund judge-1": {
+      "hash": "66E0212FE4CC8C686CDDDA82FF6C54AFAE2091A4DE57D39EE3217144E60ACDAA",
+      "height": 5858831,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_wanted": 233743,
+      "gas_used": 107886,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/66E0212FE4CC8C686CDDDA82FF6C54AFAE2091A4DE57D39EE3217144E60ACDAA",
+      "at": "2026-12-15T09:37:31.559Z",
+      "amount_umec": "30000000"
+    },
+    "whoami judge-1": {
+      "hash": "C4D447DA336238DF19A5FF5FA9B6CF7D36258DC332AC31D8A83B4612862A1A0B",
+      "height": 5858832,
+      "signer": "me1rxtnxuz4lcg6cgksv9j9nta6fvv6yphmdh654n",
+      "gas_wanted": 341819,
+      "gas_used": 200982,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/C4D447DA336238DF19A5FF5FA9B6CF7D36258DC332AC31D8A83B4612862A1A0B",
+      "at": "2026-12-15T09:37:37.948Z",
+      "contract": "me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z",
+      "proves": "the judge key signs (EVM-style) and the contract reads its ME ID inside the transaction"
+    },
+    "fund judge-2": {
+      "hash": "6DED5BD8293CF6A6B90D3379319BE540FB4F281564281D4D79DF7CAB595FE898",
+      "height": 5858833,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_wanted": 233743,
+      "gas_used": 107826,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/6DED5BD8293CF6A6B90D3379319BE540FB4F281564281D4D79DF7CAB595FE898",
+      "at": "2026-12-15T09:37:42.783Z",
+      "amount_umec": "30000000"
+    },
+    "whoami judge-2": {
+      "hash": "5F48E4F032399628AF981CC7DA3D914A53A5A1878BE1C5C1B4C0BF6B38C6774D",
+      "height": 5858834,
+      "signer": "me1esx8dqyznysgru6rc5as9hcgvyd6dc2yyqpa2q",
+      "gas_wanted": 341819,
+      "gas_used": 200982,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/5F48E4F032399628AF981CC7DA3D914A53A5A1878BE1C5C1B4C0BF6B38C6774D",
+      "at": "2026-12-15T09:37:46.173Z",
+      "contract": "me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z",
+      "proves": "the judge key signs (EVM-style) and the contract reads its ME ID inside the transaction"
+    }
+  },
+  "pending": {},
+  "updated_at": "2026-12-15T09:37:46.173Z"
+}
