@@ -10,6 +10,19 @@
 import type { DeploymentTable } from "./contract-kinds";
 
 export const DEPLOYMENTS: DeploymentTable = {
-  testnet: {},
-  mainnet: {},
+  testnet: {
+    "probe": "me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z",
+    "tab-bond": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+    "tab-book": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+    "tab-registry": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+    "tab-rounds": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+    "tab-vault": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+  },
+  mainnet: {
+    "probe": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
+    "tab-bond": "me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap",
+    "tab-book": "me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h",
+    "tab-registry": "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
+    "tab-rounds": "me1j2s09ukrw3fvxdqv566dr33gyusqqlrthjmlmmwk657szdkrsgpqvfky72",
+  },
 };
