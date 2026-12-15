@@ -1,0 +1,66 @@
+{
+  "network": "mainnet",
+  "at": "2026-12-13T08:54:01.518Z",
+  "endpoints": {
+    "rest": "http://118.175.0.247:11317",
+    "rpc": "http://118.175.0.247:16657"
+  },
+  "chain_id": "me-chain",
+  "chain_id_matches": true,
+  "app_version": "v2.0.19",
+  "cometbft": "0.37.5",
+  "latest_block": {
+    "height": 16531805,
+    "time": "2026-12-13T08:53:48.772883841Z"
+  },
+  "min_gas_price": "0.020000000000000000umec",
+  "fee_floor_umec": "10000",
+  "wasm_upload": {
+    "code_upload_access": {
+      "permission": "Everybody",
+      "addresses": []
+    },
+    "instantiate_default_permission": "Everybody",
+    "max_wasm_bytes": "not published over REST; wasmd 0.43's default is 819200",
+    "probe_bytes": 267038,
+    "probe_fits_default": true
+  },
+  "upgrade": {
+    "current_plan": null,
+    "v2_0_20_applied_at_height": null,
+    "upgrade_proposals_in_voting": [
+      {
+        "id": "9",
+        "title": "upgrade to v2.0.20",
+        "voting_end_time": "2026-12-13T23:59:59.012832649Z",
+        "plan": {
+          "name": "v2.0.20",
+          "time": "0001-01-01T00:00:00Z",
+          "height": "16559125",
+          "info": "",
+          "upgraded_client_state": null
+        }
+      }
+    ]
+  },
+  "deployer": {
+    "address": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+    "balance_umec": "0",
+    "account_exists": false
+  },
+  "estimate": {
+    "basis": "the probe's gas on testnet (deploy/records/testnet-probe.json) at mainnet's minimum gas price, with 30% headroom and the 10,000 umec floor",
+    "gas": {
+      "store": 10934431,
+      "instantiate": 195614,
+      "whoami": 165327
+    },
+    "fees_umec": {
+      "store": "284296",
+      "instantiate": "10000",
+      "whoami": "10000"
+    },
+    "total_fees_umec": "304296",
+    "enough_balance": false
+  }
+}

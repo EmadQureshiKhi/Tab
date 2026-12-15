@@ -1,0 +1,17 @@
+{
+  "network": "mainnet",
+  "chain_id": "me-chain",
+  "about": "A view of mainnet-contracts.json for one contract, written by the deploy scripts; transactions live there.",
+  "contract": "me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x",
+  "contract_link": "https://explorer.mec.me/en-US/accountDetails/me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x",
+  "code_id": 9,
+  "code_sha256": "1d6ca40f2918cb1ee0a1433cb6d1251beb263591353cd4de0f7013bbf8f2d128",
+  "code_built_from": "9ad3599ce3065a021258691bc5d7d0f083078a9b",
+  "artifact": "cw3_fixed_multisig.wasm",
+  "instantiated_code_id": 9,
+  "admin": null,
+  "creator": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+  "label": "tab-curation",
+  "instantiate_tx": "8C5A5938E6BFB308D5599F43437A5B0E4F8380305BE4513CA8D946CAC010220E",
+  "instantiate_height": 16562249
+}
