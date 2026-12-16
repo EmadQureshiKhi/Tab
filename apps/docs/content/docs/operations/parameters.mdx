@@ -1,0 +1,269 @@
+---
+title: "Parameters"
+description: "Every economic and timing value Tab deploys with, its bound, why it is what it is, and the simulation behind it."
+---
+
+Tab's credit, Bonds, windows, fees and vault run on numbers fixed when the contracts are instantiated.
+This page gives each value for mainnet and testnet, the bound the contracts enforce on it, the reason for it, and the simulation result that chose it.
+
+Most values cannot change after deployment: tab-book's terms and windows and the Bond notice are fixed at instantiation, so changing one needs a migration, which waits the 35-day migrate delay.
+Curation can change only the registry's timelock and maximum settlement window (behind the timelock) and the vault's rates and caps (`propose_params`, behind the timelock).
+That is why the simulation errs toward values that need no change.
+
+The Basis column says where each value comes from: **simulated** values were chosen from a trade-off the tables below measure, **rule** values follow from a stated rule (most from the reaction times assumed below), and **kept** values are the launch values, which nothing simulated argues against.
+
+## The values
+
+{/* parameters:begin */}
+
+| Parameter | Mainnet | Testnet | Bound | Basis | Why |
+| --- | --- | --- | --- | --- | --- |
+| Registry timelock | 2 d (1 h at launch) | 2 min | 1 s to 30 d | kept | Time for anyone to see a queued change and leave. One hour at launch so fixes landed quickly, then the launch's `harden` batch raised it to 48 hours. Curation can change it. |
+| Migrate delay | 35 d | 30 min | 1 s to 120 d, fixed at instantiation, never lowered | rule | Longer than every exit (table below), so whoever starts leaving when a migration is queued is out before it lands. |
+| Maximum settlement window | 3 d | 5 min | 1 s to 30 d; within the Bond notice | rule | A day of room above the 48 h window services register, for services whose payers pay less often; the Bond notice is sized to it. Curation can change it, keeping it within the notice. |
+| Settlement window services register | 2 d | 5 min | at least the book's minimum, at most the maximum | simulated | The shortest window where one skipped day of a person who pays by hand is not a default: about 0.2% of honest calls refused while delinquent, against about 2.4% at 24 h and 22% at 6 h, and almost no person's 512-record history wraps. The cost is a service waiting about 14 h to be paid instead of 9.5 h. If people who pay by hand look twice a day, 24 h refuses as few calls but wraps one person's history in six. |
+| Dispute window services register | 2 d | 4 min | above zero, at most the settlement window | kept | Equal to the settlement window: a person can dispute anything they have not yet had to pay. |
+| Book minimum settlement and dispute windows | 6 h and 6 h | 5 min and 4 min | dispute above zero and at most settlement | kept | No service can make a person delinquent, or close their dispute window, in less than six hours. |
+| Response, escalation and ruling windows | 36 h, 3 d, 4 d | 2 min, 2 min, 5 min | each above zero; together under the migrate delay | rule | The shortest windows in which 95% of services, owners and two of three stewards act, under the reaction times assumed below; silence favours the payer, so a window too short decides disputes by the clock. |
+| Bond withdrawal notice | 11.5 d | 14 min | at least the maximum settlement window; twice it plus a second under the migrate delay; at most 90 d | rule | The longest settlement window plus a whole dispute, so a Bond cannot leave ahead of a charge it stands behind. A vault proposal waits twice the notice plus a second (23 d) before it can be accepted. |
+| Tier 2 baseline and ceiling (USDT) | 0.5 and 10 USDT | - | baseline at most ceiling | simulated | The baseline stays near the price of a bought ID, since anyone with an ID can take it and leave. The ceiling is what a ring with four curated services takes per ID within two days, so it sits above what 90% of honest people reach in 60 days (about 6 USDT) and no higher: halving it from 20 refused no more honest calls. |
+| Tier 2 baseline and ceiling (MEC) | 0.05 and 1 MEC | 0.2 and 2 MEC | baseline at most ceiling | simulated | The USDT terms at one MEC for ten USDT, the ratio of the launch terms; a listed MEC price is the trigger to revisit them. Testnet keeps 0.2 and 2 MEC so a demonstration has room from its first call. |
+| Minimum contribution per counterparty | 10% of the baseline (default) | 10% of the baseline (default) | any amount | kept | Three counterparties must each carry real on-time volume before growth; dust cannot reach the threshold. |
+| Minimum Bond for a settlement to count | 2.5 USDT, 0.25 MEC | 0.01 MEC for a fresh deploy; the live book keeps the earlier rule (one base unit) since it was migrated from tab-book 0.4.0 | above zero, fixed at instantiation | rule | A quarter of the ceiling, the most one counterparty may give a person at the ceiling: a service bonded below it vouches for no one, and each counterparty adds at most its own Bond to growth anyway. Every honest service in the simulation holds at least twice it. Testnet keeps it small so the 0.05 MEC and 0.15 MEC testnet service Bonds count. |
+| Growth factor | 5000 bps | 5000 bps | at most 10000 | simulated | Half of aged on-time volume becomes credit: the median honest limit triples in 60 days. Doubling it nearly halves a ring's fees and time to the ceiling; halving it halves honest growth. |
+| Age ramp | 30 d | 30 min | a positive multiple of 30 s | simulated | A settlement counts a quarter on its day and fully after 30 days, so honest credit follows a month of history. Its length does not slow a ring, which farms at the first-day quarter weight within two days whatever the ramp; testnet runs it in 30 minutes. |
+| Protocol fee | 50 bps | 50 bps | at most 10000 | simulated | Small against a service's margin. Financed volume pays no fee (the vault's treasury share replaces it), so revenue is about 38 bps of settled volume; a ring pays about 4% of the credit it farms, so the fee is not the ring defence: curation and the Bond rules are. |
+| Claim max age | 5 min | 5 min | above zero | kept | A gateway's batch lands within minutes; an older claim is refused, not replayed. |
+| Dispute cap | 3000 bps, 16 open per tab | 2000 bps, 16 open per tab | at most 10000; 1 to 64 open | simulated | Disputes stay open for days, so their total against a person's unsettled charges builds up: at 20% the cap refused 6.7% of fair disputes against bad services, at 30% 3.5%, for about a tenth more frivolous disputes, which escrow makes worthless to the payer. |
+| Rounds payout chunk | 100 | 100 | above zero | kept | 100 outputs fit one multi_send well inside a block's gas (measured on testnet). |
+| Curation voting period | 4 d | 1 d | cw3 maximum voting period | rule | As long as the ruling window, so a ruling proposal never expires before the ruling could land. |
+| Vault advance and discount | 8000 bps and 150 bps | 8000 bps and 150 bps | advance minus discount at least 5000 | kept | A service gets 78.5% of face at once; the 20% holdback absorbs disputes before any Bond is touched. Not varied in the simulation: lenders earned about 3.5% over 90 days with no loss. |
+| Vault Bond cover | 9500 bps | 9500 bps | 1 to 10000 | kept | Advanced cash stays under the Bond that answers for it, so lenders lose only if a Bond left while the vault was silent; the simulation's lenders lost nothing by construction. |
+| Vault per-person cap | 500 bps | 500 bps | 1 to 10000 | kept | No one person holds more than 5% of the vault; it refused no advance in either simulation. |
+| Vault treasury share | 1000 bps | 1000 bps | at most 10000 | kept | A tenth of the discount; lenders keep 1.35% of each financed face. 3,333 bps would make financed volume pay the treasury the same 50 bps as the fee. |
+| Vault write-down | 5 settlement windows | 3 settlement windows | 1 to 30 | simulated | Five 48 h windows (10 days): no write-down was later paid, against 30% at three windows, so a late but honest payer does not cost a service its Bond, and a lender's cash is back well inside the migrate delay. |
+| Vault minimum hold | 2 d | 5 min | at most 30 d | kept | One settlement window, so a deposit cannot ride one settlement in and out. |
+
+{/* parameters:end */}
+
+The fixed constants of the credit rule are not parameters: the Bond cap (95% of the counterparties' free Bonds), each counterparty's growth capped at its own free Bond, the concentration cap (25% of the limit from one counterparty), three qualifying counterparties before any growth, the 30-step age ramp from a quarter to full weight, and the 512-record history.
+
+## The simulation
+
+`apps/sim` steps a population through tab-book's rules: metering against `min(cached limit, ceiling, 95% of the counterparties' free Bonds)` with the cache recomputed when a Bond it relied on falls, settlement records with `on_time`, `curated` and `bonded` (at least the minimum Bond), the limit cache refreshed at settlement and by the keeper, delinquency at `settle_by`, disputes with escrow, the dispute cap and silence favouring the payer, the protocol fee on the service's share, and a vault with advances, holdback, Bond cover and write-downs.
+Every limit is computed by the same function the indexer uses, `creditLimit` in `@tabai/chain`, which is held bit for bit to the contracts' `tab-limit` crate on 600 seeded random cases (`contracts/packages/tab-limit/golden/random.json`) besides the golden vectors.
+
+The population and reaction times below are assumptions, stated so they can be rechecked against real use:
+
+- **People.** 400 people at tier 2 join over the first 30 days: 45% run agents that settle on their own (a tab once it has used 40% to 85% of its window, and at once when the limit refuses a call, as the SDK's auto-settle does), 25% pay by hand once a day and skip 8% of days, 8% pay by hand and dispute, 12% pay late (they skip 45% of days), and 10% stop paying after 7 to 45 days, having first spent all the credit they have.
+  Each uses 2 to 6 of the honest services and spends from 0.02 to 2 USDT a day.
+- **Services.** Eleven honest services: four small (5 USDT Bond, one uncurated), four medium (50 USDT) and three large (500 USDT), at 0.002 to 0.01 USDT a call; two of them deliver badly one time in ten.
+- **Rings.** Three colluding groups, each controlling curated ring services (curation is assumed to have curated them, which is the attack's real cost) and eight or four tier-2 IDs.
+  They wash-trade with their own services, settling on time every hour, until the limit stops rising, then spend it all at two large honest services and never pay; one ring instead bills itself and draws vault advances.
+- **Reaction times.** Services answer a dispute within 15 minutes (25%), an hour (25%), 4 hours (18%), 12 hours (14%), a day (9%), up to 4 days for the rest; owners escalate within an hour (12%), 4 hours (18%), 12 hours (24%), a day (22%), up to 5 days; two of three stewards rule within 6 hours (8%), 12 hours (17%), a day (30%), 2 days (27%), 3 days (12%), up to 6 days.
+- **Vault.** Lenders deposit 1,000 USDT; the medium and large services ask for advances every six hours.
+
+Deliveries in one hour to one tab are recorded as one delivery, as the gateway batches them.
+The settlement and dispute windows follow directly from the payment habits and reaction times above, which are assumptions; they are the first values to recheck against real use, and they can change only by a migration.
+The tables below are means over the seeds named in them.
+
+{/* results:begin */}
+
+### The chosen mainnet set in USDT
+
+Seeds 1, 2, 3; 400 people over 90 days, hourly ticks; amounts in USDT.
+
+| Age of the person on Tab | Median limit | 90th percentile |
+| --- | --- | --- |
+| first call | 0.5 | 0.5 |
+| 1 d | 0.5 | 0.5 |
+| 7 d | 0.5 | 0.89 |
+| 14 d | 0.59 | 1.48 |
+| 30 d | 0.92 | 2.71 |
+| 60 d | 1.62 | 6.33 |
+
+| Metric | Result |
+| --- | --- |
+| Honest calls refused for the limit (after the agent settles and retries) | 3.27% |
+| Honest calls refused while delinquent (a missed window) | 0.19% |
+| Honest people with useful credit at their first call (one window of their spend fits) | 95.6% reach it; median wait 0.0 d |
+| Honest settlements that were late and earn nothing | 0.27% |
+| Honest people whose 512-record history wrapped | 1.2% |
+| Unpaid per defaulter | 1.27 |
+| Peak open charges at one honest service against its own Bond (a person's cap sums all their services' Bonds, so one service's charges can exceed its own) | 183% |
+| Protocol fee plus vault treasury share, in basis points of settled volume | 37.9 |
+| Disputes decided against the fair side because a party ran out of time | 1.6% |
+| Vault lenders' loss, basis points of cash advanced | 0.00 |
+| Vault lenders' realised income over the run, basis points of deposits | 348 |
+
+### Baseline and ceiling (USDT)
+
+| Baseline / ceiling | Honest refused (limit) | Median at 60 d | p90 at 60 d | Unpaid per defaulter | Ring of 4 services: taken per ID | Ring of 3: per ID |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.25 / 20 | 5.18% | 1 | 6.01 | 1.08 | 20 (0.86 fees) | 1 |
+| 0.5 / 5 | 3.27% | 1.62 | 5 | 1.15 | 5 (0.21 fees) | 2 |
+| 0.5 / 10 | 3.27% | 1.62 | 6.33 | 1.27 | 10 (0.42 fees) | 2 |
+| 0.5 / 20 | 3.27% | 1.62 | 6.33 | 1.39 | 20 (0.9 fees) | 2 |
+| 1 / 20 | 2.00% | 2.15 | 6.89 | 1.93 | 20 (0.84 fees) | 4 |
+
+### Growth factor and age ramp
+
+| Growth factor (bps) / ramp | Median at 30 d | p90 at 30 d | p90 at 60 d | Ring of 4: days to attack | Ring of 4: fees per ID |
+| --- | --- | --- | --- | --- | --- |
+| 2500 / 30 d | 0.71 | 1.88 | 3.45 | 2.2 | 0.76 |
+| 5000 / 14 d | 1.07 | 3.45 | 7.07 | 1.3 | 0.43 |
+| 5000 / 30 d | 0.92 | 2.71 | 6.33 | 1.3 | 0.42 |
+| 5000 / 60 d | 0.8 | 2.06 | 4.94 | 1.3 | 0.42 |
+| 10000 / 30 d | 1.34 | 4.78 | 10 | 0.8 | 0.23 |
+
+### Settlement window (the window services register)
+
+The windows follow from how often people who pay by hand look at their tabs (once a day here, skipping one day in twelve); the last row checks the 24-hour window with people who look twice a day.
+
+| Window | Honest calls refused while delinquent | Honest late settlements | History wrapped | Mean wait for a service to be paid | Vault write-downs later paid |
+| --- | --- | --- | --- | --- | --- |
+| 6 h | 22.46% | 14.60% | 35.4% | 4.8 h | 95% |
+| 12 h | 14.83% | 20.09% | 23.0% | 6.9 h | 90% |
+| 24 h | 2.36% | 2.53% | 6.5% | 9.5 h | 50% |
+| 48 h | 0.19% | 0.27% | 1.2% | 13.7 h | 0% |
+| 72 h | 0.01% | 0.02% | 0.8% | 17.1 h | 0% |
+| 24 h, hand payers look twice a day | 0.14% | 0.28% | 17.5% | 7.3 h | 0% |
+
+### Dispute cap
+
+| Cap | Fair disputes refused by the cap | Frivolous disputes opened (per run) | Decided against the fair side by the clock |
+| --- | --- | --- | --- |
+| 2000 bps | 6.7% | 1233 | 1.4% |
+| 3000 bps | 3.5% | 1351 | 1.6% |
+| 5000 bps | 1.2% | 1440 | 1.6% |
+
+### Dispute windows: who can act in time
+
+Share of each party able to act within the window, from the reaction times assumed below (exact, not sampled).
+
+| Window | Service answers (response) | Owner escalates (escalation) | Two stewards rule (ruling) |
+| --- | --- | --- | --- |
+| 12 h | 82.0% | 54.0% | 25.0% |
+| 24 h | 91.0% | 76.0% | 55.0% |
+| 36 h | 96.0% | 87.0% | 68.5% |
+| 48 h | 97.5% | 94.0% | 82.0% |
+| 72 h | 99.3% | 98.0% | 94.0% |
+| 96 h | 100.0% | 99.0% | 98.0% |
+
+### Protocol fee
+
+| Fee (bps) | Fee revenue (this population, 90 d) | Of settled volume (bps, vault volume pays none) | Ring of 4: fees per ID to reach the ceiling |
+| --- | --- | --- | --- |
+| 25 | 16.05 | 21.5 | 0.21 |
+| 50 | 28.31 | 37.9 | 0.42 |
+| 100 | 52.81 | 70.7 | 0.83 |
+
+### Vault
+
+| Write-down after | Write-downs later paid | Bond and holdback taken | Lenders' loss (bps of advanced) | Lenders' income (bps of deposits, 90 d) |
+| --- | --- | --- | --- | --- |
+| 3 windows | 30% | 112.98 | 0.00 | 348 |
+| 5 windows | 0% | 112.16 | 0.00 | 348 |
+| 7 windows | 0% | 112.16 | 0.00 | 348 |
+| 10 windows | 0% | 112.16 | 0.00 | 348 |
+
+A ring cashing out through advances on its own services drew 7.85 USDT per ID from the vault and lost 7.85 of its own Bond and holdback to it: the Bond cover keeps every advance under the Bond that answers for it.
+
+### A colluding ring against its Bond
+
+| Bond of each ring service | Taken per ID (4 services) | Ring's total Bond | Taken by 8 IDs / ring's Bond |
+| --- | --- | --- | --- |
+| 0.000001 | 0.5 | 0.000004 | 1,000,000 times |
+| 2.5 | 10 | 10 | 8.0 times |
+| 10 | 10 | 40 | 2.0 times |
+| 100 | 10 | 400 | 0.2 times |
+
+### The same population in MEC
+
+With MEC amounts at a tenth of the USDT ones (the ratio of the two denoms' terms), the chosen MEC terms (0.05 and 1 MEC) give a median limit at 60 days of 0.1617 MEC, 3.27% of honest calls refused for the limit, and 1 MEC taken per ring ID.
+
+### Exits against the migrate delay
+
+| Exit | Longest it takes | Under the migrate delay |
+| --- | --- | --- |
+| Bond withdrawal (request, then the notice) | 11.5 d | yes (35 d) |
+| Bond withdrawal while the vault does not answer (one more notice) | 23 d | yes (35 d) |
+| A dispute opened now: response, escalation and ruling | 8.5 d | yes (35 d) |
+| A delivery made now: its settlement window, then a dispute to the end | 11.5 d | yes (35 d) |
+| A round's pool, created now (approve by 21 d, pay by 7 d more) | 28 d | yes (35 d) |
+| A vault lender: the hold, then the cash of financed tabs (settled, or written down after its windows) | 20 d | yes (35 d) |
+
+### Testnet (demonstration values)
+
+| Age | Median limit (MEC) | 90th percentile |
+| --- | --- | --- |
+| first call | 0.2 | 0.2 |
+| 1 min | 0.2 | 0.2 |
+| 5 min | 0.2 | 0.2 |
+| 15 min | 0.2 | 0.2 |
+| 30 min | 0.2 | 0.2 |
+| 1 h | 0.2 | 0.3265 |
+
+Over a three-hour demonstration (40 people, ten-second ticks, the three demo services at 0.15 MEC Bonds each): 0.00% of honest calls refused for the limit, 0.00% while delinquent, disputes answered in time by 97% of services, 100% of owners and 100% of curation, the vault's 5% per-person cap refused 0 advances, and the Bond cap (0.4275 MEC) is the most a demo person reaches.
+
+| Exit | Longest it takes | Under the migrate delay |
+| --- | --- | --- |
+| Bond withdrawal (request, then the notice) | 14 min | yes (30 min) |
+| Bond withdrawal while the vault does not answer (one more notice) | 28 min | yes (30 min) |
+| A dispute opened now: response, escalation and ruling | 9 min | yes (30 min) |
+| A delivery made now: its settlement window, then a dispute to the end | 14 min | yes (30 min) |
+| A round's pool, created now (approve by 21 d, pay by 7 d more) | 28 d | no (30 min; not enforced by the contracts) |
+| A vault lender: the hold, then the cash of financed tabs (settled, or written down after its windows) | 25 min | yes (30 min) |
+
+{/* results:end */}
+
+## What the simulation says about the contracts
+
+These are findings about fixed rules, not values: the first was fixed in tab-book 0.5.0, and the others are rules working as designed.
+
+<Bounded title="A ring takes at most its own Bonds per ID" bound="Since tab-book 0.5.0 each counterparty adds at most its own free Bond to growth, and a settlement counts as bonded only at the minimum Bond.">
+Before 0.5.0 the Bond cap summed the free Bonds of all of a person's counterparties and a record counted as bonded when its service's free Bond was above zero, so a ring bonded with one base unit per service grew each ID to the ceiling on an honest service's Bond.
+Now a ring service bonded below the minimum vouches for no one, and one at or above it adds at most its own Bond to each ID's growth: the table above shows a dust-bonded ring taking only the baseline per ID.
+The contracts show it too: `a_ring_with_dust_bonds_never_grows_on_an_honest_services_bond` and `a_ring_grows_at_most_by_its_own_bonds_and_loses_it_when_they_leave` in `contracts/tests-integration/tests/collusion.rs`.
+What remains is the number of IDs: each ID of a ring with real Bonds may grow up to the ring's Bonds plus the baseline, and a plain default never touches the ring's Bond, so curation should still curate only services whose Bond is worth the ceiling times the IDs they could vouch for.
+The same sum is still why one service's open charges can exceed its own Bond: a person's cap counts the Bonds of all their counterparties.
+</Bounded>
+
+<Bounded title="Three counterparties cap growth at four times the baseline" bound="With exactly three qualifying counterparties the concentration rule gives at most 4 x baseline.">
+Each counterparty may give at most a quarter of the limit, so with three the fixed point is four times the baseline; an honest person who uses three services plateaus there, and a ring needs a fourth curated service to go further.
+This is the rule working as designed, and the reason the docs tell people that credit grows with a fourth service.
+</Bounded>
+
+<Bounded title="Short settlement windows wrap the 512-record history" bound="At 6-hour windows about a third of honest people wrapped their history within 90 days; at 48 hours almost none.">
+Each settlement of a tab writes one record, and the ring keeps the latest 512, so a person settling several tabs several times a day overwrites records before they reach full weight.
+The chosen 48-hour window avoids it; merging records of the same service within one ramp step is the rule change that would avoid it at shorter windows.
+</Bounded>
+
+<Bounded title="Financed volume pays no protocol fee" bound="With the vault financing most volume at the medium and large services, the fee is about 38 bps of settled volume, not 50.">
+The book charges the fee on the service's share only, and the vault pays the treasury a tenth of its 1.5% discount, 15 bps of financed face.
+A treasury share of 3,333 bps would make financed volume earn the same 50 bps, at a third of lenders' income; the vault's `propose_params` can change it without a migration.
+</Bounded>
+
+<Bounded title="A round may outlive the testnet migrate delay" bound="Bond exits and dispute windows are checked against the delay at instantiation; a round's 28-day maximum fits under mainnet's 35 days by the chosen values.">
+Since tab-bond 0.3.0 the bond refuses a notice whose slowest exit, a withdrawal while the vault does not answer (twice the notice plus a second), is not shorter than the registry's migrate delay; mainnet's 23 days sit inside 35.
+A rounds pool may still wait 28 days, under 35 on mainnet only because of these values; on testnet a round outlives the 30-minute delay by design.
+</Bounded>
+
+## Testnet
+
+The live testnet keeps its demonstration values: they let the life of a tab fit in a demonstration, and the simulation finds nothing in them wrong for that.
+No live testnet change is needed: the registry's timelock (120 s) and maximum settlement window (300 s) are the only values curation could change there, and both fit the demonstration.
+The testnet vault (code 169) runs with the mainnet rates and caps, except a 300-second hold (one testnet settlement window) and three write-down windows; in the simulated demonstration the 5% per-person cap refused no advance.
+
+## Run it again
+
+```bash
+pnpm --filter @tabai/sim build
+pnpm --filter @tabai/sim sim run mainnet-usdt --seed 1        # one run, every metric
+pnpm --filter @tabai/sim sim run testnet
+pnpm --filter @tabai/sim sim report --seeds 3 --write          # rewrites the tables on this page (several minutes)
+pnpm --filter @tabai/sim sim agree --seed 42                  # TypeScript limit against the Rust crate on new random cases (needs cargo)
+TAB_LIMIT_WRITE_GOLDEN=1 cargo +1.81.0 test -p tab-limit --test random   # in contracts/: regenerate the tracked cases
+```
+
+The values themselves live in `deploy/lib/params.mjs` (`TESTNET`, `TESTNET_VAULT` and `MAINNET`), which the deploy scripts and the simulation both read; the simulator's tests hold the table above to that file and every value to its contract bound.
