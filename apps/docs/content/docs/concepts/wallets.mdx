@@ -1,0 +1,55 @@
+---
+title: "Wallets and ME Pass"
+description: "How people and agents sign for Tab: ME Pass as a mini program, the Meta Earth Wallet extension, Keplr, and cosmjs keys."
+---
+
+Tab signs with four kinds of key, all through one signer adapter in the app (`apps/app/src/signer`) and one transaction pipeline in `@tabai/chain`.
+People use ME Pass, the Meta Earth Wallet extension or Keplr; agents, services and the keeper use cosmjs keys.
+`/connect` lists the signers the current browser has, in preference order: ME Pass inside its app, then the extension, then Keplr.
+
+## Both ME key styles
+
+Every Meta Earth wallet derives its key at `m/44'/118'/0'/0/index`.
+Older wallets use standard secp256k1 addresses; newer ones use EVM-style addresses (the last 20 bytes of the keccak hash of the key) and sign with `/ethermint.crypto.v1.ethsecp256k1.PubKey`.
+Tab's own `MeSigningClient` builds transactions for both styles, so the same app and SDK serve every ME wallet (`tools/hand-tests/RESULTS.md` holds the derivation findings).
+
+## ME Pass: Tab as a mini program
+
+Tab runs inside ME Pass as a mini program: the same web app, which finds the ME Pass host and adapts to it.
+
+- It opens in the light theme, keeps clear of the status bar and ME Pass's own capsule, and has an Exit control beside the capsule that closes the mini program (`closeMiniApp`).
+- Its menu holds Connect, Your ME ID, Test this wallet and the ME Pass check (`/mepass`), which runs one signing test and shows everything the bridge answered.
+- The footer names the network the app is on, and app-wide toasts report transactions, wallet answers, node and indexer state as they happen.
+- ME Pass signs on mainnet, where the person's ME ID lives; on testnet the app shows that mainnet ME ID and offers a switch to mainnet for anything ME Pass would sign.
+
+Signing goes through ME Pass's JSBridge.
+Tab asks for `sendAuthSign` with one `MsgExecuteContract`, and ME Pass 4.6.9 answers with the signed transaction (`body_bytes`, `auth_info_bytes` and `signatures`) without broadcasting it, under three method names.
+Tab takes the first answer, checks with `checkSignedExecute` that the body is exactly the call it asked for (type, sender, contract, funds and `msg` as parsed JSON) and that it is signed by that sender's key, then broadcasts it once on mainnet and tracks it to final; anything else is refused and nothing is sent.
+On mainnet Tab's owner and service owner signed the launch this way from their phones: registering the owner, adding an agent, the payout round's create, propose, seal and both approvals, three service registrations, settling every tab at once, a dispute, a USDT Bond and settlement, and a Bond withdrawal request.
+Before that, four `whoami` calls to the probe, three of them broadcast by the app itself, each read the signer's real ME ID inside the transaction ([Status](/status#on-chain)).
+
+ME Pass chooses its own fee and signs contract calls only, so it names no fee granter and makes no authz grant; for those, the app offers Keplr with the same address.
+
+## Meta Earth Wallet extension
+
+The official extension (3.5.10) signs contract calls: on testnet a wallet made in it connected and signed a contract call that landed with code 0 (`tools/hand-tests/RESULTS.md`).
+New extension wallets are EVM-style.
+The extension keeps only the transaction type, sender, contract, message, funds and memo of a request, so a fee granter is dropped and people there pay their own small fee.
+
+## Keplr
+
+The Keplr signer suggests ME Network with coin type 118 and the address style the person's ME Pass uses (`eth-address-gen` and `eth-key-sign` for EVM-style addresses), and signs through `MeSigningClient`.
+Keplr 0.13.53 has signed Tab transactions on testnet from an EVM-style address, a Bond deposit approved in Keplr's own popup (`deploy/records/testnet-keplr.json`), and a phrase made in the extension gives the same address in Keplr (`deploy/records/testnet-keplr-import.json`).
+Tab names a fee granter with Keplr, so gas sponsorship is offered there, and Keplr signs the authz grant for [delegated settlement](/concepts/delegated-settlement).
+
+## cosmjs keys for agents and services
+
+An agent's key is its own standard secp256k1 key in a mode 600 file, created by `tab agent new` and never an owner's main key ([CLI](/agents/cli)).
+The gateway's operator, the keeper and the deploy tooling sign the same way, through `MeSigningClient`, and every transaction is simulated, broadcast once and then looked up by hash.
+
+## Judge wallets
+
+For judges, two ready testnet wallets each hold a verified test ME ID (KYC level 2) and test MEC, so every owner step can be tried without the faucet or an ME ID of one's own.
+Their recovery phrases are handed to judges with the submission, never kept in the repository, and they hold only testnet MEC, which has no value.
+Import one into Keplr or the Meta Earth Wallet extension, choose Testnet in the app's footer and connect with the EVM-style address the app suggests: judge 1 is `me1rxtnxuz4lcg6cgksv9j9nta6fvv6yphmdh654n` and judge 2 is `me1esx8dqyznysgru6rc5as9hcgvyd6dc2yyqpa2q`.
+The repository's judges' guide walks through every step from there.
