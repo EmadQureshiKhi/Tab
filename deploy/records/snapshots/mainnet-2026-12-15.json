@@ -1,0 +1,511 @@
+{
+  "about": "Read-only snapshot of every Tab contract the deploy records name on this network, all reads pinned to one block height; written by scripts/snapshot.mjs.",
+  "block_time": "2026-12-15T09:41:29.504502785Z",
+  "captured_at": "2026-12-15T09:42:16.910Z",
+  "chain_id": "me-chain",
+  "counts": {
+    "tab": {
+      "agents": 1,
+      "authorisations": 0,
+      "bond_ledgers": 0,
+      "bond_positions": 0,
+      "curation_proposals": 0,
+      "curation_voters": 3,
+      "curation_votes": 0,
+      "deliveries": 0,
+      "disputes": 0,
+      "history_records": 0,
+      "merkle_claims": 0,
+      "owners": 1,
+      "pending_changes": 0,
+      "round_lines": 0,
+      "rounds": 1,
+      "services": 0,
+      "tabs": 0,
+      "vault_hooks": 0
+    }
+  },
+  "deployments": {
+    "probe": {
+      "contracts": {
+        "tab-probe": {
+          "address": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
+          "admin": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+          "balances": [],
+          "code_id": 8,
+          "code_sha256": "1cd9535f8f8e9bbf3b92d6f8343623ac486409ef44a4297d6b8553a15dd54fa9",
+          "created_height": 16550534,
+          "creator": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+          "cw2": {
+            "contract": "tab-probe",
+            "version": "0.1.0"
+          },
+          "history": [
+            {
+              "code_id": 8,
+              "height": 16550534,
+              "operation": "CONTRACT_CODE_HISTORY_OPERATION_TYPE_INIT"
+            }
+          ],
+          "label": "tab-probe"
+        }
+      },
+      "sources": [
+        "mainnet-probe.json"
+      ]
+    },
+    "tab": {
+      "contracts": {
+        "curation": {
+          "address": "me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x",
+          "admin": null,
+          "balances": [],
+          "code_id": 9,
+          "code_sha256": "1d6ca40f2918cb1ee0a1433cb6d1251beb263591353cd4de0f7013bbf8f2d128",
+          "created_height": 16562249,
+          "creator": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+          "cw2": {
+            "contract": "crates.io:cw3-fixed-multisig",
+            "version": "1.1.2"
+          },
+          "history": [
+            {
+              "code_id": 9,
+              "height": 16562249,
+              "operation": "CONTRACT_CODE_HISTORY_OPERATION_TYPE_INIT"
+            }
+          ],
+          "label": "tab-curation",
+          "state": {
+            "proposals": {
+              "items": [],
+              "pages": 1
+            },
+            "threshold": {
+              "absolute_count": {
+                "total_weight": 3,
+                "weight": 2
+              }
+            },
+            "voters": {
+              "items": [
+                {
+                  "addr": "me1jxje7rwsuw33q3ycmcc5jmdnv6wgqtk9de9lxe",
+                  "weight": 1
+                },
+                {
+                  "addr": "me1xh4tucnxs8yvnqltkf44jcz5p4rdc3ljnep300",
+                  "weight": 1
+                },
+                {
+                  "addr": "me1yxtqwzenscv4j74l7rh4rj4gkz392p0wc95une",
+                  "weight": 1
+                }
+              ],
+              "pages": 2
+            }
+          }
+        },
+        "tab-bond": {
+          "address": "me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap",
+          "admin": "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
+          "balances": [],
+          "code_id": 12,
+          "code_sha256": "378f41d72bc7ea901857a1aecdea7b2e70a9625ca212254c5a90e5f14fa5e461",
+          "created_height": 16562252,
+          "creator": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+          "cw2": {
+            "contract": "tab-bond",
+            "version": "0.3.0"
+          },
+          "history": [
+            {
+              "code_id": 12,
+              "height": 16562252,
+              "operation": "CONTRACT_CODE_HISTORY_OPERATION_TYPE_INIT"
+            }
+          ],
+          "label": "tab-bond",
+          "state": {
+            "config": {
+              "notice_secs": 993600,
+              "proposed_removal": null,
+              "proposed_vault": null,
+              "registry": "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
+              "retiring": [],
+              "vault": null
+            },
+            "free": {},
+            "ledgers": {}
+          }
+        },
+        "tab-book": {
+          "address": "me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h",
+          "admin": "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
+          "balances": [],
+          "code_id": 13,
+          "code_sha256": "964d413c362a9a719afe208ad90a01b1febab7710b955935ca38fa8a83c0cf31",
+          "created_height": 16562253,
+          "creator": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+          "cw2": {
+            "contract": "tab-book",
+            "version": "0.5.0"
+          },
+          "history": [
+            {
+              "code_id": 13,
+              "height": 16562253,
+              "operation": "CONTRACT_CODE_HISTORY_OPERATION_TYPE_INIT"
+            }
+          ],
+          "label": "tab-book",
+          "state": {
+            "config": {
+              "bond": "me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap",
+              "claim_max_age_secs": 300,
+              "credit": [
+                {
+                  "denom": "umec",
+                  "min_bond": "25000000",
+                  "min_counterparty_contribution": null,
+                  "tier_two": {
+                    "baseline": "5000000",
+                    "ceiling": "100000000"
+                  }
+                },
+                {
+                  "denom": "uusdt",
+                  "min_bond": "2500000",
+                  "min_counterparty_contribution": null,
+                  "tier_two": {
+                    "baseline": "500000",
+                    "ceiling": "10000000"
+                  }
+                }
+              ],
+              "curation": "me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x",
+              "dispute_cap_bps": 3000,
+              "escalation_window_secs": 259200,
+              "growth_factor_bps": 5000,
+              "max_open_disputes": 16,
+              "min_dispute_window_secs": 21600,
+              "min_settlement_window_secs": 21600,
+              "pending_vault": null,
+              "protocol_fee_bps": 50,
+              "ramp_secs": 2592000,
+              "registry": "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
+              "response_window_secs": 129600,
+              "ruling_window_secs": 345600,
+              "treasury": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+              "vault": null
+            },
+            "owners": {
+              "2611261685811": {
+                "agents": {
+                  "items": [
+                    {
+                      "agent": {
+                        "added_at": 1797319663,
+                        "address": "me1gledwh80hrxw3a6djnpa9c5f8s3v30nnlrat5d",
+                        "caps": [
+                          {
+                            "denom": "umec",
+                            "max_spend": "6000000",
+                            "spent": "0"
+                          },
+                          {
+                            "denom": "uusdt",
+                            "max_spend": "500000",
+                            "spent": "0"
+                          }
+                        ],
+                        "did": "2611261685811",
+                        "expiry": 1803799380,
+                        "label": "Tab launch agent",
+                        "pubkey": "AuJ07ftHNfPQugGDVR/A8nT3YM32QbzfTeMmcGnLcINl",
+                        "revoked": false
+                      },
+                      "authorisations": {
+                        "items": [],
+                        "pages": 1
+                      },
+                      "delegates": {
+                        "agent": "me1gledwh80hrxw3a6djnpa9c5f8s3v30nnlrat5d",
+                        "delegates": []
+                      },
+                      "nonces": {}
+                    }
+                  ],
+                  "pages": 2
+                },
+                "credit": {
+                  "umec": {
+                    "credit_limit": {
+                      "cached": null,
+                      "computed": "0",
+                      "delinquent": false,
+                      "denom": "umec",
+                      "did": "2611261685811",
+                      "effective": "0",
+                      "tier": "credit"
+                    },
+                    "headroom": {
+                      "delinquent": false,
+                      "denom": "umec",
+                      "did": "2611261685811",
+                      "headroom": "0",
+                      "limit": "0",
+                      "open": "0"
+                    },
+                    "history": {
+                      "items": [],
+                      "pages": 1
+                    }
+                  },
+                  "uusdt": {
+                    "credit_limit": {
+                      "cached": null,
+                      "computed": "0",
+                      "delinquent": false,
+                      "denom": "uusdt",
+                      "did": "2611261685811",
+                      "effective": "0",
+                      "tier": "credit"
+                    },
+                    "headroom": {
+                      "delinquent": false,
+                      "denom": "uusdt",
+                      "did": "2611261685811",
+                      "headroom": "0",
+                      "limit": "0",
+                      "open": "0"
+                    },
+                    "history": {
+                      "items": [],
+                      "pages": 1
+                    }
+                  }
+                },
+                "disputes": {
+                  "items": [],
+                  "pages": 1
+                },
+                "owner": {
+                  "owner": {
+                    "delinquent_tabs": 0,
+                    "did": "2611261685811",
+                    "frozen": false,
+                    "guardian": null,
+                    "main": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+                    "registered_at": 1797319362
+                  }
+                },
+                "tabs": {
+                  "items": [],
+                  "pages": 1
+                }
+              }
+            },
+            "service_stats": {},
+            "vault_hooks": {
+              "items": [],
+              "pages": 1
+            }
+          }
+        },
+        "tab-registry": {
+          "address": "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
+          "admin": "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
+          "balances": [],
+          "code_id": 11,
+          "code_sha256": "53db594d63f81e98f4af805281b74b60f2c36bf40d8a5de481d8c501ac1d2ed2",
+          "created_height": 16562251,
+          "creator": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+          "cw2": {
+            "contract": "tab-registry",
+            "version": "0.2.0"
+          },
+          "history": [
+            {
+              "code_id": 11,
+              "height": 16562251,
+              "operation": "CONTRACT_CODE_HISTORY_OPERATION_TYPE_INIT"
+            }
+          ],
+          "label": "tab-registry",
+          "state": {
+            "billing": {},
+            "config": {
+              "curation": "me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x",
+              "max_settlement_window_secs": 259200,
+              "migrate_delay_secs": 3024000,
+              "tab_contracts": [
+                "me1j2s09ukrw3fvxdqv566dr33gyusqqlrthjmlmmwk657szdkrsgpqvfky72",
+                "me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap",
+                "me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h"
+              ],
+              "timelock_secs": 3600,
+              "upgrades_renounced": false
+            },
+            "pending_changes": {
+              "items": [],
+              "pages": 1
+            },
+            "prices": {},
+            "services": {
+              "items": [],
+              "pages": 1
+            }
+          }
+        },
+        "tab-rounds": {
+          "address": "me1j2s09ukrw3fvxdqv566dr33gyusqqlrthjmlmmwk657szdkrsgpqvfky72",
+          "admin": "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
+          "balances": [
+            {
+              "amount": "200000",
+              "denom": "umec"
+            }
+          ],
+          "code_id": 10,
+          "code_sha256": "a866a256b133867c2058563d7a32ead6f003528d89398f52b42e889bb16bd25d",
+          "created_height": 16562250,
+          "creator": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+          "cw2": {
+            "contract": "tab-rounds",
+            "version": "0.3.0"
+          },
+          "history": [
+            {
+              "code_id": 10,
+              "height": 16562250,
+              "operation": "CONTRACT_CODE_HISTORY_OPERATION_TYPE_INIT"
+            }
+          ],
+          "label": "tab-rounds",
+          "state": {
+            "config": {
+              "max_chunk": 100
+            },
+            "rounds": {
+              "items": [
+                {
+                  "approvals": {
+                    "approvals": [
+                      {
+                        "address": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+                        "approved_at": 1797320081,
+                        "did": "2611261685811",
+                        "split_version": 1
+                      }
+                    ],
+                    "round_id": 1,
+                    "split_version": 1
+                  },
+                  "claim_states": [
+                    {
+                      "index": 0,
+                      "round_id": 1,
+                      "state": "pending"
+                    },
+                    {
+                      "index": 1,
+                      "round_id": 1,
+                      "state": "pending"
+                    }
+                  ],
+                  "claims": {
+                    "items": [],
+                    "pages": 1
+                  },
+                  "lines": {
+                    "items": [],
+                    "pages": 1
+                  },
+                  "round": {
+                    "approvals": 1,
+                    "approve_by": 1797578880,
+                    "approvers": [
+                      {
+                        "address": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+                        "did": "2611261685811"
+                      },
+                      {
+                        "address": "me1fq7dr5jmjp4mewcnvyh8szp2vz3xw9qw0hcrnx",
+                        "did": "2611262507231"
+                      }
+                    ],
+                    "created_at": 1797319834,
+                    "creator": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+                    "creator_did": "2611261685811",
+                    "cursor": 0,
+                    "denom": "umec",
+                    "draft_hash": "9123389eda0b4993f6c43456d4df42e423073645f9a3160e8c98bf9c9316d422",
+                    "id": 1,
+                    "line_count": 2,
+                    "min_kyc": 1,
+                    "mode": "merkle",
+                    "paid": "0",
+                    "pay_by": 1797665280,
+                    "pool": "200000",
+                    "processed": 0,
+                    "purpose_hash": "a43671adbb34e84112c58e77fda77032e9650c1465d5a38a1b0e91bf965d6bfa",
+                    "quorum": 2,
+                    "records_hash": "14223a47b499857ef4ef36d789e78a41a343a13a4ba2b1566d0ae8338e206af1",
+                    "refund_to": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+                    "refunded": "0",
+                    "region": "pak",
+                    "root": "a4f626a3561c3ce6bb3fa58b977a7950b226dfe34f745913bc5582e2a2e7bf30",
+                    "skipped": "0",
+                    "split_hash": "24ae7ab852051b69eb66119133b3b1a936539857dadec6efb5e797f5ffd8e3cb",
+                    "split_version": 1,
+                    "status": "sealed",
+                    "title": "Tab launch round",
+                    "total": "200000"
+                  }
+                }
+              ],
+              "pages": 2
+            }
+          }
+        }
+      },
+      "sources": [
+        "mainnet-contracts.json"
+      ]
+    }
+  },
+  "discovery": {
+    "tab": {
+      "not_owners": [
+        {
+          "answer": "HTTP 500: codespace wasm code 9: query wasm contract failed: Generic error: no owner is registered for DID 2611262507231",
+          "did": "2611262507231",
+          "seen_as": [
+            "round approver"
+          ]
+        }
+      ],
+      "owners": {
+        "events_match_state": true,
+        "method": "RPC tx_search for wasm-tab_owner_registered events of tab-book at heights <= the snapshot height, checked against the owner keys in the book's raw state at the same height, plus ME IDs named by registry services, rounds, vault positions and vault hooks",
+        "query": "wasm-tab_owner_registered._contract_address='me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h' AND tx.height<=16565399",
+        "raw_state_entries": 8,
+        "raw_state_owner_dids": [
+          "2611261685811"
+        ],
+        "registered_dids": [
+          "2611261685811"
+        ],
+        "registration_txs": 1
+      }
+    }
+  },
+  "format": 1,
+  "gaps": [],
+  "height": 16565399,
+  "network": "mainnet",
+  "record_mismatches": [],
+  "rest": "http://118.175.0.247:11317",
+  "rpc": "http://118.175.0.247:16657"
+}
