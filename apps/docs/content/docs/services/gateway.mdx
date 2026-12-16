@@ -1,0 +1,68 @@
+---
+title: "Gateway"
+description: "How the metering gateway serves a call first, checks it live, and records it on chain in batches."
+---
+
+`apps/gateway` meters every service in its services file behind one port with one operator key.
+It serves each call first and records the deliveries afterwards, in batches, because ME blocks take about five seconds and one transaction per call would be slow and costly.
+The gateway is not trusted for money: tab-book re-checks every item and skips any that fails.
+
+## A metered call
+
+The agent sends `POST /<serviceId>/meter/<tool>` with these request headers:
+
+| Header | Value |
+|---|---|
+| `Tab-Agent` | The agent's `me1` address |
+| `Tab-Claim-Issued-At` | Unix seconds, at most 2^53 - 1 |
+| `Tab-Claim-Nonce` | A decimal that strictly rises per agent and service, at most 2^53 - 1 |
+| `Tab-Claim-Signature` | Base64 of the 64-byte signature over the claim |
+| `Tab-Claim-Delegate` | Optional: base64 of the delegate's 33-byte key |
+
+A request whose body cannot be read is a 400 (`BODY_UNREADABLE`) with nothing reserved, and a service whose registry record names another operator than the gateway's key is a 503 (`SERVICE_OPERATOR_MISMATCH`), because tab-book would refuse the whole batch.
+
+Before serving, the gateway:
+
+1. verifies the claim signature locally against the agent's key from tab-book, at the registry's price;
+2. judges the claim's age against the chain's block time and accepts it only if it will still be fresh at the next flush;
+3. checks live that the agent is not revoked, expired or frozen, that it authorised the service, and that its cap, its authorisation and the person's headroom, minus the gateway's own pending queue, cover the call.
+
+Then it reserves the charge, proxies the call to the service and answers with the result and six charge headers: `Tab-Charge-Amount`, `Tab-Charge-Asset`, `Tab-Charge-Service`, `Tab-Charge-Tool`, `Tab-Open-Tab` and `Tab-Headroom`.
+If the service fails, the reservation is dropped: nothing delivered, nothing charged.
+
+## Recording
+
+The queue is flushed with `record_deliveries` every 10 seconds or 20 items (`GATEWAY_FLUSH_INTERVAL_MS`, `GATEWAY_FLUSH_MAX_ITEMS`, at most 50), after a simulation.
+Items the contract rejects are logged with their reject code; the service carries those deliveries, bounded by one flush.
+On shutdown the gateway stops taking calls and records what is queued.
+
+## When credit is full: 402 and prepay
+
+When the person's headroom cannot cover the call, the gateway answers `402` with the charge headers and a `PAYMENT-REQUIRED` offer: the network, the asset, the amount, tab-book as the payee, the service id and a single-use `ref`.
+The agent pays it with tab-book's `prepay{service_id, ref}` and repeats the call with `PAYMENT-SIGNATURE` carrying the transaction hash and the same `ref`.
+The gateway checks the `tab_prepaid` event on chain and that the `ref` was never used, then serves; the refs live in a durable ledger under `GATEWAY_DATA_DIR`.
+
+A cap or authorisation that has run out is a 403 (`CAP_EXCEEDED`, `AUTHORISATION_EXCEEDED`), not a 402, because no prepay changes it.
+For a 402 to appear, the agent's cap and authorisation must sit above the person's credit limit.
+
+## Routes
+
+| Route | Answers |
+|---|---|
+| `GET /health` (or `/healthz`; hosted gateways answer only `/health`) | Health and the number of services |
+| `GET /status` | Queued deliveries, the offset from the chain's clock and denied agents |
+| `GET /services` | The endpoint directory agents use (`TAB_SERVICE_DIRECTORY`) |
+| `GET /<serviceId>/health` (or `/healthz`) | One service's health |
+| `POST /<serviceId>/meter/<tool>` | A metered (or prepaid) call |
+
+## Running it
+
+```bash
+pnpm --filter @tabai/services start   # Tab's paid services on 44011 to 44013 and 44015
+pnpm --filter @tabai/gateway start    # the gateway on 44010
+```
+
+It needs `ME_CHAIN_ID`, `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS` and the operator key (`GATEWAY_OPERATOR_MNEMONIC_FILE`); on mainnet it also needs `GATEWAY_FEE_BUDGET_UMEC_PER_DAY`, the most the operator key may pay in fees per UTC day, and refuses to sign past it.
+`GATEWAY_SERVICES_FILE` defaults to `apps/services/services.json` (testnet; mainnet uses `apps/services/services.mainnet.json`), and `DEMO_SERVICES_TOKEN`, when set, makes the services refuse calls that do not come through the gateway.
+The hosted gateways are https://tab-gateway-636748575515.asia-southeast1.run.app (testnet) and https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app (mainnet).
+The SDK's server plugin (`tabPostPaid`, with Hono, Express and Next.js adapters) meters a service inside its own process instead.
