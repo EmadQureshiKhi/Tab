@@ -1,0 +1,150 @@
+{
+  "project": "tab-on-me",
+  "region": "asia-southeast1",
+  "commit": "a689e81deeea",
+  "updatedAt": "2026-12-20T07:34:56.621Z",
+  "images": {
+    "gateway": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/gateway@sha256:ca195664d42ea839354d4e67efed56366bad9e5a9281c72643a193aeba110c0c",
+    "indexer": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/indexer@sha256:9316317081d6a747d37670aba29876713babe74368db7b9a9fedfcef39b2c159",
+    "keeper": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/keeper@sha256:08dff08dc706f6a7abb098b654ec8031b81af7f35fc711c3ef2dd5891a151e41",
+    "ai": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/ai@sha256:9d6b7da4ace9f59fc68bf2392daa35cfa276a10042cbac3f5a5f9f68fd4aab36"
+  },
+  "services": {
+    "tab-gateway": {
+      "url": "https://tab-gateway-636748575515.asia-southeast1.run.app",
+      "health": "https://tab-gateway-636748575515.asia-southeast1.run.app/health",
+      "network": "testnet",
+      "configured": true,
+      "missing": []
+    },
+    "tab-indexer": {
+      "url": "https://tab-indexer-636748575515.asia-southeast1.run.app",
+      "health": "https://tab-indexer-636748575515.asia-southeast1.run.app/health",
+      "network": "testnet",
+      "configured": true,
+      "missing": []
+    },
+    "tab-keeper": {
+      "url": "https://tab-keeper-636748575515.asia-southeast1.run.app",
+      "health": "https://tab-keeper-636748575515.asia-southeast1.run.app/health",
+      "network": "testnet",
+      "configured": true,
+      "missing": []
+    },
+    "tab-ai": {
+      "url": "https://tab-ai-636748575515.asia-southeast1.run.app",
+      "health": "https://tab-ai-636748575515.asia-southeast1.run.app/health",
+      "network": "testnet",
+      "configured": true,
+      "missing": []
+    },
+    "tab-ai-mainnet": {
+      "url": "https://tab-ai-mainnet-636748575515.asia-southeast1.run.app",
+      "health": "https://tab-ai-mainnet-636748575515.asia-southeast1.run.app/health",
+      "network": "mainnet",
+      "configured": true,
+      "missing": []
+    },
+    "tab-indexer-mainnet": {
+      "url": "https://tab-indexer-mainnet-636748575515.asia-southeast1.run.app",
+      "health": "https://tab-indexer-mainnet-636748575515.asia-southeast1.run.app/health",
+      "network": "mainnet",
+      "configured": true,
+      "missing": []
+    },
+    "tab-gateway-mainnet": {
+      "url": "https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app",
+      "health": "https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app/health",
+      "network": "mainnet",
+      "configured": true,
+      "missing": []
+    },
+    "tab-keeper-mainnet": {
+      "url": "https://tab-keeper-mainnet-636748575515.asia-southeast1.run.app",
+      "health": "https://tab-keeper-mainnet-636748575515.asia-southeast1.run.app/health",
+      "network": "mainnet",
+      "configured": true,
+      "missing": []
+    }
+  },
+  "jobs": [
+    "tab-indexer-migrate",
+    "tab-indexer-rescan",
+    "tab-indexer-mainnet-migrate",
+    "tab-indexer-mainnet-rescan"
+  ],
+  "scheduler": {
+    "tab-keeper-tick": {
+      "target": "https://tab-keeper-636748575515.asia-southeast1.run.app/tick",
+      "cron": "* * * * *",
+      "active": true
+    },
+    "tab-indexer-tick": {
+      "target": "https://tab-indexer-636748575515.asia-southeast1.run.app/tick",
+      "cron": "* * * * *",
+      "active": true
+    },
+    "tab-indexer-mainnet-tick": {
+      "target": "https://tab-indexer-mainnet-636748575515.asia-southeast1.run.app/tick",
+      "cron": "* * * * *",
+      "active": true
+    },
+    "tab-keeper-mainnet-tick": {
+      "target": "https://tab-keeper-mainnet-636748575515.asia-southeast1.run.app/tick",
+      "cron": "* * * * *",
+      "active": true
+    }
+  },
+  "contracts": {
+    "tab-registry": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+    "tab-bond": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+    "tab-book": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+    "tab-rounds": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+    "tab-vault": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+    "probe": "me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z"
+  },
+  "mainnetContracts": {
+    "tab-registry": "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
+    "tab-bond": "me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap",
+    "tab-book": "me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h",
+    "tab-rounds": "me1j2s09ukrw3fvxdqv566dr33gyusqqlrthjmlmmwk657szdkrsgpqvfky72",
+    "probe": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj"
+  },
+  "indexerStartHeight": 5821130,
+  "mainnetIndexerStartHeight": 16562239,
+  "mainnetWriters": true,
+  "appUrl": "https://tab-on-me-app.vercel.app",
+  "sql": {
+    "instance": "tab-pg",
+    "connectionName": "tab-on-me:asia-southeast1:tab-pg",
+    "version": "POSTGRES_16",
+    "tier": "db-f1-micro",
+    "storage": "10 GB HDD",
+    "database": "tab",
+    "mainnetDatabase": "tab_mainnet",
+    "user": "tab"
+  },
+  "ledgerBucket": "tab-on-me-gateway-ledger",
+  "mainnetLedgerBucket": "tab-on-me-gateway-ledger-mainnet",
+  "serviceAccounts": [
+    "tab-gateway@tab-on-me.iam.gserviceaccount.com",
+    "tab-indexer@tab-on-me.iam.gserviceaccount.com",
+    "tab-keeper@tab-on-me.iam.gserviceaccount.com",
+    "tab-ai@tab-on-me.iam.gserviceaccount.com",
+    "tab-gateway-mainnet@tab-on-me.iam.gserviceaccount.com",
+    "tab-keeper-mainnet@tab-on-me.iam.gserviceaccount.com"
+  ],
+  "secrets": [
+    "tab-gateway-operator-mnemonic",
+    "tab-keeper-mnemonic",
+    "tab-agent-mnemonic",
+    "tab-ai-api-token",
+    "tab-keeper-shared-secret",
+    "tab-indexer-tick-secret",
+    "tab-demo-services-token",
+    "tab-db-password",
+    "tab-anthropic-api-key",
+    "tab-mainnet-operator-mnemonic",
+    "tab-mainnet-keeper-mnemonic"
+  ]
+}
