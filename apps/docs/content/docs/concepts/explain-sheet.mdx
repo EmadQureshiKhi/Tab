@@ -1,0 +1,33 @@
+---
+title: "The explain sheet"
+description: "What a person reads before every signature, and how it is built."
+---
+
+Before any signature, the app shows a sheet that says what the message does in plain words.
+It is built deterministically by `packages/explain` from the exact message about to be signed and from live chain reads.
+Nothing on it comes from a model.
+
+## What it shows
+
+- One sentence of what happens, for every execute message of tab-registry, tab-bond, tab-book, tab-rounds and tab-vault, and for the authz grant, revoke and `MsgExec` of delegated settlement.
+- Every amount in MEC or USDT, with its base units.
+- Each recipient with their ME ID status, KYC level and region, read live, and whether this is the first payment to them.
+- Warnings in three levels: what the contract will refuse (no ME ID, funds below what is due, a payee outside the round's rules), what deserves caution (an ME ID that could not be read), and plain information (the part of a disputed delivery paid from prepaid credit, silence favouring the payer in a dispute).
+- Who pays the fee: the signer, or a fee granter that sponsors it.
+- The message hash: SHA-256 of the canonical execute bytes, which are exactly the bytes the signer sends.
+- For a settlement, the deliveries paid and the protocol fee as a rate; the exact split is the contract's to make.
+- For a round approval, the split hash being approved.
+
+A message the explainer cannot explain gets an explicit "cannot explain" result instead of a guess.
+
+## After signing
+
+The sheet follows the transaction hash: each recipient line moves from pending to included to final, or shows the failure the chain returned.
+Every line links to the explorer.
+
+## The optional AI summary
+
+When the AI service is configured, the sheet asks it, through the app's own server and its server-held token, for one paragraph in plain language, labelled "AI-written summary".
+The paragraph is shown only when three checks pass: the AI service accepted it, it explained exactly the message the sheet explains (the same message hash), and the explainer's own check in `packages/explain` accepts it.
+That check drops any paragraph that introduces a number: every token with a digit must be copied verbatim from the deterministic explanation, so an amount, a date, a hash or an address can only be repeated, never invented or altered.
+Anything else shows nothing, and the sheet is complete without it.
