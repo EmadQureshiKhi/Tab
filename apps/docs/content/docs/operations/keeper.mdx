@@ -1,0 +1,57 @@
+---
+title: "Keeper"
+description: "The permissionless process that keeps Tab's deadlines without either party having to."
+---
+
+Every action the keeper takes is open to anyone.
+It is one outsider that makes the calls, so deadlines hold even when nobody involved acts.
+
+## Each tick
+
+It reads the head, takes candidates from the indexer's `/keeper/*` feeds, re-judges each one against the chain's latest state by the chain's own clock, simulates it, and sends what simulates clean from one key, one transaction at a time:
+
+- `resolve_expired` for a dispute still open, contested or escalated past its deadline;
+- only with `KEEPER_DELEGATED_SETTLE=1` (off by default): [delegated settlement](/concepts/delegated-settlement) for each person who gave the keeper's address a settlement grant, of their own tabs near their `settle_by`, within the grant's budget left;
+- `mark_delinquent` for a tab whose oldest unsettled open delivery is past its `settle_by`;
+- `pay` for an approved lines-mode round before `pay_by`, in chunks of up to 50 lines, halving a refused chunk down to one line, and `pay_lines` around a line that cannot be paid on its own;
+- `claim` for an approved Merkle-mode round before `pay_by`, from the indexer's tree only when it rebuilds to the root, line count, total and split version sealed on chain: pending leaves in batches of up to 50, a refused batch split down to the one leaf that fails, and skipped or refused leaves again at most every `KEEPER_CLAIM_RETRY_SECS` (1,800 s);
+- `close_round` once every line or leaf is paid, from `approve_by` without quorum, or from `pay_by`;
+- `refresh_limit` where the book's full recomputation is above the cached limit.
+
+With `TAB_VAULT_ADDRESS` set ([Tab Vault](/concepts/vault), phase two, testnet only), it also keeps the vault's open tasks:
+
+- `retry_vault_hook` for money tab-book holds after a failed vault hook, at most once per hook per `KEEPER_VAULT_RETRY_INTERVAL_SECS` (a vault that keeps refusing leaves the money held, so retrying every tick would only spend fees);
+- `process_queue` while shares wait in the redemption queue and idle cash buys at least one of them;
+- `pay_service` for each service the vault owes holdback;
+- `recover_dispute` for a dispute the owner won on a financed delivery whose loss the vault has not booked;
+- `write_down` for a financed tab whose oldest delivery still owed in cash is past its window and `write_down_windows` windows old;
+- `release_vaults` on tab-bond (with `TAB_BOND_ADDRESS`) once a replaced vault reports nothing advanced and nothing owed back.
+
+## Halts
+
+A gap of more than ten minutes between blocks is a halt, found from block times, so a keeper that was itself down still sees it.
+After a halt it skips delinquency marks until one settlement window has passed since the chain resumed; anyone else may still mark.
+While no block arrives for `KEEPER_STALL_SECS`, its health says "ME Network paused", names the upgrade plan when there is one, and nothing is sent.
+
+## Sending
+
+A broadcast is sent once.
+If its outcome is unknown, it is looked up by hash, and every other send waits until it is found, until the account's sequence moves past it, or until `KEEPER_PENDING_HOLD_SECS` pass; it is never resent as it was.
+
+## Running it
+
+```bash
+pnpm --filter @tabai/keeper once     # one tick, the report on stdout
+pnpm --filter @tabai/keeper serve    # tick every KEEPER_TICK_MS; health on 44030
+```
+
+| Route | Answers |
+|---|---|
+| `GET /health` (or `/healthz`) | Chain state, head and its age, halts, signer, pending broadcast, last tick |
+| `GET /report` | The last tick's full report |
+| `POST /tick` | One tick now, guarded by `KEEPER_SHARED_SECRET` |
+
+It needs `TAB_BOOK_ADDRESS` (and `TAB_ROUNDS_ADDRESS` for rounds), `INDEXER_API_URL`, and one key under the `KEEPER` prefix; `KEEPER_BROADCAST=0` simulates everything and sends nothing.
+On mainnet it broadcasts only with `KEEPER_FEE_BUDGET_UMEC_PER_DAY` set, the most its key may pay in fees per UTC day; past it, nothing is signed until the next day.
+The hosted mainnet keeper (`tab-keeper-mainnet`) runs with 1,000,000 umec (0.01 MEC) a day and ticks every minute.
+The full list of variables is in `apps/keeper/README.md`.

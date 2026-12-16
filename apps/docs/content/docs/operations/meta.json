@@ -1,0 +1,4 @@
+{
+  "title": "Operations",
+  "pages": ["deploy", "keeper", "indexer", "parameters"]
+}
