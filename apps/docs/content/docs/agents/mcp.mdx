@@ -1,0 +1,49 @@
+---
+title: "MCP server"
+description: "Give an AI agent the four Tab tools with one line."
+---
+
+```bash
+node packages/sdk/bin/tab.mjs mcp
+```
+
+That line starts Tab's MCP server over stdio, from a checkout after `pnpm install && pnpm build`, or pack the SDK and run `npx -y --package=./tabai-sdk-0.1.0.tgz tab mcp`.
+`tab mcp --http` serves the same tools over streamable HTTP on 127.0.0.1:44014, for testing; with an agent key configured it refuses any non-loopback address.
+
+## Setup
+
+1. Create the agent's own key: `tab agent new --owner-did <did> --network testnet` (see [the CLI](/agents/cli)).
+2. The owner adds the agent in the app with a cap per denom and an expiry ([consent](/agents/consent) explains what they sign).
+3. Write the MCP client's config: `tab connect --client claude-code` (or `claude-desktop`, `cursor`, `windsurf`, `vscode`, or `--config <path>`).
+   The entry carries `TAB_AGENT_MNEMONIC_FILE`, a path, never the key.
+4. Check everything with `tab doctor`.
+5. Authorise each service the agent will buy from, once: `tab authorise <service_id> --max <base units> [--denom umec] [--expiry 30d]`, signed with the agent's key after showing the owner's cap and the person's limit.
+
+The server reads its configuration from the environment: `ME_CHAIN_ID`, `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BOND_ADDRESS`, `TAB_SERVICE_DIRECTORY`, `NEXT_PUBLIC_APP_URL`, and optionally `ME_RPC_URL`, `ME_REST_URL`, `INDEXER_API_URL`, `TAB_PREPAY_MAX_BASE_UNITS`, `TAB_AGENT_FEE_GRANTER` and `TAB_AUTO_SETTLE_AT`.
+A `tab.config.mjs` beside the project may also declare service endpoints and factories for a claim signer, a prepay payer and payment strategies.
+
+## The four tools
+
+| Tool | Reads or does |
+|---|---|
+| `tab_discover` | Reads tab-registry and tab-bond: every service with its tools, on-chain prices, tier, windows and Bonds, plus its endpoint from the directory |
+| `tab_status` | Reads tab-book and the owner's ME ID: status, KYC level, region, tier, credit limit, open amount, headroom, delinquency, tabs, disputes and settlements |
+| `tab_call` | Signs a claim with the agent's key at the registry price, calls the service, and returns the result with the charge and the new position |
+| `tab_settle` | Settles a tab: from the agent's key when it holds enough, else (or in `link` mode) a link to the owner's settle screen; `dryRun` sends nothing |
+
+- Amounts are decimal strings of base units, never numbers, because a `Uint128` does not survive a double.
+- No tool throws: a failure is a schema-valid answer with `error: { category, code, message }`, and `tab_call` and `tab_settle` carry a required `ok`.
+- `LIMIT_EXCEEDED` carries `requiredBaseUnits` and `headroomBaseUnits`, so a model can decide to settle rather than guess.
+- `AUTHORISATION_MISSING`, `AUTHORISATION_EXPIRED` and `AUTHORISATION_EXCEEDED` carry a `fix` field with the exact `tab authorise` line for that service and denom, up to the owner's cap; it is a command for the person or operator, not a tool call.
+  When the authorisation already stands at the cap, the message says only the owner can raise it.
+
+## What an agent cannot do
+
+There is no fifth tool.
+An agent cannot dispute a charge, approve a round, add or revoke agents, change a cap or act with the owner's key; the server refuses a key that is a registered owner's main address.
+`SKILL.md` at the repository root is the skill an agent reads to use these tools well.
+
+## The demo agent
+
+`node scripts/demo-agent.mjs [--authorise <max>] [--calls <n>]` starts `tab mcp`, connects an MCP client and runs the whole journey on testnet: discover Tab's four paid services, call each on credit, call until a 402 is answered with a prepay, then ask for the owner's settle link.
+Any unexpected answer stops it with exit code 1 and the tool's whole answer.
