@@ -1,0 +1,108 @@
+---
+title: "Status"
+description: "Where each part of Tab runs today, on testnet and on mainnet."
+---
+
+Tab runs end to end on ME Network testnet: every contract is deployed there, and the hosted app, docs, gateway, indexer, keeper and AI service run against it.
+Tab is live on ME Network mainnet: its five contracts are deployed, the app and a mainnet gateway, indexer, keeper and AI service run against them, and the launch ran end to end with real MEC and USDT, each person's step signed in ME Pass on a phone.
+This page shows where each part runs.
+
+## On chain
+
+- **Testnet (`mechain_400-1`).** curation (code 137), tab-rounds 0.3.0 with Merkle mode (170), tab-registry (162), tab-bond (168), tab-book (167), Tab Vault (169, phase two) and tab-probe (136); addresses in [the testnet deployment](/contracts#testnet-deployment).
+  The repository's `RUN_RECORDS.md` lists 367 testnet transactions with explorer links, and `pnpm verify:chain` checks each one on chain.
+- **Mainnet (`me-chain`).** curation (code 9), tab-rounds 0.3.0 (10), tab-registry (11), tab-bond (12) and tab-book (13), stored and instantiated on 2026-12-15 by one owner-approved batch, each code hash equal to the reproducible build at its commit; addresses in [the mainnet deployment](/contracts#mainnet-deployment).
+  The repository's `RUN_RECORDS.md` lists 58 mainnet transactions, and `pnpm verify:chain` checks each one on chain.
+  Signed in ME Pass by Tab's owner: register as an owner ([EFE8FA7C...6BF9](https://explorer.mec.me/en-US/transactions/EFE8FA7CD7C786E7887DEC83664BA6E9A120C7738CF3F978587A806A2C616BF9)), add an agent ([FC5C72B6...E598](https://explorer.mec.me/en-US/transactions/FC5C72B6AF50E0B9529B88797DEBC47F7428E6B8FE280DE4DF0D06CD826FE598)), create payout round 1 in Merkle mode for region `pak` ([ABF2DD26...2C00](https://explorer.mec.me/en-US/transactions/ABF2DD2685510B9A8B63BA7CBF0DEEAA19859E61AEB6076FC52A62D25B3D2C00)), propose the AI-drafted split ([F882AB5B...6632](https://explorer.mec.me/en-US/transactions/F882AB5BCEC97859B13642CC25F74A5625D290779C0F16046CB73D7870DA6632)), seal its tree ([3DD04358...8684](https://explorer.mec.me/en-US/transactions/3DD043588D90095D2C77E158988BDA6F26CEAA98CF25C4C7B5E351B6632C8684)) and approve it ([55B26314...8CEC](https://explorer.mec.me/en-US/transactions/55B26314194496B716FA7BB6DF795FEAB02C58D7FEDDADF68341CA33B5638CEC)).
+  The round's tree is published to Tab's mainnet indexer, and every device rebuilds it and checks it against the root on chain.
+  Signed in ME Pass by Tab's service owner: register `tab.grants` ([A80CE0D3...AD77](https://explorer.mec.me/en-US/transactions/A80CE0D3144C3ACB1FADBCF34BFB4B5685E38D4C32060E0A6CAE33050A65AD77)), `tab.watch` ([67F3EF0E...FDA7](https://explorer.mec.me/en-US/transactions/67F3EF0EE68F21DA1F85BC950F3049478A0C7FE72C1423C9BB1C3D706C3AFDA7)) and `tab.explain` ([EE694AAB...EE7B](https://explorer.mec.me/en-US/transactions/EE694AAB7ED6ACE8AB4D5A7D9D882F0402705D12A1EC9EEFA28962B2AD78EE7B)), each with a live ME ID read, and give round 1 its second approval ([477B1089...84D1](https://explorer.mec.me/en-US/transactions/477B10891FBCD0B1B6530D11781714063586A1AA79F9D589BFD89ED1554584D1)).
+  Round 1 then paid both leaves in one claim, each payee's ME ID read again ([23F5BD40...8C18](https://explorer.mec.me/en-US/transactions/23F5BD40348408E7413F73517E3A6A1E8F2AD34284AA52836BFD8F25CBFF8C18)), and closed with nothing left to return ([499C2C9E...F0C9](https://explorer.mec.me/en-US/transactions/499C2C9EFBDFDB04BC3D835EBAE7BA84D9BC0EA6D45DFA566940F3D81E49F0C9)).
+  Each service holds a 0.25 MEC Bond, and the curation multisig set its curated tier through the registry's timelock ([5BBFC8BD...697E](https://explorer.mec.me/en-US/transactions/5BBFC8BDCD906D20D01895529C3DD101D88295539C9931D9C8C5FF4CFB48697E), [E2498A05...9F0E](https://explorer.mec.me/en-US/transactions/E2498A05F7BE026C590892DCC4DED6F6B480547AE715819DB8D1A4C3BB559F0E), [23C3515E...A343](https://explorer.mec.me/en-US/transactions/23C3515EBE24ACC6F1771BE8BC6A318E9BE517406ABD09C622DE0434ACA5A343)).
+  The owner then ran Tab end to end with real money: the agent authorised each service, the operator billed its calls on credit (each item read the owner's ME ID), and one `settle_batch` signed in ME Pass paid all three tabs, 0.025 MEC ([D3575936...A5A0](https://explorer.mec.me/en-US/transactions/D3575936D7EE011A3127D8F1D7625140B865E83340D7BE6E0243F27DEFF5A5A0)).
+  A disputed charge ([2E34B7E9...9198](https://explorer.mec.me/en-US/transactions/2E34B7E9125433ADADD49560C4E5B8307AB5BF292D00A1F03A7D9DD235399198)) was accepted by the service and its escrow refunded ([DA515E5C...6773](https://explorer.mec.me/en-US/transactions/DA515E5CD42AAE023B67B5DACE8CD6AE8EDA9AC6BD7EE78E72C7DF90A5A36773)).
+  In USDT: a 2.5 USDT Bond ([0A2E335B...D501](https://explorer.mec.me/en-US/transactions/0A2E335B1B503335EB2FCEC398B5C7C2D68D378D8913CEF567FD3C3ECADED501)), two calls billed in USDT, and a 0.2 USDT settlement ([34AFAE5C...C683](https://explorer.mec.me/en-US/transactions/34AFAE5CE477652FCC48DD8100E5D372B95017E5BE766318775EBC4F8821C683)).
+  The service owner then asked for the whole Bond of `tab.watch` back in ME Pass ([88F210E0...EBE4](https://explorer.mec.me/en-US/transactions/88F210E0512D3EDCD09F79462E5E0A2CD7F8505529443D9E2E0833EFB8B7EBE4)): it backs no credit from that moment, and the 11.5-day notice runs on chain until 2026-12-27 12:05 UTC.
+  Last, the curation multisig raised the registry's timelock from the launch's 1 hour to 48 hours ([A12689EA...CF4E](https://explorer.mec.me/en-US/transactions/A12689EA03F2A0F62D1807BD2EDBFF023DD1E96FFDA1CF43152BC5B955A3CF4E)).
+  Tab's mainnet gateway and keeper run on Google Cloud Run beside the indexer and AI service, each under a hard daily fee budget of 0.01 MEC.
+- **Mainnet probe.** The probe runs as code 8 at [me1tqwwy...hkcj](https://explorer.mec.me/en-US/accountDetails/me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj), stored from the reproducible build ([BDF527BE...5F7C](https://explorer.mec.me/en-US/transactions/BDF527BE951A2006B6CD7BC333EE848C269B10EAA791914213F317A1A3B25F7C)) and instantiated ([BF47E9EB...3F4D](https://explorer.mec.me/en-US/transactions/BF47E9EB6B9ABB7387AFFB558AD8E7EF106ADF46EE0E0736C2907B2B648C3F4D)).
+  Its first `whoami` ([1C4CAE1B...1BA9](https://explorer.mec.me/en-US/transactions/1C4CAE1B0762B77A011D342321C3E80C18C27B9B0039A15FB232792FAE6F1BA9)), from the deployer key, got the same "not found" answer as testnet (`did` code 111).
+  Four more `whoami` calls, signed in ME Pass on a phone, each read the signer's real ME ID inside the transaction: active, KYC level 2, region `pak`, tier 2.
+  The first ([ED445DDD...260A](https://explorer.mec.me/en-US/transactions/ED445DDDD64F92F025467F82D05C513CF1C0715631186E9E0D2DD66B99DB260A)) was broadcast from the decoded signed bytes; the app itself checked and broadcast the other three ([4848AD3F...D1CD](https://explorer.mec.me/en-US/transactions/4848AD3FB1F0D3759A701D874F212D79DA200E8CCD5D65827D01BF9EC12DD1CD), [EEDCE1D6...0584](https://explorer.mec.me/en-US/transactions/EEDCE1D67648896842AF2563FD576CD45A0A8FAFA7AEADA60FB99D34904D0584), [096E7914...D349](https://explorer.mec.me/en-US/transactions/096E79141B46C924FD1F779E1FFEDAD7AE62C86A0B5FBDD968FDE7C51DF1D349)).
+  These seven transactions are in `RUN_RECORDS.md` and `deploy/records/mainnet-probe.json`, beside the launch's in `deploy/records/mainnet-launch.json`.
+
+## Signers
+
+Tab signs with ME Pass, the Meta Earth Wallet extension, Keplr, and cosmjs keys for agents and services; [Wallets and ME Pass](/concepts/wallets) covers each one.
+
+<Bounded title="ME Pass signing" bound="Runs on mainnet from a phone: ME Pass signs, and Tab checks the signed bytes and broadcasts them once.">
+The `mepass` signer asks ME Pass to sign through its JSBridge (`sendAuthSign` with `MsgExecuteContract`, answers through `window.MeConnect`, a timeout because the container may never answer).
+ME Pass 4.6.9 answers with the signed transaction (`body_bytes`, `auth_info_bytes` and one signature) and does not send it; it repeats the answer under three method names.
+Tab takes it once, checks that the body is exactly the call it asked for (type, sender, contract, funds and `msg` as parsed JSON) signed by that sender's key (`checkSignedExecute`), and broadcasts it once on mainnet, where ME Pass signs; anything else is refused and nothing is sent.
+The four mainnet `whoami` transactions above were signed this way with an EVM-style key, three of them sent by the app itself from its wallet test and its ME Pass check page.
+</Bounded>
+
+<Bounded title="Keplr" bound="Signs real testnet transactions in the Keplr extension with EVM-style addresses, and matches the Meta Earth Wallet extension's address for the same phrase.">
+The signer suggests ME Network with coin type 118 and the address style the person's ME Pass uses, and signs through Tab's own `MeSigningClient` so EVM-style keys carry the right public key type.
+The app's Keplr signing path, sign sheet and tracker have signed real testnet transactions (`deploy/records/testnet-app.json`).
+Keplr 0.13.53 has signed Tab transactions on testnet from an EVM-style address (coin type 118 with `eth-address-gen` and `eth-key-sign`), with signer key type `/ethermint.crypto.v1.ethsecp256k1.PubKey`: a Bond deposit approved in Keplr's own popup (`deploy/records/testnet-keplr.json`).
+A recovery phrase made in the official Meta Earth Wallet extension 3.5.10 and imported into Keplr 0.13.53 gives the same EVM-style address in both, with Keplr set up for ME testnet by the app's own connect flow (`deploy/records/testnet-keplr-import.json`).
+</Bounded>
+
+<Bounded title="Fee sponsorship by signer" bound="Keplr and cosmjs keys: Tab names a fee granter. The extension and ME Pass choose their own fee, so gas sponsorship is offered with Keplr.">
+A fee grant is honoured when the signer lets Tab name the granter.
+The cosmjs path is checked by the chain layer's live testnet tests, and Keplr uses the same path; the Meta Earth Wallet extension drops the field before signing (shown on testnet), so people there pay their own small fee; ME Pass chooses its own fee and names no fee granter, so gas sponsorship is offered with Keplr.
+</Bounded>
+
+## ME ID reads
+
+- Gas for an ME ID read is measured signed on the probe: a `whoami` that finds an ME ID used 179,329 gas (level 2) and 179,328 gas (level 1), about 14,000 more than one for an address with no ME ID (`contracts/README.md`).
+- The same read runs signed inside every `register_owner` and `record_deliveries`, on testnet and on mainnet.
+- Levels 3 to 5 are tier 2 by the same rule as level 2.
+- The "not found" answer is the same on both networks: `did` code 111, from a signed `whoami` on testnet and on mainnet.
+
+## Testnet settings
+
+- **Testnet runs in MEC.** USDT (`uusdt`, 6 decimals) exists on mainnet only, so every testnet tab, Bond and round is in `umec`.
+- **Testnet parameters are minutes.** Settlement 300 s, dispute 240 s, response and escalation 120 s, ruling 300 s, a 120 s registry timelock and a 30-minute age ramp, so the life of a tab fits in a demonstration.
+- **Testnet ME IDs are almost all one region** (`me_earth`), so the end-to-end run's round paid five payees of one region; a payee outside the round's region is flagged by the drafter and refused by the contract, and on chain rounds in the ind, chn and me_earth regions each refused a payee from another region (`deploy/records/testnet-region-rounds.json`).
+
+## Parameters and governance
+
+- **Parameters.** Baselines, ceilings, fees, caps and windows for mainnet are chosen with a 90-day stress model of use and attack ([Parameters](/operations/parameters)), and most of them change only by a migration.
+- **Curation.** Curation is one 2 of 3 multisig of the team's stewards; it pauses services, sets tiers and changes config, each behind the timelock, and rules escalated disputes directly within the ruling window.
+- **Escalation and curation rulings on testnet.** A demo owner disputed two real deliveries that the hosted gateway recorded, the service contested both, the owner escalated both, and curation ruled each through its multisig, one steward proposing and a second voting yes (`deploy/records/testnet-escalation.json`).
+  The ruling for the owner refunded the 0.01 MEC escrow of a `tab.demo.a` call; the ruling for the service released a `tab.demo.b` call's 0.005 MEC as 0.004975 MEC to the service and 0.000025 MEC protocol fee.
+- **The registry timelock on mainnet.** Mainnet's registry started at a 1-hour timelock for the launch, and the `harden` batch raised it to 48 hours through curation and the timelock ([A12689EA...CF4E](https://explorer.mec.me/en-US/transactions/A12689EA03F2A0F62D1807BD2EDBFF023DD1E96FFDA1CF43152BC5B955A3CF4E)).
+- **Security.** The contracts have had internal security reviews and an internal audit with a funds-exit matrix, with every finding and its outcome in the repository's `SECURITY.md`; their builds are reproducible byte for byte on macOS and Linux, CI rebuilds and checks them on every push, and every on-chain code hash is checked against `deploy/checksums.txt` at the commit it was built from, and every live code against today's.
+
+## Tab Vault and Merkle rounds
+
+- **The vault.** [Tab Vault](/concepts/vault) runs on testnet as phase two, held by the book and the bond and listed in the registry.
+  On mainnet services are paid at settlement.
+- **Merkle rounds.** tab-rounds 0.3.0 (Merkle mode, up to 65,536 payees who claim with proofs) runs on testnet as code 170, migrated through curation and the timelock, and one Merkle round ran there end to end with four roster payees: the tree sealed, published to the hosted indexer, approved, three leaves paid and one skipped for KYC level in one claim batch, and the round closed after `pay_by` ([Payout rounds](/concepts/rounds#merkle-mode-on-testnet)).
+  Larger trees run in contract, indexer, keeper and app tests (gas for 50 claims at depth 13 to 16 is worked out in `contracts/contracts/tab-rounds/tests/gas.rs`); the hosted indexer lists round 5's paid leaves at `/rounds/5/payouts`.
+  The receipts page lists Merkle payouts beside lines-mode ones: `/receipts/` with owner-b's address shows round 5's leaf paid in claim transaction `51365020...29D8`, and payee-1's shows its leaf skipped for `kyc` and returned at close, each with its transaction link.
+
+## Hosted
+
+- The app (https://tab-on-me-app.vercel.app) and these docs (https://tab-on-me-docs.vercel.app) run on Vercel; the gateway with Tab's paid services, the indexer, the keeper and the AI service run on Google Cloud Run, one set against testnet and one against mainnet (`tab-gateway-mainnet`, `tab-indexer-mainnet`, `tab-keeper-mainnet`, `tab-ai-mainnet`).
+- The mainnet gateway and keeper each sign with their own key under a daily fee budget of 0.01 MEC.
+- The hosted AI service runs live on Claude: round drafts propose a split with a reason per line, and the AI-written summary on the sign sheet is checked against the computed facts before it is shown; code, not the model, decides who can be paid.
+
+## Edge cases and what happens
+
+| Case | What Tab does |
+|---|---|
+| An address with no ME ID | Register, add agents, authorise and round roles are refused; settle and refunds still work |
+| An ME ID made inactive | New deliveries, agents and approvals are refused; open tabs stay payable |
+| A sub-account address | Read as "not found"; the app asks for the main ME Pass address |
+| Owner key lost | Agents keep working within caps until they expire, the guardian can freeze, anyone can settle |
+| Agent key compromised | Revoke or freeze; loss is bounded by the cap and the authorisations; bogus charges can be disputed |
+| Revoked mid-call | Deliveries still in the gateway's queue are refused at record; the service carries at most one flush |
+| Price change mid-tab | The item is refused (`price_changed_mid_call`); changes land only after the timelock |
+| A missed settlement window | Credit is zero for every agent of that person until that delivery is settled |
+| Payee inactive at payout | Skipped with its reason; the amount returns to the refund address at close |
+| A `multi_send` output refused | The whole chunk reverts and the cursor stays; the keeper pays around the line with `pay_lines` |
+| The fee grant used up | The transaction fails on its fee; the person pays their own fee or the grant is topped up |
+| A chain halt | The keeper pauses delinquency marks for one window after the chain resumes; the app says "ME Network paused" |
+| An ME ID read fails for another reason | The whole call aborts: no one is charged, refused or skipped by an outage |
