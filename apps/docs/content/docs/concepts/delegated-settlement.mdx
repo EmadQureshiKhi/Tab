@@ -1,0 +1,89 @@
+---
+title: "Delegated settlement"
+description: "Let a spare key, a keeper or a service you trust settle your tabs from your balance, within a budget and until an expiry, without ever holding your key."
+---
+
+A person can let another address settle their tabs for them.
+The address never holds the person's key: it is given a narrow permission on chain, through ME Network's authz module, and pays only its own network fees.
+No Tab contract is involved in the permission itself.
+tab-book adds two messages for it, `settle_own` and `settle_batch_own`, which pay only the sender's own tabs.
+It runs on testnet.
+
+## What the grant allows
+
+The grant is a `MsgGrant` with wasm's `ContractExecutionAuthorization`, signed by the person:
+
+- **One contract.** Only Tab's tab-book on that network.
+- **Two messages.** An `AcceptedMessageKeysFilter` that lets through only `settle_own` and `settle_batch_own`; any other tab-book message is refused by the chain.
+  tab-book refuses both for any tab whose ME ID is not the one the sender registered, so the budget pays the person's own tabs and no one else's.
+- **A budget.** A `MaxFundsLimit` (or a `CombinedLimit` that also counts calls): the most the delegate may spend from the person's balance in total.
+  Each accepted settlement reduces it, and the grant is deleted once it is spent.
+- **An expiry.** Tab never builds a grant without one, and never one longer than a year.
+
+The delegate sends `MsgExec` wrapping the settlement, with the person as its sender.
+tab-book sees the person as the payer (the `payer` attribute of `tab_settled`), the coins leave the person's balance, and the delegate pays only the fee.
+The chain keeps one grant per person and delegate, so a new grant replaces the old one; `MsgRevoke` ends it at once.
+
+Under `MsgExec` the sender tab-book sees is the person, and `settle_own` compares the tab's ME ID with the one that address registered.
+A delegate who aims the budget at someone else's tab is refused with `not_own_tab`, and plain `settle` is not in the filter at all.
+Plain `settle` and `settle_batch` stay open to anyone who pays a tab with their own money.
+
+A grant made before tab-book 0.5.0 lets plain `settle` and `settle_batch` through, so its budget could pay anyone's tab.
+Tab's tools mark such a grant (the identity page and `tab delegate list` say "legacy"), never use it, and ask the person to revoke it and grant again.
+
+## In the app
+
+A registered owner finds **Delegated settlement** on the identity page.
+It lists each grant in force with its budget left and expiry, grants a new one, and revokes.
+Every grant and revoke goes through the sign sheet first, which explains exactly what the grant allows, reads the grant already in force, and predicts a refusal before anything is signed (granting yourself, an expiry already past, revoking a grant that does not exist).
+
+Which wallets can grant:
+
+| Wallet | Grant and revoke |
+|---|---|
+| Keplr | Yes |
+| Meta Earth Wallet extension | No: it signs contract calls only, so the panel says so and asks for Keplr with the same address |
+| ME Pass | No: it signs contract calls only, so the panel says so and asks for Keplr with the same address |
+
+## From the command line
+
+The person grants with their own key (never the agent key):
+
+```bash
+TAB_OWNER_MNEMONIC_FILE=owner.mnemonic tab delegate grant me1... --budget 5000000 --expiry 7d
+tab delegate list --owner me1...
+TAB_OWNER_MNEMONIC_FILE=owner.mnemonic tab delegate revoke me1...
+```
+
+`--calls <n>` adds a call count, `--keys settle_own` allows `settle_own` only, and `--key-style evm` reads an EVM-style ME key.
+The delegate settles the person's due tabs, only theirs, only what fits in the budget left, with `settle_own` for one tab and `settle_batch_own` for several:
+
+```bash
+TAB_DELEGATE_MNEMONIC_FILE=delegate.mnemonic tab settle --as me1... [--service tab.explain]
+```
+
+It is a dry run that prints what would be settled; `--broadcast` sends it.
+There is no MCP tool for any of this: a model can neither grant nor use a grant.
+
+## The keeper
+
+With `KEEPER_DELEGATED_SETTLE=1` (off by default) the keeper settles for every person who gave its address a grant.
+It settles a tab once its oldest unsettled delivery is within `KEEPER_DELEGATED_SETTLE_MARGIN_SECS` (120 s) of its `settle_by`, only the person's own tabs (with `settle_own` and `settle_batch_own`), only what fits in the budget left, before it looks for delinquency marks.
+A tab that does not fit is left for the person and reported.
+
+## What the chain answers
+
+Checked on testnet (`mechain_400-1`, app v2.0.20) and read-only on mainnet (`me-chain`, app v2.0.20); both run wasmd 0.43.0 on Cosmos SDK 0.47.13:
+
+| Attempt | Answer | `@tabai/chain` code |
+|---|---|---|
+| A settle within the grant | Lands; the person pays | none |
+| A settle above the budget left | `unauthorized` (sdk code 4) | `AUTHZ_REFUSED` |
+| A tab-book message the filter does not let through | `unauthorized` (sdk code 4) | `AUTHZ_REFUSED` |
+| Any `MsgExec` after a revoke, an expiry or with no grant | `authorization not found` (authz code 2) | `AUTHZ_NOT_FOUND` |
+
+Every one of these was sent on testnet by `scripts/delegate-testnet.mjs` and is listed in the run records, the refusals as refused by design.
+The chain's authz checks above are the same whichever keys the filter names.
+
+On testnet a person granted a delegate 0.015 MEC for `settle_own` and `settle_batch_own` ([067DD32A...27D4](https://www.explorer-testnet.me/en-US/transactions/067DD32AAC8A67C5D31FF71DB46D720BA44390438273E8A8B8E300B6B1D627D4)), the delegate settled that person's own tab from the person's balance ([C13AC2C2...A7C4](https://www.explorer-testnet.me/en-US/transactions/C13AC2C22039E573EC4725C7A141F83FEDC78710ADF9CCABC47DBC2537DFA7C4)), and the person revoked the grant ([97F9C2A8...4E8D](https://www.explorer-testnet.me/en-US/transactions/97F9C2A85F89E497EDAE6B914E482B812DAD33F893028360F0FBCF706E704E8D)), on the same tab-book bytes that run on mainnet.
+A delegate who aims at another person's tab is refused with `not_own_tab` (`tab-book/tests/settlement.rs`).
