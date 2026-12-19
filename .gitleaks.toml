@@ -1,0 +1,20 @@
+# Secret scanning rules for CI (gitleaks). The default rules apply; the paths
+# below hold public test data that the generic rules mistake for keys: captured
+# chain transactions, module-account addresses, golden test vectors derived from
+# a published seed, and test tokens. Nothing in them unlocks anything.
+title = "Tab"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public test fixtures, golden vectors and test tokens"
+paths = [
+  '''apps/services/test/fixtures/.*\.json''',
+  '''packages/explain/test/primitives\.test\.ts''',
+  '''packages/explain/test/world\.ts''',
+  '''apps/indexer/test/unit\.test\.ts''',
+  '''contracts/packages/tab-types/golden/claims\.json''',
+  '''deploy/records/.*\.json''',
+  '''scripts/delegate-testnet\.mjs''',
+]
