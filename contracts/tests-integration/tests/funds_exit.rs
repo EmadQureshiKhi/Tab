@@ -749,6 +749,8 @@ fn escrow_comes_back_when_the_service_never_answers_the_id_read_fails_and_the_se
     assert_eq!(s.world.balance(&s.world.book), 0);
 }
 
+/// Since tab-book 0.6.0 a silent curation splits the escrow: half comes back
+/// to the owner (with any odd base unit), half goes to the service.
 #[test]
 fn escrow_comes_back_when_curation_never_rules_and_the_owner_holds_another_did_now() {
     let mut s = setup();
@@ -770,10 +772,10 @@ fn escrow_comes_back_when_curation_never_rules_and_the_owner_holds_another_did_n
     let anyone = stranger(&mut s.world, "anyone");
     s.world
         .book_ok(&anyone, resolve(DID_A, SERVICE_A, seq), &[]);
-    assert_eq!(s.world.balance(&s.owner) - before, 2 * PRICE_A);
+    assert_eq!(s.world.balance(&s.owner) - before, PRICE_A);
     assert_eq!(
         s.world.dispute(DID_A, SERVICE_A, seq).status,
-        DisputeStatus::Refunded
+        DisputeStatus::Split
     );
 }
 
@@ -797,9 +799,9 @@ fn escrow_goes_to_the_service_when_the_owner_walks_away_after_a_contest() {
     );
     assert_eq!(
         s.world.balance(&s.world.treasury) - treasury_before,
-        fee(amount)
+        treasury_part(fee(amount))
     );
-    assert_eq!(s.world.balance(&s.world.book), 0);
+    assert_eq!(s.world.balance(&s.world.book), s.world.cover_pool());
 }
 
 #[test]
@@ -868,9 +870,13 @@ fn settlement_passes_through_when_the_payers_id_read_fails_and_the_service_is_pa
     );
     assert_eq!(
         s.world.balance(&s.world.treasury) - treasury_before,
-        fee(due)
+        treasury_part(fee(due))
     );
-    assert_eq!(s.world.balance(&s.world.book), 0, "the book keeps nothing");
+    assert_eq!(
+        s.world.balance(&s.world.book),
+        s.world.cover_pool(),
+        "the book keeps only the cover pool's share of the fee"
+    );
 }
 
 #[test]
@@ -901,7 +907,7 @@ fn settlement_and_a_batch_pass_through_after_a_book_migration() {
         ],
         PRICE_A + 500_000,
     );
-    assert_eq!(s.world.balance(&s.world.book), 0);
+    assert_eq!(s.world.balance(&s.world.book), s.world.cover_pool());
 }
 
 /// A collection address that later became a listed Tab contract is never
@@ -959,7 +965,7 @@ fn settlement_pays_the_owner_when_the_collection_became_a_tab_contract() {
         world.balance(&owner) - owner_before,
         2 * PRICE_A - fee(2 * PRICE_A)
     );
-    assert_eq!(world.balance(&book), 0);
+    assert_eq!(world.balance(&book), world.cover_pool());
 }
 
 /// `prepay` forwards the coin at once (fee to the treasury, the rest to the
@@ -987,9 +993,9 @@ fn prepay_passes_straight_through_and_records_no_on_chain_credit() {
     );
     assert_eq!(
         s.world.balance(&s.world.treasury) - treasury_before,
-        fee(MEC)
+        treasury_part(fee(MEC))
     );
-    assert_eq!(s.world.balance(&s.world.book), 0);
+    assert_eq!(s.world.balance(&s.world.book), s.world.cover_pool());
     // No tab exists for owner A with this service yet, so no credit was booked.
     let tabs: bookmsg::TabsResponse = s.world.book_query(&bookmsg::QueryMsg::Tabs {
         did: DID_A.into(),
@@ -1648,7 +1654,7 @@ fn settle_batch_refuses_any_coin_it_does_not_owe() {
 /// F1: `settle` takes exactly the due. A payment above it is refused as a
 /// funds mismatch, a payment of the due leaves no prepaid credit and nothing
 /// in the book, and once the service pauses the payer has still paid exactly
-/// the due; legacy credit has an exit in coins (the next test).
+/// the due. Since tab-book 0.6.0 there is no prepaid credit at all.
 #[test]
 fn finding_f1_settle_surplus_has_no_refund() {
     let mut s = setup();
@@ -1667,7 +1673,11 @@ fn finding_f1_settle_surplus_has_no_refund() {
     );
     s.world.settle(&owner, DID_A, SERVICE_A, seq, due);
     assert_eq!(s.world.tab(DID_A, SERVICE_A).prepaid.u128(), 0);
-    assert_eq!(s.world.balance(&s.world.book), 0, "the book kept nothing");
+    assert_eq!(
+        s.world.balance(&s.world.book),
+        s.world.cover_pool(),
+        "the book kept only the cover pool's share of the fee"
+    );
     pause(&mut s.world, SERVICE_A);
     assert_eq!(s.world.deliver(&s.agent, SERVICE_A, 1), 23);
     assert_eq!(
@@ -1675,34 +1685,6 @@ fn finding_f1_settle_surplus_has_no_refund() {
         due,
         "the payer paid exactly the due and nothing is stranded as credit"
     );
-}
-
-/// F1, legacy credit: a surplus left as credit before tab-book 0.4.0 went to
-/// the service at once, so the service returns it through the book, which
-/// forwards it to the owner in the same message, paused or not.
-#[test]
-fn finding_f1_legacy_credit_returns_to_the_owner() {
-    let mut s = setup();
-    let seq = s.world.deliver_ok(&s.agent, SERVICE_A, 1);
-    let owner = s.owner.clone();
-    s.world.settle(&owner, DID_A, SERVICE_A, seq, PRICE_A);
-    s.world.seed_credit(DID_A, SERVICE_A, PRICE_A);
-    pause(&mut s.world, SERVICE_A);
-    let before = s.world.balance(&owner);
-    let operator = s.world.services[SERVICE_A].operator.clone();
-    s.world.chain.fund(&operator, MEC, UMEC);
-    s.world.book_ok(
-        &operator,
-        bookmsg::ExecuteMsg::ReturnCredit {
-            did: DID_A.into(),
-            service_id: SERVICE_A.into(),
-            denom: UMEC.into(),
-        },
-        &coins(PRICE_A, UMEC),
-    );
-    assert_eq!(s.world.balance(&owner) - before, PRICE_A);
-    assert_eq!(s.world.tab(DID_A, SERVICE_A).prepaid.u128(), 0);
-    assert_eq!(s.world.balance(&s.world.book), 0);
 }
 
 /// F2: when a settle for part of the range lands first, the owner's payment,
@@ -1737,40 +1719,34 @@ fn finding_f2_front_run_settle_overcharges_the_payer() {
     assert_eq!(s.world.tab(DID_A, SERVICE_A).prepaid.u128(), 0);
 }
 
-/// F3: a delivery partly paid by one base unit of credit (left before
-/// tab-book 0.4.0) can still be disputed: the owner escrows its cash part,
-/// and a refund returns the cash and gives the credit part back as credit.
+/// F3: no settlement leaves credit on a tab (tab-book 0.6.0 keeps none), so
+/// the next delivery is escrowed whole when disputed, and a refund returns
+/// all of it.
 #[test]
 fn finding_f3_dust_surplus_blocks_the_next_dispute() {
     let mut s = setup();
     let first = s.world.deliver_ok(&s.agent, SERVICE_A, 1);
     let owner = s.owner.clone();
     s.world.settle(&owner, DID_A, SERVICE_A, first, PRICE_A);
-    s.world.seed_credit(DID_A, SERVICE_A, 1);
     let seq = s.world.deliver_ok(&s.agent, SERVICE_A, 5);
-    let cash = 5 * PRICE_A - 1;
     let before = s.world.balance(&owner);
     let res = s.world.book_exec(
         &owner,
         &open_dispute(DID_A, SERVICE_A, seq),
-        &coins(cash, UMEC),
+        &coins(5 * PRICE_A, UMEC),
     );
-    assert!(
-        res.is_ok(),
-        "the owner can dispute a delivery 1 base unit of credit touched: {:?}",
-        res.err()
-    );
+    assert!(res.is_ok(), "the owner can dispute: {:?}", res.err());
     // The service never answers: anyone refunds after the response window.
     past_deadline(&mut s.world, DID_A, SERVICE_A, seq);
     let anyone = stranger(&mut s.world, "anyone");
     s.world
         .book_ok(&anyone, resolve(DID_A, SERVICE_A, seq), &[]);
-    assert_eq!(s.world.balance(&owner), before, "the cash part came back");
     assert_eq!(
-        s.world.tab(DID_A, SERVICE_A).prepaid.u128(),
-        1,
-        "the credit part is credit again"
+        s.world.balance(&owner),
+        before,
+        "the whole escrow came back"
     );
+    assert_eq!(s.world.tab(DID_A, SERVICE_A).prepaid.u128(), 0);
 }
 
 /// F4: a vault whose `required_bond` query fails does not stop a Bond
@@ -2060,7 +2036,10 @@ fn finding_f5_renouncing_upgrades_freezes_every_contract_and_exits_still_work() 
         s.world.rounds.clone(),
         s.world.bond.clone(),
     );
-    assert_eq!(s.world.balance(&book) + s.world.balance(&rounds), 0);
+    assert_eq!(
+        s.world.balance(&book) + s.world.balance(&rounds),
+        s.world.cover_pool()
+    );
     assert_eq!(s.world.balance(&bond), 2 * MEC);
     assert_eq!(exit_bond(&mut s.world, SERVICE_B, MEC), MEC);
 }

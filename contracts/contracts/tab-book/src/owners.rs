@@ -167,6 +167,7 @@ pub fn register_owner(deps: DepsMut, env: Env, info: MessageInfo, guardian: Opti
         frozen: false,
         registered_at: env.block.time.seconds(),
         delinquent_tabs: 0,
+        lost_dispute_at: None,
     };
     OWNERS.save(deps.storage, &id.did, &owner)?;
     OWNER_BY_ADDR.save(deps.storage, &sender, &id.did)?;
@@ -417,9 +418,6 @@ pub fn remove_counterparty(
         }
         if !tab.open_disputes.is_empty() {
             return Err(in_use("the tab has open disputes"));
-        }
-        if !tab.prepaid.is_zero() {
-            return Err(in_use("the tab holds prepaid credit"));
         }
     }
     // No live agent of the person may still be able to bill it (a revoked or

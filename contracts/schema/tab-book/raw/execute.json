@@ -202,7 +202,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Removes a service from the owner's counterparties in `denom`, freeing a slot of the 32. Owner; no ME ID read. Refused while the person has an unsettled delivery, an open dispute or prepaid credit with that service in `denom` (a removed service bills nothing, so the credit would lie dormant), while a live (unrevoked, unexpired) agent of theirs holds an unexpired authorisation for it, or while the history ring holds a settlement with it that can count toward the limit (curated, bonded, on time, after a delivery). An agent that authorises the service again adds it back; a service not in the list bills nothing (`authorisation_missing`).",
+      "description": "Removes a service from the owner's counterparties in `denom`, freeing a slot of the 32. Owner; no ME ID read. Refused while the person has an unsettled delivery or an open dispute with that service in `denom`, while a live (unrevoked, unexpired) agent of theirs holds an unexpired authorisation for it, or while the history ring holds a settlement with it that can count toward the limit (curated, bonded, on time, after a delivery). An agent that authorises the service again adds it back; a service not in the list bills nothing (`authorisation_missing`).",
       "type": "object",
       "required": [
         "remove_counterparty"
@@ -365,7 +365,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Pays deliveries `settled_seq + 1 ..= through_seq` of one tab. Anyone may pay; no ME ID read. Takes exactly the `due` for that range in `denom` (no coin when nothing is due); any other amount is refused with `funds_mismatch` naming the due, so a payment raced by another settle fails instead of overpaying. Nothing becomes prepaid credit (the `to_prepaid` of the result and event is always 0). In one message: the financed part goes to the vault (`on_settlement`), the protocol fee to the treasury, the rest to the service's collection address. Sets the response data to a `SettleResult`. Refreshing the limit cache never makes a settlement fail: if `tab_limit::credit_limit` refuses its input, the old cache value is kept.",
+      "description": "Pays deliveries `settled_seq + 1 ..= through_seq` of one tab. Anyone may pay; no ME ID read. Takes exactly the `due` for that range in `denom` (no coin when nothing is due); any other amount is refused with `funds_mismatch` naming the due, so a payment raced by another settle fails instead of overpaying. Nothing becomes prepaid credit (the `to_prepaid` of the result and event is always 0). In one message: the financed part goes to the vault (`on_settlement`); of the rest, what the cover pool paid the service on this tab goes back to the pool first (no fee on it), then the protocol fee (the pool keeps `cover_share_bps` of it, the treasury the rest), and the remainder to the service's collection address. Sets the response data to a `SettleResult`. Refreshing the limit cache never makes a settlement fail: if `tab_limit::credit_limit` refuses its input, the old cache value is kept.",
       "type": "object",
       "required": [
         "settle"
@@ -575,37 +575,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Pays a tab's unspent prepaid credit back to the person. Credit came only from settle surpluses before 0.4.0, and the book forwarded those coins to the service at once, so it holds nothing to refund: the service (operator or owner) sends exactly the tab's `prepaid` in `denom`, the book forwards it to the owner's main address in the same message and the credit drops to zero (`tab_credit_returned`). Until then the credit stays spendable on the tab's deliveries. No ME ID read.",
-      "type": "object",
-      "required": [
-        "return_credit"
-      ],
-      "properties": {
-        "return_credit": {
-          "type": "object",
-          "required": [
-            "denom",
-            "did",
-            "service_id"
-          ],
-          "properties": {
-            "denom": {
-              "type": "string"
-            },
-            "did": {
-              "type": "string"
-            },
-            "service_id": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
-        }
-      },
-      "additionalProperties": false
-    },
-    {
-      "description": "Flags one delivery. The owner's main address only, with funds equal to the part of the delivery not paid from prepaid credit (no coin when credit paid all of it), held in escrow. A refund returns the escrow to the owner and the credit part to the tab's prepaid credit; a release pays the escrow to the service and leaves the credit spent. Allowed while the delivery is `Open`, unsettled and within its `dispute_by`; the tab's unsettled disputed value may not exceed `dispute_cap_bps` of its unsettled delivery value, and at most `max_open_disputes` may be open. No ME ID read. The cap is measured over the person's unsettled charges in the denom across all their tabs, and a tab with no open dispute may always open one.",
+      "description": "Flags one delivery. The owner's main address only, with funds equal to the delivery's amount, held in escrow. A refund returns the escrow to the owner; a release pays it to the service. Allowed while the delivery is `Open`, unsettled and within its `dispute_by`; at most `max_open_disputes` may be open per tab, and the person's disputed value in the denom, this one included, may not exceed `dispute_cap_bps` of their unsettled charges in it over all their tabs. A tab with no open dispute may always open one, unless the person lost a dispute within the last `lost_dispute_cooldown_secs` (the owner's `lost_dispute_at`). No ME ID read.",
       "type": "object",
       "required": [
         "open_dispute"
@@ -645,7 +615,7 @@
       "additionalProperties": false
     },
     {
-      "description": "The service (operator or owner) accepts: the escrow is refunded to the owner, the delivery becomes `Refunded`, and the service's lost-dispute count rises. Within the response window.",
+      "description": "The service (operator or owner) accepts: the escrow is refunded to the owner, the delivery becomes `Refunded`, and the service's lost-dispute count rises. Within the response window. Every refund (this, a ruling for the owner, a silent service) also lowers the spending of the agent that made the delivery by the refunded amount, never below zero.",
       "type": "object",
       "required": [
         "accept_dispute"
@@ -797,7 +767,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Applies a passed deadline. Anyone. Silence favours the payer: a silent service or silent curation means a refund; a silent owner after a contest means release to the service.",
+      "description": "Applies a passed deadline. Anyone. A silent service means a refund; a silent owner after a contest means release to the service; a silent curation splits the escrow in half, an odd base unit to the payer and the other half released to the service as a normal release (the protocol fee on that half only). An escalated dispute on a financed delivery is refunded instead, as before 0.6.0: the vault books a refunded delivery as its loss and has no way to book half of one.",
       "type": "object",
       "required": [
         "resolve_expired"
@@ -919,6 +889,50 @@
       "additionalProperties": false
     },
     {
+      "description": "Adds the attached coin to the cover pool of its denom, so the team (or anyone) can top it up. Exactly one coin, in a denom with credit terms. No ME ID read; nothing comes back out except through `claim_cover`.",
+      "type": "object",
+      "required": [
+        "fund_cover"
+      ],
+      "properties": {
+        "fund_cover": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Pays a service from the cover pool for a tab its person has not paid. The service's operator or owner only, for a tab marked delinquent (`mark_delinquent`). It covers the tab's open deliveries the vault did not finance that are past their `settle_by` (and so past their `dispute_by`: none can still be disputed); a later claim covers more as more fall due. It pays the service's collection address (its owner if that cannot be paid) `min(that amount, the denom's tier-two baseline) - covered`, at most the pool, where `covered` is what the pool already paid on the tab and has not had back. Nothing changes for the person: they still owe the whole due and stay delinquent until they settle past the mark. When they settle, the covered part goes back to the pool first and only the rest to the service (no protocol fee on the covered part). A covered tab cannot be financed until the pool has it all back. No ME ID read.",
+      "type": "object",
+      "required": [
+        "claim_cover"
+      ],
+      "properties": {
+        "claim_cover": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
       "description": "Delivers money the book holds for the vault because a vault hook failed: sends the same hook again, with the money, to the vault in force now. Anyone. If the vault refuses again, nothing changes.",
       "type": "object",
       "required": [
@@ -978,7 +992,7 @@
           "type": "string"
         },
         "max_spend": {
-          "description": "Most the agent may ever be charged in this denom, cumulative.",
+          "description": "Most the agent may ever be charged in this denom, cumulative; a dispute that refunds one of its deliveries takes the refund off what it has spent (since tab-book 0.6.0), so it may spend that again.",
           "allOf": [
             {
               "$ref": "#/definitions/Uint128"

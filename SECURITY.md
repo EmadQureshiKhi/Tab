@@ -239,9 +239,9 @@ It found nothing critical or high and no way for an outsider to take funds.
 
 | Finding | What it was | Fix |
 | --- | --- | --- |
-| F1 (medium) | `settle` accepted more than the due and booked the surplus as credit with no refund path | `settle` takes exactly the due; `return_credit` returns credit left from earlier versions to its owner |
+| F1 (medium) | `settle` accepted more than the due and booked the surplus as credit with no refund path | `settle` takes exactly the due; tab-book 0.6.0 keeps no prepaid credit at all, and its migration is refused while any tab holds some (none does on any network) |
 | F2 (medium) | A raced or repeated `settle` turned the payer's money into forced credit | The same exact-due rule: the second settle is refused instead of overpaying |
-| F3 (medium) | One base unit of credit made the next delivery partly credit-paid, and such a delivery could not be disputed | The credit-paid part of a delivery can be disputed |
+| F3 (medium) | One base unit of credit made the next delivery partly credit-paid, and such a delivery could not be disputed | The credit-paid part of a delivery can be disputed; since tab-book 0.6.0 no delivery is paid from credit, and a dispute escrows the whole delivery |
 | F4 (medium, vault) | A failing vault could lock Bond exits, financed settlement and financed dispute escrow | Vault hooks run as sub-messages with a reply; a failed hook's payment is held and sent again with `retry_vault_hook`; a vault can be replaced |
 | F5 (medium, needs 2 of 3 stewards) | A migration could land before exits finished | A migrate delay fixed at instantiation that no change lowers, every exit sized under it, and a one-way `renounce_upgrades` |
 | F6 (low) | A plain bank send to a Tab contract is stranded | Documented and deliberately not swept; Tab's own client refuses to build such a send |
@@ -281,7 +281,7 @@ The points below are enforced in the contracts; `contracts/INTERFACES.md` gives 
   The point is that nothing changes by surprise: every change is public on chain for the whole wait, so anyone who relies on Tab can react before it applies, and curation can tune the wait itself only through the same public queue.
 - A queued change applies only within 7 days of its due time and then expires, so no change can be held armed and fired at will.
 - A handover to new curation retires everything the old curation queued, and curation can only be handed to a contract (`tab-registry/tests/curation.rs`).
-- Curation rules escalated disputes, and only within the ruling window; a silent curation means a refund to the payer.
+- Curation rules escalated disputes, and only within the ruling window; a silent curation means a refund to the payer, and from tab-book 0.6.0 half the escrow back to the payer and half to the service (a financed delivery is still refunded in full).
 
 ### Upgrades
 
@@ -303,7 +303,8 @@ The bar it tests is that every holding of a person or service has an exit that n
 | Holding | Exit, as tested |
 | --- | --- |
 | A service's Bond, free or pending withdrawal | The owner's key alone, after the notice, also while paused, after a bond migration, and when ME ID reads fail |
-| Dispute escrow | Refunded when the service or curation stays silent past its deadline (silence favours the payer), released to the service when the owner walks away after a contest, also across a book migration |
+| Dispute escrow | Refunded when the service or curation stays silent past its deadline (silence favours the payer; from tab-book 0.6.0 a silent curation splits it in half), released to the service when the owner walks away after a contest, also across a book migration |
+| The cover pool (tab-book 0.6.0) | Leaves only as cover the service's own operator or owner claims for a tab marked delinquent: open, unfinanced, overdue deliveries that no one can dispute any more, at most the tier-two baseline per tab; the person still owes it and pays the pool back first (`tests/cover.rs`) |
 | A settlement or a batch | Passes straight through to the service, the treasury and any financing in the same message; `settle` takes exactly the due, so nothing is left behind and a raced settle is refused instead of overpaying |
 | A prepayment | Forwarded at once; the book holds nothing |
 | A payout round's pool | Returned when approvers never act, after quorum when a payee's ID read fails, and across a rounds migration: to each contributor in proportion to what it added for a round created from tab-rounds 0.4.0 on, the creator's share to its `refund_to`; all to `refund_to` for an older round; `paid + skipped + refunded = pool` once a round ends |
@@ -333,6 +334,10 @@ Two fixes in tab-book 0.5.0 (testnet code 167, mainnet code 13) and `tab-limit`,
   So a person who owns, or agrees with the owners of, several curated and bonded services can raise their own limit by buying from them and paying on time, at the cost of the 0.5% protocol fee and the Bonds locked, up to the tier's ceiling (1 MEC or 10 USDT on mainnet).
   What they then leave unpaid is the loss of whichever service served them last: a Bond caps credit, and on mainnet it pays nobody back.
   Today the gate is curation, which lists every service that counts; the next contract version counts different owners and leaves out services the person owns ([roadmap](README.md#the-next-contract-version)), and `apps/sim` measures what rings take under each Bond size ([Parameters](https://tab-on-me-docs.vercel.app/operations/parameters)).
+- **The cover pool pays at most what a person was allowed to owe** (tab-book 0.6.0).
+  A person who colludes with a service can make the pool pay that service for deliveries the person never pays: at most the tier-two baseline per tab, never more than the person's open total, which the limit bounded, and only for overdue deliveries past their dispute window and not financed.
+  `claim_cover` does not check the service's tier, Bond or pause, so the service can be one the person registers and bonds themselves: with no history the person's limit is the baseline (0.05 MEC or 0.5 USDT on mainnet), which is then what one level-2 ME ID can take from the pool.
+  The person stays delinquent, every agent blocked, until they pay the pool back, and no Bond is taken (`tab-book/tests/collusion.rs`, `a_ring_takes_from_the_cover_pool_at_most_what_the_person_could_owe`).
 - **A settlement grant pays only the granter's own tabs.**
   Before, a delegate holding an authz grant for `settle` could spend the granter's budget on anyone's tab, because anyone may settle any tab.
   Now Tab grants only `settle_own` and `settle_batch_own`, which tab-book refuses for any DID that is not the sender's own registered owner DID; plain `settle` stays open to anyone paying with their own money.

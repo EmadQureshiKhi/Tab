@@ -2,8 +2,9 @@
 //!
 //! Nothing here reads ME ID except `refresh_limit`, and settling never fails
 //! because of the credit limit: a refresh that `tab_limit` refuses keeps the
-//! old cache. Money is forwarded in the same message it arrives in, so the
-//! book's bank balance in each denom stays equal to the dispute escrow.
+//! old cache. Money is forwarded in the same message it arrives in, except
+//! the cover pool's share of the protocol fee and a covered part paid back,
+//! which stay in the book's cover pool.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,8 +29,8 @@ use crate::error::ContractError;
 use crate::external::{self, Billing, Service};
 use crate::identity::owner_tier;
 use crate::state::{
-    Config, TabRecord, CONFIG, DELIVERIES, DISPUTES, LIMIT_CACHE, OWNERS, PERSON_DISPUTES,
-    PERSON_OPEN, TABS,
+    Config, TabRecord, CONFIG, COVER_POOL, DELIVERIES, DISPUTES, LIMIT_CACHE, OWNERS,
+    PERSON_DISPUTES, PERSON_OPEN, TABS,
 };
 
 type Res = Result<Response<MeMsg>, ContractError>;
@@ -41,24 +42,25 @@ pub struct DueParts {
     pub through_seq: u64,
     /// Delivery value in the range.
     pub total: Uint128,
-    /// Of which paid from prepaid credit at delivery.
-    pub prepaid: Uint128,
     /// Of which disputed (escrowed separately).
     pub disputed: Uint128,
-    /// `total - prepaid - disputed`.
+    /// `total - disputed`.
     pub due: Uint128,
     /// Of `due`, the part from financed deliveries.
     pub financed: Uint128,
-    /// Running totals at `through_seq`.
+    /// Running total at `through_seq`.
     pub cum_total: Uint128,
-    pub cum_prepaid: Uint128,
-    /// The oldest delivery this settlement pays: undisputed, and not paid
-    /// entirely from prepaid credit when it was recorded.
+    /// The oldest undisputed delivery this settlement pays.
     pub oldest_open: Option<u64>,
 }
 
-/// What `settle` would charge for `through_seq`: cumulative totals at both
-/// ends minus prepaid credit minus every disputed delivery in the range.
+/// What `settle` would charge for `through_seq`: the running totals at both
+/// ends minus every disputed delivery in the range.
+///
+/// No delivery an unsettled range can hold was paid from prepaid credit
+/// (0.6.0 has none, and `migrate` refuses a book where one is unsettled), so
+/// the stored `cum_prepaid` and `settled_cum_prepaid` of a tab are equal and
+/// never change: they are not read here.
 pub fn due_parts(
     storage: &dyn Storage,
     did: &str,
@@ -77,12 +79,12 @@ pub fn due_parts(
     }
     let last = DELIVERIES.load(storage, (tab.id, through_seq))?;
     let total = last.cum_total.checked_sub(tab.settled_cum_total)?;
-    let prepaid = last.cum_prepaid.checked_sub(tab.settled_cum_prepaid)?;
 
-    // Every dispute on a delivery in the range, whatever its status, is out of `due`.
+    // Every dispute on a delivery in the range, whatever its status, is out
+    // of `due`; the oldest delivery paid is the first one without a dispute.
     let mut disputed = Uint128::zero();
     let mut disputed_financed = Uint128::zero();
-    let mut disputed_seqs = vec![];
+    let mut first_undisputed = from_seq;
     for entry in DISPUTES.prefix((did, service_id)).range(
         storage,
         Some(Bound::exclusive((denom, tab.settled_seq))),
@@ -94,31 +96,23 @@ pub fn due_parts(
         if seq <= tab.financed_seq {
             disputed_financed = disputed_financed.checked_add(dispute.amount)?;
         }
-        disputed_seqs.push(seq);
-    }
-    // The oldest delivery that left something owed, skipping disputed ones.
-    let mut oldest_open = None;
-    let mut from = from_seq;
-    while let Some(seq) = first_owed(storage, tab, from, through_seq)? {
-        if disputed_seqs.binary_search(&seq).is_ok() {
-            from = seq + 1;
-        } else {
-            oldest_open = Some(seq);
-            break;
+        if seq == first_undisputed {
+            first_undisputed += 1;
         }
     }
-    let due = total.checked_sub(prepaid)?.checked_sub(disputed)?;
+    let oldest_open = (first_undisputed <= through_seq).then_some(first_undisputed);
+    let due = total.checked_sub(disputed)?;
 
     let financed_through = through_seq.min(tab.financed_seq);
     let financed = if financed_through > tab.settled_seq {
         let at = if financed_through == through_seq {
-            last.clone()
+            last.cum_total
         } else {
-            DELIVERIES.load(storage, (tab.id, financed_through))?
+            DELIVERIES
+                .load(storage, (tab.id, financed_through))?
+                .cum_total
         };
-        at.cum_total
-            .checked_sub(tab.settled_cum_total)?
-            .checked_sub(at.cum_prepaid.checked_sub(tab.settled_cum_prepaid)?)?
+        at.checked_sub(tab.settled_cum_total)?
             .checked_sub(disputed_financed)?
     } else {
         Uint128::zero()
@@ -128,55 +122,12 @@ pub fn due_parts(
         from_seq,
         through_seq,
         total,
-        prepaid,
         disputed,
         due,
         financed,
         cum_total: last.cum_total,
-        cum_prepaid: last.cum_prepaid,
         oldest_open,
     })
-}
-
-/// The running unpaid total (`cum_total - cum_prepaid`) after delivery `seq`.
-fn owed_through(
-    storage: &dyn Storage,
-    tab: &TabRecord,
-    seq: u64,
-) -> Result<Uint128, ContractError> {
-    if seq == tab.settled_seq {
-        return Ok(tab.settled_cum_total.checked_sub(tab.settled_cum_prepaid)?);
-    }
-    let d = DELIVERIES.load(storage, (tab.id, seq))?;
-    Ok(d.cum_total.checked_sub(d.cum_prepaid)?)
-}
-
-/// The first delivery in `from..=through` not paid entirely from prepaid
-/// credit, found by bisecting the running unpaid total, which never falls.
-/// `from` is above `settled_seq`.
-fn first_owed(
-    storage: &dyn Storage,
-    tab: &TabRecord,
-    from: u64,
-    through: u64,
-) -> Result<Option<u64>, ContractError> {
-    if from > through {
-        return Ok(None);
-    }
-    let base = owed_through(storage, tab, from - 1)?;
-    if owed_through(storage, tab, through)? == base {
-        return Ok(None);
-    }
-    let (mut lo, mut hi) = (from, through);
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2;
-        if owed_through(storage, tab, mid)? > base {
-            hi = mid;
-        } else {
-            lo = mid + 1;
-        }
-    }
-    Ok(Some(lo))
 }
 
 /// Whether `address` is this book, another Tab contract it knows, or one
@@ -248,6 +199,49 @@ pub(crate) fn fee_of(
         return Uint128::zero();
     }
     amount.multiply_ratio(config.protocol_fee_bps, 10_000u128)
+}
+
+/// The cover pool's share of a protocol fee `fee` in `denom`:
+/// `cover_share_bps` of it, rounded down, so the treasury takes any odd base
+/// unit. None in a denom without credit terms, where no cover is ever paid
+/// and the pool could never be spent.
+pub(crate) fn cover_share(config: &Config, denom: &str, fee: Uint128) -> Uint128 {
+    if config.credit.iter().any(|c| c.denom == denom) {
+        fee.multiply_ratio(config.cover_share_bps, 10_000u128)
+    } else {
+        Uint128::zero()
+    }
+}
+
+/// Adds `amount` to the cover pool of `denom`; returns the pool afterwards.
+pub(crate) fn add_to_pool(
+    storage: &mut dyn Storage,
+    denom: &str,
+    amount: Uint128,
+) -> Result<Uint128, ContractError> {
+    let pool = COVER_POOL
+        .may_load(storage, denom)?
+        .unwrap_or_default()
+        .checked_add(amount)?;
+    COVER_POOL.save(storage, denom, &pool)?;
+    Ok(pool)
+}
+
+/// The protocol fee `fee` on a payment in `denom`: the cover pool's share
+/// is added to the pool (no event: it is `fee` times `cover_share_bps`,
+/// rounded down, in a denom with credit terms), and the treasury's payout
+/// of the rest is returned.
+pub(crate) fn take_fee(
+    storage: &mut dyn Storage,
+    config: &Config,
+    denom: &str,
+    fee: Uint128,
+) -> Result<Payout, ContractError> {
+    let share = cover_share(config, denom, fee);
+    if !share.is_zero() {
+        add_to_pool(storage, denom, share)?;
+    }
+    Ok(payout(&config.treasury, fee - share, denom))
 }
 
 /// Bank messages paying `payouts` (zero amounts dropped before any address
@@ -380,18 +374,23 @@ impl Settling {
             bill.collection,
         );
 
-        // The vault is owed the face value of what it financed; the protocol
-        // fee comes out of the service's share.
+        // The vault is owed the face value of what it financed. Of the
+        // service's share, the cover pool first gets back what it paid the
+        // service on this tab (no fee on that part); the protocol fee comes
+        // out of the rest.
         let service_gross = parts.due.checked_sub(parts.financed)?;
+        let to_cover = tab.covered.min(service_gross);
+        tab.covered -= to_cover;
         let fee = fee_of(
             deps.api,
             &self.config,
             &self.book,
             self.listed.as_deref().unwrap_or_default(),
-            service_gross,
+            service_gross - to_cover,
         );
-        let to_service = service_gross - fee;
-        self.payouts.push(payout(&self.config.treasury, fee, denom));
+        let to_service = service_gross - to_cover - fee;
+        self.payouts
+            .push(take_fee(deps.storage, &self.config, denom, fee)?);
         self.payouts.push(payout(&to, to_service, denom));
         if !parts.financed.is_zero() {
             // The vault that financed the range, even if curation has
@@ -419,7 +418,6 @@ impl Settling {
 
         tab.settled_seq = parts.through_seq;
         tab.settled_cum_total = parts.cum_total;
-        tab.settled_cum_prepaid = parts.cum_prepaid;
         tab.open = tab.open.checked_sub(parts.due)?;
         tab.disputed = tab.disputed.checked_sub(parts.disputed)?;
         if let Some(mark) = tab.delinquent_seq {
@@ -439,6 +437,7 @@ impl Settling {
             }
         }
         let first_delivery_at = tab.first_delivery_at.unwrap_or_default();
+        let covered = tab.covered;
         TABS.save(deps.storage, (did, service_id, denom), &tab)?;
         let person_key = (did, denom);
         let person_open = PERSON_OPEN
@@ -514,6 +513,19 @@ impl Settling {
                     .done(),
             );
         }
+        if !to_cover.is_zero() {
+            let pool = add_to_pool(deps.storage, denom, to_cover)?;
+            self.events.push(
+                Ev::new(kind::COVER_REFILLED)
+                    .a(k::DID, did)
+                    .a(k::SERVICE_ID, service_id)
+                    .a(k::DENOM, denom)
+                    .a(k::AMOUNT, to_cover.to_string())
+                    .a(k::COVERED, covered.to_string())
+                    .a(k::POOL, pool.to_string())
+                    .done(),
+            );
+        }
         self.settlements.push(Settlement {
             did: did.to_string(),
             service_id: service_id.to_string(),
@@ -524,6 +536,7 @@ impl Settling {
             to_service,
             fee,
             to_vault: parts.financed,
+            to_cover,
             to_prepaid: Uint128::zero(),
             on_time,
         });
@@ -759,10 +772,11 @@ pub fn prepay(
         &listed,
         paid.amount,
     );
+    let to_treasury = take_fee(deps.storage, &config, &paid.denom, fee)?;
     let messages = pay(
         deps.api,
         vec![
-            payout(&config.treasury, fee, &paid.denom),
+            to_treasury,
             payout(&collection, paid.amount - fee, &paid.denom),
         ],
     )?;
@@ -801,9 +815,6 @@ pub fn mark_delinquent(
     let delivery = DELIVERIES.load(deps.storage, (tab.id, seq))?;
     if delivery.state != DeliveryState::Open {
         return Err(ContractError::DeliveryNotOpen { seq });
-    }
-    if delivery.from_prepaid == delivery.amount {
-        return Err(ContractError::DeliveryPrepaid { seq });
     }
     if env.block.time.seconds() <= delivery.settle_by {
         return Err(ContractError::NotOverdue {
@@ -885,55 +896,6 @@ pub fn refresh_limit(
             .a(k::DENOM, &denom)
             .a(k::TIER, credit::tier_name(tier))
             .a(k::LIMIT, value.to_string())
-            .done(),
-    ))
-}
-
-/// Pays a tab's prepaid credit back to its owner. The book holds no coins
-/// for credit (a pre-0.4.0 settle surplus went to the service at once), so
-/// the service's operator or owner sends exactly the credit and the book
-/// forwards it to the person's main address in the same message.
-pub fn return_credit(
-    deps: DepsMut,
-    info: MessageInfo,
-    did: String,
-    service_id: String,
-    denom: String,
-) -> Res {
-    let config = CONFIG.load(deps.storage)?;
-    let mut tab = load_tab(deps.storage, &did, &service_id, &denom)?;
-    if tab.prepaid.is_zero() {
-        return Err(ContractError::NoCredit {});
-    }
-    let bill = external::billing(&deps.querier, &config.registry, &service_id, &denom, &[])?;
-    let service = bill.service.ok_or_else(|| ContractError::ServiceUnknown {
-        service_id: service_id.clone(),
-    })?;
-    if info.sender != service.operator && info.sender != service.owner {
-        return Err(ContractError::unauthorized(
-            "only the service's operator or owner may return credit",
-        ));
-    }
-    let paid = cw_utils::must_pay(&info, &denom)?;
-    if paid != tab.prepaid {
-        return Err(ContractError::FundsMismatch {
-            denom,
-            expected: tab.prepaid,
-            got: paid,
-        });
-    }
-    let owner = OWNERS.load(deps.storage, &did)?;
-    tab.prepaid = Uint128::zero();
-    TABS.save(deps.storage, (&did, &service_id, &denom), &tab)?;
-    let messages = pay(deps.api, vec![payout(&owner.main, paid, &denom)])?;
-    Ok(Response::new().add_messages(messages).add_event(
-        Ev::new(kind::CREDIT_RETURNED)
-            .a(k::DID, &did)
-            .a(k::SERVICE_ID, &service_id)
-            .a(k::DENOM, &denom)
-            .a(k::AMOUNT, paid.to_string())
-            .a(k::TO, &owner.main)
-            .a(k::BY, &info.sender)
             .done(),
     ))
 }

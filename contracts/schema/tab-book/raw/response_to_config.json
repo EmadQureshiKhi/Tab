@@ -5,11 +5,13 @@
   "required": [
     "bond",
     "claim_max_age_secs",
+    "cover_share_bps",
     "credit",
     "curation",
     "dispute_cap_bps",
     "escalation_window_secs",
     "growth_factor_bps",
+    "lost_dispute_cooldown_secs",
     "max_open_disputes",
     "min_dispute_window_secs",
     "min_settlement_window_secs",
@@ -27,6 +29,11 @@
     "claim_max_age_secs": {
       "type": "integer",
       "format": "uint64",
+      "minimum": 0.0
+    },
+    "cover_share_bps": {
+      "type": "integer",
+      "format": "uint16",
       "minimum": 0.0
     },
     "credit": {
@@ -56,6 +63,11 @@
     "growth_factor_bps": {
       "type": "integer",
       "format": "uint32",
+      "minimum": 0.0
+    },
+    "lost_dispute_cooldown_secs": {
+      "type": "integer",
+      "format": "uint64",
       "minimum": 0.0
     },
     "max_open_disputes": {

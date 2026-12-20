@@ -21,12 +21,20 @@ pub struct Config {
     pub treasury: Addr,
     pub vault: Option<Addr>,
     pub protocol_fee_bps: u16,
+    /// Share of each protocol fee kept in the cover pool (0.6.0; `migrate`
+    /// sets it, so the zero an older config reads as is never used).
+    #[serde(default)]
+    pub cover_share_bps: u16,
     pub claim_max_age_secs: u64,
     pub response_window_secs: u64,
     pub escalation_window_secs: u64,
     pub ruling_window_secs: u64,
     pub dispute_cap_bps: u16,
     pub max_open_disputes: u32,
+    /// How long a lost dispute takes away the dispute-cap exemption (0.6.0;
+    /// `migrate` sets it, so the zero an older config reads as is never used).
+    #[serde(default)]
+    pub lost_dispute_cooldown_secs: u64,
     pub credit: Vec<DenomCredit>,
     pub growth_factor_bps: u32,
     pub ramp_secs: u64,
@@ -43,6 +51,9 @@ pub struct OwnerRecord {
     pub registered_at: u64,
     /// Tabs currently marked delinquent; above zero blocks every agent.
     pub delinquent_tabs: u32,
+    /// When the person last lost a dispute (0.6.0; absent before).
+    #[serde(default)]
+    pub lost_dispute_at: Option<u64>,
 }
 
 #[cw_serde]
@@ -92,6 +103,10 @@ pub struct TabRecord {
     /// tabs stored before, whose financing (if any) was the vault in force.
     #[serde(default)]
     pub financed_by: Option<Addr>,
+    /// What the cover pool paid the service on this tab and has not had back
+    /// (0.6.0; absent, so zero, before).
+    #[serde(default)]
+    pub covered: Uint128,
 }
 
 impl TabRecord {
@@ -112,6 +127,7 @@ impl TabRecord {
             disputed: Uint128::zero(),
             open_disputes: vec![],
             financed_by: None,
+            covered: Uint128::zero(),
         }
     }
 }
@@ -172,6 +188,9 @@ pub struct ServiceStats {
     pub lost: u32,
     pub upheld: u32,
     pub open: u32,
+    /// Escalated disputes curation never ruled on, split in half (0.6.0).
+    #[serde(default)]
+    pub split: u32,
 }
 
 pub const CONFIG: Item<Config> = Item::new("cfg");
@@ -224,10 +243,14 @@ pub const LIMIT_CACHE: Map<(&str, &str), LimitCache> = Map::new("lim");
 /// last position, so a key with a nested pair in the middle could be written
 /// but not iterated.
 pub const DISPUTES: Map<(&str, &str, (&str, u64)), DisputeRecord> = Map::new("dsp");
-/// Denom -> escrowed dispute funds; with `HELD_FOR_VAULT`, the book's bank balance in that denom.
+/// Denom -> escrowed dispute funds; with `HELD_FOR_VAULT` and `COVER_POOL`,
+/// the book's bank balance in that denom.
 pub const ESCROW: Map<&str, Uint128> = Map::new("esc");
 /// Service -> dispute outcomes.
 pub const SERVICE_STATS: Map<&str, ServiceStats> = Map::new("sst");
+/// Denom -> the cover pool (0.6.0). The book's bank balance in a denom is
+/// `ESCROW` plus `HELD_FOR_VAULT` plus this.
+pub const COVER_POOL: Map<&str, Uint128> = Map::new("cvp");
 
 /// A vault hook sent with money. Saved before the hook goes out as a
 /// sub-message; removed when the vault accepts it, kept (the money held for
@@ -252,5 +275,5 @@ pub const VAULT_HOOKS: Map<u64, VaultHookRecord> = Map::new("vhk");
 /// The next hook id.
 pub const NEXT_VAULT_HOOK: Item<u64> = Item::new("nvhk");
 /// Denom -> money held for the vault; the book's bank balance in a denom is
-/// `ESCROW` plus this.
+/// `ESCROW` plus this plus `COVER_POOL`.
 pub const HELD_FOR_VAULT: Map<&str, Uint128> = Map::new("hfv");

@@ -83,6 +83,16 @@ pub const CEILING: u128 = 200_000_000;
 pub const MIN_BOND: u128 = CEILING / 4;
 pub const GROWTH_BPS: u32 = 5_000;
 pub const FEE_BPS: u16 = 50;
+/// The cover pool's share of each protocol fee, as in production.
+pub const COVER_SHARE_BPS: u16 = 5_000;
+/// How long a lost dispute takes the dispute-cap exemption away: the testnet value.
+pub const LOST_DISPUTE_COOLDOWN: u64 = 600;
+
+/// The part of a protocol fee the treasury receives: the fee less the cover
+/// pool's share, which is rounded down.
+pub fn treasury_part(fee: u128) -> u128 {
+    fee - fee * u128::from(COVER_SHARE_BPS) / 10_000
+}
 pub const CLAIM_MAX_AGE: u64 = 300;
 pub const DISPUTE_CAP_BPS: u16 = 2_000;
 pub const MAX_OPEN_DISPUTES: u32 = 16;
@@ -235,12 +245,14 @@ pub fn book_instantiate(
         curation: curation.to_string(),
         treasury: treasury.to_string(),
         protocol_fee_bps: FEE_BPS,
+        cover_share_bps: COVER_SHARE_BPS,
         claim_max_age_secs: CLAIM_MAX_AGE,
         response_window_secs: RESPONSE_WINDOW,
         escalation_window_secs: ESCALATION_WINDOW,
         ruling_window_secs: RULING_WINDOW,
         dispute_cap_bps: DISPUTE_CAP_BPS,
         max_open_disputes: MAX_OPEN_DISPUTES,
+        lost_dispute_cooldown_secs: LOST_DISPUTE_COOLDOWN,
         credit: vec![DenomCredit {
             denom: UMEC.to_string(),
             tier_two: CreditTerms {
@@ -551,6 +563,15 @@ impl World {
             .found(&addr, DidRecord::active(did, level, region));
         self.chain.fund(&addr, 100 * MEC, UMEC);
         addr
+    }
+
+    /// The book's cover pool in umec.
+    pub fn cover_pool(&self) -> u128 {
+        let res: tab_types::book::CoverPoolResponse =
+            self.book_query(&tab_types::book::QueryMsg::CoverPool {
+                denom: UMEC.to_string(),
+            });
+        res.amount.u128()
     }
 
     pub fn balance(&self, who: &Addr) -> u128 {
@@ -994,22 +1015,6 @@ impl World {
         );
         let result = from_json(res.data.as_ref().expect("settle data")).unwrap();
         (res, result)
-    }
-
-    /// Adds `amount` of prepaid credit to an existing tab, as a settle surplus
-    /// left it before tab-book 0.4.0 (the coins went to the service then, so
-    /// the book's balance is unchanged). Nothing on chain creates credit now.
-    pub fn seed_credit(&mut self, did: &str, service_id: &str, amount: u128) {
-        let book = self.book.clone();
-        let mut storage = self.chain.app.contract_storage_mut(&book);
-        let key = (did, service_id, UMEC);
-        let mut tab = tab_book::state::TABS
-            .load(storage.as_ref(), key)
-            .expect("a tab to credit");
-        tab.prepaid += Uint128::new(amount);
-        tab_book::state::TABS
-            .save(storage.as_mut(), key, &tab)
-            .unwrap();
     }
 
     /// Settles every unsettled delivery of `did` with `service_id` for its due.
@@ -1535,10 +1540,15 @@ impl World {
             hooks += item.unwrap().1.amount.u128();
         }
         assert_eq!(held, hooks, "held money is the held hooks'");
+        let pool = tab_book::state::COVER_POOL
+            .may_load(&*storage, UMEC)
+            .unwrap()
+            .unwrap_or_default()
+            .u128();
         assert_eq!(
             self.balance(&self.book),
-            escrow + held,
-            "the book's balance equals its escrow plus money held for the vault"
+            escrow + held + pool,
+            "the book's balance equals its escrow plus money held for the vault plus the cover pool"
         );
 
         let mut person_open: BTreeMap<String, u128> = BTreeMap::new();

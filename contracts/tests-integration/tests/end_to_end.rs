@@ -160,7 +160,10 @@ fn the_end_to_end_path() {
         world.balance(&collection_c) - collection_before,
         2_000_000 - fee(2_000_000)
     );
-    assert_eq!(world.balance(&treasury) - treasury_before, fee(2_000_000));
+    assert_eq!(
+        world.balance(&treasury) - treasury_before,
+        treasury_part(fee(2_000_000))
+    );
     assert!(
         world.history(DID_A).is_empty(),
         "a prepay stays outside credit history"
@@ -188,7 +191,7 @@ fn the_end_to_end_path() {
     );
     assert_eq!(
         world.balance(&treasury) - treasury_before,
-        settled.fee.u128()
+        treasury_part(settled.fee.u128())
     );
 
     // Paying more than due is refused: nothing turns into credit the person

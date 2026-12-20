@@ -5,11 +5,15 @@ use cosmwasm_std::entry_point;
 use cosmwasm_std::{Api, Binary, Deps, DepsMut, Env, MessageInfo, Reply, Response, StdResult};
 use tab_limit::{validate_params, CreditTerms, LimitParams};
 use tab_types::accounts::is_blocked_module_account;
-use tab_types::book::{DenomCredit, ExecuteMsg, InstantiateMsg, MigrateMsg, QueryMsg};
+use tab_types::book::{
+    DenomCredit, ExecuteMsg, InstantiateMsg, MigrateMsg, QueryMsg, DEFAULT_COVER_SHARE_BPS,
+    DEFAULT_LOST_DISPUTE_COOLDOWN_SECS, MAX_LOST_DISPUTE_COOLDOWN_SECS,
+};
 use tab_types::book_terms::{MAX_CREDIT_DENOMS, MAX_PROTOCOL_FEE_BPS};
 use tab_types::common::is_valid_denom;
 use tab_types::MeMsg;
 
+use crate::cover;
 use crate::disputes::{self, Target};
 use crate::error::ContractError;
 use crate::external;
@@ -17,9 +21,7 @@ use crate::metering;
 use crate::owners;
 use crate::queries;
 use crate::settlement;
-use crate::state::{
-    Config, AGENTS, AGENTS_BY_DID, CONFIG, LIVE_AGENTS, NEXT_TAB_ID, PENDING_VAULT,
-};
+use crate::state::{Config, CONFIG, DISPUTES, NEXT_TAB_ID, TABS};
 use crate::terms;
 use crate::vault;
 
@@ -56,6 +58,8 @@ pub(crate) fn validate_config(
     if msg.protocol_fee_bps > MAX_PROTOCOL_FEE_BPS {
         return Err(invalid("protocol_fee_bps must be at most 500"));
     }
+    validate_cover_share(msg.cover_share_bps)?;
+    validate_cooldown(msg.lost_dispute_cooldown_secs)?;
     if msg.dispute_cap_bps > 10_000 {
         return Err(invalid("dispute_cap_bps must be at most 10000"));
     }
@@ -127,18 +131,38 @@ pub(crate) fn validate_config(
         treasury,
         vault: None,
         protocol_fee_bps: msg.protocol_fee_bps,
+        cover_share_bps: msg.cover_share_bps,
         claim_max_age_secs: msg.claim_max_age_secs,
         response_window_secs: msg.response_window_secs,
         escalation_window_secs: msg.escalation_window_secs,
         ruling_window_secs: msg.ruling_window_secs,
         dispute_cap_bps: msg.dispute_cap_bps,
         max_open_disputes: msg.max_open_disputes,
+        lost_dispute_cooldown_secs: msg.lost_dispute_cooldown_secs,
         credit: msg.credit,
         growth_factor_bps: msg.growth_factor_bps,
         ramp_secs: msg.ramp_secs,
         min_settlement_window_secs: msg.min_settlement_window_secs,
         min_dispute_window_secs: msg.min_dispute_window_secs,
     })
+}
+
+/// `cover_share_bps` is a share of the fee: 0 to 10000.
+pub(crate) fn validate_cover_share(bps: u16) -> Result<(), ContractError> {
+    if bps > 10_000 {
+        return Err(invalid("cover_share_bps must be at most 10000"));
+    }
+    Ok(())
+}
+
+/// `lost_dispute_cooldown_secs`: 1 to `MAX_LOST_DISPUTE_COOLDOWN_SECS`.
+pub(crate) fn validate_cooldown(secs: u64) -> Result<(), ContractError> {
+    if secs == 0 || secs > MAX_LOST_DISPUTE_COOLDOWN_SECS {
+        return Err(invalid(
+            "lost_dispute_cooldown_secs must be 1 s to 365 days",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -180,24 +204,26 @@ fn version_parts(version: &str) -> Option<(u64, u64, u64)> {
     Some((major, minor, patch))
 }
 
-/// The oldest stored version `migrate` accepts. No tab-book before 0.2.0 was
-/// ever deployed (testnet code 141 was instantiated at 0.2.0), so no older
+/// The oldest stored version `migrate` accepts: every tab-book on chain
+/// (mainnet code 13, testnet codes 167 and 180) runs 0.5.0, so no older
 /// layout is read.
-pub const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 2, 0);
+pub const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 5, 0);
 
-/// Migrates only from tab-book itself, from 0.2.0 on, and never to an older
-/// version. From 0.2.x, a pending vault proposal (stored without its
-/// proposing curation) is dropped; curation proposes it again. From before
-/// 0.4.0, the index of unrevoked agents is built (one pass over every agent;
-/// a few dozen on testnet). Disputes stored before 0.4.0 read with a zero
-/// credit part. 0.5.0 adds storage for held vault hooks (empty after
-/// migrating), each denom's `min_bond` (read as zero, which means one base
-/// unit, the earlier rule) and the Bonds a cached limit relies on (absent, so
-/// every older cache is recomputed at its next use). 0.6.0 adds the time the
-/// credit terms last changed (absent, meaning never). At the same version
-/// (the layout never changes without a version bump) the config must still
-/// read with this code's layout. Any migration may set the treasury
-/// (`msg.treasury`), checked as a terms change checks it.
+/// Migrates only from tab-book itself, from 0.5.0 on, and never to an older
+/// version. At the same version (the layout never changes without a version
+/// bump) the config must still read with this code's layout.
+///
+/// From 0.5.0: 0.6.0 has no prepaid credit, so the migration is refused if
+/// any tab still holds some, has an unsettled delivery paid from it
+/// (`cum_prepaid` above `settled_cum_prepaid`), or has an open dispute with
+/// a credit part. None does on any network, and 0.5.0 cannot create any
+/// where none is held; the check makes sure. It reads every tab once (and
+/// each open dispute), never a delivery. 0.6.0 also adds the time the credit
+/// terms last changed (absent, meaning never). The new settings take the
+/// message's values, or their defaults when it leaves them out (see
+/// `MigrateMsg`); at the same version a value given replaces the stored one.
+/// Any migration may set the treasury (`msg.treasury`), checked as a terms
+/// change checks it.
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(
     mut deps: DepsMut,
@@ -210,11 +236,11 @@ pub fn migrate(
             stored: stored.contract,
         });
     }
-    let (old, new) = match (
+    let old = match (
         version_parts(&stored.version),
         version_parts(CONTRACT_VERSION),
     ) {
-        (Some(old), Some(new)) if old <= new => (old, new),
+        (Some(old), Some(new)) if old <= new => old,
         _ => {
             return Err(ContractError::MigrateVersion {
                 stored: stored.version,
@@ -229,30 +255,59 @@ pub fn migrate(
             oldest: format!("{major}.{minor}.{patch}"),
         });
     }
-    if old < (0, 3, 0) && new >= (0, 3, 0) {
-        PENDING_VAULT.remove(deps.storage);
+    if old < (0, 6, 0) {
+        refuse_legacy_credit(deps.storage)?;
     }
-    if old < (0, 4, 0) && new >= (0, 4, 0) {
-        let agents: Vec<(String, cosmwasm_std::Addr)> = AGENTS_BY_DID
-            .keys(deps.storage, None, None, cosmwasm_std::Order::Ascending)
-            .collect::<StdResult<_>>()?;
-        for (did, agent) in agents {
-            if !AGENTS.load(deps.storage, &agent)?.revoked {
-                LIVE_AGENTS.save(deps.storage, (&did, &agent), &cosmwasm_std::Empty {})?;
-            }
-        }
-    }
-    if old == new && CONFIG.load(deps.storage).is_err() {
+    let Ok(mut config) = CONFIG.load(deps.storage) else {
         return Err(ContractError::MigrateLayout {
             version: stored.version,
         });
+    };
+    let upgrade = old < (0, 6, 0);
+    if let Some(bps) = msg
+        .cover_share_bps
+        .or(upgrade.then_some(DEFAULT_COVER_SHARE_BPS))
+    {
+        validate_cover_share(bps)?;
+        config.cover_share_bps = bps;
     }
+    if let Some(secs) = msg
+        .lost_dispute_cooldown_secs
+        .or(upgrade.then_some(DEFAULT_LOST_DISPUTE_COOLDOWN_SECS))
+    {
+        validate_cooldown(secs)?;
+        config.lost_dispute_cooldown_secs = secs;
+    }
+    CONFIG.save(deps.storage, &config)?;
     let mut response = Response::new();
     if let Some(treasury) = msg.treasury {
         response = response.add_event(terms::set_treasury(deps.branch(), &env, &treasury)?);
     }
     cw2::set_contract_version(deps.storage, CONTRACT_NAME, CONTRACT_VERSION)?;
     Ok(response)
+}
+
+/// Fails if any tab still holds prepaid credit, has an unsettled delivery
+/// paid from it, or has an open dispute with a credit part.
+fn refuse_legacy_credit(storage: &dyn cosmwasm_std::Storage) -> Result<(), ContractError> {
+    for entry in TABS.range(storage, None, None, cosmwasm_std::Order::Ascending) {
+        let ((did, service_id, denom), tab) = entry?;
+        let mut credit = !tab.prepaid.is_zero() || tab.cum_prepaid != tab.settled_cum_prepaid;
+        for seq in &tab.open_disputes {
+            credit |= !DISPUTES
+                .load(storage, (&did, &service_id, (&denom, *seq)))?
+                .credit
+                .is_zero();
+        }
+        if credit {
+            return Err(ContractError::LegacyCredit {
+                did,
+                service_id,
+                denom,
+            });
+        }
+    }
+    Ok(())
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -346,11 +401,6 @@ pub fn execute(
         ExecuteMsg::RefreshLimit { did, denom } => {
             settlement::refresh_limit(deps, env, info, did, denom)
         }
-        ExecuteMsg::ReturnCredit {
-            did,
-            service_id,
-            denom,
-        } => settlement::return_credit(deps, info, did, service_id, denom),
         ExecuteMsg::OpenDispute {
             did,
             service_id,
@@ -464,6 +514,12 @@ pub fn execute(
         ExecuteMsg::CancelVault {} => vault::cancel_vault(deps, info),
         ExecuteMsg::RetryVaultHook { id } => vault::retry_hook(deps, info, id),
         ExecuteMsg::SetTerms { terms } => terms::set_terms(deps, env, info, terms),
+        ExecuteMsg::FundCover {} => cover::fund_cover(deps, info),
+        ExecuteMsg::ClaimCover {
+            did,
+            service_id,
+            denom,
+        } => cover::claim_cover(deps, env, info, did, service_id, denom),
     }
 }
 

@@ -135,7 +135,11 @@ impl Case {
         let dispute = self.world.dispute(DID_A, SERVICE_A, self.seq);
         assert_eq!(dispute.status, status);
         assert_eq!(dispute.resolved_by, Some(resolver));
-        assert_eq!(self.world.balance(&self.world.book), 0, "no escrow left");
+        assert_eq!(
+            self.world.balance(&self.world.book),
+            self.world.cover_pool(),
+            "no escrow left, only the cover pool"
+        );
         let delivery = &self.world.deliveries(DID_A, SERVICE_A)[self.seq as usize - 1];
         let stats: ServiceStatsResponse = self.world.book_query(&QueryMsg::ServiceStats {
             service_id: SERVICE_A.into(),
@@ -157,6 +161,28 @@ impl Case {
                     "released to the service minus the protocol fee"
                 );
                 assert_eq!((stats.lost_disputes, stats.upheld_disputes), (0, 1));
+            }
+            DisputeStatus::Split => {
+                assert_eq!(delivery.state, DeliveryState::Split);
+                let released = self.amount / 2;
+                let fee = released * u128::from(FEE_BPS) / 10_000;
+                assert_eq!(
+                    self.world.balance(&self.owner),
+                    owner_before + self.amount - released
+                );
+                assert_eq!(
+                    self.world.balance(&self.collection),
+                    collection_before + released - fee,
+                    "half released to the service minus the protocol fee on it"
+                );
+                assert_eq!(
+                    (
+                        stats.lost_disputes,
+                        stats.upheld_disputes,
+                        stats.split_disputes
+                    ),
+                    (0, 0, 1)
+                );
             }
             _ => panic!("not a terminal state"),
         }
@@ -287,8 +313,9 @@ fn curation_rules_for_the_service_through_the_multisig() {
     );
 }
 
+/// Since tab-book 0.6.0 a silent curation splits the escrow in half.
 #[test]
-fn silent_curation_after_an_escalation_means_a_refund() {
+fn silent_curation_after_an_escalation_splits_the_escrow() {
     let mut case = disputed();
     let (owner_before, collection_before) = case.balances();
     let (operator, owner) = (case.operator.clone(), case.owner.clone());
@@ -302,10 +329,10 @@ fn silent_curation_after_an_escalation_means_a_refund() {
     let res = case.world.book_ok(&keeper, resolve(case.seq), &[]);
     assert_eq!(
         attr(one(&res, kind::DISPUTE_EXPIRED), key::OUTCOME),
-        "refunded"
+        "split"
     );
     case.assert_outcome(
-        DisputeStatus::Refunded,
+        DisputeStatus::Split,
         DisputeResolver::Deadline,
         owner_before,
         collection_before,

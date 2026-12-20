@@ -5,11 +5,13 @@
   "required": [
     "bond",
     "claim_max_age_secs",
+    "cover_share_bps",
     "credit",
     "curation",
     "dispute_cap_bps",
     "escalation_window_secs",
     "growth_factor_bps",
+    "lost_dispute_cooldown_secs",
     "max_open_disputes",
     "min_dispute_window_secs",
     "min_settlement_window_secs",
@@ -28,6 +30,12 @@
       "description": "Oldest a claim may be when recorded: 300.",
       "type": "integer",
       "format": "uint64",
+      "minimum": 0.0
+    },
+    "cover_share_bps": {
+      "description": "Share of each protocol fee that fills the cover pool of its denom instead of going to the treasury, 0 to 10000: 5000. Taken only in a denom with credit terms (no cover is ever paid in another one).",
+      "type": "integer",
+      "format": "uint16",
       "minimum": 0.0
     },
     "credit": {
@@ -57,6 +65,12 @@
       "description": "Share of weighted history that becomes growth: 5000, at most 10000 (checked at instantiation with `tab_limit::validate_params`). The bond cap (9500) and concentration cap (2500) are fixed in `tab-limit`.",
       "type": "integer",
       "format": "uint32",
+      "minimum": 0.0
+    },
+    "lost_dispute_cooldown_secs": {
+      "description": "For this long after a person loses a dispute (one upheld for the service by curation's ruling or by the owner's silence after a contest), a tab of theirs with no open dispute no longer opens one past the dispute cap; the cap itself applies as always. 1 to `MAX_LOST_DISPUTE_COOLDOWN_SECS`: 30 days (600 s on testnet).",
+      "type": "integer",
+      "format": "uint64",
       "minimum": 0.0
     },
     "max_open_disputes": {

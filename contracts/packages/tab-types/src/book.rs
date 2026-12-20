@@ -44,6 +44,15 @@ pub const HISTORY_RING: usize = tab_limit::MAX_HISTORY;
 /// face value it finances: 5000 (half). A vault can never take a settlement
 /// for deliveries it paid the service less than this for.
 pub const MIN_FINANCE_BPS: u16 = 5_000;
+/// The share of each protocol fee that fills the cover pool when `migrate`
+/// is not told otherwise: 5000 (half).
+pub const DEFAULT_COVER_SHARE_BPS: u16 = 5_000;
+/// How long a person who lost a dispute loses the dispute-cap exemption,
+/// when `migrate` is not told otherwise: 2,592,000 (30 days), the mainnet
+/// value. Testnet passes 600 (10 minutes).
+pub const DEFAULT_LOST_DISPUTE_COOLDOWN_SECS: u64 = 2_592_000;
+/// Longest `lost_dispute_cooldown_secs`: 365 days.
+pub const MAX_LOST_DISPUTE_COOLDOWN_SECS: u64 = 365 * 86_400;
 
 #[cw_serde]
 pub struct InstantiateMsg {
@@ -65,6 +74,10 @@ pub struct InstantiateMsg {
     /// Financed volume pays no fee here: the vault receives its face value.
     /// At most `book_terms::MAX_PROTOCOL_FEE_BPS` (500).
     pub protocol_fee_bps: u16,
+    /// Share of each protocol fee that fills the cover pool of its denom
+    /// instead of going to the treasury, 0 to 10000: 5000. Taken only in a
+    /// denom with credit terms (no cover is ever paid in another one).
+    pub cover_share_bps: u16,
     /// Oldest a claim may be when recorded: 300.
     pub claim_max_age_secs: u64,
     /// How long a service has to accept or contest a dispute: 24 h (120 s on testnet).
@@ -79,6 +92,12 @@ pub struct InstantiateMsg {
     pub dispute_cap_bps: u16,
     /// Most open disputes per tab: 16.
     pub max_open_disputes: u32,
+    /// For this long after a person loses a dispute (one upheld for the
+    /// service by curation's ruling or by the owner's silence after a
+    /// contest), a tab of theirs with no open dispute no longer opens one
+    /// past the dispute cap; the cap itself applies as always. 1 to
+    /// `MAX_LOST_DISPUTE_COOLDOWN_SECS`: 30 days (600 s on testnet).
+    pub lost_dispute_cooldown_secs: u64,
     /// Tier-2 baseline and ceiling per denom. A denom without an entry gives no
     /// credit (prepaid only); tiers 0 and 1 never get credit.
     pub credit: Vec<DenomCredit>,
@@ -129,7 +148,9 @@ pub struct DenomCredit {
 #[cw_serde]
 pub struct AgentCap {
     pub denom: String,
-    /// Most the agent may ever be charged in this denom, cumulative.
+    /// Most the agent may ever be charged in this denom, cumulative; a
+    /// dispute that refunds one of its deliveries takes the refund off what
+    /// it has spent (since tab-book 0.6.0), so it may spend that again.
     pub max_spend: Uint128,
 }
 
@@ -207,9 +228,7 @@ pub enum ExecuteMsg {
     Unfreeze {},
     /// Removes a service from the owner's counterparties in `denom`, freeing a
     /// slot of the 32. Owner; no ME ID read. Refused while the person has an
-    /// unsettled delivery, an open dispute or prepaid credit with that
-    /// service in `denom` (a removed service bills nothing, so the credit
-    /// would lie dormant),
+    /// unsettled delivery or an open dispute with that service in `denom`,
     /// while a live (unrevoked, unexpired) agent of theirs holds an unexpired
     /// authorisation for it, or while the history ring holds a settlement with
     /// it that can count toward the limit (curated, bonded, on time, after a
@@ -257,8 +276,12 @@ pub enum ExecuteMsg {
     /// `funds_mismatch` naming the due, so a payment raced by another settle
     /// fails instead of overpaying. Nothing becomes prepaid credit (the
     /// `to_prepaid` of the result and event is always 0). In one message: the
-    /// financed part goes to the vault (`on_settlement`), the protocol fee to
-    /// the treasury, the rest to the service's collection address. Sets the response data to a `SettleResult`.
+    /// financed part goes to the vault (`on_settlement`); of the rest, what
+    /// the cover pool paid the service on this tab goes back to the pool
+    /// first (no fee on it), then the protocol fee (the pool keeps
+    /// `cover_share_bps` of it, the treasury the rest), and the remainder to
+    /// the service's collection address. Sets the response data to a
+    /// `SettleResult`.
     /// Refreshing the limit cache never makes a settlement fail: if
     /// `tab_limit::credit_limit` refuses its input, the old cache value is kept.
     Settle {
@@ -310,30 +333,18 @@ pub enum ExecuteMsg {
     },
     /// Recomputes the cached limit with a live ME ID read. Anyone.
     RefreshLimit { did: String, denom: String },
-    /// Pays a tab's unspent prepaid credit back to the person. Credit came
-    /// only from settle surpluses before 0.4.0, and the book forwarded those
-    /// coins to the service at once, so it holds nothing to refund: the
-    /// service (operator or owner) sends exactly the tab's `prepaid` in
-    /// `denom`, the book forwards it to the owner's main address in the same
-    /// message and the credit drops to zero (`tab_credit_returned`). Until
-    /// then the credit stays spendable on the tab's deliveries. No ME ID read.
-    ReturnCredit {
-        did: String,
-        service_id: String,
-        denom: String,
-    },
 
     // ------------------------------------------------------------- disputes
     /// Flags one delivery. The owner's main address only, with funds equal to
-    /// the part of the delivery not paid from prepaid credit (no coin when
-    /// credit paid all of it), held in escrow. A refund returns the escrow to
-    /// the owner and the credit part to the tab's prepaid credit; a release
-    /// pays the escrow to the service and leaves the credit spent. Allowed
-    /// while the delivery is `Open`, unsettled and within its `dispute_by`; the tab's unsettled disputed value may not exceed
-    /// `dispute_cap_bps` of its unsettled delivery value, and at most
-    /// `max_open_disputes` may be open. No ME ID read. The cap is measured
-    /// over the person's unsettled charges in the denom across all their tabs,
-    /// and a tab with no open dispute may always open one.
+    /// the delivery's amount, held in escrow. A refund returns the escrow to
+    /// the owner; a release pays it to the service. Allowed while the
+    /// delivery is `Open`, unsettled and within its `dispute_by`; at most
+    /// `max_open_disputes` may be open per tab, and the person's disputed
+    /// value in the denom, this one included, may not exceed `dispute_cap_bps`
+    /// of their unsettled charges in it over all their tabs. A tab with no
+    /// open dispute may always open one, unless the person lost a dispute
+    /// within the last `lost_dispute_cooldown_secs` (the owner's
+    /// `lost_dispute_at`). No ME ID read.
     OpenDispute {
         did: String,
         service_id: String,
@@ -343,7 +354,9 @@ pub enum ExecuteMsg {
     },
     /// The service (operator or owner) accepts: the escrow is refunded to the
     /// owner, the delivery becomes `Refunded`, and the service's lost-dispute
-    /// count rises. Within the response window.
+    /// count rises. Within the response window. Every refund (this, a ruling
+    /// for the owner, a silent service) also lowers the spending of the agent
+    /// that made the delivery by the refunded amount, never below zero.
     AcceptDispute {
         did: String,
         service_id: String,
@@ -374,9 +387,13 @@ pub enum ExecuteMsg {
         seq: u64,
         for_owner: bool,
     },
-    /// Applies a passed deadline. Anyone. Silence favours the payer: a silent
-    /// service or silent curation means a refund; a silent owner after a
-    /// contest means release to the service.
+    /// Applies a passed deadline. Anyone. A silent service means a refund; a
+    /// silent owner after a contest means release to the service; a silent
+    /// curation splits the escrow in half, an odd base unit to the payer and
+    /// the other half released to the service as a normal release (the
+    /// protocol fee on that half only). An escalated dispute on a financed
+    /// delivery is refunded instead, as before 0.6.0: the vault books a
+    /// refunded delivery as its loss and has no way to book half of one.
     ResolveExpired {
         did: String,
         service_id: String,
@@ -418,6 +435,30 @@ pub enum ExecuteMsg {
     AcceptVault {},
     /// Withdraws a proposed vault before it is accepted. Curation only.
     CancelVault {},
+
+    // ------------------------------------------------------------- cover pool
+    /// Adds the attached coin to the cover pool of its denom, so the team (or
+    /// anyone) can top it up. Exactly one coin, in a denom with credit terms.
+    /// No ME ID read; nothing comes back out except through `claim_cover`.
+    FundCover {},
+    /// Pays a service from the cover pool for a tab its person has not paid.
+    /// The service's operator or owner only, for a tab marked delinquent
+    /// (`mark_delinquent`). It covers the tab's open deliveries the vault did
+    /// not finance that are past their `settle_by` (and so past their
+    /// `dispute_by`: none can still be disputed); a later claim covers more
+    /// as more fall due. It pays the service's collection address (its owner
+    /// if that cannot be paid) `min(that amount, the denom's tier-two
+    /// baseline) - covered`, at most the pool, where `covered` is what the
+    /// pool already paid on the tab and has not had back. Nothing changes for the person: they still owe the
+    /// whole due and stay delinquent until they settle past the mark. When
+    /// they settle, the covered part goes back to the pool first and only the
+    /// rest to the service (no protocol fee on the covered part). A covered
+    /// tab cannot be financed until the pool has it all back. No ME ID read.
+    ClaimCover {
+        did: String,
+        service_id: String,
+        denom: String,
+    },
     /// Delivers money the book holds for the vault because a vault hook
     /// failed: sends the same hook again, with the money, to the vault in
     /// force now. Anyone. If the vault refuses again, nothing changes.
@@ -542,6 +583,31 @@ pub enum QueryMsg {
         start_after: Option<u64>,
         limit: Option<u32>,
     },
+    /// The cover pool in one denom (zero when it holds nothing).
+    #[returns(CoverPoolResponse)]
+    CoverPool { denom: String },
+}
+
+/// Taken by `migrate`. Every field may be left out.
+#[cw_serde]
+#[derive(Default)]
+pub struct MigrateMsg {
+    /// Sets `cover_share_bps` (0 to 10000). Left out: `DEFAULT_COVER_SHARE_BPS`
+    /// when migrating from before 0.6.0, unchanged otherwise.
+    pub cover_share_bps: Option<u16>,
+    /// Sets `lost_dispute_cooldown_secs` (1 to
+    /// `MAX_LOST_DISPUTE_COOLDOWN_SECS`). Left out:
+    /// `DEFAULT_LOST_DISPUTE_COOLDOWN_SECS` (the mainnet value) when
+    /// migrating from before 0.6.0, unchanged otherwise; testnet passes 600.
+    pub lost_dispute_cooldown_secs: Option<u64>,
+}
+
+#[cw_serde]
+pub struct CoverPoolResponse {
+    pub denom: String,
+    /// What the pool holds: fee shares, `fund_cover` and covered parts paid
+    /// back, minus what `claim_cover` paid out.
+    pub amount: Uint128,
 }
 
 /// Which vault hook a held payment belongs to.
@@ -585,12 +651,14 @@ pub struct ConfigResponse {
     /// A proposed vault waiting for `accept_vault`.
     pub pending_vault: Option<PendingVault>,
     pub protocol_fee_bps: u16,
+    pub cover_share_bps: u16,
     pub claim_max_age_secs: u64,
     pub response_window_secs: u64,
     pub escalation_window_secs: u64,
     pub ruling_window_secs: u64,
     pub dispute_cap_bps: u16,
     pub max_open_disputes: u32,
+    pub lost_dispute_cooldown_secs: u64,
     pub credit: Vec<DenomCredit>,
     pub growth_factor_bps: u32,
     pub ramp_secs: u64,
@@ -626,6 +694,10 @@ pub struct Owner {
     pub registered_at: u64,
     /// Tabs currently marked delinquent; any above zero blocks every agent.
     pub delinquent_tabs: u32,
+    /// When the person last lost a dispute (since tab-book 0.6.0): until
+    /// `lost_dispute_cooldown_secs` after it, a tab of theirs with no open
+    /// dispute no longer opens one past the dispute cap.
+    pub lost_dispute_at: Option<u64>,
 }
 
 #[cw_serde]
@@ -715,9 +787,10 @@ pub struct TabInfo {
     pub last_seq: u64,
     /// Every delivery up to here is settled.
     pub settled_seq: u64,
-    /// Sum of unsettled `Open` deliveries not paid from prepaid credit.
+    /// Sum of unsettled `Open` deliveries.
     pub open: Uint128,
-    /// Prepaid credit on this tab, spent before credit.
+    /// Always 0 since tab-book 0.6.0, which keeps no prepaid credit (before,
+    /// credit a settle surplus left on the tab).
     pub prepaid: Uint128,
     pub first_delivery_at: Option<u64>,
     /// The delivery a delinquency mark was set on; cleared by settling past it.
@@ -727,6 +800,9 @@ pub struct TabInfo {
     /// The vault that financed up to `financed_seq`; `None` for a tab never
     /// financed, or financed before tab-book 0.5.0 (by the vault in force).
     pub financed_by: Option<Addr>,
+    /// What the cover pool paid the service on this tab (`claim_cover`) and
+    /// has not had back yet; the next settlements repay it first.
+    pub covered: Uint128,
 }
 
 #[cw_serde]
@@ -753,6 +829,9 @@ pub enum DeliveryState {
     Refunded,
     /// Resolved for the service; the escrow went to the service (or the vault).
     Upheld,
+    /// Escalated and never ruled on: half the escrow went back to the owner
+    /// (with any odd base unit) and half to the service (since tab-book 0.6.0).
+    Split,
 }
 
 #[cw_serde]
@@ -773,11 +852,13 @@ pub struct Delivery {
     pub dispute_by: u64,
     /// SHA-256 of the claim bytes the agent signed.
     pub claim_hash: HexBinary,
-    /// The part of `amount` paid from prepaid credit at once.
+    /// The part of `amount` paid from prepaid credit at once: 0 for every
+    /// delivery recorded since tab-book 0.6.0, which keeps no prepaid credit.
     pub from_prepaid: Uint128,
     /// Running total of `amount` over the tab, this delivery included.
     pub cum_total: Uint128,
-    /// Running total of `from_prepaid` over the tab, this delivery included.
+    /// Running total of `from_prepaid` over the tab, this delivery included
+    /// (unchanged since tab-book 0.6.0).
     pub cum_prepaid: Uint128,
     pub state: DeliveryState,
     /// Derived: `seq <= settled_seq`.
@@ -799,11 +880,11 @@ pub struct DueResponse {
     pub through_seq: u64,
     /// Delivery value in the range.
     pub total: Uint128,
-    /// Of which paid from prepaid credit at delivery.
+    /// Always 0 since tab-book 0.6.0 (before, the part paid from prepaid credit).
     pub prepaid: Uint128,
     /// Of which in dispute (escrowed separately).
     pub disputed: Uint128,
-    /// `total - prepaid - disputed`: what `settle` charges.
+    /// `total - disputed`: what `settle` charges.
     pub due: Uint128,
     /// Of `due`, the part owed to the vault (financed deliveries).
     pub financed: Uint128,
@@ -883,6 +964,10 @@ pub enum DisputeStatus {
     Refunded,
     /// Escrow released to the service (or the vault).
     Upheld,
+    /// Escalated, and curation never ruled: half the escrow back to the
+    /// owner (with any odd base unit), half released to the service (since
+    /// tab-book 0.6.0).
+    Split,
 }
 
 /// Who or what ended a dispute.
@@ -902,12 +987,11 @@ pub struct DisputeInfo {
     pub service_id: String,
     pub denom: String,
     pub seq: u64,
-    /// The escrowed amount: the part of the delivery not paid from prepaid
-    /// credit (before tab-book 0.4.0, the whole delivery amount).
+    /// The escrowed amount: the delivery's amount (from tab-book 0.4.0 to
+    /// 0.5.0, the part not paid from prepaid credit).
     pub amount: Uint128,
-    /// The part of the delivery paid from prepaid credit; a refund returns it
-    /// to the tab's credit, a release leaves it spent. Zero for disputes
-    /// opened before tab-book 0.4.0.
+    /// The part of the delivery paid from prepaid credit: 0 for every dispute
+    /// on chain, and for every dispute opened since tab-book 0.6.0.
     pub credit: Uint128,
     pub opened_at: u64,
     pub reason_hash: HexBinary,
@@ -943,6 +1027,8 @@ pub struct ServiceStatsResponse {
     pub upheld_disputes: u32,
     /// Disputes still open, contested or escalated.
     pub open_disputes: u32,
+    /// Escalated disputes curation never ruled on, split in half (since tab-book 0.6.0).
+    pub split_disputes: u32,
 }
 
 // ----------------------------------------------------------------- response data
@@ -963,6 +1049,7 @@ pub struct RecordedDelivery {
     pub denom: String,
     pub seq: u64,
     pub amount: Uint128,
+    /// Always 0 since tab-book 0.6.0, which keeps no prepaid credit.
     pub from_prepaid: Uint128,
 }
 
@@ -990,10 +1077,13 @@ pub struct Settlement {
     pub due: Uint128,
     /// To the service's collection address.
     pub to_service: Uint128,
-    /// To the treasury.
+    /// The protocol fee: to the treasury, less the cover pool's share of it.
     pub fee: Uint128,
     /// To the vault, for financed deliveries.
     pub to_vault: Uint128,
+    /// Back to the cover pool: the part of the due it had paid the service
+    /// (`claim_cover`). `due = to_service + fee + to_vault + to_cover`.
+    pub to_cover: Uint128,
     /// Always 0 since tab-book 0.4.0 (settle takes exactly the due); before,
     /// a surplus kept as prepaid credit on the tab.
     pub to_prepaid: Uint128,

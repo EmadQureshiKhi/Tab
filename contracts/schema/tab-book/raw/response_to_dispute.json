@@ -33,7 +33,7 @@
       ],
       "properties": {
         "amount": {
-          "description": "The escrowed amount: the part of the delivery not paid from prepaid credit (before tab-book 0.4.0, the whole delivery amount).",
+          "description": "The escrowed amount: the delivery's amount (from tab-book 0.4.0 to 0.5.0, the part not paid from prepaid credit).",
           "allOf": [
             {
               "$ref": "#/definitions/Uint128"
@@ -51,7 +51,7 @@
           ]
         },
         "credit": {
-          "description": "The part of the delivery paid from prepaid credit; a refund returns it to the tab's credit, a release leaves it spent. Zero for disputes opened before tab-book 0.4.0.",
+          "description": "The part of the delivery paid from prepaid credit: 0 for every dispute on chain, and for every dispute opened since tab-book 0.6.0.",
           "allOf": [
             {
               "$ref": "#/definitions/Uint128"
@@ -186,6 +186,13 @@
           "type": "string",
           "enum": [
             "upheld"
+          ]
+        },
+        {
+          "description": "Escalated, and curation never ruled: half the escrow back to the owner (with any odd base unit), half released to the service (since tab-book 0.6.0).",
+          "type": "string",
+          "enum": [
+            "split"
           ]
         }
       ]

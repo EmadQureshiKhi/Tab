@@ -351,7 +351,7 @@ One delivery was recorded on a tab.
 | `units` | Units delivered. |
 | `unit_price` | Price per unit. |
 | `amount` | Units times price. |
-| `from_prepaid` | Part paid at once from prepaid credit. |
+| `from_prepaid` | Always `0` since tab-book 0.6.0, which keeps no prepaid credit; before, the part paid at once from prepaid credit. |
 | `nonce` | The claim nonce. |
 | `claim_hash` | SHA-256 of the signed claim bytes, hex. |
 
@@ -371,7 +371,7 @@ One item of `record_deliveries` was refused; the rest of the batch still applied
 ## `tab_settled`
 
 Emitted by tab-book.
-A tab was paid through a sequence number.
+A tab was paid through a sequence number. On a covered tab the cover pool is paid back first (`tab_cover_refilled` follows), so `due` is `to_service + fee + to_vault` plus that part.
 
 | Attribute | Meaning |
 |---|---|
@@ -382,7 +382,7 @@ A tab was paid through a sequence number.
 | `through_seq` | Last delivery paid. |
 | `due` | Amount due for the range. |
 | `to_service` | Paid to the service's collection address. |
-| `fee` | Paid to the treasury. |
+| `fee` | The protocol fee: to the treasury, less the cover pool's share (`cover_share_bps` of it, rounded down, in a denom with credit terms). |
 | `to_vault` | Paid to the vault for financed deliveries. |
 | `to_prepaid` | Always `0` since tab-book 0.4.0; before, a surplus kept as prepaid credit on the tab. |
 | `on_time` | Whether the oldest delivery paid was inside its settlement window. |
@@ -414,7 +414,7 @@ A call was paid outside credit.
 | `service_id` | The service. |
 | `denom` | The denom. |
 | `amount` | Amount paid. |
-| `fee` | Of which to the treasury. |
+| `fee` | Of which the protocol fee: to the treasury, less the cover pool's share. |
 
 ## `tab_delinquent_marked`
 
@@ -456,7 +456,7 @@ A person's cached limit was recomputed.
 ## `tab_credit_returned`
 
 Emitted by tab-book.
-A service paid a tab's prepaid credit back to the person; the tab's credit is now zero.
+A service paid a tab's prepaid credit back to the person; the tab's credit is now zero. Not emitted since tab-book 0.6.0, which keeps no prepaid credit.
 
 | Attribute | Meaning |
 |---|---|
@@ -542,10 +542,52 @@ Money held for the vault was delivered with its hook.
 | `vault` | The vault it went to. |
 | `amount` | Amount delivered. |
 
+## `tab_cover_funded`
+
+Emitted by tab-book.
+Someone added to the cover pool of a denom with `fund_cover`. The pool's share of each protocol fee (`cover_share_bps` of it, rounded down, in a denom with credit terms) has no event of its own; the book's `cover_pool` query reads the pool.
+
+| Attribute | Meaning |
+|---|---|
+| `denom` | The denom. |
+| `amount` | Amount added. |
+| `by` | Who sent it. |
+| `pool` | The pool in this denom afterwards. |
+
+## `tab_cover_paid`
+
+Emitted by tab-book.
+The cover pool paid a service for a delinquent tab (`claim_cover`); the person still owes it.
+
+| Attribute | Meaning |
+|---|---|
+| `did` | The person. |
+| `service_id` | The service. |
+| `denom` | The denom. |
+| `amount` | Amount paid to the service. |
+| `to` | The service's collection address, or its owner. |
+| `covered` | What the pool has paid on this tab and not had back, afterwards. |
+| `pool` | The pool in this denom afterwards. |
+| `by` | The service's operator or owner who claimed it. |
+
+## `tab_cover_refilled`
+
+Emitted by tab-book.
+A settlement of a covered tab paid the cover pool back first, right after its `tab_settled`.
+
+| Attribute | Meaning |
+|---|---|
+| `did` | The person. |
+| `service_id` | The service. |
+| `denom` | The denom. |
+| `amount` | Amount back to the pool (the settlement's `to_cover`). |
+| `covered` | What the pool is still owed on this tab. |
+| `pool` | The pool in this denom afterwards. |
+
 ## `tab_dispute_opened`
 
 Emitted by tab-book.
-An owner flagged a delivery and escrowed the part not paid from prepaid credit (its credit part is on the dispute record; a delivery's `from_prepaid` gives it too).
+An owner flagged a delivery and escrowed its amount (from tab-book 0.4.0 to 0.5.0, the part not paid from prepaid credit).
 
 | Attribute | Meaning |
 |---|---|
@@ -560,7 +602,7 @@ An owner flagged a delivery and escrowed the part not paid from prepaid credit (
 ## `tab_dispute_accepted`
 
 Emitted by tab-book.
-The service accepted a dispute; the escrow went back to the owner, and the delivery's credit part (its `from_prepaid`) back to the tab's credit.
+The service accepted a dispute; the escrow went back to the owner.
 
 | Attribute | Meaning |
 |---|---|
@@ -569,6 +611,7 @@ The service accepted a dispute; the escrow went back to the owner, and the deliv
 | `denom` | The denom. |
 | `seq` | The delivery. |
 | `amount` | Amount refunded. |
+| `refunded` | Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0). |
 
 ## `tab_dispute_contested`
 
@@ -600,7 +643,7 @@ The owner escalated a contested dispute to curation.
 ## `tab_dispute_ruled`
 
 Emitted by tab-book.
-Curation ruled on an escalated dispute; a refund also returns the delivery's credit part (its `from_prepaid`) to the tab's credit.
+Curation ruled on an escalated dispute.
 
 | Attribute | Meaning |
 |---|---|
@@ -611,11 +654,12 @@ Curation ruled on an escalated dispute; a refund also returns the delivery's cre
 | `for_owner` | `true` refunds the owner, `false` releases to the service. |
 | `amount` | Amount moved. |
 | `to` | Who received it. |
+| `refunded` | Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0). |
 
 ## `tab_dispute_expired`
 
 Emitted by tab-book.
-A dispute deadline passed and its default outcome applied; a refund also returns the delivery's credit part (its `from_prepaid`) to the tab's credit.
+A dispute deadline passed and its default outcome applied.
 
 | Attribute | Meaning |
 |---|---|
@@ -623,9 +667,10 @@ A dispute deadline passed and its default outcome applied; a refund also returns
 | `service_id` | The service. |
 | `denom` | The denom. |
 | `seq` | The delivery. |
-| `outcome` | `refunded` or `upheld`. |
+| `outcome` | `refunded` (a silent service), `upheld` (a silent owner after a contest) or `split` (a silent curation, since tab-book 0.6.0: `refunded` goes back to the payer, the rest is released to `to`). |
 | `amount` | Amount moved. |
-| `to` | Who received it. |
+| `to` | Who received it: the owner for a refund, the service (or the vault) for a release or a split. |
+| `refunded` | Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0). |
 
 ## `tab_book_terms_set`
 

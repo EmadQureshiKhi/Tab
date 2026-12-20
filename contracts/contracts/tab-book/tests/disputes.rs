@@ -254,96 +254,6 @@ fn open_dispute_refusals() {
     );
 }
 
-/// A delivery partly paid from (legacy) prepaid credit is disputed for its
-/// cash part only; a refund returns the cash and gives the credit part back
-/// as credit.
-#[test]
-fn a_delivery_partly_paid_from_credit_is_disputed_for_its_cash_part() {
-    let (mut t, a) = Book::ready();
-    let owner = t.owner_two();
-    t.deliver_ok(&a, SERVICE, 1);
-    t.settle(&owner, DID_TWO, SERVICE, 1, PRICE);
-    t.seed_credit(DID_TWO, SERVICE, PRICE);
-    t.deliver_ok(&a, SERVICE, 3);
-    assert_eq!(t.deliveries(DID_TWO, SERVICE)[1].from_prepaid.u128(), PRICE);
-    assert_eq!(
-        t.err_with(&owner, open_msg(2), &umec(3 * PRICE)),
-        ContractError::FundsMismatch {
-            denom: UMEC.into(),
-            expected: Uint128::new(2 * PRICE),
-            got: Uint128::new(3 * PRICE),
-        }
-    );
-    let before = t.balance(&owner);
-    let res = t.ok_with(&owner, open_msg(2), &umec(2 * PRICE));
-    let e = one(&res, kind::DISPUTE_OPENED);
-    assert_eq!(attr(e, k::AMOUNT), (2 * PRICE).to_string());
-    let d = t.dispute(DID_TWO, SERVICE, 2);
-    assert_eq!((d.amount.u128(), d.credit.u128()), (2 * PRICE, PRICE));
-    assert_eq!(t.balance(&t.book.clone()), 2 * PRICE);
-    let tab = t.tab(DID_TWO, SERVICE);
-    assert_eq!((tab.open.u128(), tab.prepaid.u128()), (0, 0));
-    assert_eq!(t.due(DID_TWO, SERVICE, 2).due.u128(), 0);
-    t.check_invariants();
-
-    let operator = t.operator.clone();
-    t.ok(&operator, accept_msg(2));
-    assert_eq!(t.balance(&owner), before, "the cash part came back");
-    assert_eq!(t.balance(&t.book.clone()), 0);
-    assert_eq!(
-        t.tab(DID_TWO, SERVICE).prepaid.u128(),
-        PRICE,
-        "the credit part is credit again"
-    );
-    // Nothing is due for the refunded delivery; the credit pays the next call.
-    let (_, result) = t.settle(&owner, DID_TWO, SERVICE, 2, 0);
-    assert_eq!(result.settlements[0].due.u128(), 0);
-    t.deliver_ok(&a, SERVICE, 1);
-    let tab = t.tab(DID_TWO, SERVICE);
-    assert_eq!((tab.open.u128(), tab.prepaid.u128()), (0, 0));
-    t.check_invariants();
-}
-
-/// A delivery paid entirely from credit escrows nothing; a release leaves
-/// the credit spent, a refund returns it.
-#[test]
-fn a_delivery_paid_entirely_from_credit_is_disputed_with_no_escrow() {
-    let (mut t, a) = Book::ready();
-    let owner = t.owner_two();
-    let operator = t.operator.clone();
-    t.deliver_ok(&a, SERVICE, 1);
-    t.settle(&owner, DID_TWO, SERVICE, 1, PRICE);
-    t.seed_credit(DID_TWO, SERVICE, 2 * PRICE);
-    t.deliver_ok(&a, SERVICE, 1);
-    t.deliver_ok(&a, SERVICE, 1);
-    assert!(matches!(
-        t.err_with(&owner, open_msg(2), &umec(1)),
-        ContractError::FundsMismatch { .. }
-    ));
-    let res = t.ok(&owner, open_msg(2));
-    assert_eq!(attr(one(&res, kind::DISPUTE_OPENED), k::AMOUNT), "0");
-    t.ok(&owner, open_msg(3));
-    assert_eq!(t.balance(&t.book.clone()), 0);
-
-    // Refunded: the credit returns.
-    t.ok(&operator, accept_msg(3));
-    assert_eq!(
-        t.dispute(DID_TWO, SERVICE, 3).status,
-        DisputeStatus::Refunded
-    );
-    assert_eq!(t.tab(DID_TWO, SERVICE).prepaid.u128(), PRICE);
-    // Released to the service: the credit stays spent and no coin moves.
-    let collection = t.collection.clone();
-    let paid_before = t.balance(&collection);
-    t.ok(&operator, contest_msg(2));
-    t.advance(ESCALATION_WINDOW + 1);
-    t.ok(&operator, expire_msg(2));
-    assert_eq!(t.dispute(DID_TWO, SERVICE, 2).status, DisputeStatus::Upheld);
-    assert_eq!(t.balance(&collection), paid_before);
-    assert_eq!(t.tab(DID_TWO, SERVICE).prepaid.u128(), PRICE);
-    t.check_invariants();
-}
-
 #[test]
 fn the_cap_is_a_share_of_the_unsettled_value() {
     let (mut t, _) = with_deliveries(10);
@@ -527,7 +437,7 @@ fn rule_for_the_service_releases_the_escrow_minus_the_fee() {
     assert_eq!(attr(e, k::FOR_OWNER), "false");
     assert_eq!(attr(e, k::TO), collection.as_str());
     assert_eq!(t.balance(&collection) - before.0, PRICE - fee(PRICE));
-    assert_eq!(t.balance(&treasury) - before.1, fee(PRICE));
+    assert_eq!(t.balance(&treasury) - before.1, treasury_part(fee(PRICE)));
     assert_eq!(t.dispute(DID_TWO, SERVICE, 5).status, DisputeStatus::Upheld);
     assert_eq!(
         t.deliveries(DID_TWO, SERVICE)[4].state,
@@ -680,15 +590,13 @@ fn silence_favours_the_payer() {
         ContractError::DisputeNotExpired { .. }
     ));
     t.advance(1);
+    // Since 0.6.0 a silent curation splits the escrow (tests/dispute_outcomes.rs).
     let res = t.ok(&keeper, expire_msg(3));
-    assert_eq!(
-        attr(one(&res, kind::DISPUTE_EXPIRED), k::OUTCOME),
-        "refunded"
-    );
+    assert_eq!(attr(one(&res, kind::DISPUTE_EXPIRED), k::OUTCOME), "split");
     assert_eq!(
         t.err(&keeper, expire_msg(3)),
         ContractError::DisputeStatus {
-            status: "refunded".into(),
+            status: "split".into(),
             expected: "open, contested or escalated".into()
         }
     );
@@ -721,7 +629,7 @@ fn a_dispute_reaches_each_terminal_state() {
     t.advance(ESCALATION_WINDOW + 1);
     t.ok(&keeper, expire_msg(4)); // upheld: the owner was silent
     t.advance(RULING_WINDOW);
-    t.ok(&keeper, expire_msg(5)); // refunded: curation was silent
+    t.ok(&keeper, expire_msg(5)); // split: curation was silent
     t.ok(&keeper, expire_msg(6)); // upheld: the owner was silent
 
     let all: DisputesResponse = t.query(&QueryMsg::Disputes {
@@ -743,17 +651,22 @@ fn a_dispute_reaches_each_terminal_state() {
             (2, Refunded, Some(Curation)),
             (3, Upheld, Some(Curation)),
             (4, Upheld, Some(Deadline)),
-            (5, Refunded, Some(Deadline)),
+            (5, Split, Some(Deadline)),
             (6, Upheld, Some(Deadline)),
         ]
     );
     let s = stats(&t);
     assert_eq!(
-        (s.lost_disputes, s.upheld_disputes, s.open_disputes),
-        (3, 3, 0)
+        (
+            s.lost_disputes,
+            s.upheld_disputes,
+            s.split_disputes,
+            s.open_disputes
+        ),
+        (2, 3, 1, 0)
     );
     assert_eq!(t.escrow(UMEC), 0);
-    assert_eq!(t.balance(&t.book.clone()), 0);
+    assert_eq!(t.balance(&t.book.clone()), t.cover_pool(UMEC));
     assert!(t.tab(DID_TWO, SERVICE).open.u128() == 94 * PRICE);
     t.check_invariants();
 }

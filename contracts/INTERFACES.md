@@ -65,7 +65,7 @@ This file is the overview; the doc comments are the detail.
   Every listed address guards collections from the first block, whether or not its contract exists yet.
 - `migrate{contract, new_code_id, msg}` migrates the registry itself or a listed contract, sending `WasmMsg::Migrate` when it applies; the code id must name stored code when queued (a `CodeInfo` query, so the registry needs the `cosmwasm_1_2` capability).
   The registry is therefore the wasm admin of every Tab contract and of itself; deploy hands it that admin.
-- `set_book_terms{book, terms}` (curation, after the timelock) changes tab-book's terms without a code upgrade: any of `treasury`, `protocol_fee_bps`, `claim_max_age_secs`, the response, escalation and ruling windows, the shortest settlement and dispute windows, `dispute_cap_bps`, `max_open_disputes`, the credit terms per denom (`credit`: each entry replaces that denom's baseline, ceiling, `min_counterparty_contribution` and `min_bond`, or adds the denom; denoms not listed keep theirs), `growth_factor_bps` and `ramp_secs` (`tab_types::book_terms::BookTerms`, every term optional).
+- `set_book_terms{book, terms}` (curation, after the timelock) changes tab-book's terms without a code upgrade: any of `treasury`, `protocol_fee_bps`, `cover_share_bps`, `claim_max_age_secs`, the response, escalation and ruling windows, the shortest settlement and dispute windows, `dispute_cap_bps`, `max_open_disputes`, `lost_dispute_cooldown_secs`, the credit terms per denom (`credit`: each entry replaces that denom's baseline, ceiling, `min_counterparty_contribution` and `min_bond`, or adds the denom; denoms not listed keep theirs), `growth_factor_bps` and `ramp_secs` (`tab_types::book_terms::BookTerms`, every term optional).
   `book` must be a listed Tab contract whose cw2 name is `tab-book`, and the change must set at least one term, each meeting the rule instantiation applies to it (`BookTerms::check`: windows above zero, `protocol_fee_bps` at most 500, a treasury the bank pays, credit entries with a valid denom listed once, a baseline at most the ceiling and a `min_bond` above zero, and so on), checked when queued and again when applied.
   When it applies, the registry reads the book's `config`, puts the change's terms in place of the current ones and sends the book every term at once (`set_terms`, below); the book checks them as at instantiation and against the terms they replace, and a refusal fails the apply, so the change stays queued until it is cancelled or expires.
   Rules over several terms (the shortest dispute window at most the shortest settlement window, the dispute windows under the migrate delay, a treasury that is not a Tab contract) need the book's stored config, so they are checked only when the change applies.
@@ -138,7 +138,7 @@ This file is the overview; the doc comments are the detail.
 | `revoke_agent` | The owner | No | None |
 | `freeze` | The owner (`did: None`) or that DID's guardian (`did: Some`) | No | None |
 | `unfreeze` | The owner, never the guardian | Yes (owner) | None |
-| `remove_counterparty` | The owner, for a service with no unsettled delivery, open dispute or prepaid credit in that denom, no live agent's unexpired authorisation, and no history record that can count toward the limit | No | None |
+| `remove_counterparty` | The owner, for a service with no unsettled delivery or open dispute in that denom, no live agent's unexpired authorisation, and no history record that can count toward the limit | No | None |
 | `authorise` | An agent | Yes (its owner) | None |
 | `revoke_authorisation` | The agent | No | None |
 | `set_delegate` | An agent | No | None |
@@ -151,8 +151,7 @@ This file is the overview; the doc comments are the detail.
 | `prepay` | Anyone, for a service that is not paused | No | Exactly one coin in a denom the service accepts |
 | `mark_delinquent` | Anyone, once the delivery is past its `settle_by` | No | None |
 | `refresh_limit` | Anyone | Yes (the person) | None |
-| `return_credit` | The service's operator or owner | No | Exactly the tab's prepaid credit, forwarded to the owner's main address |
-| `open_dispute` | The owner's main address | No | Exactly the part of the delivery not paid from prepaid credit (no coin when credit paid all of it), held in escrow |
+| `open_dispute` | The owner's main address | No | Exactly the delivery's amount, held in escrow |
 | `accept_dispute` | The service's operator or owner, within the response window | No | None |
 | `contest_dispute` | The service's operator or owner, within the response window | No | None |
 | `escalate_dispute` | The owner's main address, within the escalation window | No | None |
@@ -164,19 +163,20 @@ This file is the overview; the doc comments are the detail.
 | `cancel_vault` | Curation, before the proposal is accepted | No | None |
 | `retry_vault_hook` | Anyone: delivers money held after a failed hook to the vault it belongs to (the one that financed it); only held money, never a hook in flight | No | None |
 | `set_terms` | The registry only, when curation's `set_book_terms` change applies: every term at once, in the shape of the instantiate message | No | None |
+| `fund_cover` | Anyone | No | Exactly one coin, in a denom with credit terms, added to the cover pool |
+| `claim_cover` | The service's operator or owner, for a tab marked delinquent with an open, unfinanced, overdue delivery not yet covered | No | None; pays the service from the cover pool |
 
 - Curation is never stored by the book: `rule_dispute`, `set_vault` and `cancel_vault` read it from the registry's `config` each time, and instantiation checks that `curation` equals it.
 - Answers from the registry and bond are read into lenient local types that ignore unknown fields, so a field added there never stops metering or settlement; the registry's `billing` may carry `paused` (absent means false).
 - The book never pays a collection address that is itself, the registry, the bond or the vault (nor a blocked module account): settlement and dispute releases pay the service owner instead, and `prepay` is refused.
-- `migrate` accepts only a stored cw2 contract `tab-book` at the same or an older version.
-  No tab-book before 0.2.0 was deployed (testnet code 141 was instantiated at 0.2.0), so `migrate` refuses any older stored version rather than read an older layout.
-  0.3.0 stores the proposing curation with a pending vault: migrating from 0.2.x drops a pending proposal, and curation proposes it again.
-  0.4.0 keeps an index of unrevoked agents (migrating from before builds it) and a credit part on each dispute (disputes stored before read it as zero).
-  0.5.0 adds the vault hook records and, on tabs and disputes, the vault that financed them (absent before, read as the vault in force); each denom's `min_bond` (absent before, read as zero, which means one base unit, the earlier rule); and the Bonds a cached limit relies on (absent before, so every older cache is recomputed at its next use); nothing to backfill.
-  0.6.0 adds the time the credit terms last changed (absent before, meaning never) and lets the migrate message set the treasury.
+- `migrate` accepts only a stored cw2 contract `tab-book` at the same or an older version, from 0.5.0 on.
+  Every tab-book on chain runs 0.5.0 (mainnet code 13, testnet codes 167 and 180), so `migrate` refuses any older stored version rather than read an older layout.
+  Records written before 0.5.0 still read as they are, as the testnet book holds them: tabs and disputes without the vault that financed them (read as the vault in force), a config without `min_bond` (read as zero, which means one base unit), cached limits without the Bonds they rely on (recomputed at their next use) and disputes without a credit part (read as zero).
+  From 0.5.0 to 0.6.0: tab-book 0.6.0 keeps no prepaid credit, so the migration is refused while any tab holds some, has an unsettled delivery paid from it or has an open dispute with a credit part (none does on any network, and 0.5.0 creates none where none is held); it reads every tab once and each open dispute, never a delivery.
+  0.6.0 also adds the time the credit terms last changed (absent before, meaning never), and its migrate message may set the treasury, `cover_share_bps` and `lost_dispute_cooldown_secs` (`MigrateMsg`).
 - Instantiation refuses a `min_bond` of zero in any credit entry, more than 16 denoms with credit terms (`MAX_CREDIT_DENOMS`), and a `protocol_fee_bps` above 500 (`MAX_PROTOCOL_FEE_BPS`: ten times the launch fee of 50, so curation can never take more than a twentieth of what a service earns, and a higher fee needs a code upgrade, which waits the migrate delay).
 - Instantiation refuses a treasury that is the book, the registry, the bond or a Tab contract the registry lists, and dispute windows (response plus escalation plus ruling) of the registry's `migrate_delay_secs` or more.
-- The terms change only through the registry (`set_terms`, sent when curation's timelocked `set_book_terms` applies) or, for the treasury alone, through a migration (`MigrateMsg { treasury }`).
+- The terms change only through the registry (`set_terms`, sent when curation's timelocked `set_book_terms` applies) or, for the treasury, `cover_share_bps` and `lost_dispute_cooldown_secs`, through a migration (`MigrateMsg`).
   `set_terms` carries every term in the shape of the instantiate message, with the book's own `registry`, `bond` and curation; it is checked exactly as instantiation is, except that a denom the book stores with a `min_bond` of zero (a book migrated from before 0.5.0, such as testnet's) may keep it until a change replaces that entry.
   It is also checked against the terms it replaces: the response, escalation and ruling windows, each the longer of its old and new value, must add up to less than the migrate delay, because each dispute stage reads its window when it starts, so a dispute open across the change may run an old window and a new one.
   A second change of those windows is refused until every dispute opened before the first may have run out (the first change plus each window at the longer of its two values), so no dispute runs the windows of three configs and that bound holds across changes.
@@ -185,8 +185,16 @@ This file is the overview; the doc comments are the detail.
   The migration to 0.6.0 makes the curation multisig the treasury on both networks.
 - The Tab contracts never paid as a service also include every address in the registry's `tab_contracts` (read leniently; absent means none).
 - Each delivery's `settle_by` and `dispute_by` use the longer of the service's window and the book's `min_settlement_window_secs` and `min_dispute_window_secs` (6 h and 6 h in production, 300 s and 240 s on testnet), so a service cannot make a person delinquent within seconds.
-- The protocol fee is charged on the service's share only (undisputed due minus the financed part); financed volume pays the vault its face value without a fee.
+- The protocol fee is charged on the service's share only (undisputed due minus the financed part, minus any part paid back to the cover pool); financed volume pays the vault its face value without a fee.
   If the treasury can no longer be paid (curation lists its address as a Tab contract, or the blocked list grows), no fee is taken and the whole share goes to the service, so settling, prepaying and releasing escrow never fail on the treasury.
+- The cover pool (0.6.0) keeps `cover_share_bps` of every protocol fee (rounded down, so the treasury takes an odd base unit; 5000 when a migration does not set it), in each denom with credit terms only (no cover is ever paid in another), plus whatever anyone adds with `fund_cover`; nothing leaves it but `claim_cover`.
+  The book's bank balance in a denom is its escrow plus money held for the vault plus the pool.
+  `claim_cover` pays a service for a tab marked delinquent: the open deliveries the vault did not finance that are past their `settle_by`, and so past their `dispute_by` (a disputed one is settled through its dispute), wherever the mark is; one not yet due waits for a later claim, so cover never pays for a delivery someone can still dispute or that is not yet late.
+  It pays `min(that amount, the denom's tier-two baseline) - covered`, at most the pool, to the collection address (the owner when that cannot be paid), and records it on the tab (`covered`); a claim with nothing to pay is refused (`nothing_to_cover`).
+  Nothing changes for the person: they owe the whole due and stay delinquent until they settle past the mark.
+  Their settlements pay the pool back first (`to_cover`, with no fee on it), until it has back all it paid on the tab; clearing the mark does not need that, so `covered` can stay above zero on a tab that is no longer delinquent, and the next settlements repay it.
+  `set_financed` is refused while a tab is covered (`covered_tab`), and cover never pays for a financed delivery, so a delivery is paid to the service once: by the person, by the vault or by the pool.
+  `claim_cover` does not look at the service's tier, Bond or pause: any registered service the person owes may claim, so a person who colludes with a service, even one they register and bond themselves, can make the pool pay at most what they were allowed to owe (their limit; with no history, the baseline), at most the baseline per tab, and then stays delinquent; no Bond is taken (`tests/collusion.rs`, `a_ring_takes_from_the_cover_pool_at_most_what_the_person_could_owe`; `tests/cover.rs`, `any_registered_service_may_claim_even_permissionless_or_paused`).
 - `authorise` refuses a paused service; settling and disputes still work while it is paused. It reads the agent's owner on chain before it checks the service id, denom and expiry, so a malformed request costs one ME ID read and changes nothing.
 - An owner's `main` address is fixed at registration.
   If the person's ME ID moves to another main address, owner actions that read ME ID are refused while agents keep working within their caps until they expire, the guardian can still freeze and anyone can still settle; moving an owner record needs a migration.
@@ -210,16 +218,20 @@ This file is the overview; the doc comments are the detail.
   A record becomes held only when its hook fails; a reply that finds no record changes nothing.
   A new vault finances a tab only once the range another vault financed is settled (`FinancedByAnother`).
   When the owner wins a dispute on a financed delivery, the book reports it to that vault (`on_dispute_refund`, no funds, a failure ignored), which books the loss at once.
-- Prepaid credit exists only where a settle surplus left it before 0.4.0; those coins went to the service at once, so the book holds nothing for it.
-  It stays spendable on the tab's deliveries first, and `return_credit` lets the service pay it back: exactly the credit, forwarded to the owner's main address in the same message (`tab_credit_returned`).
-  A refund of credit therefore needs the service's payment; while credit remains, `remove_counterparty` keeps the service.
-- A delivery partly or wholly paid from credit can still be disputed: the owner escrows the cash part only, a refund returns the cash and adds the credit part back to the tab's credit, and a release pays the cash to the service and leaves the credit spent. Only the cash part counts toward `dispute_cap_bps`, so a delivery paid wholly from credit opens a zero-escrow dispute bounded by `max_open_disputes` alone; such deliveries exist only on tabs that carried credit from before 0.4.0, and no mainnet tab does.
-  Only the cash part of a delivery is ever financed, so for a financed delivery only that part reaches the vault on a release, and only that part is the vault's loss on a refund.
+- There is no prepaid credit since 0.6.0: every delivery is owed in full (`from_prepaid` is 0), a dispute escrows the whole delivery, and `return_credit` is gone.
+  Prepaid credit came only from settle surpluses before 0.4.0, and every tab that held some spent it before 0.5.0 ran; the testnet book still shows 45 settled deliveries paid from it, and their stored running totals (`cum_prepaid`, equal to `settled_cum_prepaid` on every tab) are carried unchanged and no longer read.
 - A settlement record counts toward credit only if the oldest delivery it paid was inside its settlement window (`on_time`).
-- Disputes: silence favours the payer (a silent service or curation means a refund, a silent owner after a contest means release); the cap is `dispute_cap_bps` (20% on testnet, 30% on mainnet) of the person's unsettled charges in the denom over all their tabs, a tab with no open dispute may always open one, and at most 16 are open per tab; a release of a financed delivery pays the vault through `on_dispute_release`, any other release pays the service minus the protocol fee.
-- Queries: `config`, `owner`, `owner_by_address`, `agents`, `agent`, `authorisations`, `delegates`, `nonce`, `tab`, `tabs`, `deliveries`, `due`, `credit_limit` (full recomputation with a live ME ID read), `headroom`, `history`, `disputes`, `dispute`, `service_stats`, `vault_hooks`.
+- A refund (the service accepts, curation rules for the owner, or the service stays silent) lowers the spending of the agent that made the delivery by the refunded amount, never below zero, in the same transaction, so the agent may spend it again; `tab_dispute_accepted`, `tab_dispute_ruled` and `tab_dispute_expired` carry it as `refunded` (0 for a release).
+  The authorisation's `spent` is unchanged: the service that was refunded does not get its budget back.
+- Disputes: a silent service means a refund and a silent owner after a contest a release; a silent curation (0.6.0) splits the escrow in half, the odd base unit to the payer and the other half released to the service as a normal release with the protocol fee on that half only (`outcome` `split`, status and delivery state `Split`, counted in `service_stats` as `split_disputes`), except that an escalated dispute on a financed delivery is refunded as before, because the vault books a refunded delivery as its loss and has no way to book half of one; the cap is `dispute_cap_bps` (20% on testnet, 30% on mainnet) of the person's unsettled charges in the denom over all their tabs, a tab with no open dispute may always open one, and at most 16 are open per tab; a release of a financed delivery pays the vault through `on_dispute_release`, any other release pays the service minus the protocol fee.
+- Queries: `config`, `owner`, `owner_by_address`, `agents`, `agent`, `authorisations`, `delegates`, `nonce`, `tab`, `tabs`, `deliveries`, `due`, `credit_limit` (full recomputation with a live ME ID read), `headroom`, `history`, `disputes`, `dispute`, `service_stats`, `vault_hooks`, `cover_pool`.
+- `migrate` takes tab-book's own `MigrateMsg`, every field optional (`{}` still migrates): `cover_share_bps` sets the pool's share (left out: 5000 when upgrading from 0.5.0, unchanged otherwise), and `lost_dispute_cooldown_secs` the cooldown below (1 s to 365 days; left out: 2,592,000, the mainnet value, when upgrading from 0.5.0, unchanged otherwise; testnet passes 600).
+- A person who loses a dispute (upheld for the service, by curation's ruling or by the owner's silence after a contest; a refund or a split is no loss) loses the exemption that lets a tab with no open dispute always open one, until `lost_dispute_cooldown_secs` after that loss (30 days on mainnet, 600 s on testnet); the per-person cap still applies as always.
+  The loss is tracked per ME ID, as the owner's `lost_dispute_at`, and instantiation takes the cooldown with the other settings.
 - Response data: `record_deliveries` sets a `RecordDeliveriesResult`; `settle`, `settle_batch`, `settle_own` and `settle_batch_own` set a `SettleResult`.
 - A settlement with something due emits `tab_history_recorded` right after its `tab_settled`, with the ring index and the `curated` and `bonded` flags it recorded (since 0.5.0).
+- Since 0.6.0 a settlement of a covered tab emits `tab_cover_refilled` after those, `fund_cover` emits `tab_cover_funded` and `claim_cover` emits `tab_cover_paid`.
+  The pool's share of a protocol fee has no event of its own (dispute releases carry no `fee`), so the pool is read with the `cover_pool` query.
 
 ## tab-rounds
 
@@ -501,7 +513,7 @@ Numbers never change; new codes go at the end.
 | 17 | `authorisation_missing` | The agent never authorised this service and denom, or the service is no longer one of the person's counterparties |
 | 18 | `authorisation_expired` | The authorisation has expired |
 | 19 | `authorisation_exceeded` | The authorisation has no room |
-| 20 | `limit_exceeded` | The shortfall after prepaid credit does not fit the credit limit |
+| 20 | `limit_exceeded` | The amount does not fit the credit limit |
 | 21 | `zero_units` | Zero units |
 | 22 | `denom_not_accepted` | The service does not accept the denom |
 | 23 | `service_paused` | Curation paused the service in the registry; settling and disputes still work |
@@ -514,6 +526,6 @@ Contract tests run `tab_types::events::check` on what they emit, and the test ha
 
 - Registry: `service_registered`, `change_queued`, `change_applied`, `change_cancelled`, `change_dropped`, `service_tier`, `service_paused`, `upgrades_renounced`.
 - Bond: `bond_deposited`, `bond_withdraw_requested`, `bond_withdraw_cancelled`, `bond_withdrawn`, `bond_taken`, `vault_set`, `vault_proposed`, `vault_proposal_cancelled`, `vault_released`, `vault_removal_proposed`, `vault_removed`.
-- Book: `owner_registered`, `guardian_set`, `agent_added`, `agent_updated`, `agent_revoked`, `frozen`, `unfrozen`, `authorised`, `authorisation_revoked`, `delegate_set`, `delegate_revoked`, `counterparty_removed`, `delivery_recorded`, `delivery_rejected`, `settled`, `history_recorded`, `prepaid`, `delinquent_marked`, `delinquent_cleared`, `limit_refreshed`, `credit_returned`, `financed`, `vault_hook_held`, `vault_hook_delivered`, `dispute_opened`, `dispute_accepted`, `dispute_contested`, `dispute_escalated`, `dispute_ruled`, `dispute_expired`, `vault_proposed`, `vault_proposal_cancelled`, `vault_set`.
+- Book: `owner_registered`, `guardian_set`, `agent_added`, `agent_updated`, `agent_revoked`, `frozen`, `unfrozen`, `authorised`, `authorisation_revoked`, `delegate_set`, `delegate_revoked`, `counterparty_removed`, `delivery_recorded`, `delivery_rejected`, `settled`, `history_recorded`, `prepaid`, `delinquent_marked`, `delinquent_cleared`, `limit_refreshed`, `credit_returned` (not emitted since 0.6.0), `financed`, `vault_hook_held`, `vault_hook_delivered`, `book_terms_set`, `cover_funded`, `cover_paid`, `cover_refilled`, `dispute_opened`, `dispute_accepted`, `dispute_contested`, `dispute_escalated`, `dispute_ruled`, `dispute_expired`, `vault_proposed`, `vault_proposal_cancelled`, `vault_set`.
 - Rounds: `round_created`, `round_mode`, `round_funded`, `round_contribution`, `split_proposed`, `lines_appended`, `split_sealed`, `tree_sealed`, `tree_version`, `split_approved`, `approval_revoked`, `approval_dropped`, `round_paid`, `round_claimed`, `line_paid`, `line_skipped`, `round_closed`, `round_cancelled`, `contribution_returned`.
 - Vault: `vault_deposited`, `vault_redeem_requested`, `vault_queue_filled`, `vault_withdrawn`, `vault_recovery_claimed`, `vault_advanced`, `vault_collected`, `vault_loss`, `vault_service_paid`, `vault_params_proposed`, `vault_params_set`, `vault_params_cancelled`.

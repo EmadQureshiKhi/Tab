@@ -20,6 +20,7 @@
       "description": "One tab: one person, one service, one denom.",
       "type": "object",
       "required": [
+        "covered",
         "denom",
         "did",
         "financed_seq",
@@ -30,6 +31,14 @@
         "settled_seq"
       ],
       "properties": {
+        "covered": {
+          "description": "What the cover pool paid the service on this tab (`claim_cover`) and has not had back yet; the next settlements repay it first.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
         "delinquent_seq": {
           "description": "The delivery a delinquency mark was set on; cleared by settling past it.",
           "type": [
@@ -77,7 +86,7 @@
           "minimum": 0.0
         },
         "open": {
-          "description": "Sum of unsettled `Open` deliveries not paid from prepaid credit.",
+          "description": "Sum of unsettled `Open` deliveries.",
           "allOf": [
             {
               "$ref": "#/definitions/Uint128"
@@ -85,7 +94,7 @@
           ]
         },
         "prepaid": {
-          "description": "Prepaid credit on this tab, spent before credit.",
+          "description": "Always 0 since tab-book 0.6.0, which keeps no prepaid credit (before, credit a settle surplus left on the tab).",
           "allOf": [
             {
               "$ref": "#/definitions/Uint128"

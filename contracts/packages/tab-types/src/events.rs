@@ -116,6 +116,9 @@ pub mod kind {
     pub const TREE_VERSION: &str = "tab_tree_version";
     pub const VAULT_HOOK_HELD: &str = "tab_vault_hook_held";
     pub const VAULT_HOOK_DELIVERED: &str = "tab_vault_hook_delivered";
+    pub const COVER_FUNDED: &str = "tab_cover_funded";
+    pub const COVER_PAID: &str = "tab_cover_paid";
+    pub const COVER_REFILLED: &str = "tab_cover_refilled";
     pub const VAULT_RELEASED: &str = "tab_vault_released";
     pub const VAULT_REMOVAL_PROPOSED: &str = "tab_vault_removal_proposed";
     pub const VAULT_REMOVED: &str = "tab_vault_removed";
@@ -152,6 +155,7 @@ pub mod key {
     pub const CODE: &str = "code";
     pub const CONTRIBUTION: &str = "contribution";
     pub const COUNT: &str = "count";
+    pub const COVERED: &str = "covered";
     pub const CREATOR: &str = "creator";
     pub const CREATOR_DID: &str = "creator_did";
     pub const CURATED: &str = "curated";
@@ -623,7 +627,10 @@ pub const SPEC: &[EventSpec] = &[
             a(k::UNITS, "Units delivered."),
             a(k::UNIT_PRICE, "Price per unit."),
             a(k::AMOUNT, "Units times price."),
-            a(k::FROM_PREPAID, "Part paid at once from prepaid credit."),
+            a(
+                k::FROM_PREPAID,
+                "Always `0` since tab-book 0.6.0, which keeps no prepaid credit; before, the part paid at once from prepaid credit.",
+            ),
             a(k::NONCE, "The claim nonce."),
             a(k::CLAIM_HASH, "SHA-256 of the signed claim bytes, hex."),
         ],
@@ -649,7 +656,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::SETTLED,
         contract: BOOK,
-        doc: "A tab was paid through a sequence number.",
+        doc: "A tab was paid through a sequence number. On a covered tab the cover pool is paid back first (`tab_cover_refilled` follows), so `due` is `to_service + fee + to_vault` plus that part.",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),
@@ -658,7 +665,10 @@ pub const SPEC: &[EventSpec] = &[
             a(k::THROUGH_SEQ, "Last delivery paid."),
             a(k::DUE, "Amount due for the range."),
             a(k::TO_SERVICE, "Paid to the service's collection address."),
-            a(k::FEE, "Paid to the treasury."),
+            a(
+                k::FEE,
+                "The protocol fee: to the treasury, less the cover pool's share (`cover_share_bps` of it, rounded down, in a denom with credit terms).",
+            ),
             a(k::TO_VAULT, "Paid to the vault for financed deliveries."),
             a(
                 k::TO_PREPAID,
@@ -697,7 +707,10 @@ pub const SPEC: &[EventSpec] = &[
             a(k::SERVICE_ID, "The service."),
             a(k::DENOM, "The denom."),
             a(k::AMOUNT, "Amount paid."),
-            a(k::FEE, "Of which to the treasury."),
+            a(
+                k::FEE,
+                "Of which the protocol fee: to the treasury, less the cover pool's share.",
+            ),
         ],
     },
     EventSpec {
@@ -740,7 +753,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::CREDIT_RETURNED,
         contract: BOOK,
-        doc: "A service paid a tab's prepaid credit back to the person; the tab's credit is now zero.",
+        doc: "A service paid a tab's prepaid credit back to the person; the tab's credit is now zero. Not emitted since tab-book 0.6.0, which keeps no prepaid credit.",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),
@@ -817,11 +830,51 @@ pub const SPEC: &[EventSpec] = &[
             a(k::AMOUNT, "Amount delivered."),
         ],
     },
+    // ------------------------------------------------------------- book: cover pool
+    EventSpec {
+        kind: kind::COVER_FUNDED,
+        contract: BOOK,
+        doc: "Someone added to the cover pool of a denom with `fund_cover`. The pool's share of each protocol fee (`cover_share_bps` of it, rounded down, in a denom with credit terms) has no event of its own; the book's `cover_pool` query reads the pool.",
+        attrs: &[
+            a(k::DENOM, "The denom."),
+            a(k::AMOUNT, "Amount added."),
+            a(k::BY, "Who sent it."),
+            a(k::POOL, "The pool in this denom afterwards."),
+        ],
+    },
+    EventSpec {
+        kind: kind::COVER_PAID,
+        contract: BOOK,
+        doc: "The cover pool paid a service for a delinquent tab (`claim_cover`); the person still owes it.",
+        attrs: &[
+            a(k::DID, "The person."),
+            a(k::SERVICE_ID, "The service."),
+            a(k::DENOM, "The denom."),
+            a(k::AMOUNT, "Amount paid to the service."),
+            a(k::TO, "The service's collection address, or its owner."),
+            a(k::COVERED, "What the pool has paid on this tab and not had back, afterwards."),
+            a(k::POOL, "The pool in this denom afterwards."),
+            a(k::BY, "The service's operator or owner who claimed it."),
+        ],
+    },
+    EventSpec {
+        kind: kind::COVER_REFILLED,
+        contract: BOOK,
+        doc: "A settlement of a covered tab paid the cover pool back first, right after its `tab_settled`.",
+        attrs: &[
+            a(k::DID, "The person."),
+            a(k::SERVICE_ID, "The service."),
+            a(k::DENOM, "The denom."),
+            a(k::AMOUNT, "Amount back to the pool (the settlement's `to_cover`)."),
+            a(k::COVERED, "What the pool is still owed on this tab."),
+            a(k::POOL, "The pool in this denom afterwards."),
+        ],
+    },
     // ------------------------------------------------------------- book: disputes
     EventSpec {
         kind: kind::DISPUTE_OPENED,
         contract: BOOK,
-        doc: "An owner flagged a delivery and escrowed the part not paid from prepaid credit (its credit part is on the dispute record; a delivery's `from_prepaid` gives it too).",
+        doc: "An owner flagged a delivery and escrowed its amount (from tab-book 0.4.0 to 0.5.0, the part not paid from prepaid credit).",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),
@@ -835,13 +888,17 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::DISPUTE_ACCEPTED,
         contract: BOOK,
-        doc: "The service accepted a dispute; the escrow went back to the owner, and the delivery's credit part (its `from_prepaid`) back to the tab's credit.",
+        doc: "The service accepted a dispute; the escrow went back to the owner.",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),
             a(k::DENOM, "The denom."),
             a(k::SEQ, "The delivery."),
             a(k::AMOUNT, "Amount refunded."),
+            a(
+                k::REFUNDED,
+                "Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0).",
+            ),
         ],
     },
     EventSpec {
@@ -872,7 +929,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::DISPUTE_RULED,
         contract: BOOK,
-        doc: "Curation ruled on an escalated dispute; a refund also returns the delivery's credit part (its `from_prepaid`) to the tab's credit.",
+        doc: "Curation ruled on an escalated dispute.",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),
@@ -884,20 +941,31 @@ pub const SPEC: &[EventSpec] = &[
             ),
             a(k::AMOUNT, "Amount moved."),
             a(k::TO, "Who received it."),
+            a(
+                k::REFUNDED,
+                "Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0).",
+            ),
         ],
     },
     EventSpec {
         kind: kind::DISPUTE_EXPIRED,
         contract: BOOK,
-        doc: "A dispute deadline passed and its default outcome applied; a refund also returns the delivery's credit part (its `from_prepaid`) to the tab's credit.",
+        doc: "A dispute deadline passed and its default outcome applied.",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),
             a(k::DENOM, "The denom."),
             a(k::SEQ, "The delivery."),
-            a(k::OUTCOME, "`refunded` or `upheld`."),
+            a(
+                k::OUTCOME,
+                "`refunded` (a silent service), `upheld` (a silent owner after a contest) or `split` (a silent curation, since tab-book 0.6.0: `refunded` goes back to the payer, the rest is released to `to`).",
+            ),
             a(k::AMOUNT, "Amount moved."),
-            a(k::TO, "Who received it."),
+            a(k::TO, "Who received it: the owner for a refund, the service (or the vault) for a release or a split."),
+            a(
+                k::REFUNDED,
+                "Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0).",
+            ),
         ],
     },
     EventSpec {
@@ -1531,6 +1599,9 @@ mod tests {
             kind::BOOK_TERMS_SET,
             kind::VAULT_HOOK_HELD,
             kind::VAULT_HOOK_DELIVERED,
+            kind::COVER_FUNDED,
+            kind::COVER_PAID,
+            kind::COVER_REFILLED,
             kind::VAULT_RELEASED,
             kind::VAULT_REMOVAL_PROPOSED,
             kind::VAULT_REMOVED,
