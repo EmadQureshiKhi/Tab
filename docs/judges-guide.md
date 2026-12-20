@@ -6,9 +6,10 @@ The README's short version is in [README.md](../README.md#judges-guide).
 ## Look around first, no wallet needed
 
 Open https://tab-on-me-app.vercel.app/home.
-With no wallet connected, Home, Charges, Agents and Identity show the account of the owner in Tab's own runs, read from the chain as you watch; a banner says whose it is and switches between testnet and mainnet.
+With no wallet connected, Home, Charges, Agents and Identity show Tab's own testnet account, read from the chain as you watch, and a banner says so.
+Owners on mainnet are real people, so mainnet shows no one's account: it points to this example and to the [run records](https://tab-on-me-app.vercel.app/records).
 
-1. **Home**: the credit limit, what is owed and the agents, for a real ME ID.
+1. **Home**: the credit limit, what is owed and the agents, for a verified test ME ID.
 2. **Charges**: every call the agents were billed for, with the disputed and refunded ones.
 3. **Agents**: open one to see its spending against each cap, and press *Freeze all my agents*.
    The sheet that opens is the one the owner reads before signing, built from the live chain; with no wallet it is a preview, and nothing can be sent.
