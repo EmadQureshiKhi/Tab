@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fromBase64, fromUtf8, toBase64, toUtf8 } from "@cosmjs/encoding";
 import { schemaErrors } from "../lib/json-schema.mjs";
-import { BATCHES, CONTRACTS, UPGRADE_BATCHES, approvalError, buildBatches, costs, differenceFromPlan, isPlaceholder, resolvePlaceholders } from "../lib/mainnet-batches.mjs";
+import { BATCHES, CONTRACTS, UPGRADE_BATCHES, approvalError, buildBatches, costs, differenceFromPlan, isPlaceholder, resolvePlaceholders, upgradePlan } from "../lib/mainnet-batches.mjs";
 import { encodeDeferred, jsonLater, toCosmos } from "../lib/mainnet-send.mjs";
 import { MAINNET, TODO, V2_CONFIG_FIELDS, V2_MIGRATE, V2_ORDER, V2_RELEASE, contractRef, resolveContracts, unfilled, v2Migrate } from "../lib/params.mjs";
 import {
@@ -338,12 +338,13 @@ test("the upgrade batches target the deployed addresses, whatever the artifacts 
     const text = JSON.stringify(batch);
     for (const name of ["tab-book", "tab-bond", "tab-rounds", "tab-registry"]) assert.ok(!text.includes(prepared.addresses[name]), `${b} never names the predicted ${name}`);
   }
-  // A new upgrade artifact changes the upgrade batches' ids, never their targets.
+  // A new upgrade artifact changes the ids of the batches that move code, never their targets, and never cancel's.
   const x = inputs();
   x.upgrade.contracts[0].sha256 = hex("9");
   const after = buildBatches(x).batches;
   for (const b of UPGRADE_BATCHES) {
-    assert.notEqual(after[b].id, batches[b].id, `${b}: a new tab-book artifact`);
+    if (b === "upgrade-cancel") assert.equal(after[b].id, batches[b].id, "cancel moves no code: a rebuild leaves it as approved");
+    else assert.notEqual(after[b].id, batches[b].id, `${b}: a new tab-book artifact`);
     assert.deepEqual(after[b].batch.contracts, deployed);
   }
 });
@@ -351,10 +352,10 @@ test("the upgrade batches target the deployed addresses, whatever the artifacts 
 test("an upgrade id goes stale when anything it moves or checks changes", () => {
   const base = ids(inputs());
   const changes = {
-    "a migrate message": [(x) => (x.upgrade.contracts[1].msg = { credit_grace_secs: 1 }), UPGRADE_BATCHES],
-    "a version": [(x) => (x.upgrade.contracts[2].version = "0.4.1"), UPGRADE_BATCHES],
-    "a config field": [(x) => (x.upgrade.contracts[0].config = {}), UPGRADE_BATCHES],
-    "the code moved from": [(x) => (x.upgrade.contracts[3].from_code_id = 99), UPGRADE_BATCHES],
+    "a migrate message": [(x) => (x.upgrade.contracts[1].msg = { credit_grace_secs: 1 }), ["upgrade", "upgrade-apply"]],
+    "a version": [(x) => (x.upgrade.contracts[2].version = "0.4.1"), ["upgrade", "upgrade-apply"]],
+    "a config field": [(x) => (x.upgrade.contracts[0].config = {}), ["upgrade", "upgrade-apply"]],
+    "the code moved from": [(x) => (x.upgrade.contracts[3].from_code_id = 99), ["upgrade", "upgrade-apply"]],
     "an artifact's size": [(x) => (x.upgrade.contracts[0].bytes += 1), ["upgrade"]],
     "a deployed address": [(x) => (x.upgrade.addresses = { ...deployed, "tab-bond": addr("elsewhere") }), UPGRADE_BATCHES],
     "the release": [(x) => (x.upgrade.release = "v3"), UPGRADE_BATCHES],
@@ -373,17 +374,37 @@ test("an upgrade id goes stale when anything it moves or checks changes", () => 
   }
 });
 
-test("a problem keeps every upgrade batch provisional, so none can be sent", () => {
+test("a problem keeps the batches that move code provisional, never cancel", () => {
   const x = inputs();
   x.upgrade.problems = ["tab-book /: the rest of tab-book 0.6.0's MigrateMsg"];
   const { batches } = buildBatches(x);
-  for (const b of UPGRADE_BATCHES) {
+  for (const b of ["upgrade", "upgrade-apply"]) {
     const { batch, id } = batches[b];
     assert.match(approvalError(batch, id), /is provisional \(tab-book \/: the rest/);
   }
+  assert.equal(approvalError(batches["upgrade-cancel"].batch, batches["upgrade-cancel"].id), null, "review can always cancel");
   assert.equal(approvalError(batches.deploy.batch, batches.deploy.id), null, "the launch batches do not depend on it");
   const clean = buildBatches(inputs()).batches;
   for (const b of UPGRADE_BATCHES) assert.equal(approvalError(clean[b].batch, clean[b].id), null);
+});
+
+test("once queued, apply is built from the plan the upgrade batch recorded, whatever the tree holds", () => {
+  const before = buildBatches(inputs()).batches;
+  const recorded = before.upgrade.batch.upgrade;
+  assert.deepEqual(recorded, upgradePlan(inputs().upgrade));
+  // During the wait the tree moves on: another build, a message edited, a problem.
+  const x = inputs();
+  x.upgrade.queued = structuredClone(recorded);
+  x.upgrade.contracts[0].sha256 = hex("9");
+  x.upgrade.contracts[1].msg = { credit_grace_secs: 1 };
+  x.upgrade.problems = ["tab_book.wasm is listed in no committed deploy/checksums.txt yet"];
+  const after = buildBatches(x).batches;
+  assert.equal(after["upgrade-apply"].id, before["upgrade-apply"].id, "the id approved before queueing still names the apply");
+  assert.equal(approvalError(after["upgrade-apply"].batch, after["upgrade-apply"].id), null);
+  assert.deepEqual(after["upgrade-apply"].batch.upgrade, recorded);
+  assert.equal(after["upgrade-cancel"].id, before["upgrade-cancel"].id);
+  assert.notEqual(after.upgrade.id, before.upgrade.id, "the upgrade batch itself follows the tree");
+  assert.match(approvalError(after.upgrade.batch, after.upgrade.id), /is provisional/);
 });
 
 test("the upgrade batch stores, checks, queues every migration in one proposal in apply order, and reads it back", () => {

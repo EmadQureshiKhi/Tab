@@ -310,31 +310,31 @@ const queued = await throughCuration(run, {
   proposer: stewards[0],
   voter: stewards[1],
 });
-if (queued.queued.length !== targets.length) throw new Error(`curation queued ${queued.queued.length} changes for ${targets.length} migrations`);
-
-// Each queued change, read back: the planned contract, code and message, after the migrate delay.
-let bad = 0;
-targets.forEach((t, i) => {
-  t.change = queued.queued[i];
-});
-for (const t of targets) {
-  if (t.upgrade.queued_at) continue;
-  const change = await queuedChange(network, registry, t.change.change_id);
-  const checks = queuedAsPlanned(change, { contract: t.address, code_id: t.upgrade.to_code_id, msg: t.msg }, migrateDelay);
-  t.upgrade.queue_readback = { at: new Date().toISOString(), checks };
-  if (failedChecks(checks).length > 0) {
-    bad += 1;
-    console.error(`${t.name}: queued change ${t.change.change_id} is not as planned: ${failedChecks(checks).join(", ")}`);
-    continue;
+// Each queued change, read back: the planned contract, code and message, after
+// the migrate delay. All of them pass, or none is taken as queued.
+if (!targets.every((t) => t.upgrade.queued_at)) {
+  if (queued.queued.length !== targets.length) throw new Error(`curation queued ${queued.queued.length} changes for ${targets.length} migrations`);
+  let bad = 0;
+  const found = [];
+  for (const [i, t] of targets.entries()) {
+    const change = await queuedChange(network, registry, queued.queued[i].change_id);
+    const checks = queuedAsPlanned(change, { contract: t.address, code_id: t.upgrade.to_code_id, msg: t.msg }, migrateDelay);
+    t.upgrade.queue_readback = { at: new Date().toISOString(), change_id: queued.queued[i].change_id, checks };
+    found.push(change);
+    if (failedChecks(checks).length > 0) {
+      bad += 1;
+      console.error(`${t.name}: queued change ${queued.queued[i].change_id} is not as planned: ${failedChecks(checks).join(", ")}`);
+    }
   }
-  Object.assign(t.upgrade, { change_id: change.id, eta: change.eta, expires_at: change.expires_at, queued_at: new Date().toISOString() });
+  if (bad > 0) {
+    record.save();
+    console.error("error: have curation cancel the queued changes before anything applies");
+    process.exit(1);
+  }
+  const at = new Date().toISOString();
+  targets.forEach((t, i) => Object.assign(t.upgrade, { change_id: found[i].id, eta: found[i].eta, expires_at: found[i].expires_at, queued_at: at }));
 }
-if (bad > 0) {
-  record.save();
-  console.error("error: have curation cancel the queued changes before anything applies");
-  process.exit(1);
-}
-if (setName === "main") {
+if (setName === "main" && !targets.every((t) => data.queued_upgrades?.[t.name]?.change_id === t.upgrade.change_id || t.upgrade.done_at)) {
   recordQueued(
     data,
     targets.map((t) => ({ name: t.name, code_id: t.upgrade.to_code_id, artifact: t.artifact, sha256: t.sha256, built_from: t.builtFrom, bytes: t.bytes.length, change_id: t.upgrade.change_id, eta: t.upgrade.eta, expires_at: t.upgrade.expires_at, msg: t.msg, reason: t.upgrade.reason, at: t.upgrade.queued_at })),
@@ -348,7 +348,9 @@ const applyLabel = `apply ${proposalKey}`;
 const eta = Math.max(...targets.map((t) => t.upgrade.eta));
 const expires = Math.min(...targets.map((t) => t.upgrade.expires_at));
 const when = (s) => new Date(s * 1000).toISOString();
-if (!run.done(applyLabel)) {
+const applyMsgs = targets.map((t) => executeMsg(deployer.address, registry, { apply_change: { change_id: t.upgrade.change_id } }));
+// A broadcast apply still unconfirmed is only looked up again: it may already have migrated the set.
+if (!run.done(applyLabel) && !data.pending[applyLabel]) {
   const now = await chainSeconds(network);
   if (now > expires) {
     console.error(`error: the apply window closed at ${when(expires)}; the changes cannot apply. Anyone may prune them; queue the migrations again.`);
@@ -364,27 +366,31 @@ if (!run.done(applyLabel)) {
   // The state each migration starts from, read just before it applies.
   for (const t of targets) {
     const info = await contractInfo(network, t.address);
+    if (Number(info.code_id) !== live[t.name].code_id || Number(info.code_id) === t.upgrade.to_code_id) {
+      throw new Error(`${t.name} runs code ${info.code_id}, not the code it is moved from: its change was applied outside this run; read it back by hand`);
+    }
     t.upgrade.before_apply = { at: new Date().toISOString(), code_id: Number(info.code_id), admin: info.admin, cw2: await cw2(network, t.address), config: await smart(network, t.address, { config: {} }) };
   }
   record.save();
   // Every change in one transaction: all migrate or none do. A block whose time
   // equals the eta may still be ahead of the next block's context, so a refused
   // simulation is tried again a few times before giving up.
-  const msgs = targets.map((t) => executeMsg(deployer.address, registry, { apply_change: { change_id: t.upgrade.change_id } }));
   for (let attempt = 1; ; attempt += 1) {
-    const sim = await run.simulate(deployer, msgs);
+    const sim = await run.simulate(deployer, applyMsgs);
     if (sim.ok) break;
     if (attempt >= 6) throw new Error(`${applyLabel}: simulation keeps failing: ${sim.error}`);
     await sleep(6_000);
   }
-  await run.send(applyLabel, deployer, msgs);
 }
+if (!run.done(applyLabel)) await run.send(applyLabel, deployer, applyMsgs);
 
 // ---------------------------------------------------------------- read back and record
 
+// Every contract passes, or none is recorded as moved: a rerun then reads them all back again.
 let failed = 0;
 for (const t of targets) {
   const before = t.upgrade.before_apply;
+  if (!before) throw new Error(`${t.name}: no state was kept from before its migration; read it back by hand`);
   const info = await contractInfo(network, t.address);
   const history = await codeHistory(network, t.address);
   const checks = migrationChecks({
@@ -401,14 +407,21 @@ for (const t of targets) {
   if (wrong.length > 0) {
     failed += 1;
     console.error(`${t.name}: read-back failed: ${wrong.join(", ")}`);
-    continue;
   }
-  t.upgrade.done_at ??= new Date().toISOString();
+}
+if (failed > 0) {
+  record.save();
+  console.error(`error: ${failed} contract(s) did not read back as planned; nothing is recorded as moved. Fix the expectation (V2_CONFIG_FIELDS) or investigate, then run again to read back.`);
+  process.exit(1);
+}
+const done = new Date().toISOString();
+for (const t of targets) {
+  t.upgrade.done_at ??= done;
   if (setName === "main") {
     recordApplied(data, { name: t.name, code: { artifact: t.artifact, sha256: t.sha256, built_from: t.builtFrom, bytes: t.bytes.length, code_id: t.upgrade.to_code_id }, reason: t.upgrade.reason, config: t.config, at: t.upgrade.done_at });
   }
-  console.log(`${t.name} at ${t.address} now runs code ${t.upgrade.to_code_id} (cw2 ${before.cw2?.version} -> ${t.version}); admin, history, message and config checked`);
+  console.log(`${t.name} at ${t.address} now runs code ${t.upgrade.to_code_id} (cw2 ${t.upgrade.before_apply.cw2?.version} -> ${t.version}); admin, history, message and config checked`);
 }
 record.save();
 if (setName === "main") writeContractViews(network, data);
-process.exit(failed === 0 ? 0 : 1);
+process.exit(0);

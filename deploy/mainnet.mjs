@@ -194,13 +194,27 @@ function currentArtifact(artifact) {
 }
 
 const DEPLOYMENT_FILE = resolve(RECORDS_DIR, "mainnet-contracts.json");
+const launchRecord = () => (existsSync(recordFile) ? JSON.parse(readFileSync(recordFile, "utf8")) : null);
+
+/** Size and build commit of a code by its hash, from any deployment record that stored it. */
+function knownCode(sha256) {
+  for (const file of ["mainnet-contracts.json", "testnet-contracts.json"]) {
+    const path = resolve(RECORDS_DIR, file);
+    if (!existsSync(path)) continue;
+    const doc = JSON.parse(readFileSync(path, "utf8"));
+    const found = [...Object.values(doc.codes ?? {}), ...(doc.superseded_codes ?? [])].find((c) => c.sha256 === sha256 && Number.isSafeInteger(c.bytes) && c.built_from);
+    if (found) return { sha256, bytes: found.bytes, built_from: found.built_from };
+  }
+  return null;
+}
 
 /**
  * The deployment an upgrade moves, or null before the deploy batch ran: its
- * addresses, what each contract runs, and on mainnet the code each was
- * launched with (deploy/records/mainnet-contracts.json). The rehearsal has
- * no deployment file: its addresses come from its launch record and what it
- * runs from the chain.
+ * addresses, what each contract runs, and the code each was launched with.
+ * Mainnet reads deploy/records/mainnet-contracts.json. The rehearsal has no
+ * deployment file: its addresses come from its launch record, what it runs
+ * and was launched with from the chain (each launch code's size and build
+ * commit from the record of a deployment that stored the same hash).
  */
 async function deployedSet() {
   if (!rehearse) {
@@ -212,7 +226,7 @@ async function deployedSet() {
       launch: launchArtifacts(doc),
     };
   }
-  const launch = existsSync(recordFile) ? JSON.parse(readFileSync(recordFile, "utf8")) : null;
+  const launch = launchRecord();
   if (!launch?.batches?.deploy?.finished_at) return null;
   const running = {};
   for (const [name, address] of Object.entries(launch.contracts)) {
@@ -220,7 +234,13 @@ async function deployedSet() {
     if (!info) throw new Error(`the rehearsal's ${name} at ${address} holds no contract`);
     running[name] = { code_id: Number(info.code_id), sha256: await codeHash(network, Number(info.code_id)) };
   }
-  return { addresses: { ...launch.contracts }, running, launch: null };
+  const pinned = {};
+  for (const c of CONTRACTS) {
+    const stored = launch.refs?.[`store ${c.name}#code_id`];
+    const code = stored === undefined ? null : knownCode(await codeHash(network, stored));
+    if (code) pinned[c.name] = code;
+  }
+  return { addresses: { ...launch.contracts }, running, launch: Object.keys(pinned).length === CONTRACTS.length ? pinned : null };
 }
 
 /**
@@ -233,17 +253,41 @@ async function deployedSet() {
 function upgradeInput(deployed) {
   const names = inApplyOrder(Object.keys(deployed.addresses).filter((n) => n !== "curation"));
   const problems = [];
-  const contracts = v2Migrations("mainnet", names, deployed.addresses).map((m) => {
+  // The tree may be mid-rebuild: what is wrong with it is a problem of the
+  // batches that move code, never an error, so cancel can always be planned.
+  let migrations;
+  try {
+    migrations = v2Migrations("mainnet", names, deployed.addresses);
+  } catch (error) {
+    problems.push(error.message);
+    migrations = names.map((name) => ({ name, msg: null, config: {}, version: null, problems: [] }));
+  }
+  const contracts = migrations.map((m) => {
     const artifact = artifactOf(m.name);
-    const { sha256, bytes } = currentArtifact(artifact);
-    const built = findBuiltFrom(artifact, sha256);
+    let found = { sha256: null, bytes: 0 };
+    try {
+      found = currentArtifact(artifact);
+    } catch (error) {
+      problems.push(error.message);
+    }
+    const built = found.sha256 ? findBuiltFrom(artifact, found.sha256) : undefined;
     const from = deployed.running[m.name];
     problems.push(...m.problems);
-    if (sha256 === from.sha256) problems.push(`${m.name}: ${artifact} is the code it runs already (${sha256.slice(0, 12)}); rebuild the new code`);
-    if (built === undefined) problems.push(`${artifact} (${sha256.slice(0, 12)}) is listed in no committed deploy/checksums.txt yet; commit the rebuilt checksums`);
-    return { name: m.name, artifact, sha256, bytes, ...(built ? { built_from: built } : {}), from_code_id: from.code_id, msg: m.msg, version: m.version, config: m.config };
+    if (found.sha256 === from.sha256) problems.push(`${m.name}: ${artifact} is the code it runs already (${found.sha256.slice(0, 12)}); rebuild the new code`);
+    if (found.sha256 && built === undefined) problems.push(`${artifact} (${found.sha256.slice(0, 12)}) is listed in no committed deploy/checksums.txt yet; commit the rebuilt checksums`);
+    return { name: m.name, artifact, sha256: found.sha256, bytes: found.bytes, ...(built ? { built_from: built } : {}), from_code_id: from.code_id, msg: m.msg, version: m.version, config: m.config };
   });
-  return { release: V2_RELEASE, addresses: deployed.addresses, migrate_delay_secs: MAINNET.registry_migrate_delay_secs, contracts, problems };
+  // Once the upgrade batch has run, apply follows the plan it queued.
+  const queued = launchRecord()?.batches?.[`upgrade ${V2_RELEASE}`];
+  return {
+    release: V2_RELEASE,
+    addresses: deployed.addresses,
+    migrate_delay_secs: MAINNET.registry_migrate_delay_secs,
+    names,
+    contracts,
+    problems,
+    queued: queued?.finished_at && queued.plan ? queued.plan : null,
+  };
 }
 
 async function inputs() {
@@ -617,6 +661,8 @@ if (batch.release && entry.finished_at) {
   console.log(`batch ${entryKey} finished at ${entry.finished_at}; nothing to do`);
   process.exit(0);
 }
+// The plan the upgrade batch queues, which its apply batch is built from afterwards.
+if (chosen === "upgrade") entry.plan ??= batch.upgrade;
 record.save();
 
 const run = await new Run(network, record).init();
@@ -1049,18 +1095,21 @@ const APPLY_CHANGE_OVERHEAD_GAS = 150_000;
  * when to run again.
  */
 async function upgradeCheck(step, checks, expect) {
-  // The approved batch's own plan (its id names exactly this), with each code's size and build commit.
-  const u = { ...batch.upgrade, contracts: batch.upgrade.contracts.map((c) => ({ ...prepared.upgrade.contracts.find((p) => p.name === c.name), ...c })) };
+  // The approved batch's own plan (its id names exactly this), with each code's
+  // size and build commit from the tree when the tree holds that same code.
+  const fromTree = (c) => prepared.upgrade.contracts.find((p) => p.name === c.name && p.sha256 === c.sha256) ?? {};
+  const u = { ...batch.upgrade, contracts: batch.upgrade.contracts.map((c) => ({ ...fromTree(c), ...c })) };
   const r = batch.release;
   const A = batch.contracts;
   const registry = A["tab-registry"];
   const entry = data.batches[entryKey];
   const codeOf = (c) => data.refs[`store ${c.name} ${r}#code_id`];
   const changeOf = (i) => data.refs[`curation execute upgrade ${r}#change_id[${i}]`];
-  if (chosen !== "upgrade" && u.contracts.some((c, i) => codeOf(c) === undefined || changeOf(i) === undefined)) {
+  if (chosen !== "upgrade" && u.contracts.some((c, i) => changeOf(i) === undefined || (chosen === "upgrade-apply" && codeOf(c) === undefined))) {
     throw new Error(`${recordFile} holds no change ids for ${r}: run batch upgrade first`);
   }
-  const sent = (stepId) => run.done(`${chosen}: ${stepId}`);
+  // Broadcast counts as sent: a transaction still unconfirmed may already have acted.
+  const sent = (stepId) => run.done(`${chosen}: ${stepId}`) || Boolean(data.pending[`${chosen}: ${stepId}`]);
   const ok = (what, pass, got) => {
     checks[what] = pass ? "ok" : { got };
   };
@@ -1086,7 +1135,8 @@ async function upgradeCheck(step, checks, expect) {
       const applyCeiling = BigInt(batches["upgrade-apply"].batch.fee_ceiling_umec);
       const applyGas = sim.gas + APPLY_CHANGE_OVERHEAD_GAS * u.contracts.length;
       const fee = BigInt(feeFor(network, run.price, applyGas).amount[0].amount);
-      ok(`upgrade-apply's fee ceiling (${applyCeiling} umec) covers the apply as simulated (about ${fee} umec)`, fee <= applyCeiling, { gas: applyGas, fee: fee.toString() });
+      // Half the ceiling at most: state grows during the wait, and so does the migrations' gas.
+      ok(`upgrade-apply's fee ceiling (${applyCeiling} umec) covers twice the apply as simulated (about ${fee} umec)`, 2n * fee <= applyCeiling, { gas: applyGas, fee: fee.toString() });
     }
     return undefined;
   }
@@ -1167,7 +1217,11 @@ async function upgradeCheck(step, checks, expect) {
       updateDeployment(
         (doc) => {
           const at = new Date().toISOString();
-          for (const c of applied) recordApplied(doc, { name: c.name, code: { artifact: c.artifact, sha256: c.sha256, built_from: c.built_from, bytes: c.bytes, code_id: codeOf(c) }, reason: `${r} upgrade, batch upgrade-apply ${id}`, config: c.config, at });
+          for (const c of applied) {
+            // Size and build commit as recorded when the code was stored and queued.
+            const q = doc.queued_upgrades?.[c.name] ?? {};
+            recordApplied(doc, { name: c.name, code: { artifact: c.artifact, sha256: c.sha256, built_from: q.built_from ?? c.built_from, bytes: q.bytes ?? c.bytes, code_id: codeOf(c) }, reason: `${r} upgrade, batch upgrade-apply ${id}`, config: c.config, at });
+          }
         },
         { views: true },
       );
@@ -1175,10 +1229,12 @@ async function upgradeCheck(step, checks, expect) {
 
   if (step.id === `before cancelling ${r}`) {
     if (sent(`curation propose cancel ${r}`)) return "done before";
+    entry.before = {};
     for (const [i, c] of u.contracts.entries()) {
       const change = await queuedChange(network, registry, changeOf(i));
-      const q = queuedAsPlanned(change, { contract: A[c.name], code_id: codeOf(c), msg: c.msg }, u.migrate_delay_secs);
-      for (const k of ["queued", "migrates_contract", "to_code"]) ok(`${c.name} change ${changeOf(i)}: ${k.replaceAll("_", " ")}`, q[k], change);
+      ok(`${c.name} change ${changeOf(i)}: queued`, change !== null, changeOf(i));
+      ok(`${c.name} change ${changeOf(i)}: a migrate of ${c.name}`, change?.kind === "migrate" && change.contract === A[c.name], change);
+      entry.before[c.name] = { code_id: Number((await contractInfo(network, A[c.name]))?.code_id) };
     }
     return undefined;
   }
@@ -1186,7 +1242,7 @@ async function upgradeCheck(step, checks, expect) {
   if (step.id === `read back cancelled ${r}`) {
     for (const [i, c] of u.contracts.entries()) {
       ok(`${c.name} change ${changeOf(i)} no longer queued`, (await queuedChange(network, registry, changeOf(i))) === null, changeOf(i));
-      expect(`${c.name} still runs code ${c.from_code_id}`, Number((await contractInfo(network, A[c.name]))?.code_id), c.from_code_id);
+      expect(`${c.name} still runs the code it ran`, Number((await contractInfo(network, A[c.name]))?.code_id), entry.before?.[c.name]?.code_id);
     }
     return () => updateDeployment((doc) => recordCancelled(doc, u.contracts.map((c) => c.name), { at: new Date().toISOString(), reason: `cancelled by curation, batch upgrade-cancel ${id}` }));
   }

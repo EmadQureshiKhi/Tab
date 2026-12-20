@@ -720,10 +720,34 @@ function hardenBatch(x) {
  *
  * apply and cancel name the change ids by `$ref` to the upgrade batch's
  * execution, so all three ids are known, and can be approved, before
- * anything is sent.
+ * anything is sent. Once the upgrade batch has run, apply is built from the
+ * plan it recorded (`x.upgrade.queued`), so its id holds whatever the
+ * working tree holds during the wait; cancel needs only the deployed
+ * contracts, so review can always cancel, even mid-rebuild.
  */
 
 const upgradeView = (x) => ({ ...x, addresses: x.upgrade.addresses });
+
+/** What an upgrade moves and checks: the queued plan once the upgrade batch ran, else today's. */
+export function upgradePlan(u) {
+  if (u.queued) return u.queued;
+  return {
+    migrate_delay_secs: u.migrate_delay_secs,
+    contracts: u.contracts.map((c) => ({
+      name: c.name,
+      address: u.addresses[c.name],
+      from_code_id: c.from_code_id,
+      artifact: c.artifact,
+      sha256: c.sha256,
+      version: c.version,
+      msg: c.msg,
+      config: c.config,
+    })),
+  };
+}
+
+/** The Tab contracts an upgrade of the set moves, in apply order: all but curation. */
+const upgradeNames = (u) => u.names ?? u.contracts.map((c) => c.name);
 const proposalOf = (x, contract, msg) => ({ wasm: { execute: { contract_addr: x.addresses[contract], msg: jsonLater(msg), funds: [] } } });
 
 function upgradeBatch(x) {
@@ -790,7 +814,7 @@ function upgradeBatch(x) {
 }
 
 function upgradeApplyBatch(x) {
-  const u = x.upgrade;
+  const u = { ...x.upgrade, ...upgradePlan(x.upgrade) };
   const y = upgradeView(x);
   const r = u.release;
   const exec = `curation execute upgrade ${r}`;
@@ -822,9 +846,9 @@ function upgradeCancelBatch(x) {
   const exec = `curation execute upgrade ${r}`;
   const key = `cancel ${r}`;
   const propose = `curation propose ${key}`;
-  const msgs = u.contracts.map((c, i) => proposalOf(y, "tab-registry", { cancel_change: { change_id: ref(exec, "change_id", i) } }));
+  const msgs = upgradeNames(u).map((_, i) => proposalOf(y, "tab-registry", { cancel_change: { change_id: ref(exec, "change_id", i) } }));
   const steps = [
-    check(`before cancelling ${r}`, "each change the upgrade batch queued is still queued: not applied, not expired"),
+    check(`before cancelling ${r}`, `each change the upgrade batch queued is still queued (not applied, not expired) and migrates one of ${upgradeNames(u).join(", ")}; the code each runs, kept for the read-back`),
     step(
       y,
       propose,
@@ -866,6 +890,17 @@ const BUILDERS = {
   "upgrade-cancel": upgradeCancelBatch,
 };
 
+/**
+ * What keeps an upgrade batch provisional: for upgrade, every problem of
+ * today's plan; for apply, those too until the upgrade batch has recorded the
+ * plan it queued; cancel never (it moves no code).
+ */
+function upgradeProblems(name, u) {
+  if (name === "upgrade-cancel") return [];
+  if (name === "upgrade-apply" && u.queued) return [];
+  return u.problems;
+}
+
 /** Which batches carry the service owner's address or ME ID. */
 const NEEDS_SERVICE_OWNER = new Set(["services", "exit", "round"]);
 
@@ -891,26 +926,20 @@ export function buildBatches(inputs) {
       fee_ceiling_umec: (((scriptedFees * FEE_CEILING_PERCENT) / 100n + 9_999n) / 10_000n * 10_000n).toString(),
       title: built.title,
       contracts: upgrading ? x.upgrade.addresses : x.addresses,
-      provisional: upgrading ? x.upgrade.problems : NEEDS_SERVICE_OWNER.has(name) ? x.provisional : [],
+      provisional: upgrading ? upgradeProblems(name, x.upgrade) : NEEDS_SERVICE_OWNER.has(name) ? x.provisional : [],
       steps: built.steps,
     };
     if (upgrading) {
-      // What every upgrade batch moves and checks, so each id names it: the
-      // codes moved from and to, the messages, versions and config fields.
+      // What the batch moves and checks, so its id names it: for upgrade and
+      // apply the codes moved from and to, the messages, versions and config
+      // fields; for cancel only the contracts.
       batch.release = x.upgrade.release;
-      batch.upgrade = {
-        migrate_delay_secs: x.upgrade.migrate_delay_secs,
-        contracts: x.upgrade.contracts.map((c) => ({
-          name: c.name,
-          address: x.upgrade.addresses[c.name],
-          from_code_id: c.from_code_id,
-          artifact: c.artifact,
-          sha256: c.sha256,
-          version: c.version,
-          msg: c.msg,
-          config: c.config,
-        })),
-      };
+      batch.upgrade =
+        name === "upgrade-cancel"
+          ? { contracts: upgradeNames(x.upgrade).map((n) => ({ name: n, address: x.upgrade.addresses[n] })) }
+          : name === "upgrade-apply"
+            ? upgradePlan(x.upgrade)
+            : upgradePlan({ ...x.upgrade, queued: null });
     }
     if (name === "deploy") batch.parameters = { mainnet: x.params, generation: x.generation, salts: x.salts, admins: built.admins };
     out[name] = { batch, id: batchId(batch) };

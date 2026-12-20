@@ -164,8 +164,13 @@ node mainnet.mjs run --batch upgrade-cancel --approved-batch <id>  # only if rev
 - `upgrade-cancel`: checks the changes are still queued, then curation cancels them all in one proposal, which acts at once; it reads back that none is queued and every contract still runs its old code.
 
 The targets are the deployed addresses in `deploy/records/mainnet-contracts.json`, never predicted from the new artifacts, and the launch batches keep the artifacts mainnet was launched with, so their ids do not move with new code.
-Each upgrade batch carries the whole plan (the codes moved from and to, the messages, versions and config fields), so its id names exactly what it moves and checks, and the apply and cancel ids are known, and can be approved, before anything is sent.
-A batch stays provisional, and cannot be sent, while a message holds a `$todo` or breaks its schema, while an artifact is still the live code, and while its checksums are not committed.
+`upgrade` and `upgrade-apply` carry the whole plan (the codes moved from and to, the messages, versions and config fields), so each id names exactly what it moves and checks; `upgrade-cancel` carries only the contracts, since it moves no code.
+All three ids are known, and can be approved, before anything is sent.
+Once `upgrade` has run, `upgrade-apply` is built from the plan it recorded in `mainnet-launch.json`, so its id stays the one approved whatever the working tree holds during the wait, and `upgrade-cancel` never depends on the tree at all, so review can always cancel, even mid-rebuild.
+`upgrade` (and `upgrade-apply` until then) stays provisional, and cannot be sent, while a message holds a `$todo` or breaks its schema, while an artifact is still the live code, and while its checksums are not committed.
+
+While mainnet's migrations wait, keep the contracts' bytes on the main branch as queued: `pnpm verify:chain` accepts the live codes only while today's `deploy/checksums.txt` names the queued ones.
+A fix found during the wait is cancelled with `upgrade-cancel` and queued again as a new release (a new `V2_RELEASE` name, so every step and record key is new), which starts the 35 days again.
 `--rehearse` runs the same batches on the testnet rehearsal set: `upgrade` queues, `upgrade-cancel` runs at once, and `upgrade-apply` waits as long as on mainnet.
 
 The fees `plan` estimates use testnet's gas per stored byte, the highest measured, so they are well above what mainnet charges (its stores used about a sixth of that gas at launch); a scripted step may spend at most twice its batch's estimate.
