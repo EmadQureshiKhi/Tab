@@ -380,6 +380,18 @@ fn outputs_to_the_same_address_are_merged() {
     let returned = tab_events(&res, "tab_contribution_returned");
     assert_eq!(returned.len(), 2);
     assert!(returned.iter().all(|e| attr(e, "to") == treasury.as_str()));
+    // One bank transfer to it, of both shares: the multi_send merged the outputs.
+    let transfers: Vec<_> = res
+        .events
+        .iter()
+        .filter(|e| e.ty == "transfer")
+        .filter(|e| {
+            e.attributes
+                .iter()
+                .any(|a| a.key == "recipient" && a.value == treasury.as_str())
+        })
+        .collect();
+    assert_eq!(transfers.len(), 1, "{:?}", res.events);
     assert_eq!(r.balance(&treasury), 5 * ONE + 2 * ONE);
     r.assert_books();
 }
