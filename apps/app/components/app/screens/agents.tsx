@@ -423,8 +423,8 @@ export function AgentDetailView(props: {
                           return (
                             <div className="flex flex-col gap-2 pt-1" data-testid="refund-note">
                               <p className="text-xs text-muted-foreground">
-                                <Amount base={refunded} denom={cap.denom} /> of this was refunded after a dispute. The money came back, and it still counts toward the
-                                cap. Raise the cap by the same amount, once, to let this agent use it again.
+                                <Amount base={refunded} denom={cap.denom} /> of this was refunded after a dispute. The money came back, and the amount still counts as
+                                spent, so the owner can raise the cap to make room for it.
                               </p>
                               {props.isOwner && !agent.revoked ? (
                                 <ActionButton size="sm" variant="outline" onClick={() => props.onRestoreCap(cap.denom, refunded)} testId="restore-cap">
