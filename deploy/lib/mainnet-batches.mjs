@@ -1,4 +1,5 @@
-// Tab's mainnet launch as batches the owner approves one at a time.
+// Tab's mainnet launch, and each later move to new contract code, as batches
+// the owner approves one at a time.
 //
 // Every batch is plain data built here from fixed inputs (network, signer
 // addresses, artifact hashes, parameters, people, amounts and dates) and
@@ -13,18 +14,24 @@
 // them: `{$ref: "<step>#<field>"}` is an output of an earlier step (a code
 // id, a proposal id, a queued change), `{$runtime: "<what>"}` is filled when
 // the transaction is built (a claim's time, nonce and signature), and
-// `{$app: "<what>"}` is computed by the app when a person signs.
+// `{$app: "<what>"}` is computed by the app when a person signs. A
+// `{$b64json: value}` (mainnet-send.mjs) is JSON the chain takes as base64,
+// kept readable in the plan and encoded when the transaction is built.
 
 import { createHash } from "node:crypto";
 import { toBase64, toUtf8 } from "@cosmjs/encoding";
 import { estimateFee } from "./mainnet-probe.mjs";
 import { instantiate2Address } from "./kit.mjs";
 import { MAINNET, bondInstantiate, bookInstantiate, curationInstantiate, registryInstantiate, roundsInstantiate } from "./params.mjs";
+import { jsonLater } from "./mainnet-send.mjs";
 import { noteHashHex } from "./signing.mjs";
 import { fromHex } from "@cosmjs/encoding";
 
 export const SCHEMA = "tab-on-me/mainnet-batch/v1";
-export const BATCHES = ["deploy", "services", "owner", "usdt", "exit", "round", "harden"];
+export const BATCHES = ["deploy", "services", "owner", "usdt", "exit", "round", "harden", "upgrade", "upgrade-apply", "upgrade-cancel"];
+
+/** The batches that move deployed contracts to new code; built only when the inputs name an upgrade. */
+export const UPGRADE_BATCHES = ["upgrade", "upgrade-apply", "upgrade-cancel"];
 
 /** The contracts mainnet gets (the vault stays on testnet), in deploy order. */
 export const CONTRACTS = [
@@ -80,6 +87,16 @@ export const TESTNET_GAS = {
   claimBase: 250_000,
   claimPerLeaf: 75_000,
   closeRound: 225_000,
+  // Testnet's four-contract upgrade proposal used 410,764 gas to propose and
+  // 602,896 to execute (one CodeInfo read per queued migrate); each migration
+  // applied alone used 270,000 to 305,000. A version change that backfills
+  // stored state costs more: plan simulates every migration on live state and
+  // prints its gas beside these figures.
+  curationProposePerMigrate: 30_000,
+  curationExecutePerMigrate: 80_000,
+  applyMigrateBase: 150_000,
+  applyMigratePerChange: 350_000,
+  curationExecutePerCancel: 40_000,
 };
 
 /** Each batch may spend at most this share of its estimated fees on scripted steps (hashed, enforced at send). */
@@ -676,9 +693,178 @@ function hardenBatch(x) {
   return { title: `Raise the registry's timelock from 1 h to ${PRODUCTION_TIMELOCK_SECS / 3600} h`, steps };
 }
 
+// ---------------------------------------------------------------- batches 8 to 10: an upgrade
+
+/*
+ * Moving the deployed contracts to new code, in three batches. `x.upgrade`
+ * names the release (its step ids and record keys carry it, so a later
+ * release never collides), the deployed addresses (read from the deployment
+ * record, never predicted: new artifacts predict other addresses), the
+ * registry's migrate delay, and for each contract, in apply order with the
+ * registry last (V2_ORDER), the code it runs, the new artifact, its migrate
+ * message, the cw2 version it moves to, the config fields the migration
+ * sets, and every problem that keeps the batches provisional (a `$todo` left
+ * in a message, a message the contract's schema refuses, an artifact that is
+ * the live code, checksums not committed yet).
+ *
+ *   upgrade         stores the new codes, simulates every migration together
+ *                   as the registry against live state, and has curation queue
+ *                   the registry's `migrate` of each contract in one proposal;
+ *                   it ends with the queued changes read back. The migrate delay
+ *                   (35 days on mainnet) then runs on chain.
+ *   upgrade-apply   from the changes' eta, for the registry's 7-day apply
+ *                   window: applies every change in one transaction (all
+ *                   migrate or none do) and reads every contract back.
+ *   upgrade-cancel  curation cancels the queued changes, should review find a
+ *                   problem while they wait.
+ *
+ * apply and cancel name the change ids by `$ref` to the upgrade batch's
+ * execution, so all three ids are known, and can be approved, before
+ * anything is sent.
+ */
+
+const upgradeView = (x) => ({ ...x, addresses: x.upgrade.addresses });
+const proposalOf = (x, contract, msg) => ({ wasm: { execute: { contract_addr: x.addresses[contract], msg: jsonLater(msg), funds: [] } } });
+
+function upgradeBatch(x) {
+  const u = x.upgrade;
+  const y = upgradeView(x);
+  const r = u.release;
+  const d = y.signers.deployer.address;
+  const outputs = ["steward-1", "steward-2"].map((role) => ({ address: y.signers[role].address, role, coins: coins("umec", FUNDING_UMEC[role]) }));
+  const steps = [
+    step(y, `fund stewards ${r}`, "deployer", [{ type: "multi_send", from: d, outputs }], TESTNET_GAS.multiSendBase + TESTNET_GAS.multiSendPerOutput * outputs.length, {
+      moves: outputs.map((o) => move("umec", o.coins[0].amount, "deployer", o.role, "kept")),
+      why: "gas for the stewards who propose and vote on this upgrade, and on its cancellation should review need one",
+    }),
+  ];
+  for (const c of u.contracts) {
+    steps.push(
+      step(y, `store ${c.name} ${r}`, "deployer", [{ type: "store", artifact: c.artifact, sha256: c.sha256, bytes: c.bytes, ...(c.built_from ? { built_from: c.built_from } : {}), upload: "gzip level 9" }], TESTNET_GAS.storePerByte * c.bytes, {
+        outputs: ["code_id"],
+      }),
+    );
+  }
+  steps.push(
+    check(
+      `before queueing ${r}`,
+      `each stored code's hash as planned; each contract still runs the code it is moved from (${u.contracts.map((c) => `${c.name} code ${c.from_code_id}`).join(", ")}) under its own cw2 name, at a version no newer than the one it moves to, with no migrate of it queued; and every migration, simulated together in one transaction sent as the registry in the order below, accepted against live state`,
+    ),
+  );
+  const changes = u.contracts.map((c) => ({
+    target: { config: {} },
+    change: { migrate: { contract: u.addresses[c.name], new_code_id: ref(`store ${c.name} ${r}`, "code_id"), msg: jsonLater(c.msg) } },
+  }));
+  const key = `upgrade ${r}`;
+  const propose = `curation propose ${key}`;
+  const exec = `curation execute ${key}`;
+  const n = changes.length;
+  steps.push(
+    step(
+      y,
+      propose,
+      "steward-1",
+      [
+        execute(y, "curation", {
+          propose: {
+            title: `Move ${u.contracts.map((c) => `${c.name} to ${c.version}`).join(", ")} (${r})`,
+            description: `Curation queues the registry's migrate of each Tab contract to its ${r} code; every migration waits the registry's migrate delay (${u.migrate_delay_secs / 86_400} days) and applies in one transaction.`,
+            msgs: changes.map((c) => proposalOf(y, "tab-registry", { queue_change: c })),
+            latest: null,
+          },
+        }),
+      ],
+      TESTNET_GAS.curationProposeBase + TESTNET_GAS.curationProposePerMigrate * n,
+      { outputs: ["proposal_id"] },
+    ),
+    step(y, `curation vote ${key}`, "steward-2", [execute(y, "curation", { vote: { proposal_id: ref(propose, "proposal_id"), vote: "yes" } })], TESTNET_GAS.curationVote),
+    step(y, exec, "steward-1", [execute(y, "curation", { execute: { proposal_id: ref(propose, "proposal_id") } })], TESTNET_GAS.curationExecuteBase + TESTNET_GAS.curationExecutePerMigrate * n, {
+      outputs: ["change_id", "eta"],
+    }),
+    check(
+      `read back queued ${r}`,
+      `each change queued in this order as a config change migrating its contract to the code stored above with the message above, its eta at least the registry's migrate delay (${u.migrate_delay_secs} s) after it was queued and its apply window 7 days; the run prints that window`,
+    ),
+  );
+  return { title: `Upgrade ${r}: store ${u.contracts.map((c) => `${c.name} ${c.version}`).join(", ")} and queue their migrations`, steps };
+}
+
+function upgradeApplyBatch(x) {
+  const u = x.upgrade;
+  const y = upgradeView(x);
+  const r = u.release;
+  const exec = `curation execute upgrade ${r}`;
+  const steps = [
+    check(
+      `before applying ${r}`,
+      "each change still queued as planned and inside its apply window (the run stops before the eta and says when); each contract still runs the code it is moved from; the config, admin and cw2 version each migration starts from, kept for the read-back",
+    ),
+    step(
+      y,
+      `apply ${r}`,
+      "deployer",
+      u.contracts.map((c, i) => execute(y, "tab-registry", { apply_change: { change_id: ref(exec, "change_id", i) } })),
+      TESTNET_GAS.applyMigrateBase + TESTNET_GAS.applyMigratePerChange * u.contracts.length,
+      { why: "every queued migration in one transaction: all apply or none do, so no contract ever runs beside another's older version" },
+    ),
+    check(
+      `read back ${r}`,
+      `each contract runs the code stored by the upgrade batch with the registry still its admin; its last history entry is this migration with the planned message; cw2 keeps its name at the new version (${u.contracts.map((c) => `${c.name} ${c.version}`).join(", ")}); every config field keeps its value but the ones the migration sets, and those are as planned`,
+    ),
+  ];
+  return { title: `Upgrade ${r}: apply the queued migrations once the migrate delay has passed`, steps };
+}
+
+function upgradeCancelBatch(x) {
+  const u = x.upgrade;
+  const y = upgradeView(x);
+  const r = u.release;
+  const exec = `curation execute upgrade ${r}`;
+  const key = `cancel ${r}`;
+  const propose = `curation propose ${key}`;
+  const msgs = u.contracts.map((c, i) => proposalOf(y, "tab-registry", { cancel_change: { change_id: ref(exec, "change_id", i) } }));
+  const steps = [
+    check(`before cancelling ${r}`, "each change the upgrade batch queued is still queued: not applied, not expired"),
+    step(
+      y,
+      propose,
+      "steward-1",
+      [
+        execute(y, "curation", {
+          propose: {
+            title: `Cancel the queued ${r} migrations`,
+            description: `Curation drops every migration the ${r} upgrade queued; each contract keeps the code it runs.`,
+            msgs,
+            latest: null,
+          },
+        }),
+      ],
+      TESTNET_GAS.curationProposeBase + TESTNET_GAS.curationProposePerMsg * msgs.length,
+      { outputs: ["proposal_id"] },
+    ),
+    step(y, `curation vote ${key}`, "steward-2", [execute(y, "curation", { vote: { proposal_id: ref(propose, "proposal_id"), vote: "yes" } })], TESTNET_GAS.curationVote),
+    step(y, `curation execute ${key}`, "steward-1", [execute(y, "curation", { execute: { proposal_id: ref(propose, "proposal_id") } })], TESTNET_GAS.curationExecuteBase + TESTNET_GAS.curationExecutePerCancel * msgs.length, {
+      why: "a cancellation acts at once: no timelock",
+    }),
+    check(`read back cancelled ${r}`, "none of the changes is queued any more, and each contract still runs the code it was to be moved from"),
+  ];
+  return { title: `Upgrade ${r}: cancel the queued migrations`, steps };
+}
+
 // ---------------------------------------------------------------- the batches
 
-const BUILDERS = { deploy: deployBatch, services: servicesBatch, owner: ownerBatch, usdt: usdtBatch, exit: exitBatch, round: roundBatch, harden: hardenBatch };
+const BUILDERS = {
+  deploy: deployBatch,
+  services: servicesBatch,
+  owner: ownerBatch,
+  usdt: usdtBatch,
+  exit: exitBatch,
+  round: roundBatch,
+  harden: hardenBatch,
+  upgrade: upgradeBatch,
+  "upgrade-apply": upgradeApplyBatch,
+  "upgrade-cancel": upgradeCancelBatch,
+};
 
 /** Which batches carry the service owner's address or ME ID. */
 const NEEDS_SERVICE_OWNER = new Set(["services", "exit", "round"]);
@@ -690,6 +876,8 @@ export function buildBatches(inputs) {
   for (const name of BATCHES) {
     if (name === "usdt" && !x.usdt) continue;
     if (name === "exit" && !x.exit) continue;
+    const upgrading = UPGRADE_BATCHES.includes(name);
+    if (upgrading && !x.upgrade) continue;
     const built = BUILDERS[name](x);
     const scriptedFees = built.steps.filter((s) => s.kind === "tx").reduce((n, s) => n + BigInt(s.est.fee_umec), 0n);
     const batch = {
@@ -702,10 +890,28 @@ export function buildBatches(inputs) {
       // Scripted steps may spend at most this on fees in total.
       fee_ceiling_umec: (((scriptedFees * FEE_CEILING_PERCENT) / 100n + 9_999n) / 10_000n * 10_000n).toString(),
       title: built.title,
-      contracts: x.addresses,
-      provisional: NEEDS_SERVICE_OWNER.has(name) ? x.provisional : [],
+      contracts: upgrading ? x.upgrade.addresses : x.addresses,
+      provisional: upgrading ? x.upgrade.problems : NEEDS_SERVICE_OWNER.has(name) ? x.provisional : [],
       steps: built.steps,
     };
+    if (upgrading) {
+      // What every upgrade batch moves and checks, so each id names it: the
+      // codes moved from and to, the messages, versions and config fields.
+      batch.release = x.upgrade.release;
+      batch.upgrade = {
+        migrate_delay_secs: x.upgrade.migrate_delay_secs,
+        contracts: x.upgrade.contracts.map((c) => ({
+          name: c.name,
+          address: x.upgrade.addresses[c.name],
+          from_code_id: c.from_code_id,
+          artifact: c.artifact,
+          sha256: c.sha256,
+          version: c.version,
+          msg: c.msg,
+          config: c.config,
+        })),
+      };
+    }
     if (name === "deploy") batch.parameters = { mainnet: x.params, generation: x.generation, salts: x.salts, admins: built.admins };
     out[name] = { batch, id: batchId(batch) };
   }

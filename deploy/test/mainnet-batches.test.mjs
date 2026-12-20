@@ -12,8 +12,8 @@ import { fromUtf8, toBase64, toUtf8 } from "@cosmjs/encoding";
 import { Registry } from "@cosmjs/proto-signing";
 import { defaultRegistryTypes } from "@cosmjs/stargate";
 import { sendOnce } from "../lib/chain.mjs";
-import { BATCHES, CONTRACTS, approvalError, batchId, buildBatches, costs, differenceFromPlan, isPlaceholder, resolvePlaceholders } from "../lib/mainnet-batches.mjs";
-import { registerAuthzTypes, toCosmos } from "../lib/mainnet-send.mjs";
+import { BATCHES, CONTRACTS, UPGRADE_BATCHES, approvalError, batchId, buildBatches, costs, differenceFromPlan, isPlaceholder, resolvePlaceholders } from "../lib/mainnet-batches.mjs";
+import { encodeDeferred, registerAuthzTypes, toCosmos } from "../lib/mainnet-send.mjs";
 import { MAINNET } from "../lib/params.mjs";
 import { NETWORKS } from "../lib/networks.mjs";
 import { addressOf } from "../lib/signing.mjs";
@@ -57,13 +57,15 @@ function inputs() {
 }
 
 const ids = (x) => Object.fromEntries(Object.entries(buildBatches(x).batches).map(([k, v]) => [k, v.id]));
+/** The launch batches; the upgrade batches are built only from an upgrade input (test/upgrade.test.mjs). */
+const LAUNCH = BATCHES.filter((b) => !UPGRADE_BATCHES.includes(b));
 
 test("every batch has a 16-hex id that is the same for the same inputs", () => {
   const first = ids(inputs());
-  assert.deepEqual(Object.keys(first), BATCHES);
+  assert.deepEqual(Object.keys(first), LAUNCH);
   for (const id of Object.values(first)) assert.match(id, /^[0-9a-f]{16}$/);
   assert.deepEqual(ids(inputs()), first);
-  assert.equal(new Set(Object.values(first)).size, BATCHES.length, "no two batches share an id");
+  assert.equal(new Set(Object.values(first)).size, LAUNCH.length, "no two batches share an id");
 });
 
 test("an id goes stale when anything it sends changes", () => {
@@ -72,10 +74,10 @@ test("an id goes stale when anything it sends changes", () => {
     // The exit's read-back names the notice the service owner waits.
     "a mainnet parameter": [(x) => (x.params = { ...MAINNET, bond_notice_secs: MAINNET.bond_notice_secs - 1 }), ["deploy", "exit"]],
     "a steward": [(x) => (x.signers["steward-3"] = { address: addr("someone else") }), ["deploy"]],
-    "an artifact": [(x) => (x.artifacts["tab-book"] = { sha256: "00".repeat(32), bytes: 10 }), BATCHES],
+    "an artifact": [(x) => (x.artifacts["tab-book"] = { sha256: "00".repeat(32), bytes: 10 }), LAUNCH],
     "the commit an artifact was built from": [(x) => (x.artifacts["tab-bond"] = { ...x.artifacts["tab-bond"], built_from: "ab".repeat(20) }), ["deploy"]],
-    "the deployer": [(x) => (x.signers.deployer = { address: addr("another deployer") }), BATCHES],
-    "the chain id": [(x) => (x.network = { ...x.network, chainId: "me-chain-2" }), BATCHES],
+    "the deployer": [(x) => (x.signers.deployer = { address: addr("another deployer") }), LAUNCH],
+    "the chain id": [(x) => (x.network = { ...x.network, chainId: "me-chain-2" }), LAUNCH],
     "the treasury": [(x) => (x.treasury = addr("treasury")), ["deploy"]],
     "the Bond": [(x) => (x.amounts.bondUmec = "25000001"), ["services"]],
     "the service owner's DID": [(x) => (x.people.serviceOwner.did = "1"), ["services"]],
@@ -95,7 +97,7 @@ test("an id goes stale when anything it sends changes", () => {
     const x = inputs();
     change(x);
     const after = ids(x);
-    for (const name of BATCHES) {
+    for (const name of LAUNCH) {
       if (stale.includes(name)) assert.notEqual(after[name], base[name], `${what} must change ${name}'s id`);
       else assert.equal(after[name], base[name], `${what} must not change ${name}'s id`);
     }
@@ -229,7 +231,8 @@ test("the sender signs exactly the planned messages", () => {
         const v = out.value;
         if (m.type === "execute") {
           assert.equal(out.typeUrl, "/cosmwasm.wasm.v1.MsgExecuteContract");
-          assert.deepEqual([v.sender, v.contract, JSON.parse(fromUtf8(v.msg)), v.funds], [m.sender ?? s.signer.address, m.address, m.msg, m.funds]);
+          // A proposal's inner messages are encoded only now, after their placeholders were filled.
+          assert.deepEqual([v.sender, v.contract, JSON.parse(fromUtf8(v.msg)), v.funds], [m.sender ?? s.signer.address, m.address, encodeDeferred(m.msg), m.funds]);
         } else if (m.type === "instantiate2") {
           assert.deepEqual([v.sender, v.admin, v.codeId, v.label, JSON.parse(fromUtf8(v.msg)), fromUtf8(v.salt), v.fixMsg], [s.signer.address, m.admin, 42n, m.label, m.msg, m.salt, false]);
         } else if (m.type === "store") {
