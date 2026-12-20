@@ -93,11 +93,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Run the contract tests
+      - name: Check the format, the lints and the contract tests
         run: |
           set -euo pipefail
           cd contracts
           rustup toolchain install || rustup show
+          rustup component add clippy rustfmt
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --locked
 
   # Rebuilds every contract in the pinned Linux x86_64 image and fails on any
@@ -170,7 +173,8 @@ jobs:
           cargo llvm-cov --workspace --locked --no-report
           mkdir -p coverage
           cargo llvm-cov report --lcov --output-path coverage/lcov.info
-          cargo llvm-cov report --summary-only | tee coverage/summary.txt
+          # The whole workspace, schema binaries and test helpers included; SECURITY.md has the figure for the contracts and their crates.
+          cargo llvm-cov report --summary-only --fail-under-lines 95 | tee coverage/summary.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: contracts-coverage
