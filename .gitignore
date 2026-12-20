@@ -1,3 +1,17 @@
+# ---------------------------------------------------------------- private working files: never committed
+/internal/
+/BRIEF.md
+CLAUDE.md
+CLAUDE.local.md
+/.claude/
+.tools/
+/docs/engineering-notes.md
+/docs/film-plan.md
+/docs/submission.md
+
+.env
+.env.*
+!.env.example
 node_modules
 target
 dist
@@ -6,6 +20,9 @@ build
 .turbo
 artifacts
 *.log
+keys/
+*.key
+*-keypair.json
 .DS_Store
 
 # ---------------------------------------------------------------- caches
