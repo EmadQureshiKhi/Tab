@@ -197,14 +197,25 @@ export async function loadSettlePlan(query: Query, book: string, did: string, se
   return ok({ tab: tab.value.tab, due: due.value, config: config.value, deliveries: deliveries.value.filter((d) => d.seq <= throughSeq) });
 }
 
-/** All deliveries of one tab, newest first. */
-export async function loadDeliveries(query: Query, book: string, did: string, serviceId: string, denom: string): Promise<Result<Book.Delivery[]>> {
+/** How many of a tab's deliveries the charges screen reads. */
+export const DELIVERIES_SHOWN = 300;
+
+/**
+ * The newest deliveries of one tab, at most `DELIVERIES_SHOWN`, newest first.
+ * The book numbers a tab's deliveries 1, 2, 3 and so on and keeps every one,
+ * but lists them only oldest first, so the read starts just below the newest
+ * ones: on a long tab the charges still open or disputable are never cut off.
+ */
+export async function loadDeliveries(query: Query, book: string, tab: Pick<Book.TabInfo, "did" | "service_id" | "denom" | "last_seq">): Promise<Result<Book.Delivery[]>> {
+  const from = Math.max(0, tab.last_seq - DELIVERIES_SHOWN);
   const all = await allPages<Book.Delivery, number>(
     async (after) => {
-      const r = await query<Book.DeliveriesResponse>(book, { deliveries: { did, service_id: serviceId, denom, limit: 30, ...(after === undefined ? {} : { start_after: after }) } });
+      const startAfter = after ?? (from === 0 ? undefined : from);
+      const r = await query<Book.DeliveriesResponse>(book, { deliveries: { did: tab.did, service_id: tab.service_id, denom: tab.denom, limit: 30, ...(startAfter === undefined ? {} : { start_after: startAfter }) } });
       return r.ok ? ok(r.value.deliveries) : r;
     },
     (delivery) => delivery.seq,
+    DELIVERIES_SHOWN,
   );
   return all.ok ? ok([...all.value].reverse()) : all;
 }

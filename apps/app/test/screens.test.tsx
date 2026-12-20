@@ -28,7 +28,7 @@ import { recordRuns, RecordsView, runTitle, sourceWords } from "../components/ap
 import { recordsFromJson, recordsFromMarkdown, mergeRecords } from "../src/records/parse";
 import { recordsNaming } from "../src/rounds/draft";
 import { checkAgentForm, parsePastedKey, pubkeyBytes } from "../src/screens/agent-input";
-import { deliveryWords, disputeEligibility, disputeEscrow, foldResolved, foldSettled, loadSettlePlan, openTabsOf, settleHref, type Query } from "../src/screens/owner";
+import { DELIVERIES_SHOWN, deliveryWords, disputeEligibility, disputeEscrow, foldResolved, foldSettled, loadDeliveries, loadSettlePlan, openTabsOf, settleHref, type Query } from "../src/screens/owner";
 import { sheetFromExplanation } from "../src/sheet/model";
 import { amountText } from "../components/app/kit";
 import { isMeAddress, MEC, ok, USDT } from "@tabai/shared";
@@ -517,6 +517,33 @@ test("charges: every charge in play shows, the latest three finished ones too, a
   assert.deepEqual(disputes.shown.map((d) => d.seq), [6, 5, 4, 3, 2]);
   assert.deepEqual(disputes.folded.map((d) => d.seq), [1]);
   assert.deepEqual(foldSettled([]), { shown: [], folded: [] });
+});
+
+test("charges: a tab longer than the screen reads shows its newest deliveries, not its oldest", async () => {
+  // The book lists a tab's deliveries oldest first, 30 at a time, numbered from 1 with none removed.
+  const bookOf = (lastSeq: number): { query: Query; asked: unknown[] } => {
+    const asked: unknown[] = [];
+    const query = (async (_contract: string, msg: unknown) => {
+      const ask = (msg as { deliveries: { start_after?: number; limit: number } }).deliveries;
+      asked.push(ask.start_after);
+      const first = (ask.start_after ?? 0) + 1;
+      const seqs = Array.from({ length: Math.max(0, Math.min(ask.limit, lastSeq - first + 1)) }, (_, i) => first + i);
+      return ok({ deliveries: seqs.map((seq) => delivery(seq)) });
+    }) as Query;
+    return { query, asked };
+  };
+  const long = bookOf(350);
+  const read = await loadDeliveries(long.query, "book", { did: "7", service_id: "tab.demo.a", denom: "umec", last_seq: 350 });
+  assert.ok(read.ok);
+  assert.equal(read.value.length, DELIVERIES_SHOWN);
+  assert.equal(read.value[0]?.seq, 350);
+  assert.equal(read.value.at(-1)?.seq, 51);
+  assert.equal(long.asked[0], 50);
+  const short = bookOf(4);
+  const few = await loadDeliveries(short.query, "book", { did: "7", service_id: "tab.demo.a", denom: "umec", last_seq: 4 });
+  assert.ok(few.ok);
+  assert.deepEqual(few.value.map((d) => d.seq), [4, 3, 2, 1]);
+  assert.equal(short.asked[0], undefined);
 });
 
 test("settle: a tab already paid through its last charge owes nothing, without asking the book what is due", async () => {

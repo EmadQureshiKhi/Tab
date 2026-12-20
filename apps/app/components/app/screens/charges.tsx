@@ -240,7 +240,7 @@ export async function loadCharges(query: Query, book: string, did: string): Prom
   if (!disputes.ok) return disputes;
   const out: TabCharges[] = [];
   for (const tab of tabs.value) {
-    const deliveries = await loadDeliveries(query, book, did, tab.service_id, tab.denom);
+    const deliveries = await loadDeliveries(query, book, tab);
     if (!deliveries.ok) return deliveries;
     out.push({ tab, deliveries: deliveries.value });
   }
