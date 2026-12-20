@@ -26,7 +26,7 @@
  *    each payee's own records.
  *
  * Flagged lines keep their amount out of the proposal; it stays unallocated
- * and returns to the round's refund address at close. The result carries the
+ * and is returned when the round closes. The result carries the
  * exact `propose_split`, `append_lines` (at most 50 lines each) and
  * `seal_split` messages, `records_hash` (SHA-256 of the CSV bytes),
  * `draft_hash` (SHA-256 of the canonical draft document) and `split_hash`
@@ -144,7 +144,7 @@ export interface CheckedDraft {
   readonly adjustment: "none" | "largest_remainder";
   /** Sum of the proposal. */
   readonly allocated: string;
-  /** Pool minus the proposal: flagged shares, returned to the refund address at close. */
+  /** Pool minus the proposal: flagged shares, returned when the round closes. */
   readonly unallocated: string;
 }
 
@@ -707,7 +707,7 @@ export async function draftSplit(request: DraftRequest, deps: DrafterDeps): Prom
     warnings.push(`The model's amounts added up to ${draft.model_total} base units, not ${request.pool}; the rounding difference was spread by largest remainder.`);
   }
   if (draft.flagged.length > 0) {
-    warnings.push(`${draft.flagged.length} line(s) were kept out of the proposal; ${draft.unallocated} base units stay unallocated and return to the refund address at close.`);
+    warnings.push(`${draft.flagged.length} line(s) were kept out of the proposal; ${draft.unallocated} base units stay unallocated and are returned when the round closes.`);
   }
   if (answer.value.fallback) warnings.push(`The requested model declined; ${answer.value.served_by} wrote this draft.`);
   return ok({
@@ -857,7 +857,7 @@ async function draftMerkle(
 
   const warnings: string[] = [];
   if (flagged.length > 0) {
-    warnings.push(`${flagged.length} line(s) were kept out of the tree; their shares stay unallocated and return to the refund address at close.`);
+    warnings.push(`${flagged.length} line(s) were kept out of the tree; their shares stay unallocated and are returned when the round closes.`);
   }
   if (applied.value.unmatched > 0) warnings.push(`${applied.value.unmatched} record(s) match no group of the plan and are not paid.`);
   applied.value.groups.forEach((group, position) => {
