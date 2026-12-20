@@ -1152,7 +1152,9 @@ mod tests {
     const TESTNET_0_2_0: &str = r#"{"curation":"me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6","timelock_secs":120,"max_settlement_window_secs":300,"tab_contracts":["me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw","me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j","me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq","me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd"],"migrate_delay_secs":1800,"upgrades_renounced":false}"#;
     const MAINNET_0_2_0: &str = r#"{"curation":"me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x","timelock_secs":172800,"max_settlement_window_secs":259200,"tab_contracts":["me1j2s09ukrw3fvxdqv566dr33gyusqqlrthjmlmmwk657szdkrsgpqvfky72","me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap","me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h"],"migrate_delay_secs":3024000,"upgrades_renounced":false}"#;
 
-    fn stored_0_2_0(raw: &str) -> cosmwasm_std::OwnedDeps<
+    fn stored_0_2_0(
+        raw: &str,
+    ) -> cosmwasm_std::OwnedDeps<
         cosmwasm_std::MemoryStorage,
         cosmwasm_std::testing::MockApi,
         cosmwasm_std::testing::MockQuerier,
@@ -1241,7 +1243,8 @@ mod tests {
         let mut deps = stored_0_2_0(TESTNET_0_2_0);
         let env = mock_env();
         let now = env.block.time.seconds();
-        let curation = Addr::unchecked("me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6");
+        let curation =
+            Addr::unchecked("me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6");
         let pending = PendingChange {
             id: 4,
             target: ChangeTarget::Config {},

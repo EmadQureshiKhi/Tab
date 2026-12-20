@@ -118,7 +118,10 @@ pub fn min_timelock(floor: u64, timelock: u64) -> Result<(), ContractError> {
 pub fn timelock_change(secs: u64, floor: u64) -> Result<(), ContractError> {
     timelock(secs)?;
     if secs < floor {
-        return Err(ContractError::TimelockBelowFloor { got: secs, min: floor });
+        return Err(ContractError::TimelockBelowFloor {
+            got: secs,
+            min: floor,
+        });
     }
     Ok(())
 }
