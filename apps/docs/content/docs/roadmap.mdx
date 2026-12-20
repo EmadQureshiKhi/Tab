@@ -1,0 +1,42 @@
+---
+title: "Roadmap"
+description: "What comes next for Tab, the known points of the mainnet beta, and what the next contract version changes."
+---
+
+Tab runs on mainnet as a beta: small limits, three services of its own and a team-run curation, so every part is watched with real money before it opens wider.
+
+## Next
+
+- The public release of the ME Pass mini program, so anyone opens Tab from ME Pass.
+- The first services run by other builders, listed and bonded like Tab's own.
+- A community payout round every month, starting with one region's helpers.
+- The developer kit as published packages, so a builder adds Tab with one install.
+
+## Infrastructure
+
+- A public data API over tabs, rounds, Bonds and credit limits.
+- Code verification for any contract on ME Network, with the same rebuild-and-compare Tab runs on its own.
+- Payment links and subscriptions for shops and creators, settled in MEC or USDT.
+- Bridge tracking with receipts, grown from `tab.watch`.
+
+## Credit and the vault
+
+- A payment history other apps can read, tied to a person's ME ID.
+- Tab Vault stays on testnet until it has depositors of its own, then opens on mainnet with small limits.
+
+## Trust
+
+- An audit by an outside firm, after the internal one, before any limit is raised.
+- A wider group approving services, with stewards from outside the team.
+
+## The next contract version
+
+These are known points of the beta, each with its fix planned.
+Changing a contract on mainnet takes 35 days by design, longer than every exit, so nobody is caught by an upgrade; the contract changes below therefore ship together in one version.
+
+| In the beta today | What changes |
+|---|---|
+| One verified person, Arham Khan of the team, owns all three mainnet services, so each can be run, tested and exited with real money while the beta lasts | Services pass to separate verified owners and outside builders, and credit growth counts three different owners, not three different services |
+| The three stewards of the 2 of 3 curation multisig are the team's keys | Stewards from outside the team join, by a curation handover through the registry's timelock, which needs no upgrade |
+| The protocol fee is paid to a team member's address, fixed when the contract was created | The fee goes to the curation multisig, and its address changes through the timelock instead of an upgrade |
+| A refunded charge still counts toward the agent's cap; the app shows the owner how much and raises the cap by exactly that in one signature | A refund gives the cap back in the same transaction |
