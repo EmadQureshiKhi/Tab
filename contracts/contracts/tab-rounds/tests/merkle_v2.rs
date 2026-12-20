@@ -360,6 +360,36 @@ fn an_over_allocated_version_2_tree_pays_nothing() {
     assert_eq!(r.balance(&r.refund_to) - before, 4 * ONE);
 }
 
+/// The classic sum-shifting tree: two leaves of 5 MEC under a root that
+/// commits to a total of 5. With a sum tree whose nodes committed only to
+/// their own total, each leaf could claim the other held nothing and both
+/// would verify, paying 10 against a total of 5. Here every node commits to
+/// both children's sums, so neither claim verifies and nothing is paid.
+#[test]
+fn a_sum_shifting_tree_pays_nothing() {
+    let mut r = setup();
+    let payees = r.payees(2, 5 * ONE);
+    let (id, tree) = drafted_v2(&mut r, 10 * ONE, &payees);
+    let total = Uint128::new(5 * ONE);
+    let root = HexBinary::from(v2::root_of(&tree.top.unwrap(), total));
+    let res = r
+        .seal_tree_as(id, root, 2, 5 * ONE, Some(2), tree.top_hex())
+        .unwrap();
+    let hash = HexBinary::from_hex(&only_attr(&res, "tab_tree_sealed", "split_hash")).unwrap();
+    r.approve_quorum(id, &hash);
+    for index in 0..2u32 {
+        let mut claim = tree.claim(index);
+        let mut sibling = v2::Value::from_bytes(claim.proof[0].as_slice()).unwrap();
+        sibling.sum = 0;
+        claim.proof[0] = HexBinary::from(sibling.to_bytes().as_slice());
+        assert_eq!(
+            claim_err(&mut r, id, vec![claim]),
+            ContractError::InvalidProof { index }
+        );
+    }
+    assert_eq!(r.round(id).paid.u128(), 0);
+}
+
 /// The tree a dishonest creator could build: at random nodes the sum it
 /// commits to for a child differs from that child's own sum. Whatever the
 /// lies, the leaves that can be claimed with the creator's own proofs never

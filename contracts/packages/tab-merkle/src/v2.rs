@@ -390,6 +390,21 @@ mod tests {
     }
 
     #[test]
+    fn a_root_over_a_smaller_total_than_the_leaves_never_verifies() {
+        // The leaves add up to 10; a root that commits the same top hash to a
+        // total of 5 is a root a dishonest creator could seal, and no proof
+        // under it verifies, so nothing of an over-allocated tree is paid.
+        let (leaves, lv, _, _) = tree(&[3, 7]);
+        let top = top(&lv).unwrap();
+        let small = Uint128::new(5);
+        let root = root_of(&top.hash, small);
+        for index in 0..2 {
+            let p = proof(&lv, index).unwrap();
+            assert!(!verify(&root, small, 2, &leaves[index as usize], index, &p));
+        }
+    }
+
+    #[test]
     fn sums_past_u128_are_refused() {
         let big = Value {
             hash: [1; 32],
