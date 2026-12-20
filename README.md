@@ -55,7 +55,7 @@ It is a beta, and these are its limits today:
 
 - **The people are us.** The launch was a live test by the two founders: one owner, one service owner, a round that paid the two of us 0.001 MEC each, and six calls billed by the launch script.
 - **The limits are small.** A person can owe at most 0.05 MEC or 0.5 USDT at the start.
-  Growth by paying on time has been shown on testnet (0.1425 to 0.4125 MEC); on mainnet the first owner is still at the starting limit.
+  Growth by paying on time has been shown on testnet (0.1425 to 0.4125 MEC); on mainnet no limit has grown yet.
 - **A Bond caps credit, it does not insure it.** If a person never pays, the service carries that tab; a cover pool comes with the [next contract version](#the-next-contract-version), and the team covers the first outside services until then.
 - **The services, the stewards and the fee address are the team's.** The [roadmap](#roadmap) says how each is handed over.
 

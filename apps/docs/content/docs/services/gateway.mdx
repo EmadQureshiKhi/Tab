@@ -24,7 +24,7 @@ A request whose body cannot be read is a 400 (`BODY_UNREADABLE`) with nothing re
 Before serving, the gateway:
 
 1. verifies the claim signature locally against the agent's key from tab-book, at the registry's price;
-2. judges the claim's age against the chain's block time and accepts it only if it will still be fresh at the next flush;
+2. judges the claim's age against the chain's block time and accepts it only if it will still be fresh when the call is recorded, after the service's 20 seconds to answer and the longest wait in the queue;
 3. checks live that the agent is not revoked, expired or frozen, that it authorised the service, and that its cap, its authorisation and the person's headroom, minus the gateway's own pending queue, cover the call.
 
 Then it reserves the charge, proxies the call to the service and answers with the result and six charge headers: `Tab-Charge-Amount`, `Tab-Charge-Asset`, `Tab-Charge-Service`, `Tab-Charge-Tool`, `Tab-Open-Tab` and `Tab-Headroom`.
