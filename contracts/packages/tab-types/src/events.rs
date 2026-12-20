@@ -657,7 +657,7 @@ pub const SPEC: &[EventSpec] = &[
             a(k::TO_SERVICE, "Paid to the service's collection address."),
             a(
                 k::FEE,
-                "The protocol fee: to the treasury, less the cover pool's share (`tab_cover_funded`).",
+                "The protocol fee: to the treasury, less the cover pool's share (`cover_share_bps` of it, rounded down, in a denom with credit terms).",
             ),
             a(k::TO_VAULT, "Paid to the vault for financed deliveries."),
             a(
@@ -824,15 +824,11 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::COVER_FUNDED,
         contract: BOOK,
-        doc: "Money went into the cover pool of a denom: the pool's share of protocol fees (one event per denom and message), or a `fund_cover`.",
+        doc: "Someone added to the cover pool of a denom with `fund_cover`. The pool's share of each protocol fee has no event of its own: it is the `fee` of `tab_settled`, `tab_prepaid` or a dispute release times the book's `cover_share_bps`, rounded down, in a denom with credit terms (zero in any other).",
         attrs: &[
             a(k::DENOM, "The denom."),
             a(k::AMOUNT, "Amount added."),
-            a(
-                k::SOURCE,
-                "`fee` (the pool's share of the protocol fees a settlement, prepay or dispute release took) or `fund` (`fund_cover`).",
-            ),
-            a(k::BY, "Who sent the message: the payer, the resolver, or the funder."),
+            a(k::BY, "Who sent it."),
             a(k::POOL, "The pool in this denom afterwards."),
         ],
     },

@@ -16,7 +16,7 @@
 //! bank balance in each denom equals `ESCROW` plus `HELD_FOR_VAULT` plus
 //! `COVER_POOL`.
 
-use cosmwasm_std::{Addr, DepsMut, Env, Event, HexBinary, MessageInfo, Response, SubMsg, Uint128};
+use cosmwasm_std::{Addr, DepsMut, Env, HexBinary, MessageInfo, Response, SubMsg, Uint128};
 use tab_types::book::{DeliveryState, DisputeResolver, DisputeStatus, VaultHookSource};
 use tab_types::common::is_hash;
 use tab_types::events::{key as k, kind};
@@ -155,12 +155,10 @@ fn advance(
 }
 
 /// What ending a dispute sends: the payments and vault hooks, who received
-/// the escrow, the events of the cover pool's share of the fee, and what
-/// went back to the payer.
+/// the escrow, and what went back to the payer.
 struct Finished {
     messages: Vec<SubMsg<MeMsg>>,
     to: Addr,
-    events: Vec<Event>,
     refunded: Uint128,
 }
 
@@ -184,7 +182,6 @@ enum Outcome {
 fn finish(
     deps: &mut DepsMut,
     env: &Env,
-    info: &MessageInfo,
     config: &Config,
     target: &Target,
     dispute: &mut DisputeRecord,
@@ -209,7 +206,6 @@ fn finish(
     let mut owner = OWNERS.load(deps.storage, &target.did)?;
     let mut payouts = vec![];
     let mut hooks = vec![];
-    let mut events = vec![];
     let mut to = owner.main.clone();
     if outcome != Outcome::Release {
         payouts.push(payout(&owner.main, refunded, denom));
@@ -268,10 +264,8 @@ fn finish(
                 bill.collection,
             );
             let fee = fee_of(deps.api, config, &env.contract.address, &listed, released);
-            let (to_treasury, funded) = take_fee(deps.storage, config, denom, fee, &info.sender)?;
-            payouts.push(to_treasury);
+            payouts.push(take_fee(deps.storage, config, denom, fee)?);
             payouts.push(payout(&to, released - fee, denom));
-            events.extend(funded);
             to
         };
     }
@@ -315,7 +309,6 @@ fn finish(
     Ok(Finished {
         messages,
         to,
-        events,
         refunded,
     })
 }
@@ -489,23 +482,19 @@ pub fn accept_dispute(mut deps: DepsMut, env: Env, info: MessageInfo, target: Ta
     let done = finish(
         &mut deps,
         &env,
-        &info,
         &config,
         &target,
         &mut dispute,
         Outcome::Refund,
         DisputeResolver::Service,
     )?;
-    Ok(Response::new()
-        .add_submessages(done.messages)
-        .add_event(
-            target
-                .event(kind::DISPUTE_ACCEPTED)
-                .a(k::AMOUNT, dispute.amount.to_string())
-                .a(k::REFUNDED, done.refunded.to_string())
-                .done(),
-        )
-        .add_events(done.events))
+    Ok(Response::new().add_submessages(done.messages).add_event(
+        target
+            .event(kind::DISPUTE_ACCEPTED)
+            .a(k::AMOUNT, dispute.amount.to_string())
+            .a(k::REFUNDED, done.refunded.to_string())
+            .done(),
+    ))
 }
 
 pub fn contest_dispute(
@@ -583,7 +572,6 @@ pub fn rule_dispute(
     let done = finish(
         &mut deps,
         &env,
-        &info,
         &config,
         &target,
         &mut dispute,
@@ -594,18 +582,15 @@ pub fn rule_dispute(
         },
         DisputeResolver::Curation,
     )?;
-    Ok(Response::new()
-        .add_submessages(done.messages)
-        .add_event(
-            target
-                .event(kind::DISPUTE_RULED)
-                .a(k::FOR_OWNER, flag(for_owner))
-                .a(k::AMOUNT, dispute.amount.to_string())
-                .a(k::TO, &done.to)
-                .a(k::REFUNDED, done.refunded.to_string())
-                .done(),
-        )
-        .add_events(done.events))
+    Ok(Response::new().add_submessages(done.messages).add_event(
+        target
+            .event(kind::DISPUTE_RULED)
+            .a(k::FOR_OWNER, flag(for_owner))
+            .a(k::AMOUNT, dispute.amount.to_string())
+            .a(k::TO, &done.to)
+            .a(k::REFUNDED, done.refunded.to_string())
+            .done(),
+    ))
 }
 
 pub fn resolve_expired(mut deps: DepsMut, env: Env, info: MessageInfo, target: Target) -> Res {
@@ -636,30 +621,26 @@ pub fn resolve_expired(mut deps: DepsMut, env: Env, info: MessageInfo, target: T
     let done = finish(
         &mut deps,
         &env,
-        &info,
         &config,
         &target,
         &mut dispute,
         outcome,
         DisputeResolver::Deadline,
     )?;
-    Ok(Response::new()
-        .add_submessages(done.messages)
-        .add_event(
-            target
-                .event(kind::DISPUTE_EXPIRED)
-                .a(
-                    k::OUTCOME,
-                    match outcome {
-                        Outcome::Refund => "refunded",
-                        Outcome::Release => "upheld",
-                        Outcome::Split => "split",
-                    },
-                )
-                .a(k::AMOUNT, dispute.amount.to_string())
-                .a(k::TO, &done.to)
-                .a(k::REFUNDED, done.refunded.to_string())
-                .done(),
-        )
-        .add_events(done.events))
+    Ok(Response::new().add_submessages(done.messages).add_event(
+        target
+            .event(kind::DISPUTE_EXPIRED)
+            .a(
+                k::OUTCOME,
+                match outcome {
+                    Outcome::Refund => "refunded",
+                    Outcome::Release => "upheld",
+                    Outcome::Split => "split",
+                },
+            )
+            .a(k::AMOUNT, dispute.amount.to_string())
+            .a(k::TO, &done.to)
+            .a(k::REFUNDED, done.refunded.to_string())
+            .done(),
+    ))
 }

@@ -227,41 +227,21 @@ pub(crate) fn add_to_pool(
     Ok(pool)
 }
 
-/// `tab_cover_funded`.
-pub(crate) fn cover_funded(
-    denom: &str,
-    amount: Uint128,
-    source: &str,
-    by: &Addr,
-    pool: Uint128,
-) -> Event {
-    Ev::new(kind::COVER_FUNDED)
-        .a(k::DENOM, denom)
-        .a(k::AMOUNT, amount.to_string())
-        .a(k::SOURCE, source)
-        .a(k::BY, by)
-        .a(k::POOL, pool.to_string())
-        .done()
-}
-
-/// The protocol fee `fee` on a payment in `denom`: the treasury's payout,
-/// and the cover pool's share added to the pool with its event (when above
-/// zero), from `by`'s message.
+/// The protocol fee `fee` on a payment in `denom`: the cover pool's share
+/// is added to the pool (no event: it is `fee` times `cover_share_bps`,
+/// rounded down, in a denom with credit terms), and the treasury's payout
+/// of the rest is returned.
 pub(crate) fn take_fee(
     storage: &mut dyn Storage,
     config: &Config,
     denom: &str,
     fee: Uint128,
-    by: &Addr,
-) -> Result<(Payout, Option<Event>), ContractError> {
+) -> Result<Payout, ContractError> {
     let share = cover_share(config, denom, fee);
-    let event = if share.is_zero() {
-        None
-    } else {
-        let pool = add_to_pool(storage, denom, share)?;
-        Some(cover_funded(denom, share, "fee", by, pool))
-    };
-    Ok((payout(&config.treasury, fee - share, denom), event))
+    if !share.is_zero() {
+        add_to_pool(storage, denom, share)?;
+    }
+    Ok(payout(&config.treasury, fee - share, denom))
 }
 
 /// Bank messages paying `payouts` (zero amounts dropped before any address
@@ -299,8 +279,6 @@ struct Settling {
     free: BTreeMap<(String, String), BTreeMap<String, Uint128>>,
     refresh: BTreeSet<(String, String)>,
     payouts: Vec<Payout>,
-    /// The cover pool's share of the fees, per denom, added once at the end.
-    cover_fees: BTreeMap<String, Uint128>,
     /// Vault hooks, as sub-messages whose failure the book survives.
     messages: Vec<SubMsg<MeMsg>>,
     events: Vec<Event>,
@@ -318,7 +296,6 @@ impl Settling {
             free: BTreeMap::new(),
             refresh: BTreeSet::new(),
             payouts: vec![],
-            cover_fees: BTreeMap::new(),
             messages: vec![],
             events: vec![],
             settlements: vec![],
@@ -412,14 +389,9 @@ impl Settling {
             service_gross - to_cover,
         );
         let to_service = service_gross - to_cover - fee;
-        let pool_fee = cover_share(&self.config, denom, fee);
         self.payouts
-            .push(payout(&self.config.treasury, fee - pool_fee, denom));
+            .push(take_fee(deps.storage, &self.config, denom, fee)?);
         self.payouts.push(payout(&to, to_service, denom));
-        if !pool_fee.is_zero() {
-            let slot = self.cover_fees.entry(denom.to_string()).or_default();
-            *slot = slot.checked_add(pool_fee)?;
-        }
         if !parts.financed.is_zero() {
             // The vault that financed the range, even if curation has
             // replaced it since.
@@ -609,15 +581,8 @@ impl Settling {
         Ok(())
     }
 
-    /// Adds the cover pool's share of the fees, once per denom, and builds
-    /// the response.
-    fn respond(mut self, deps: &mut DepsMut, by: &Addr) -> Res {
-        for (denom, amount) in std::mem::take(&mut self.cover_fees) {
-            let pool = add_to_pool(deps.storage, &denom, amount)?;
-            self.events
-                .push(cover_funded(&denom, amount, "fee", by, pool));
-        }
-        let messages = pay(deps.api, std::mem::take(&mut self.payouts))?;
+    fn respond(mut self, api: &dyn Api) -> Res {
+        let messages = pay(api, std::mem::take(&mut self.payouts))?;
         Ok(Response::new()
             .add_messages(messages)
             .add_submessages(self.messages)
@@ -680,7 +645,7 @@ pub fn settle(
         &info.sender,
     )?;
     run.refresh_caches(&mut deps)?;
-    run.respond(&mut deps, &info.sender)
+    run.respond(deps.api)
 }
 
 /// Refuses unless every DID in `dids` is the ME ID `sender` registered as
@@ -752,7 +717,7 @@ pub fn settle_batch(mut deps: DepsMut, env: Env, info: MessageInfo, items: Vec<S
         }
     }
     run.refresh_caches(&mut deps)?;
-    run.respond(&mut deps, &info.sender)
+    run.respond(deps.api)
 }
 
 pub fn prepay(
@@ -807,7 +772,7 @@ pub fn prepay(
         &listed,
         paid.amount,
     );
-    let (to_treasury, funded) = take_fee(deps.storage, &config, &paid.denom, fee, &info.sender)?;
+    let to_treasury = take_fee(deps.storage, &config, &paid.denom, fee)?;
     let messages = pay(
         deps.api,
         vec![
@@ -815,19 +780,16 @@ pub fn prepay(
             payout(&collection, paid.amount - fee, &paid.denom),
         ],
     )?;
-    Ok(Response::new()
-        .add_messages(messages)
-        .add_event(
-            Ev::new(kind::PREPAID)
-                .a(k::REF, &reference)
-                .a(k::PAYER, &info.sender)
-                .a(k::SERVICE_ID, &service_id)
-                .a(k::DENOM, &paid.denom)
-                .a(k::AMOUNT, paid.amount.to_string())
-                .a(k::FEE, fee.to_string())
-                .done(),
-        )
-        .add_events(funded))
+    Ok(Response::new().add_messages(messages).add_event(
+        Ev::new(kind::PREPAID)
+            .a(k::REF, &reference)
+            .a(k::PAYER, &info.sender)
+            .a(k::SERVICE_ID, &service_id)
+            .a(k::DENOM, &paid.denom)
+            .a(k::AMOUNT, paid.amount.to_string())
+            .a(k::FEE, fee.to_string())
+            .done(),
+    ))
 }
 
 pub fn mark_delinquent(

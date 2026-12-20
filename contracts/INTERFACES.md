@@ -206,7 +206,8 @@ This file is the overview; the doc comments are the detail.
   The loss is tracked per ME ID, as the owner's `lost_dispute_at`, and instantiation takes the cooldown with the other settings.
 - Response data: `record_deliveries` sets a `RecordDeliveriesResult`; `settle`, `settle_batch`, `settle_own` and `settle_batch_own` set a `SettleResult`.
 - A settlement with something due emits `tab_history_recorded` right after its `tab_settled`, with the ring index and the `curated` and `bonded` flags it recorded (since 0.5.0).
-- Since 0.6.0 a settlement of a covered tab emits `tab_cover_refilled` after those, and every message that takes a protocol fee emits one `tab_cover_funded` per denom for the pool's share (`source` `fee`); `fund_cover` emits it with `source` `fund`, and `claim_cover` emits `tab_cover_paid`.
+- Since 0.6.0 a settlement of a covered tab emits `tab_cover_refilled` after those, `fund_cover` emits `tab_cover_funded` and `claim_cover` emits `tab_cover_paid`.
+  The pool's share of a protocol fee has no event of its own: it is the event's `fee` times `cover_share_bps`, rounded down, in a denom with credit terms, so the pool is the sum of those shares, `tab_cover_funded`, `tab_cover_refilled` and minus `tab_cover_paid` (the `cover_pool` query reads it).
 
 ## tab-rounds
 

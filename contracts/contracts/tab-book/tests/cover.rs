@@ -85,17 +85,14 @@ fn every_protocol_fee_fills_the_pool_by_its_share() {
     assert_eq!(result.settlements[0].fee.u128(), fee(due));
     assert_eq!(t.balance(&treasury) - before, treasury_part(fee(due)));
     assert_eq!(t.cover_pool(UMEC), pool_part(fee(due)));
-    let e = one(&res, kind::COVER_FUNDED);
-    assert_eq!(attr(e, k::AMOUNT), pool_part(fee(due)).to_string());
-    assert_eq!(attr(e, k::SOURCE), "fee");
-    assert_eq!(attr(e, k::BY), owner.as_str());
-    assert_eq!(attr(e, k::POOL), pool_part(fee(due)).to_string());
+    // The share is implied by the fee: no event of its own.
+    assert!(events_of(&res, kind::COVER_FUNDED).is_empty());
     let mut pool = pool_part(fee(due));
 
     // A prepay.
     t.chain.fund(&owner, MEC, UMEC);
     let before = t.balance(&treasury);
-    let res = t.ok_with(
+    t.ok_with(
         &owner,
         ExecuteMsg::Prepay {
             service_id: SERVICE.into(),
@@ -106,10 +103,6 @@ fn every_protocol_fee_fills_the_pool_by_its_share() {
     pool += pool_part(fee(MEC));
     assert_eq!(t.balance(&treasury) - before, treasury_part(fee(MEC)));
     assert_eq!(t.cover_pool(UMEC), pool);
-    assert_eq!(
-        attr(one(&res, kind::COVER_FUNDED), k::POOL),
-        pool.to_string()
-    );
 
     // A dispute released to the service.
     let seq = t.deliver_ok(&a, SERVICE, 10);
@@ -147,7 +140,7 @@ fn every_protocol_fee_fills_the_pool_by_its_share() {
     t.advance(ESCALATION_WINDOW + 1);
     let keeper = t.chain.account("keeper");
     let before = t.balance(&treasury);
-    let res = t.ok(
+    t.ok(
         &keeper,
         ExecuteMsg::ResolveExpired {
             did,
@@ -162,7 +155,6 @@ fn every_protocol_fee_fills_the_pool_by_its_share() {
         treasury_part(fee(10 * PRICE))
     );
     assert_eq!(t.cover_pool(UMEC), pool);
-    assert_eq!(attr(one(&res, kind::COVER_FUNDED), k::BY), keeper.as_str());
     t.check_invariants();
 }
 
@@ -176,10 +168,10 @@ fn deliver_at(t: &mut Book, a: &Agent, service_id: &str, units: u64, price: u128
     result.recorded[0].seq
 }
 
-/// The pool's share is rounded down, so the treasury takes an odd base unit;
-/// a batch adds its fees' share once per denom.
+/// The pool's share is rounded down, so the treasury takes an odd base unit,
+/// in a batch too.
 #[test]
-fn the_share_rounds_down_and_a_batch_adds_it_once() {
+fn the_share_rounds_down_in_a_batch_too() {
     let (mut t, a) = Book::ready();
     t.add_service(SERVICE_B, ServiceTier::Curated, BOND);
     t.authorise(&a, SERVICE_B, 10 * MEC);
@@ -207,9 +199,7 @@ fn the_share_rounds_down_and_a_batch_adds_it_once() {
     );
     assert_eq!(t.balance(&treasury) - before, 12);
     assert_eq!(t.cover_pool(UMEC), 10);
-    let funded = events_of(&res, kind::COVER_FUNDED);
-    assert_eq!(funded.len(), 1);
-    assert_eq!(attr(funded[0], k::AMOUNT), "10");
+    assert!(events_of(&res, kind::COVER_FUNDED).is_empty());
     t.check_invariants();
 }
 
@@ -251,7 +241,7 @@ fn anyone_funds_the_pool_with_one_coin_of_a_credit_denom() {
     let mut t = Book::new();
     let res = fund(&mut t, 3 * MEC);
     let e = one(&res, kind::COVER_FUNDED);
-    assert_eq!(attr(e, k::SOURCE), "fund");
+    assert_eq!(attr(e, k::BY), t.chain.account("team").as_str());
     assert_eq!(attr(e, k::AMOUNT), (3 * MEC).to_string());
     assert_eq!(attr(e, k::POOL), (3 * MEC).to_string());
     assert_eq!(t.cover_pool(UMEC), 3 * MEC);

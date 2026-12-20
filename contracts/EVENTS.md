@@ -382,7 +382,7 @@ A tab was paid through a sequence number. On a covered tab the cover pool is pai
 | `through_seq` | Last delivery paid. |
 | `due` | Amount due for the range. |
 | `to_service` | Paid to the service's collection address. |
-| `fee` | The protocol fee: to the treasury, less the cover pool's share (`tab_cover_funded`). |
+| `fee` | The protocol fee: to the treasury, less the cover pool's share (`cover_share_bps` of it, rounded down, in a denom with credit terms). |
 | `to_vault` | Paid to the vault for financed deliveries. |
 | `to_prepaid` | Always `0` since tab-book 0.4.0; before, a surplus kept as prepaid credit on the tab. |
 | `on_time` | Whether the oldest delivery paid was inside its settlement window. |
@@ -545,14 +545,13 @@ Money held for the vault was delivered with its hook.
 ## `tab_cover_funded`
 
 Emitted by tab-book.
-Money went into the cover pool of a denom: the pool's share of protocol fees (one event per denom and message), or a `fund_cover`.
+Someone added to the cover pool of a denom with `fund_cover`. The pool's share of each protocol fee has no event of its own: it is the `fee` of `tab_settled`, `tab_prepaid` or a dispute release times the book's `cover_share_bps`, rounded down, in a denom with credit terms (zero in any other).
 
 | Attribute | Meaning |
 |---|---|
 | `denom` | The denom. |
 | `amount` | Amount added. |
-| `source` | `fee` (the pool's share of the protocol fees a settlement, prepay or dispute release took) or `fund` (`fund_cover`). |
-| `by` | Who sent the message: the payer, the resolver, or the funder. |
+| `by` | Who sent it. |
 | `pool` | The pool in this denom afterwards. |
 
 ## `tab_cover_paid`

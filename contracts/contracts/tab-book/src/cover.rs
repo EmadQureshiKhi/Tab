@@ -22,7 +22,7 @@ use tab_types::MeMsg;
 use crate::emit::Ev;
 use crate::error::ContractError;
 use crate::external;
-use crate::settlement::{add_to_pool, cover_funded, load_tab, pay, payee, payout};
+use crate::settlement::{add_to_pool, load_tab, pay, payee, payout};
 use crate::state::{CONFIG, COVER_POOL, DELIVERIES, TABS};
 
 type Res = Result<Response<MeMsg>, ContractError>;
@@ -35,13 +35,14 @@ pub fn fund_cover(deps: DepsMut, info: MessageInfo) -> Res {
         return Err(ContractError::DenomWithoutCredit { denom: paid.denom });
     }
     let pool = add_to_pool(deps.storage, &paid.denom, paid.amount)?;
-    Ok(Response::new().add_event(cover_funded(
-        &paid.denom,
-        paid.amount,
-        "fund",
-        &info.sender,
-        pool,
-    )))
+    Ok(Response::new().add_event(
+        Ev::new(kind::COVER_FUNDED)
+            .a(k::DENOM, &paid.denom)
+            .a(k::AMOUNT, paid.amount.to_string())
+            .a(k::BY, &info.sender)
+            .a(k::POOL, pool.to_string())
+            .done(),
+    ))
 }
 
 /// `claim_cover`: pays the service for a delinquent tab's unpaid deliveries.
