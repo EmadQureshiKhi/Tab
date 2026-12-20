@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { fromBase64, toBase64 } from "@cosmjs/encoding";
+import { AuthInfo } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 
 import { checkSignedExecute, executeMessage, meRegistry, readSignedTx, sameJson, signedPartsFromTxRaw } from "../dist/index.js";
 
@@ -97,4 +98,19 @@ test("funds compare by denom and amount, in any order", () => {
   assert.equal(checkSignedExecute({ ...parts, bodyBytes: body }, { ...request, msg: { settle: {} }, funds: [funds[1], funds[0]] }).ok, true);
   assert.equal(checkSignedExecute({ ...parts, bodyBytes: body }, { ...request, msg: { settle: {} }, funds: [{ denom: "umec", amount: 10n }, { denom: "uusdt", amount: "3" }] }).ok, true);
   assert.equal(checkSignedExecute({ ...parts, bodyBytes: body }, { ...request, msg: { settle: {} }, funds: [funds[0]] }).ok, false);
+});
+
+test("checkSignedExecute refuses a fee far above what a contract call costs, or in another coin", () => {
+  const { authInfoBytes } = parts;
+  const withFee = (amount, denom = "umec") => {
+    const info = AuthInfo.decode(authInfoBytes);
+    info.fee.amount = [{ denom, amount }];
+    return { ...parts, authInfoBytes: AuthInfo.encode(info).finish() };
+  };
+  assert.ok(checkSignedExecute(withFee("1000000"), request).ok, "0.01 MEC is the most");
+  for (const [signed, why] of [[withFee("1000001"), /its fee is 1000001 umec, above/], [withFee("5", "uusdt"), /its fee is paid in uusdt/]]) {
+    const refused = checkSignedExecute(signed, request);
+    assert.equal(refused.ok, false);
+    assert.match(refused.error.message, why);
+  }
 });

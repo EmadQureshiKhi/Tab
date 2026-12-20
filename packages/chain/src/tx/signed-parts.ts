@@ -199,6 +199,22 @@ export function sameJson(a: unknown, b: unknown): boolean {
   return keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && sameJson(left[key], right[key]));
 }
 
+/**
+ * The most a signed call may pay in network fees: 0.01 MEC, about a hundred
+ * times what ME Pass chooses for one contract call. A wallet picks the fee
+ * itself, so Tab checks it before sending the transaction on.
+ */
+export const MAX_SIGNED_FEE_UMEC = 1_000_000n;
+
+/** Why a fee is refused, or `undefined` when it is one Tab sends on: at most {@link MAX_SIGNED_FEE_UMEC}, in umec only. */
+function feeProblem(fee: SignedTxReading["fee"]): string | undefined {
+  for (const coin of fee.amount) {
+    if (coin.denom !== "umec") return `its fee is paid in ${coin.denom}, not umec`;
+    if (!/^[0-9]+$/.test(coin.amount) || BigInt(coin.amount) > MAX_SIGNED_FEE_UMEC) return `its fee is ${coin.amount} umec, above the ${MAX_SIGNED_FEE_UMEC.toString(10)} umec Tab sends on`;
+  }
+  return undefined;
+}
+
 const fundsText = (list: readonly { denom: string; amount: string | bigint }[]): string =>
   list.length === 0 ? "none" : list.map((coin) => `${String(coin.amount)} ${coin.denom}`).join(", ");
 
@@ -232,6 +248,8 @@ export function signedExecuteMismatches(reading: SignedTxReading, request: Execu
   const problems: string[] = [];
   if (reading.otherMessages.length > 0) problems.push(`it carries messages Tab did not ask for (${reading.otherMessages.join(", ")})`);
   if (reading.messages.length !== 1) problems.push(`it carries ${reading.messages.length} contract calls, not 1`);
+  const fee = feeProblem(reading.fee);
+  if (fee !== undefined) problems.push(fee);
   if (reading.extensionOptions.length > 0) problems.push(`its body carries extension options (${reading.extensionOptions.join(", ")})`);
   const call = reading.messages[0];
   if (call !== undefined) {
