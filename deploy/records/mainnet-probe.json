@@ -158,7 +158,7 @@
   "updated_at": "2026-12-14T11:33:45.195Z",
   "code_id": "8",
   "artifact_stored": "1cd9535f8f8e9bbf3b92d6f8343623ac486409ef44a4297d6b8553a15dd54fa9",
-  "built_from": "e3cd23f8b4bdfa426306c3affa8cc847a3ff4f48",
+  "built_from": "d513db0248991abab1fefd565fab86690dc7efd0",
   "contract": "me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
   "contract_link": "https://explorer.mec.me/en-US/accountDetails/me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj",
   "deployer_balance_after_umec": "1432786"

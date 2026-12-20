@@ -213,7 +213,7 @@ Before the launch, Tab's probe proved the ME ID read and ME Pass signing on main
 
 | Step | What it shows | Transaction |
 |---|---|---|
-| Store the probe (code 8) | The on-chain code hash equals `tab_probe.wasm` in `deploy/checksums.txt` at its build commit `e3cd23f` (`1cd9535f...`), built reproducibly from this repository | [BDF527BE...5F7C](https://explorer.mec.me/en-US/transactions/BDF527BE951A2006B6CD7BC333EE848C269B10EAA791914213F317A1A3B25F7C) |
+| Store the probe (code 8) | The on-chain code hash equals `tab_probe.wasm` in `deploy/checksums.txt` at its build commit `d513db0` (`1cd9535f...`), built reproducibly from this repository | [BDF527BE...5F7C](https://explorer.mec.me/en-US/transactions/BDF527BE951A2006B6CD7BC333EE848C269B10EAA791914213F317A1A3B25F7C) |
 | Instantiate the probe | The contract at [me1tqwwy...hkcj](https://explorer.mec.me/en-US/accountDetails/me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj) | [BF47E9EB...3F4D](https://explorer.mec.me/en-US/transactions/BF47E9EB6B9ABB7387AFFB558AD8E7EF106ADF46EE0E0736C2907B2B648C3F4D) |
 | `whoami` signed on mainnet | A contract reads the signer's ME ID through the `Did` query inside a transaction; mainnet answers "not found" with the same `did` code 111 as testnet | [1C4CAE1B...1BA9](https://explorer.mec.me/en-US/transactions/1C4CAE1B0762B77A011D342321C3E80C18C27B9B0039A15FB232792FAE6F1BA9) |
 | `whoami` signed inside ME Pass on a phone | ME Pass's `sendAuthSign` returned the signed bytes; Tab checked they were exactly the requested call and broadcast them; the contract found the signer's real ME ID: KYC level 2, region `pak`, tier 2 | [ED445DDD...260A](https://explorer.mec.me/en-US/transactions/ED445DDDD64F92F025467F82D05C513CF1C0715631186E9E0D2DD66B99DB260A) |

@@ -185,13 +185,13 @@ assert_eq!(chain.dids.reads_of(&chain.people.level_two), 1);
 
 ### Deployed on testnet
 
-Code 136 (267,038 bytes, SHA-256 `1cd9535f...4fa9`, the sum `deploy/checksums.txt` lists at its build commit `e3cd23f`, on every host; later shared-crate changes give today's probe other bytes), contract `me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z`, admin the deployer, at 2026-12-13.
+Code 136 (267,038 bytes, SHA-256 `1cd9535f...4fa9`, the sum `deploy/checksums.txt` lists at its build commit `d513db0`, on every host; later shared-crate changes give today's probe other bytes), contract `me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z`, admin the deployer, at 2026-12-13.
 Every hash and figure is in `deploy/records/testnet-probe.json`.
 Code 135 (`me1awf7h3ej4tfuwacta3yl8gduvut7j7kyz05e858mp32kvy7vyyjqfr0746`) was built before builds were host-independent; it stays in the record as superseded.
 
 ### Deployed on mainnet
 
-Code 8 on `me-chain`, stored from the same artifact as testnet code 136 (`1cd9535f...4fa9`, built from `e3cd23f`), contract `me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj`; every transaction is in `deploy/records/mainnet-probe.json`.
+Code 8 on `me-chain`, stored from the same artifact as testnet code 136 (`1cd9535f...4fa9`, built from `d513db0`), contract `me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj`; every transaction is in `deploy/records/mainnet-probe.json`.
 
 - A signed `whoami` from the deployer key, which holds no ME ID, answered "not found" with `did` code 111, the same text as testnet (135,342 gas).
 - Four `whoami` transactions signed in ME Pass on a phone found the signer's ME ID inside the transaction: active, KYC level 2, region `pak`, tier 2, with an EVM-style key (161,603 gas each).

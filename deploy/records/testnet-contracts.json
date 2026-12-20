@@ -999,7 +999,7 @@
     "curation": {
       "artifact": "cw3_fixed_multisig.wasm",
       "sha256": "1d6ca40f2918cb1ee0a1433cb6d1251beb263591353cd4de0f7013bbf8f2d128",
-      "built_from": "9ad3599ce3065a021258691bc5d7d0f083078a9b",
+      "built_from": "6ed75fc9cdecf1a37168925d7b202a5063789c11",
       "bytes": 276068,
       "code_id": 137,
       "data_hash_checked_at": "2026-12-14T13:40:40.457Z"
@@ -1007,7 +1007,7 @@
     "tab-rounds": {
       "artifact": "tab_rounds.wasm",
       "sha256": "a866a256b133867c2058563d7a32ead6f003528d89398f52b42e889bb16bd25d",
-      "built_from": "92e61fff2e6a380296aac7b1cb0ee7d19a324e68",
+      "built_from": "b98ca843230a0ddea4740c22aead37212ff2fa92",
       "bytes": 436571,
       "code_id": 170,
       "data_hash_checked_at": "2026-12-14T16:00:33.864Z"
@@ -1015,7 +1015,7 @@
     "tab-registry": {
       "artifact": "tab_registry.wasm",
       "sha256": "53db594d63f81e98f4af805281b74b60f2c36bf40d8a5de481d8c501ac1d2ed2",
-      "built_from": "6381d519c5ae5ae16acb7640c5592b9ed3d2f2ef",
+      "built_from": "6c36277b3558992a512fa2e4e3d5a4803a945c5d",
       "bytes": 427543,
       "code_id": 162,
       "data_hash_checked_at": "2026-12-14T13:40:43.194Z"
@@ -1023,7 +1023,7 @@
     "tab-bond": {
       "artifact": "tab_bond.wasm",
       "sha256": "378f41d72bc7ea901857a1aecdea7b2e70a9625ca212254c5a90e5f14fa5e461",
-      "built_from": "ddce6cdedf4e9bfa54f15a6f812c4d6ffb66ece4",
+      "built_from": "c187ff38bf2495af880f0b06807f653c411f1fc5",
       "bytes": 304653,
       "code_id": 168,
       "data_hash_checked_at": "2026-12-14T15:11:49.109Z"
@@ -1031,7 +1031,7 @@
     "tab-book": {
       "artifact": "tab_book.wasm",
       "sha256": "964d413c362a9a719afe208ad90a01b1febab7710b955935ca38fa8a83c0cf31",
-      "built_from": "ddce6cdedf4e9bfa54f15a6f812c4d6ffb66ece4",
+      "built_from": "c187ff38bf2495af880f0b06807f653c411f1fc5",
       "bytes": 796204,
       "code_id": 167,
       "data_hash_checked_at": "2026-12-14T15:11:47.672Z"
@@ -1039,7 +1039,7 @@
     "tab-vault": {
       "artifact": "tab_vault.wasm",
       "sha256": "b2b106554983d1d34fdcd6151d427803f8171709e0cc1ef1c68dd5354ad28553",
-      "built_from": "ddce6cdedf4e9bfa54f15a6f812c4d6ffb66ece4",
+      "built_from": "c187ff38bf2495af880f0b06807f653c411f1fc5",
       "bytes": 661370,
       "code_id": 169,
       "data_hash_checked_at": "2026-12-14T15:11:50.553Z"
@@ -2114,7 +2114,7 @@
       "code_id": 139,
       "artifact": "tab_registry.wasm",
       "sha256": "1a5d5fde196ff1f769c3768a529ada90f96846881463bc83e04faebfaf45776d",
-      "built_from": "bdbf655776a3c424e075f91ab4770a9c2c93e0ec",
+      "built_from": "d58ac344ba6e240d2d0a70e9073b90e5a7139a5f",
       "replaced_by_code_id": 142,
       "reason": "Genesis tab_contracts may name predicted instantiate2 addresses (code 139 required existing contracts); stored state unchanged",
       "superseded_at": "2026-12-13T07:01:58.234Z"
@@ -2124,7 +2124,7 @@
       "code_id": 142,
       "artifact": "tab_registry.wasm",
       "sha256": "29c1f6d7df7eee38d8c22d5b4798794a700aac53af19425fe419a756418a02be",
-      "built_from": "8a999641ab5f09de09432540ae2ee2fc078b511a",
+      "built_from": "32dd98953c3a06b035ef498a00b56d002801b03f",
       "replaced_by_code_id": 143,
       "reason": "Final review: the registry refuses a set_prices overlapping a queued one (f67d8ddc); tab-book 0.3.0 blocks counterparty removal while prepaid credit remains, tightens vault proposal and accept, and refuses to migrate from before 0.2.0 (042e5e80)",
       "superseded_at": "2026-12-13T09:12:01.327Z"
@@ -2134,7 +2134,7 @@
       "code_id": 141,
       "artifact": "tab_book.wasm",
       "sha256": "1a9907f726e11449a8a4640e6d275421d6ce7da1c6f7320bf3f3f11e8e340316",
-      "built_from": "a035266c98e45979bc967274999b560c4692742b",
+      "built_from": "8186f989ad4465713eae541acf154b1786c662ea",
       "replaced_by_code_id": 144,
       "reason": "Final review: the registry refuses a set_prices overlapping a queued one (f67d8ddc); tab-book 0.3.0 blocks counterparty removal while prepaid credit remains, tightens vault proposal and accept, and refuses to migrate from before 0.2.0 (042e5e80)",
       "superseded_at": "2026-12-13T09:12:02.645Z"
@@ -2144,7 +2144,7 @@
       "code_id": 144,
       "artifact": "tab_book.wasm",
       "sha256": "042e5e80be0174b4e48490d12b2e9ff75073629422c2d10a940be9ae86b69b78",
-      "built_from": "736bfdccbb69373ce0dc671aade5a1e42a92ccc0",
+      "built_from": "1c7bd011f3622d700b207b9f88193e7e08bd19ba",
       "replaced_by_code_id": 156,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:33.381Z"
@@ -2154,7 +2154,7 @@
       "code_id": 140,
       "artifact": "tab_bond.wasm",
       "sha256": "20c8b6254ac74e8fea7cd11b432a3ef6aba135df348e31de1cc80df56cc64c1f",
-      "built_from": "bdbf655776a3c424e075f91ab4770a9c2c93e0ec",
+      "built_from": "d58ac344ba6e240d2d0a70e9073b90e5a7139a5f",
       "replaced_by_code_id": 158,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:34.875Z"
@@ -2164,7 +2164,7 @@
       "code_id": 138,
       "artifact": "tab_rounds.wasm",
       "sha256": "9ea3a5b2eb6012d05cd21651082282bb8ce0ac7c4f416321dd07c11e0918e906",
-      "built_from": "e5efe86223ca3f451594447d1e9addc8a61b7234",
+      "built_from": "4798a1fb35e5cbe0e08c073ed0dbd8d152800ffb",
       "replaced_by_code_id": 161,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:36.462Z"
@@ -2174,7 +2174,7 @@
       "code_id": 143,
       "artifact": "tab_registry.wasm",
       "sha256": "f67d8ddcb8e3fc3f973a540884c23df000578ab4b088da5b0d0ae04cbc3145b4",
-      "built_from": "10c1c70d0e2fb2962eff45a6266c0cb4de90129a",
+      "built_from": "4d33711d25a1bfd244b2d91b2ea0d73e8d08760d",
       "replaced_by_code_id": 162,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:38.073Z"
@@ -2184,7 +2184,7 @@
       "code_id": 156,
       "artifact": "tab_book.wasm",
       "sha256": "057034f108195e2eacdc8c49cc1d204b584a7e92c09f42458ba1b57242275a8b",
-      "built_from": "8a83676c53581009c2cee6358c43e1a9f4b35a99",
+      "built_from": "2d7f696cfa145f79a0934c205877192758470b53",
       "replaced_by_code_id": 164,
       "reason": "Tab Vault phase two: tab-book 0.5.0 records which vault financed each tab and holds failed vault hooks for retry_vault_hook; tab-bond 0.3.0 keeps a replaced vault's cover until release_vaults and lets curation remove a broken one (vault review fixes R-1 to R-5, T-1, T-2)",
       "superseded_at": "2026-12-14T13:39:04.356Z"
@@ -2194,7 +2194,7 @@
       "code_id": 158,
       "artifact": "tab_bond.wasm",
       "sha256": "d2800e58a78ecbb74289e8a6eb3ec326e42023f1d993c21d34b84caee90f398a",
-      "built_from": "6381d519c5ae5ae16acb7640c5592b9ed3d2f2ef",
+      "built_from": "6c36277b3558992a512fa2e4e3d5a4803a945c5d",
       "replaced_by_code_id": 165,
       "reason": "Tab Vault phase two: tab-book 0.5.0 records which vault financed each tab and holds failed vault hooks for retry_vault_hook; tab-bond 0.3.0 keeps a replaced vault's cover until release_vaults and lets curation remove a broken one (vault review fixes R-1 to R-5, T-1, T-2)",
       "superseded_at": "2026-12-14T13:39:05.655Z"
@@ -2204,7 +2204,7 @@
       "code_id": 164,
       "artifact": "tab_book.wasm",
       "sha256": "a37a2b50008f5e378058447d2c2e08f903bae491743bced44f18f57c7131925e",
-      "built_from": "ca9a914fe134295585118778710f253c1d2f99ed",
+      "built_from": "4f5c7fddc96b0bc22e3b1ab43d9e6f02bde3d7ae",
       "replaced_by_code_id": 167,
       "reason": "Hardening before mainnet: tab-book per-counterparty growth capped at its own Bond, min_bond, tab_history_recorded and settle_own (964d413c); tab-bond notice check (378f41d7); tab-vault U-1 fix (b2b10655). Same versions, layout-compatible.",
       "superseded_at": "2026-12-14T15:11:47.672Z"
@@ -2214,7 +2214,7 @@
       "code_id": 165,
       "artifact": "tab_bond.wasm",
       "sha256": "4c138c09bd7507473a763b28d4cb85b69a87b612906ab5bad3f2a62c0e6d9430",
-      "built_from": "4e8c2d261d33b41b8d6801e0bb63417313413b7e",
+      "built_from": "2a002f22c1808d42ad767859e4eaa6e54f42ac12",
       "replaced_by_code_id": 168,
       "reason": "Hardening before mainnet: tab-book per-counterparty growth capped at its own Bond, min_bond, tab_history_recorded and settle_own (964d413c); tab-bond notice check (378f41d7); tab-vault U-1 fix (b2b10655). Same versions, layout-compatible.",
       "superseded_at": "2026-12-14T15:11:49.109Z"
@@ -2224,7 +2224,7 @@
       "code_id": 166,
       "artifact": "tab_vault.wasm",
       "sha256": "9b013b2b4ccd9cb5c2d4fffdd688c95e77f6cb3be3dd8bf16e9266d87558a52d",
-      "built_from": "4e8c2d261d33b41b8d6801e0bb63417313413b7e",
+      "built_from": "2a002f22c1808d42ad767859e4eaa6e54f42ac12",
       "replaced_by_code_id": 169,
       "reason": "Hardening before mainnet: tab-book per-counterparty growth capped at its own Bond, min_bond, tab_history_recorded and settle_own (964d413c); tab-bond notice check (378f41d7); tab-vault U-1 fix (b2b10655). Same versions, layout-compatible.",
       "superseded_at": "2026-12-14T15:11:50.553Z"
@@ -2234,7 +2234,7 @@
       "code_id": 161,
       "artifact": "tab_rounds.wasm",
       "sha256": "130eff72b4da4de5a437efcd5c9c62b73e725c401366d7f62100f9e18cf56e06",
-      "built_from": "6381d519c5ae5ae16acb7640c5592b9ed3d2f2ef",
+      "built_from": "6c36277b3558992a512fa2e4e3d5a4803a945c5d",
       "replaced_by_code_id": 170,
       "reason": "tab-rounds 0.3.0: Merkle mode (seal_tree, claim with proofs, ME ID read again at claim) and one payment per address per round (a866a256)",
       "superseded_at": "2026-12-14T16:00:33.864Z"

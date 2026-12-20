@@ -130,7 +130,7 @@ Escalation and curation rulings also ran on testnet once each way (refund and re
 - A contract query: `GET <REST>/cosmwasm/wasm/v1/contract/<address>/smart/<base64 of the query JSON>`, for example `{"config":{}}` on any Tab contract.
   On the testnet probe, base64 of `{"whois":{"address":"me1..."}}` returns the parsed ME ID and tier exactly as a contract sees it.
   The mainnet probe `me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj` answers the same query.
-- A code hash: `GET <REST>/cosmwasm/wasm/v1/code/<code id>` and compare `data_hash` (upper case) with `deploy/checksums.txt` (lower case) at the commit the record names as `built_from` (`git show <built_from>:deploy/checksums.txt`); the probe's code 136 matches `tab_probe.wasm` at `e3cd23f`, and the registry's current code 162 matches today's `tab_registry.wasm`.
+- A code hash: `GET <REST>/cosmwasm/wasm/v1/code/<code id>` and compare `data_hash` (upper case) with `deploy/checksums.txt` (lower case) at the commit the record names as `built_from` (`git show <built_from>:deploy/checksums.txt`); the probe's code 136 matches `tab_probe.wasm` at `d513db0`, and the registry's current code 162 matches today's `tab_registry.wasm`.
 - A contract's history: `GET <REST>/cosmwasm/wasm/v1/contract/<address>/history` shows the registry's init at code 139 and its migrations, each made by the registry itself.
 - Owner-a's credit limit: query tab-book with `{"credit_limit":{"did":"2612138641529","denom":"umec"}}`; it read 0.1425 MEC before the growth run and 0.4125 MEC after.
 - An ME ID: `GET <REST>/metaearth/did/did?address=<address>`.
