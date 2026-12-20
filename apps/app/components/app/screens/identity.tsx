@@ -16,6 +16,8 @@ import { cn } from "../../ui/cn";
 import { useApp, type Loadable, type OwnerRecord } from "../app-state";
 import { ActionButton, Address, FactRow, Field, Loading, NotDeployed, Notice, Panel, ReadError, ScreenHeader, StateBadge } from "../kit";
 import { useNetworkChoice } from "../../shell/network-switch";
+import { ExampleBanner, useExampleAccount } from "../example-owner";
+import { exampleGate } from "../owner-gate";
 import { DelegationPanel } from "./delegation";
 
 export interface IdentityViewProps {
@@ -40,6 +42,8 @@ export interface IdentityViewProps {
    * card, and offers nothing ME Pass could not sign.
    */
   readonly mepassMainnet?: MePassMainnet | undefined;
+  /** The example account, shown with no wallet connected: looked at, not acted for. */
+  readonly example?: boolean | undefined;
 }
 
 export interface MePassMainnet {
@@ -147,7 +151,7 @@ export function IdentityView(props: IdentityViewProps) {
   const guardianError = props.guardian.trim() !== "" && !isMeAddress(props.guardian.trim()) ? "That is not a valid me1 address." : undefined;
   return (
     <section className="flex flex-col gap-6">
-      <ScreenHeader eyebrow={props.networkName} title="Your ME ID">
+      <ScreenHeader eyebrow={props.networkName} title={props.example === true ? "ME ID" : "Your ME ID"}>
         Tab reads your ME ID directly from ME Network, so credit, caps and delinquency follow you as a verified person rather than a key.
       </ScreenHeader>
       {address === undefined ? (
@@ -198,7 +202,7 @@ export function IdentityView(props: IdentityViewProps) {
                   </dl>
                   <Button asChild variant="customTallPrimary" size="lg" className="w-full sm:w-auto">
                     <a href="/home" className="no-underline">
-                      Go to your home
+                      {props.example === true ? "See its credit and tabs" : "Go to your home"}
                     </a>
                   </Button>
                 </Panel>
@@ -245,10 +249,42 @@ export function IdentityView(props: IdentityViewProps) {
 export function IdentityScreen() {
   const app = useApp();
   const { pending: switching, choose } = useNetworkChoice(app.network);
+  const connected = app.wallet.status === "connected" && app.wallet.address !== undefined;
+  const bookDeployed = app.contracts["tab-book"] !== undefined;
+  const account = useExampleAccount(!connected && app.walletSettled && bookDeployed);
+  // As on the other screens: the example once it is read, "no wallet" when it cannot be.
+  const gate = connected || !bookDeployed ? undefined : exampleGate(app, account, app.contracts["tab-book"] ?? "");
   const viaMePass = app.wallet.status === "connected" && app.wallet.signer?.kind === "mepass" && app.network === "testnet";
   const [guardian, setGuardian] = useState("");
   const [guardDid, setGuardDid] = useState("");
   const book = app.contracts["tab-book"];
+  if (gate?.kind === "loading") {
+    return (
+      <section className="flex flex-col gap-6">
+        <ScreenHeader eyebrow={app.networkName} title="ME ID" />
+        <Loading what="a live example" />
+      </section>
+    );
+  }
+  if (gate?.kind === "ready") {
+    return (
+      <div className="flex flex-col gap-6">
+        <ExampleBanner />
+        <IdentityView
+          example
+          networkName={app.networkName}
+          address={account.address}
+          identity={account.identity}
+          owner={account.owner}
+          bookDeployed
+          guardian=""
+          onGuardian={() => undefined}
+          onRegister={() => undefined}
+          onRetry={() => undefined}
+        />
+      </div>
+    );
+  }
   return (
     <IdentityView
       networkName={app.networkName}

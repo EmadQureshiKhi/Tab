@@ -31,6 +31,8 @@ export interface SignSheetProps {
   readonly error: SignerError | undefined;
   readonly walletName: SignerKind | undefined;
   readonly walletConnected: boolean;
+  /** No wallet: the sheet shows what the example account would sign, and cannot be signed. */
+  readonly preview?: boolean;
   readonly explorerUrl: string;
   readonly networkName: string;
   /** Where "first payment" came from: the indexer, or the node with the reason. */
@@ -111,6 +113,11 @@ export function SignSheetBody(props: Omit<SignSheetProps, "open" | "onClose"> & 
   const hash = status?.hash ?? error?.txHash;
   return (
     <div className="flex min-w-0 flex-col gap-4 [overflow-wrap:anywhere]">
+      {props.preview === true ? (
+        <p className="rounded-md border border-accent/50 px-3 py-2 text-sm text-muted-foreground" data-testid="sheet-preview">
+          Preview: this is what the example account would read before signing. &quot;You&quot; is that account, and nothing can be sent from here.
+        </p>
+      ) : null}
       <p className={cn("text-base leading-relaxed", model.status === "cannot_explain" ? "font-semibold text-status-danger" : "text-foreground")} data-testid="sheet-sentence">
         {model.sentence}
       </p>

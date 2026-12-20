@@ -118,8 +118,15 @@ export async function loadOwnerHome(query: Query, book: string, did: string, den
   return ok({ credit, tabs: tabs.value, agents: agents.value, delinquent, due: dueNow });
 }
 
+/**
+ * Whether a tab still holds anything to pay. Deliveries past the last
+ * settlement are not enough: one that was refunded or prepaid waits there
+ * owing nothing until the next settlement passes over it.
+ */
+export const tabOwes = (tab: Pick<Book.TabInfo, "open" | "delinquent_seq">): boolean => BigInt(tab.open) > 0n || (tab.delinquent_seq ?? null) !== null;
+
 /** The tabs that still hold anything to pay. */
-export const openTabsOf = (tabs: readonly Book.TabInfo[]): Book.TabInfo[] => tabs.filter((tab) => tab.last_seq > tab.settled_seq);
+export const openTabsOf = (tabs: readonly Book.TabInfo[]): Book.TabInfo[] => tabs.filter(tabOwes);
 
 /** One delivery, said plainly. */
 export function deliveryWords(delivery: Book.Delivery, serviceId: string, denom: string, agentLabel: string | undefined, amountText: (base: string, denom: string) => string): string {
@@ -228,4 +235,9 @@ export function foldSettled(deliveries: readonly Book.Delivery[]): { shown: Book
 export function foldResolved(disputes: readonly Book.DisputeInfo[]): { shown: Book.DisputeInfo[]; folded: Book.DisputeInfo[] } {
   const newest = [...disputes].sort((a, b) => b.opened_at - a.opened_at);
   return foldFinished(newest, (dispute) => !disputeActive(dispute));
+}
+
+/** The settle page for one tab. `did` names whose tab it is when it is not the connected owner's. */
+export function settleHref(tab: { readonly service_id: string; readonly denom: string }, did?: string): string {
+  return `/settle?service=${encodeURIComponent(tab.service_id)}&denom=${encodeURIComponent(tab.denom)}${did === undefined ? "" : `&did=${encodeURIComponent(did)}`}`;
 }

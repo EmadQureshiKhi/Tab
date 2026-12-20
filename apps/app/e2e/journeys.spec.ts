@@ -318,3 +318,66 @@ test("vault (phase two): a curated service's owner reads a person's tab and take
   expect(requests[0]?.msg).toEqual({ advance: { service_id: "tab.demo.a", did: DID, denom: "umec", through_seq: 4 } });
   expect(requests[1]?.msg).toEqual({ pay_service: { service_id: "tab.demo.a" } });
 });
+
+/* ---------------------------------------------------------------- looking without a wallet */
+
+test("no wallet: Home, Charges, Agents and Identity show the live example, and a button opens a sheet nobody can sign", async ({ page }) => {
+  await installWorld(page, { noWallet: true });
+  await page.goto("/home", READY);
+  const banner = page.getByTestId("example-banner");
+  await expect(banner).toContainText("Live example: the owner in Tab's Testnet run");
+  await expect(page.getByTestId("wallet-chip")).toHaveText("CONNECT");
+  await expect(page.getByRole("heading", { name: "Open tabs" })).toBeVisible();
+  await expect(page.getByText("Verified human, KYC level 2, region Kenya (ken).")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add an agent" })).toHaveCount(0);
+  await page.getByTestId("settle-all").click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByTestId("sheet-preview")).toBeVisible();
+  await expect(sheet.getByTestId("sheet-sentence")).toBeVisible();
+  await expect(sheet.getByTestId("sheet-sign")).toBeDisabled();
+  await expect(sheet).toContainText("Connect a wallet to sign.");
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await expect(sheet).toBeHidden();
+
+  await page.getByRole("link", { name: "Settle", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Where the money goes" })).toBeVisible();
+
+  await page.goto("/charges", READY);
+  await expect(banner).toBeVisible();
+  await expect(page.getByTestId("delivery-row").first()).toBeVisible();
+
+  await page.goto("/agents", READY);
+  await expect(banner).toBeVisible();
+  await page.getByRole("link", { name: /research-bot/ }).click();
+  await expect(page.getByRole("heading", { name: "Spent against its caps" })).toBeVisible();
+  await expect(banner).toBeVisible();
+
+  await page.goto("/identity", READY);
+  await expect(banner).toBeVisible();
+  await expect(page.getByTestId("identity-card")).toContainText("Verified human, KYC level 2");
+  await expect(page.getByTestId("register-owner")).toHaveCount(0);
+});
+
+test("connecting a wallet replaces the example with the person's own account", async ({ page }) => {
+  await installWorld(page);
+  await page.goto("/home", READY);
+  await expect(page.getByTestId("example-banner")).toBeVisible();
+  await connect(page);
+  await page.goto("/home", READY);
+  await expect(page.getByRole("heading", { name: "Open tabs" })).toBeVisible();
+  await expect(page.getByTestId("example-banner")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Add an agent" })).toBeVisible();
+});
+
+test("a refunded charge: the agent page says it still counts, and one signature raises the cap by exactly that", async ({ page }) => {
+  await installWorld(page, { refunded: true });
+  const key = await agentKey();
+  await connect(page);
+  await page.goto(`/agents/${key.address}`, READY);
+  await expect(page.getByTestId("refund-note")).toContainText("0.003 MEC of this was refunded");
+  await page.getByTestId("restore-cap").click();
+  await signSheet(page);
+  const [request] = (await walletRequests(page)).slice(-1);
+  expect(request?.contractAddress).toBe(BOOK);
+  expect(request?.msg).toEqual({ update_agent: { agent: key.address, caps: [{ denom: "umec", max_spend: "50300000" }] } });
+});

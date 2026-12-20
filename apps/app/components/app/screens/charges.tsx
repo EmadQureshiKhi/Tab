@@ -11,7 +11,7 @@ import type { TabBookContractTypes as Book } from "@tabai/chain";
 import { sha256Hex } from "@tabai/explain";
 import { ok, type Result } from "@tabai/shared";
 
-import { deliveryStanding, deliveryWords, disputeActive, disputeEligibility, disputeEscrow, foldResolved, foldSettled, listAgents, listTabs, loadDeliveries, type DeliveryStanding, type Query } from "../../../src/screens/owner";
+import { deliveryStanding, deliveryWords, disputeActive, disputeEligibility, disputeEscrow, foldResolved, foldSettled, listAgents, listTabs, loadDeliveries, settleHref, tabOwes, type DeliveryStanding, type Query } from "../../../src/screens/owner";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { useApp, type Loadable } from "../app-state";
@@ -61,6 +61,8 @@ function resolvedWords(dispute: Book.DisputeInfo): string {
 
 export interface ChargesViewProps {
   readonly networkName: string;
+  /** The example account's ME ID, when no wallet is connected: its settle links must name it. */
+  readonly exampleDid?: string | undefined;
   readonly data: Loadable<ChargesData>;
   readonly nowSeconds: number | undefined;
   readonly disputing: string | undefined;
@@ -140,9 +142,9 @@ export function ChargesView(props: ChargesViewProps) {
                     <span className="text-muted-foreground">
                       Open <Amount base={tab.open} denom={tab.denom} strong />
                     </span>
-                    {tab.last_seq > tab.settled_seq ? (
+                    {tabOwes(tab) ? (
                       <Button asChild variant="outline" size="sm">
-                        <a className="no-underline" href={`/settle?service=${encodeURIComponent(tab.service_id)}&denom=${tab.denom}`}>
+                        <a className="no-underline" href={settleHref(tab, props.exampleDid)}>
                           Settle
                         </a>
                       </Button>
@@ -246,10 +248,10 @@ export async function loadCharges(query: Query, book: string, did: string): Prom
 
 export function ChargesScreen() {
   const query = useQuery();
-  return <OwnerGate title="Charges">{(gate) => <ChargesLoaded did={gate.did} book={gate.book} query={query} />}</OwnerGate>;
+  return <OwnerGate title="Charges" example>{(gate) => <ChargesLoaded did={gate.did} book={gate.book} query={query} example={gate.example !== undefined} />}</OwnerGate>;
 }
 
-function ChargesLoaded({ did, book, query }: { did: string; book: string; query: Query }) {
+function ChargesLoaded({ did, book, query, example }: { did: string; book: string; query: Query; example: boolean }) {
   const app = useApp();
   const [data, reload] = useRead(true, () => loadCharges(query, book, did), [did, book]);
   const [disputing, setDisputing] = useState<string | undefined>(undefined);
@@ -257,6 +259,7 @@ function ChargesLoaded({ did, book, query }: { did: string; book: string; query:
   return (
     <ChargesView
       networkName={app.networkName}
+      exampleDid={example ? did : undefined}
       data={data}
       nowSeconds={app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000)}
       disputing={disputing}

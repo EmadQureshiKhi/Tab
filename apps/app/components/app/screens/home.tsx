@@ -9,12 +9,13 @@
 import type { MeIdLookup } from "@tabai/chain";
 
 import { identityCard } from "../../../src/identity";
-import { loadOwnerHome, openTabsOf, settleAllPlan, type DelinquentFix, type OwnerHome, type SettleAllPlan } from "../../../src/screens/owner";
+import { loadOwnerHome, openTabsOf, settleAllPlan, settleHref, type DelinquentFix, type OwnerHome, type SettleAllPlan } from "../../../src/screens/owner";
 import { CreditGauge } from "../../custom-ui/credit-gauge";
 import { assetUnitFor } from "../../custom-ui/format";
 import { Button } from "../../ui/button";
 import { useApp, type Loadable } from "../app-state";
 import { ActionButton, Address, Amount, amountText, EmptyLine, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge } from "../kit";
+import type { ExampleAccount } from "../example-owner";
 import { OwnerGate, useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
 
@@ -25,6 +26,8 @@ export interface HomeViewProps {
   readonly home: Loadable<OwnerHome>;
   /** The owner's ME ID, which the batch names. */
   readonly did?: string | undefined;
+  /** The example account, shown with no wallet: its settle links name its ME ID, and it adds no agents. */
+  readonly example?: boolean | undefined;
   readonly nowSeconds: number | undefined;
   readonly onFix: (fix: DelinquentFix) => void;
   readonly onSettleAll: (plan: SettleAllPlan) => void;
@@ -41,11 +44,13 @@ export function HomeView(props: HomeViewProps) {
         eyebrow={props.networkName}
         title="Home"
         actions={
-          <Button asChild variant="customTallPrimary" size="sm">
-            <a href="/agents/new" className="no-underline">
-              Add an agent
-            </a>
-          </Button>
+          props.example === true ? undefined : (
+            <Button asChild variant="customTallPrimary" size="sm">
+              <a href="/agents/new" className="no-underline">
+                Add an agent
+              </a>
+            </Button>
+          )
         }
       >
         {card === undefined ? "Your credit, your tabs and your agents." : card.headline}
@@ -128,14 +133,14 @@ export function HomeView(props: HomeViewProps) {
                     <div className="flex min-w-0 flex-col gap-0.5">
                       <p className="font-mono text-sm font-medium text-foreground">{tab.service_id}</p>
                       <p className="text-xs text-muted-foreground">
-                        Deliveries {tab.settled_seq + 1} to {tab.last_seq} unpaid
+                        {tab.last_seq === tab.settled_seq + 1 ? `Delivery ${tab.last_seq}` : `Deliveries ${tab.settled_seq + 1} to ${tab.last_seq}`} unpaid
                         {tab.delinquent_seq === null || tab.delinquent_seq === undefined ? "" : ", overdue"}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
                       <Amount base={tab.open} denom={tab.denom} strong />
                       <Button asChild variant="outline" size="sm">
-                        <a className="no-underline" href={`/settle?service=${encodeURIComponent(tab.service_id)}&denom=${tab.denom}`}>
+                        <a className="no-underline" href={settleHref(tab, props.example === true ? props.did : undefined)}>
                           Settle
                         </a>
                       </Button>
@@ -184,20 +189,21 @@ export function HomeScreen() {
   const query = useQuery();
   const denoms = app.endpoints.network.assets.map((asset) => asset.denom);
   return (
-    <OwnerGate title="Home">
-      {(gate) => <HomeLoaded did={gate.did} book={gate.book} frozen={gate.frozen} denoms={denoms} query={query} />}
+    <OwnerGate title="Home" example>
+      {(gate) => <HomeLoaded did={gate.did} book={gate.book} frozen={gate.frozen} denoms={denoms} query={query} {...(gate.example === undefined ? {} : { example: gate.example })} />}
     </OwnerGate>
   );
 }
 
-function HomeLoaded({ did, book, frozen, denoms, query }: { did: string; book: string; frozen: boolean; denoms: string[]; query: ReturnType<typeof useQuery> }) {
+function HomeLoaded({ did, book, frozen, denoms, query, example }: { did: string; book: string; frozen: boolean; denoms: string[]; query: ReturnType<typeof useQuery>; example?: ExampleAccount }) {
   const app = useApp();
   const [home, reload] = useRead(true, () => loadOwnerHome(query, book, did, denoms), [did, book, denoms.join(",")]);
   const nowSeconds = app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000);
   return (
     <HomeView
       networkName={app.networkName}
-      identity={app.identity}
+      identity={example === undefined ? app.identity : example.identity}
+      example={example !== undefined}
       frozen={frozen}
       did={did}
       home={home}
