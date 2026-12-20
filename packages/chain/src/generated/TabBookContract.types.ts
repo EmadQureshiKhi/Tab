@@ -8,11 +8,13 @@ export type Uint128 = string;
 export interface InstantiateMsg {
   bond: string;
   claim_max_age_secs: number;
+  cover_share_bps: number;
   credit: DenomCredit[];
   curation: string;
   dispute_cap_bps: number;
   escalation_window_secs: number;
   growth_factor_bps: number;
+  lost_dispute_cooldown_secs: number;
   max_open_disputes: number;
   min_dispute_window_secs: number;
   min_settlement_window_secs: number;
@@ -139,12 +141,6 @@ export type ExecuteMsg = {
     did: string;
   };
 } | {
-  return_credit: {
-    denom: string;
-    did: string;
-    service_id: string;
-  };
-} | {
   open_dispute: {
     denom: string;
     did: string;
@@ -205,9 +201,19 @@ export type ExecuteMsg = {
 } | {
   cancel_vault: {};
 } | {
+  fund_cover: {};
+} | {
+  claim_cover: {
+    denom: string;
+    did: string;
+    service_id: string;
+  };
+} | {
   retry_vault_hook: {
     id: number;
   };
+} | {
+  set_terms: InstantiateMsg;
 };
 export type Binary = string;
 export type HexBinary = string;
@@ -335,6 +341,10 @@ export type QueryMsg = {
     limit?: number | null;
     start_after?: number | null;
   };
+} | {
+  cover_pool: {
+    denom: string;
+  };
 };
 export interface TabKey {
   denom: string;
@@ -345,7 +355,11 @@ export interface DisputeKey {
   seq: number;
   service_id: string;
 }
-export interface MigrateMsg {}
+export interface MigrateMsg {
+  cover_share_bps?: number | null;
+  lost_dispute_cooldown_secs?: number | null;
+  treasury?: string | null;
+}
 export type Addr = string;
 export interface AgentResponse {
   agent: AgentInfo;
@@ -384,11 +398,13 @@ export interface AuthorisationInfo {
 export interface ConfigResponse {
   bond: Addr;
   claim_max_age_secs: number;
+  cover_share_bps: number;
   credit: DenomCredit[];
   curation: Addr;
   dispute_cap_bps: number;
   escalation_window_secs: number;
   growth_factor_bps: number;
+  lost_dispute_cooldown_secs: number;
   max_open_disputes: number;
   min_dispute_window_secs: number;
   min_settlement_window_secs: number;
@@ -405,6 +421,10 @@ export interface PendingVault {
   eta: number;
   proposed_by: Addr;
   vault: Addr;
+}
+export interface CoverPoolResponse {
+  amount: Uint128;
+  denom: string;
 }
 export type Tier = "refused" | "verified" | "credit";
 export interface CreditLimitResponse {
@@ -431,7 +451,7 @@ export interface DelegateInfo {
   expiry: number;
   pubkey: Binary;
 }
-export type DeliveryState = "open" | "disputed" | "contested" | "escalated" | "refunded" | "upheld";
+export type DeliveryState = "open" | "disputed" | "contested" | "escalated" | "refunded" | "upheld" | "split";
 export interface DeliveriesResponse {
   deliveries: Delivery[];
 }
@@ -454,7 +474,7 @@ export interface Delivery {
   units: number;
 }
 export type DisputeResolver = "service" | "curation" | "deadline";
-export type DisputeStatus = "open" | "contested" | "escalated" | "refunded" | "upheld";
+export type DisputeStatus = "open" | "contested" | "escalated" | "refunded" | "upheld" | "split";
 export interface DisputeResponse {
   dispute: DisputeInfo;
 }
@@ -530,6 +550,7 @@ export interface Owner {
   frozen: boolean;
   frozen_at?: number | null;
   guardian?: Addr | null;
+  lost_dispute_at?: number | null;
   main: Addr;
   registered_at: number;
 }
@@ -537,12 +558,14 @@ export interface ServiceStatsResponse {
   lost_disputes: number;
   open_disputes: number;
   service_id: string;
+  split_disputes: number;
   upheld_disputes: number;
 }
 export interface TabResponse {
   tab: TabInfo;
 }
 export interface TabInfo {
+  covered: Uint128;
   delinquent_seq?: number | null;
   denom: string;
   did: string;

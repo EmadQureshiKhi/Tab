@@ -533,7 +533,7 @@ pub fn execute(
         ExecuteMsg::AcceptVault {} => vault::accept_vault(deps, env, info),
         ExecuteMsg::CancelVault {} => vault::cancel_vault(deps, info),
         ExecuteMsg::RetryVaultHook { id } => vault::retry_hook(deps, info, id),
-        ExecuteMsg::SetTerms { terms } => terms::set_terms(deps, env, info, terms),
+        ExecuteMsg::SetTerms(terms) => terms::set_terms(deps, env, info, *terms),
         ExecuteMsg::FundCover {} => cover::fund_cover(deps, info),
         ExecuteMsg::ClaimCover {
             did,

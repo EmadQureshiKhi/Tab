@@ -75,7 +75,7 @@ export const TAB_EVENTS = {
     emittedBy: ["tab-bond", "tab-book"],
     attributes: ["vault"],
   },
-  /** The registry's curation proposed the vault address; anyone may accept it from `accept_after` (tab-bond: proposal plus twice the notice plus one second; tab-book: proposal plus the registry's timelock). */
+  /** The registry's curation proposed the vault address; anyone may accept it from `accept_after`: the proposal plus the longer of twice the bond's notice plus one second and the registry's migrate delay (tab-book: or the registry's timelock, if longer still). */
   vault_proposed: {
     emittedBy: ["tab-bond", "tab-book"],
     attributes: ["vault", "proposed_by", "accept_after"],
@@ -165,7 +165,7 @@ export const TAB_EVENTS = {
     emittedBy: ["tab-book"],
     attributes: ["index", "code", "reason", "agent", "service_id"],
   },
-  /** A tab was paid through a sequence number. */
+  /** A tab was paid through a sequence number. On a covered tab the cover pool is paid back first (`tab_cover_refilled` follows), so `due` is `to_service + fee + to_vault` plus that part. */
   settled: {
     emittedBy: ["tab-book"],
     attributes: ["did", "service_id", "denom", "from_seq", "through_seq", "due", "to_service", "fee", "to_vault", "to_prepaid", "on_time", "payer"],
@@ -195,7 +195,7 @@ export const TAB_EVENTS = {
     emittedBy: ["tab-book"],
     attributes: ["did", "denom", "tier", "limit"],
   },
-  /** A service paid a tab's prepaid credit back to the person; the tab's credit is now zero. */
+  /** A service paid a tab's prepaid credit back to the person; the tab's credit is now zero. Not emitted since tab-book 0.6.0, which keeps no prepaid credit. */
   credit_returned: {
     emittedBy: ["tab-book"],
     attributes: ["did", "service_id", "denom", "amount", "to", "by"],
@@ -230,15 +230,30 @@ export const TAB_EVENTS = {
     emittedBy: ["tab-book"],
     attributes: ["id", "vault", "amount"],
   },
-  /** An owner flagged a delivery and escrowed the part not paid from prepaid credit (its credit part is on the dispute record; a delivery's `from_prepaid` gives it too). */
+  /** Someone added to the cover pool of a denom with `fund_cover`. The pool's share of each protocol fee (`cover_share_bps` of it, rounded down, in a denom with credit terms) has no event of its own; the book's `cover_pool` query reads the pool. */
+  cover_funded: {
+    emittedBy: ["tab-book"],
+    attributes: ["denom", "amount", "by", "pool"],
+  },
+  /** The cover pool paid a service for a delinquent tab (`claim_cover`); the person still owes it. */
+  cover_paid: {
+    emittedBy: ["tab-book"],
+    attributes: ["did", "service_id", "denom", "amount", "to", "covered", "pool", "by"],
+  },
+  /** A settlement of a covered tab paid the cover pool back first, right after its `tab_settled`. */
+  cover_refilled: {
+    emittedBy: ["tab-book"],
+    attributes: ["did", "service_id", "denom", "amount", "covered", "pool"],
+  },
+  /** An owner flagged a delivery and escrowed its amount (from tab-book 0.4.0 to 0.5.0, the part not paid from prepaid credit). */
   dispute_opened: {
     emittedBy: ["tab-book"],
     attributes: ["did", "service_id", "denom", "seq", "amount", "reason_hash", "deadline"],
   },
-  /** The service accepted a dispute; the escrow went back to the owner, and the delivery's credit part (its `from_prepaid`) back to the tab's credit. */
+  /** The service accepted a dispute; the escrow went back to the owner. */
   dispute_accepted: {
     emittedBy: ["tab-book"],
-    attributes: ["did", "service_id", "denom", "seq", "amount"],
+    attributes: ["did", "service_id", "denom", "seq", "amount", "refunded"],
   },
   /** The service contested a dispute. */
   dispute_contested: {
@@ -250,15 +265,20 @@ export const TAB_EVENTS = {
     emittedBy: ["tab-book"],
     attributes: ["did", "service_id", "denom", "seq", "deadline"],
   },
-  /** Curation ruled on an escalated dispute; a refund also returns the delivery's credit part (its `from_prepaid`) to the tab's credit. */
+  /** Curation ruled on an escalated dispute. */
   dispute_ruled: {
     emittedBy: ["tab-book"],
-    attributes: ["did", "service_id", "denom", "seq", "for_owner", "amount", "to"],
+    attributes: ["did", "service_id", "denom", "seq", "for_owner", "amount", "to", "refunded"],
   },
-  /** A dispute deadline passed and its default outcome applied; a refund also returns the delivery's credit part (its `from_prepaid`) to the tab's credit. */
+  /** A dispute deadline passed and its default outcome applied. */
   dispute_expired: {
     emittedBy: ["tab-book"],
-    attributes: ["did", "service_id", "denom", "seq", "outcome", "amount", "to"],
+    attributes: ["did", "service_id", "denom", "seq", "outcome", "amount", "to", "refunded"],
+  },
+  /** The book's terms were set: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values. */
+  book_terms_set: {
+    emittedBy: ["tab-book"],
+    attributes: ["source"],
   },
   /** A payout round was created and funded. */
   round_created: {

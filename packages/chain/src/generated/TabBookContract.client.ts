@@ -6,7 +6,7 @@
 
 import type { ICosmWasmClient, ISigningCosmWasmClient } from "../contract-client.js";
 import type { Coin, StdFee } from "../contract-client.js";
-import type { Uint128, InstantiateMsg, DenomCredit, CreditTerms, ExecuteMsg, Binary, HexBinary, AgentCap, DeliveryItem, SettleItem, QueryMsg, TabKey, DisputeKey, MigrateMsg, Addr, AgentResponse, AgentInfo, AgentCapInfo, AgentsResponse, AuthorisationsResponse, AuthorisationInfo, ConfigResponse, PendingVault, Tier, CreditLimitResponse, LimitCache, DelegatesResponse, DelegateInfo, DeliveryState, DeliveriesResponse, Delivery, DisputeResolver, DisputeStatus, DisputeResponse, DisputeInfo, DisputesResponse, DueResponse, HeadroomResponse, HistoryResponse, HistoryEntry, SettlementRecord, NonceResponse, OwnerResponse, Owner, ServiceStatsResponse, TabResponse, TabInfo, TabsResponse, VaultHookSource, VaultHooksResponse, VaultHookInfo } from "./TabBookContract.types.js";
+import type { Uint128, InstantiateMsg, DenomCredit, CreditTerms, ExecuteMsg, Binary, HexBinary, AgentCap, DeliveryItem, SettleItem, QueryMsg, TabKey, DisputeKey, MigrateMsg, Addr, AgentResponse, AgentInfo, AgentCapInfo, AgentsResponse, AuthorisationsResponse, AuthorisationInfo, ConfigResponse, PendingVault, CoverPoolResponse, Tier, CreditLimitResponse, LimitCache, DelegatesResponse, DelegateInfo, DeliveryState, DeliveriesResponse, Delivery, DisputeResolver, DisputeStatus, DisputeResponse, DisputeInfo, DisputesResponse, DueResponse, HeadroomResponse, HistoryResponse, HistoryEntry, SettlementRecord, NonceResponse, OwnerResponse, Owner, ServiceStatsResponse, TabResponse, TabInfo, TabsResponse, VaultHookSource, VaultHooksResponse, VaultHookInfo } from "./TabBookContract.types.js";
 export interface TabBookContractReadOnlyInterface {
   contractAddress: string;
   config: () => Promise<ConfigResponse>;
@@ -154,6 +154,11 @@ export interface TabBookContractReadOnlyInterface {
     limit?: number;
     startAfter?: number;
   }) => Promise<VaultHooksResponse>;
+  coverPool: ({
+    denom
+  }: {
+    denom: string;
+  }) => Promise<CoverPoolResponse>;
 }
 export class TabBookContractQueryClient implements TabBookContractReadOnlyInterface {
   client: ICosmWasmClient;
@@ -180,6 +185,7 @@ export class TabBookContractQueryClient implements TabBookContractReadOnlyInterf
     this.dispute = this.dispute.bind(this);
     this.serviceStats = this.serviceStats.bind(this);
     this.vaultHooks = this.vaultHooks.bind(this);
+    this.coverPool = this.coverPool.bind(this);
   }
   config = async (): Promise<ConfigResponse> => {
     return this.client.queryContractSmart(this.contractAddress, {
@@ -465,6 +471,17 @@ export class TabBookContractQueryClient implements TabBookContractReadOnlyInterf
       }
     });
   };
+  coverPool = async ({
+    denom
+  }: {
+    denom: string;
+  }): Promise<CoverPoolResponse> => {
+    return this.client.queryContractSmart(this.contractAddress, {
+      cover_pool: {
+        denom
+      }
+    });
+  };
 }
 export interface TabBookContractInterface extends TabBookContractReadOnlyInterface {
   contractAddress: string;
@@ -619,15 +636,6 @@ export interface TabBookContractInterface extends TabBookContractReadOnlyInterfa
     denom: string;
     did: string;
   }, fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
-  returnCredit: ({
-    denom,
-    did,
-    serviceId
-  }: {
-    denom: string;
-    did: string;
-    serviceId: string;
-  }, fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
   openDispute: ({
     denom,
     did,
@@ -718,10 +726,59 @@ export interface TabBookContractInterface extends TabBookContractReadOnlyInterfa
   }, fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
   acceptVault: (fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
   cancelVault: (fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
+  fundCover: (fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
+  claimCover: ({
+    denom,
+    did,
+    serviceId
+  }: {
+    denom: string;
+    did: string;
+    serviceId: string;
+  }, fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
   retryVaultHook: ({
     id
   }: {
     id: number;
+  }, fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
+  setTerms: ({
+    bond,
+    claimMaxAgeSecs,
+    coverShareBps,
+    credit,
+    curation,
+    disputeCapBps,
+    escalationWindowSecs,
+    growthFactorBps,
+    lostDisputeCooldownSecs,
+    maxOpenDisputes,
+    minDisputeWindowSecs,
+    minSettlementWindowSecs,
+    protocolFeeBps,
+    rampSecs,
+    registry,
+    responseWindowSecs,
+    rulingWindowSecs,
+    treasury
+  }: {
+    bond: string;
+    claimMaxAgeSecs: number;
+    coverShareBps: number;
+    credit: DenomCredit[];
+    curation: string;
+    disputeCapBps: number;
+    escalationWindowSecs: number;
+    growthFactorBps: number;
+    lostDisputeCooldownSecs: number;
+    maxOpenDisputes: number;
+    minDisputeWindowSecs: number;
+    minSettlementWindowSecs: number;
+    protocolFeeBps: number;
+    rampSecs: number;
+    registry: string;
+    responseWindowSecs: number;
+    rulingWindowSecs: number;
+    treasury: string;
   }, fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
 }
 export class TabBookContractClient extends TabBookContractQueryClient implements TabBookContractInterface {
@@ -753,7 +810,6 @@ export class TabBookContractClient extends TabBookContractQueryClient implements
     this.prepay = this.prepay.bind(this);
     this.markDelinquent = this.markDelinquent.bind(this);
     this.refreshLimit = this.refreshLimit.bind(this);
-    this.returnCredit = this.returnCredit.bind(this);
     this.openDispute = this.openDispute.bind(this);
     this.acceptDispute = this.acceptDispute.bind(this);
     this.contestDispute = this.contestDispute.bind(this);
@@ -764,7 +820,10 @@ export class TabBookContractClient extends TabBookContractQueryClient implements
     this.setVault = this.setVault.bind(this);
     this.acceptVault = this.acceptVault.bind(this);
     this.cancelVault = this.cancelVault.bind(this);
+    this.fundCover = this.fundCover.bind(this);
+    this.claimCover = this.claimCover.bind(this);
     this.retryVaultHook = this.retryVaultHook.bind(this);
+    this.setTerms = this.setTerms.bind(this);
   }
   registerOwner = async ({
     guardian
@@ -1061,23 +1120,6 @@ export class TabBookContractClient extends TabBookContractQueryClient implements
       }
     }, fee_, memo_, funds_);
   };
-  returnCredit = async ({
-    denom,
-    did,
-    serviceId
-  }: {
-    denom: string;
-    did: string;
-    serviceId: string;
-  }, fee_: number | StdFee | "auto" = "auto", memo_?: string, funds_?: Coin[]): Promise<any> => {
-    return await this.client.execute(this.sender, this.contractAddress, {
-      return_credit: {
-        denom,
-        did,
-        service_id: serviceId
-      }
-    }, fee_, memo_, funds_);
-  };
   openDispute = async ({
     denom,
     did,
@@ -1248,6 +1290,28 @@ export class TabBookContractClient extends TabBookContractQueryClient implements
       cancel_vault: {}
     }, fee_, memo_, funds_);
   };
+  fundCover = async (fee_: number | StdFee | "auto" = "auto", memo_?: string, funds_?: Coin[]): Promise<any> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      fund_cover: {}
+    }, fee_, memo_, funds_);
+  };
+  claimCover = async ({
+    denom,
+    did,
+    serviceId
+  }: {
+    denom: string;
+    did: string;
+    serviceId: string;
+  }, fee_: number | StdFee | "auto" = "auto", memo_?: string, funds_?: Coin[]): Promise<any> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      claim_cover: {
+        denom,
+        did,
+        service_id: serviceId
+      }
+    }, fee_, memo_, funds_);
+  };
   retryVaultHook = async ({
     id
   }: {
@@ -1256,6 +1320,68 @@ export class TabBookContractClient extends TabBookContractQueryClient implements
     return await this.client.execute(this.sender, this.contractAddress, {
       retry_vault_hook: {
         id
+      }
+    }, fee_, memo_, funds_);
+  };
+  setTerms = async ({
+    bond,
+    claimMaxAgeSecs,
+    coverShareBps,
+    credit,
+    curation,
+    disputeCapBps,
+    escalationWindowSecs,
+    growthFactorBps,
+    lostDisputeCooldownSecs,
+    maxOpenDisputes,
+    minDisputeWindowSecs,
+    minSettlementWindowSecs,
+    protocolFeeBps,
+    rampSecs,
+    registry,
+    responseWindowSecs,
+    rulingWindowSecs,
+    treasury
+  }: {
+    bond: string;
+    claimMaxAgeSecs: number;
+    coverShareBps: number;
+    credit: DenomCredit[];
+    curation: string;
+    disputeCapBps: number;
+    escalationWindowSecs: number;
+    growthFactorBps: number;
+    lostDisputeCooldownSecs: number;
+    maxOpenDisputes: number;
+    minDisputeWindowSecs: number;
+    minSettlementWindowSecs: number;
+    protocolFeeBps: number;
+    rampSecs: number;
+    registry: string;
+    responseWindowSecs: number;
+    rulingWindowSecs: number;
+    treasury: string;
+  }, fee_: number | StdFee | "auto" = "auto", memo_?: string, funds_?: Coin[]): Promise<any> => {
+    return await this.client.execute(this.sender, this.contractAddress, {
+      set_terms: {
+        bond,
+        claim_max_age_secs: claimMaxAgeSecs,
+        cover_share_bps: coverShareBps,
+        credit,
+        curation,
+        dispute_cap_bps: disputeCapBps,
+        escalation_window_secs: escalationWindowSecs,
+        growth_factor_bps: growthFactorBps,
+        lost_dispute_cooldown_secs: lostDisputeCooldownSecs,
+        max_open_disputes: maxOpenDisputes,
+        min_dispute_window_secs: minDisputeWindowSecs,
+        min_settlement_window_secs: minSettlementWindowSecs,
+        protocol_fee_bps: protocolFeeBps,
+        ramp_secs: rampSecs,
+        registry,
+        response_window_secs: responseWindowSecs,
+        ruling_window_secs: rulingWindowSecs,
+        treasury
       }
     }, fee_, memo_, funds_);
   };

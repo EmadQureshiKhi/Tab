@@ -162,7 +162,7 @@ This file is the overview; the doc comments are the detail.
 | `accept_vault` | Anyone, once the longest of the registry's timelock, the registry's migrate delay and twice the bond's notice plus one second (all read at the proposal) has passed, while the proposing curation is still curation: sets or replaces the vault | No | None |
 | `cancel_vault` | Curation, before the proposal is accepted | No | None |
 | `retry_vault_hook` | Anyone: delivers money held after a failed hook to the vault it belongs to (the one that financed it); only held money, never a hook in flight | No | None |
-| `set_terms` | The registry only, when curation's `set_book_terms` change applies: every term at once, in the shape of the instantiate message | No | None |
+| `set_terms` | The registry only, when curation's `set_book_terms` change applies: every term at once, the instantiate message itself as the value (`{"set_terms":{...}}`) | No | None |
 | `fund_cover` | Anyone | No | Exactly one coin, in a denom with credit terms, added to the cover pool |
 | `claim_cover` | The service's operator or owner, while the service's registry tier is curated (paused or not), for a tab marked delinquent with an open, unfinanced, overdue delivery not yet covered | No | None; pays the service from the cover pool |
 

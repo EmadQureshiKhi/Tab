@@ -264,9 +264,7 @@ fn a_terms_change_is_refused_when_queued_unless_each_term_holds() {
         min_settlement_window_secs: config.min_settlement_window_secs,
         min_dispute_window_secs: config.min_dispute_window_secs,
     };
-    let msg = book::ExecuteMsg::SetTerms {
-        terms: whole(book_config(&world)),
-    };
+    let msg = book::ExecuteMsg::SetTerms(Box::new(whole(book_config(&world))));
     for sender in [stranger, world.curation.clone()] {
         assert!(matches!(
             book_err(world.book_exec(&sender, &msg, &[]).unwrap_err()),
@@ -946,7 +944,7 @@ fn set_terms_never_moves_the_books_registry_bond_or_curation() {
             .execute_contract(
                 registry.clone(),
                 book.clone(),
-                &book::ExecuteMsg::SetTerms { terms },
+                &book::ExecuteMsg::SetTerms(Box::new(terms)),
                 &[],
             )
             .unwrap_err();
@@ -962,7 +960,7 @@ fn set_terms_never_moves_the_books_registry_bond_or_curation() {
         .execute_contract(
             registry,
             book,
-            &book::ExecuteMsg::SetTerms { terms: base },
+            &book::ExecuteMsg::SetTerms(Box::new(base)),
             &[],
         )
         .unwrap();

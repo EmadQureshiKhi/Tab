@@ -976,23 +976,14 @@
       "additionalProperties": false
     },
     {
-      "description": "Sets every term at once, in the shape of the instantiate message: the registry only, which sends it when curation's `set_book_terms` change applies after the registry's timelock, with the book's current terms and the change's terms in their place. `registry`, `bond` and `curation` must be the book's own (curation read live). The terms are checked exactly as at instantiation, except that a denom the book stores with a `min_bond` of zero (a book migrated from before 0.5.0) may keep it; and together with the terms they replace: the response, escalation and ruling windows, each the longer of its old and new value, must add up to less than the registry's migrate delay, so a dispute open across the change is still out before a migration queued when it opened can land, and a second change of those windows waits until every dispute opened before the first may have run out; the treasury must not be a Tab contract. Otherwise the whole message fails and the change stays queued. Takes no funds, reads no ME ID. Emits `tab_book_terms_set`.",
+      "description": "Sets every term at once, the instantiate message itself as the value (`{\"set_terms\":{...}}`, boxed to keep the enum small): the registry only, which sends it when curation's `set_book_terms` change applies after the registry's timelock, with the book's current terms and the change's terms in their place. `registry`, `bond` and `curation` must be the book's own (curation read live). The terms are checked exactly as at instantiation, except that a denom the book stores with a `min_bond` of zero (a book migrated from before 0.5.0) may keep it; and together with the terms they replace: the response, escalation and ruling windows, each the longer of its old and new value, must add up to less than the registry's migrate delay, so a dispute open across the change is still out before a migration queued when it opened can land, and a second change of those windows waits until every dispute opened before the first may have run out; the treasury must not be a Tab contract. Otherwise the whole message fails and the change stays queued. Takes no funds, reads no ME ID. Emits `tab_book_terms_set`.",
       "type": "object",
       "required": [
         "set_terms"
       ],
       "properties": {
         "set_terms": {
-          "type": "object",
-          "required": [
-            "terms"
-          ],
-          "properties": {
-            "terms": {
-              "$ref": "#/definitions/InstantiateMsg"
-            }
-          },
-          "additionalProperties": false
+          "$ref": "#/definitions/InstantiateMsg"
         }
       },
       "additionalProperties": false

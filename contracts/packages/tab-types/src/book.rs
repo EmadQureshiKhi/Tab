@@ -504,8 +504,8 @@ pub enum ExecuteMsg {
     /// failed: sends the same hook again, with the money, to the vault in
     /// force now. Anyone. If the vault refuses again, nothing changes.
     RetryVaultHook { id: u64 },
-    /// Sets every term at once, in the shape of the instantiate message: the
-    /// registry only, which sends it when curation's `set_book_terms` change
+    /// Sets every term at once, the instantiate message itself as the value
+    /// (`{"set_terms":{...}}`, boxed to keep the enum small): the registry only, which sends it when curation's `set_book_terms` change
     /// applies after the registry's timelock, with the book's current terms
     /// and the change's terms in their place. `registry`, `bond` and
     /// `curation` must be the book's own (curation read live). The terms are
@@ -519,7 +519,7 @@ pub enum ExecuteMsg {
     /// waits until every dispute opened before the first may have run out;
     /// the treasury must not be a Tab contract. Otherwise the whole message fails and the change stays
     /// queued. Takes no funds, reads no ME ID. Emits `tab_book_terms_set`.
-    SetTerms { terms: InstantiateMsg },
+    SetTerms(Box<InstantiateMsg>),
 }
 
 #[cw_serde]

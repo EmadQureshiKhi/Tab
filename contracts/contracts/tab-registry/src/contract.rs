@@ -38,7 +38,7 @@ pub const BOOK_CONTRACT_NAME: &str = "tab-book";
 #[derive(serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 enum BookExecuteMsg<'a> {
-    SetTerms { terms: &'a book::InstantiateMsg },
+    SetTerms(&'a book::InstantiateMsg),
 }
 
 #[derive(serde::Serialize)]
@@ -571,7 +571,7 @@ fn book_terms_plan(
     let whole = whole_terms(current, &config.curation, terms);
     Ok(ConfigPlan::BookTerms(WasmMsg::Execute {
         contract_addr: address.into_string(),
-        msg: to_json_binary(&BookExecuteMsg::SetTerms { terms: &whole })?,
+        msg: to_json_binary(&BookExecuteMsg::SetTerms(&whole))?,
         funds: vec![],
     }))
 }
@@ -1150,11 +1150,8 @@ mod tests {
             min_dispute_window_secs: 240,
         };
         assert_eq!(
-            to_json_binary(&BookExecuteMsg::SetTerms { terms: &terms }).unwrap(),
-            to_json_binary(&book::ExecuteMsg::SetTerms {
-                terms: terms.clone()
-            })
-            .unwrap()
+            to_json_binary(&BookExecuteMsg::SetTerms(&terms)).unwrap(),
+            to_json_binary(&book::ExecuteMsg::SetTerms(Box::new(terms.clone()))).unwrap()
         );
         assert_eq!(
             to_json_binary(&BookQueryMsg::Config {}).unwrap(),
