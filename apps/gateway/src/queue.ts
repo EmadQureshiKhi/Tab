@@ -29,6 +29,10 @@
  *   queues it again.
  * - Expired: an item whose claim the book would refuse as stale by the time it
  *   lands is dropped and reported (`CLAIM_EXPIRED_IN_QUEUE`).
+ * - Refused for now: an item the book refused with a reason in
+ *   {@link RETRY_REASONS} (it recorded nothing and the nonce stays unused)
+ *   stays queued for up to {@link MAX_RETRIES} more flushes while it is fresh,
+ *   then is reported like any rejection.
  */
 
 import { causeOf, err, ok, type Result, type TabError } from "@tabai/shared";
@@ -52,6 +56,8 @@ export interface QueuedDelivery {
   readonly signature: Uint8Array;
   /** 33 bytes, when a delegate signed. */
   readonly delegatePubkey?: Uint8Array;
+  /** 32 bytes, when the claim is bound to its request (tab-book 0.6.0 on). */
+  readonly requestHash?: Uint8Array;
   readonly reservedAt: number;
 }
 
@@ -134,6 +140,15 @@ export interface DeliveryQueue {
   stop(): void;
 }
 
+/**
+ * Reject reasons after which an item is sent again: tab-book 0.6.0 refuses
+ * only that person's items when it cannot read their ME ID (code 24), and
+ * nothing of theirs was recorded.
+ */
+export const RETRY_REASONS: ReadonlySet<string> = new Set(["owner_me_id_unreadable"]);
+/** How many more flushes such an item gets. */
+export const MAX_RETRIES = 2;
+
 /** Failed flushes in a row after which the gateway stops serving on credit. */
 export const FAILURES_TO_STOP = 3;
 /** How long after the last failed flush it stays stopped. */
@@ -170,13 +185,24 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
     report(expired.map((item) => ({ item, reason: "CLAIM_EXPIRED_IN_QUEUE", code: null, txHash: null })));
   };
 
-  /** Applies a landed batch: drops every item from the queue, reports rejections. */
+  const retries = new Map<number, number>();
+  /** Applies a landed batch: drops every item from the queue, reports rejections, keeps those to send again. */
   const landed = (batch: RecordedBatch, items: readonly QueuedDelivery[]): void => {
-    queued = queued.filter((item) => !items.includes(item));
+    const again = new Set<QueuedDelivery>();
+    for (const entry of batch.rejected) {
+      const item = items[entry.index];
+      if (item === undefined || !RETRY_REASONS.has(entry.reason)) continue;
+      const tries = retries.get(item.id) ?? 0;
+      if (tries >= MAX_RETRIES) continue;
+      retries.set(item.id, tries + 1);
+      again.add(item);
+    }
+    queued = queued.filter((item) => !items.includes(item) || again.has(item));
+    for (const item of items) if (!again.has(item)) retries.delete(item.id);
     options.onQueued?.(queued);
     report(
       batch.rejected
-        .filter((entry) => items[entry.index] !== undefined)
+        .filter((entry) => items[entry.index] !== undefined && !again.has(items[entry.index] as QueuedDelivery))
         .map((entry) => ({ item: items[entry.index] as QueuedDelivery, reason: entry.reason, code: entry.code, txHash: batch.txHash })),
     );
     batchSize = maxItems;

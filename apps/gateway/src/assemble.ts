@@ -28,7 +28,8 @@ import { accountSequence, createOperatorSender, type OperatorSender } from "./se
 import { createGatewayApp, SERVICE_TIMEOUT_MS, type Deliver, type GatewayFeeBudget } from "./server.js";
 
 /** The chain reads the gateway needs: queries, transactions, accounts and block time. */
-export type AssemblyChain = Pick<MeChainClient, "smartQuery" | "getTx" | "searchTxs" | "getAccount" | "config"> & { readonly comet: BlockStatusSource };
+export type AssemblyChain = Pick<MeChainClient, "smartQuery" | "getTx" | "searchTxs" | "getAccount" | "config"> &
+  Partial<Pick<MeChainClient, "rawQuery">> & { readonly comet: BlockStatusSource };
 
 /** The operator's signing client: one execute at a time, through the pipeline. */
 export type AssemblySigning = Pick<MeSigningClient, "executeContract" | "address">;
@@ -105,6 +106,9 @@ const wireItem = (item: QueuedDelivery) => ({
   nonce: exactNumber(item.nonce, "nonce"),
   delegate_pubkey: item.delegatePubkey === undefined ? null : Buffer.from(item.delegatePubkey).toString("base64"),
   signature: Buffer.from(item.signature).toString("base64"),
+  // Only on a bound claim: a book before 0.6.0 refuses the field, and the server
+  // takes bound claims only from a book that takes them.
+  ...(item.requestHash === undefined ? {} : { request_hash: Buffer.from(item.requestHash).toString("hex") }),
 });
 
 /** The longest a small batch is held back to share its fee. */

@@ -60,6 +60,7 @@ const toFile = (item: DeliveryTerms) => ({
   nonce: item.nonce.toString(10),
   signature: Buffer.from(item.signature).toString("base64"),
   ...(item.delegatePubkey === undefined ? {} : { delegate_pubkey: Buffer.from(item.delegatePubkey).toString("base64") }),
+  ...(item.requestHash === undefined ? {} : { request_hash: Buffer.from(item.requestHash).toString("hex") }),
 });
 
 /** Reads one delivery back, or throws when any field is not what {@link toFile} writes. */
@@ -90,7 +91,14 @@ function fromFile(raw: unknown): DeliveryTerms {
     nonce: whole("nonce"),
     signature: new Uint8Array(Buffer.from(text("signature"), "base64")),
     ...(value["delegate_pubkey"] === undefined ? {} : { delegatePubkey: new Uint8Array(Buffer.from(text("delegate_pubkey"), "base64")) }),
+    ...(value["request_hash"] === undefined ? {} : { requestHash: hexBytes(text("request_hash")) }),
   };
+}
+
+/** 32 bytes from 64 lowercase hex digits, or a throw. */
+function hexBytes(hex: string): Uint8Array {
+  if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error("request_hash is not 64 hex digits");
+  return new Uint8Array(Buffer.from(hex, "hex"));
 }
 
 /** Opens the journal under `dataDir` and reads what earlier processes left. A file that cannot be read is reported and left in place. */

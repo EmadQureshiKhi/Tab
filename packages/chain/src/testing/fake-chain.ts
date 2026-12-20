@@ -89,6 +89,8 @@ interface FakeAgent {
   expiry: number;
   revoked: boolean;
   addedAt: number;
+  /** The services it may authorise (0.6.0); absent: any. */
+  services?: readonly string[];
 }
 
 interface FakeAuth {
@@ -382,7 +384,7 @@ export class FakeMeChain {
     });
   }
 
-  addAgent(input: { did: string; pubkey: Uint8Array; label?: string; caps: Readonly<Record<string, bigint>>; expiry?: number }): string {
+  addAgent(input: { did: string; pubkey: Uint8Array; label?: string; caps: Readonly<Record<string, bigint>>; expiry?: number; services?: readonly string[] }): string {
     const address = agentAddressFromPubkey(input.pubkey);
     if (!address.ok) throw new Error(address.error.message);
     this.agents.set(address.value, {
@@ -394,6 +396,7 @@ export class FakeMeChain {
       expiry: input.expiry ?? this.time + 30 * 86_400,
       revoked: false,
       addedAt: this.time,
+      ...(input.services === undefined ? {} : { services: input.services }),
     });
     return address.value;
   }
@@ -518,6 +521,8 @@ export class FakeMeChain {
       expiry: agent.expiry,
       revoked: agent.revoked,
       added_at: agent.addedAt,
+      // From 0.6.0 the book answers the list (`null` for any); before, no field.
+      ...(this.#v060 ? { revoked_at: null, services: agent.services === undefined ? null : [...agent.services] } : {}),
     };
   }
 
@@ -1231,7 +1236,7 @@ export class FakeMeChain {
     const cap = agent.caps.get(denom);
     if (cap === undefined || cap.spent + amount > cap.max) return 16;
     const auth = this.auths.get(`${agentAddress} ${serviceId} ${denom}`);
-    if (auth === undefined) return 17;
+    if (auth === undefined || (this.#v060 && agent.services !== undefined && !agent.services.includes(serviceId))) return 17;
     if (auth.expiry <= this.time) return 18;
     if (auth.spent + amount > auth.max) return 19;
     const tab = this.#tab(agent.did, serviceId, denom);
