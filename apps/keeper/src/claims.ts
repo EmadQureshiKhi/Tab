@@ -1,11 +1,12 @@
 /**
- * Claims for Merkle-mode payout rounds (tab-rounds 0.3.0).
+ * Claims for Merkle-mode payout rounds (tab-rounds 0.3.0 on).
  *
  * The chain holds only the round's root; the leaves come from the tree the
  * indexer stores. The keeper never trusts the indexer for safety: it rebuilds
- * the tree from the document's lines (`readTreeDocument`) and uses it only
- * when it matches the chain round's sealed root, line count, total and split
- * version (`treeMatchesRound`). Which leaves are paid or skipped comes from
+ * the tree from the document's lines (`readTreeDocument`, in the version the
+ * document names) and uses it only when it matches the chain round's tree
+ * version, sealed root, line count, total and split version
+ * (`treeMatchesRound`); the claims then carry that version's proofs. Which leaves are paid or skipped comes from
  * the contract's `claims` query, never from the index.
  *
  * - Pending leaves are claimed in batches of at most 50 (`claimBatches`).
@@ -98,7 +99,15 @@ export interface ClaimContext {
 /** The tree to claim from: the remembered one while it still matches the chain round, else the indexer's, checked. */
 async function treeFor(ctx: ClaimContext, round: TabRoundsContractTypes.RoundInfo): Promise<MerkleTree | undefined> {
   const target = `round ${round.id}`;
-  const sealed = { id: round.id, split_version: round.split_version, root: round.root, line_count: round.line_count, total: round.total };
+  // The round's own tree version (absent before tab-rounds 0.4.0: version 1), never the network's.
+  const sealed = {
+    id: round.id,
+    split_version: round.split_version,
+    root: round.root,
+    line_count: round.line_count,
+    total: round.total,
+    tree_version: round.tree_version,
+  };
   const known = ctx.memory.trees.get(round.id);
   if (known !== undefined && treeMatchesRound(known, sealed)) return known;
   ctx.memory.trees.delete(round.id);
