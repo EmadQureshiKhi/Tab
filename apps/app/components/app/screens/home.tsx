@@ -73,15 +73,15 @@ export function HomeView(props: HomeViewProps) {
             <Notice
               key={`${fix.tab.service_id}-${fix.tab.denom}`}
               tone="danger"
-              title="Credit is blocked for every agent you run"
+              title="No agent you run can be charged until this is paid"
               action={
                 <ActionButton size="sm" variant="danger" onClick={() => props.onFix(fix)} testId="fix-delinquency">
                   Settle {amountText(fix.due.due, fix.tab.denom)}
                 </ActionButton>
               }
             >
-              Delivery {fix.seq} on your tab with {fix.tab.service_id} passed its settlement window unpaid. Settling{" "}
-              {amountText(fix.due.due, fix.tab.denom)} through it clears the block at once.
+              Delivery {fix.seq} on your tab with {fix.tab.service_id} passed its settlement window unpaid and was marked overdue. Settling{" "}
+              {amountText(fix.due.due, fix.tab.denom)} through it clears the mark at once.
             </Notice>
           ))}
 

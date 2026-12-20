@@ -31,8 +31,8 @@ export function StatusBarView({ networkName, heartbeat, nowMs, indexer = { state
     return (
       <div role="alert" className="border-b border-status-danger/40 bg-background px-4 py-2 text-center text-sm text-status-danger" data-testid="status-paused">
         <strong className="font-semibold">ME Network paused.</strong> No new block for over two minutes
-        {latest === undefined ? "" : ` (last was ${latest.height.toLocaleString("en-US")})`}. Deadlines resume when blocks do; settling still works once
-        it is back.
+        {latest === undefined ? "" : ` (last was ${latest.height.toLocaleString("en-US")})`}. Nothing can be sent until blocks resume. Deadlines keep
+        their clock times; Tab&apos;s keeper waits one settlement window after the chain resumes before marking a tab overdue.
       </div>
     );
   }

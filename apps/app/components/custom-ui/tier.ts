@@ -62,7 +62,7 @@ const DESCRIPTORS: Readonly<Record<ServiceTier, TierDescriptor>> = {
     tone: "permissionless",
     carriesCreditWeight: false,
     meaning:
-      "Metering and settlement work normally and the Service is paid in full. The tier gates credit weight only: settlements here carry a credit limit weight of zero.",
+      "Metering and settlement work normally and the Service is paid what each settlement owes it, less the protocol fee. The tier gates credit weight only: settlements here carry a credit limit weight of zero.",
   },
 };
 

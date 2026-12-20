@@ -132,7 +132,7 @@ export function ServicesView({
       )}
       {vault ? (
         <p className="text-sm text-muted-foreground" data-testid="vault-link">
-          Curated services can be paid now for approved, unsettled deliveries through{" "}
+          Curated services can be paid now for signed, undisputed and unsettled deliveries through{" "}
           <a href="/vault" className="text-accent underline-offset-2 hover:underline">
             Tab Vault
           </a>{" "}
@@ -777,7 +777,7 @@ export function ServiceDetailView(props: {
           use. Anyone may add to it.
         </p>
         {ledger === null || ledger.positions.length === 0 ? (
-          <EmptyLine>No Bond yet, so this service gives no credit and every call is prepaid.</EmptyLine>
+          <EmptyLine>No Bond yet. This service adds nothing to the credit of the people who use it; someone whose services hold no Bond at all can only prepay.</EmptyLine>
         ) : (
           <ul className="flex flex-col divide-y divide-border/60">
             {ledger.positions.map((position) => (

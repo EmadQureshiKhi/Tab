@@ -249,7 +249,7 @@ test("ME Pass check: one test call shows the exact request, the raw answer, and 
   const text = await log.inputValue();
   for (const secret of [FAKE_TOKEN, "ADVANCED_AUTH", "INVITE42", '"KEN"']) expect(text).not.toContain(secret);
   await page.getByTestId("mepass-copy").click();
-  await expect(page.getByTestId("mepass-copy-status")).toHaveText("Copied. Paste it into a message to the team.");
+  await expect(page.getByTestId("mepass-copy-status")).toHaveText("Copied.");
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain("# Tab ME Pass check");
   expect(copied).toContain("sendAuthSign");

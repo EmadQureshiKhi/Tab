@@ -130,9 +130,9 @@ export function CreditGauge({
         <p className="inline-flex items-start gap-2 border-t border-border pt-3 text-sm font-medium text-foreground">
           <WarningIcon className="mt-0.5 size-4" />
           <span>
-            Overdue. A tab passed its settlement window and was marked, so credit is zero for
-            every agent this person runs, in {asset.symbol} and every other denom, until the
-            overdue charge is settled. Nothing is slashed.
+            Overdue. A tab passed its settlement window and was marked, so no agent this person
+            runs can be charged, in {asset.symbol} and every other denom, until the overdue charge
+            is settled. Nothing is slashed.
           </span>
         </p>
       ) : null}

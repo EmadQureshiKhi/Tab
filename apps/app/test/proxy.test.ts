@@ -146,7 +146,10 @@ test("the draft forwarder: off without a URL or token, the token and origin sent
   assert.match(await limited.text(), /TOO_MANY_DRAFTS/);
   assert.equal((await forwardDraft(request("2.2.2.2"), shared)).status, 400);
   const refused = await forwardDraft(request(), deps({ fetch: async () => new Response("", { status: 401 }) }));
-  assert.match(await refused.text(), /AI_API_TOKEN/);
+  // The code tells an operator which credential failed; a visitor is not shown the setting's name.
+  const refusedText = await refused.text();
+  assert.match(refusedText, /AI_REFUSED_APP/);
+  assert.doesNotMatch(refusedText, /AI_API_TOKEN/);
   assert.doesNotMatch(await (await forwardDraft(request(), deps({ fetch: async () => new Response("", { status: 401 }) }))).text(), /t0ken/);
   const dead = await forwardDraft(request(), deps({ fetch: async () => Promise.reject(new Error("refused")) }));
   assert.equal(dead.status, 503);

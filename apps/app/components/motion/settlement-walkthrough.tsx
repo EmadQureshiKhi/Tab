@@ -136,11 +136,11 @@ const STEPS: readonly Step[] = [
     call: "settle",
     rows: [
       { label: "Paid by", value: "the owner" },
-      { label: "To the service", value: "0.05 MEC" },
+      { label: "To the service", value: "0.04975 MEC (0.5% fee to Tab)" },
       { label: "On time", value: "yes" },
       { label: "Applied to tab", value: "0.05 MEC", lead: true },
     ],
-    note: "The money moves and the tab is updated in one transaction. Tab holds nothing.",
+    note: "The money moves and the tab is updated in one transaction. Tab holds nothing; its 0.5% fee goes to its treasury in the same message.",
   },
   {
     key: "restored",

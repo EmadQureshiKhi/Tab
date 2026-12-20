@@ -125,8 +125,8 @@ export function ConnectView(props: ConnectViewProps) {
             <p className="text-sm text-muted-foreground">Tab found the ME Pass app around this page and connects to it on its own.</p>
           )}
           <p className="text-sm text-muted-foreground">
-            The ME Pass check shows what Tab sees inside ME Pass, runs one test signature step by step, and keeps a log you can copy and send to
-            the team. Also in the menu.
+            The ME Pass check shows what Tab sees inside ME Pass, runs one test signature step by step, and keeps a log you can copy. Also in the
+            menu.
           </p>
           <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
             <a href="/mepass" className="no-underline" data-testid="open-mepass-check">

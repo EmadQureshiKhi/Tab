@@ -20,11 +20,11 @@ export const dynamic = "force-dynamic";
 const PILLARS = [
   {
     heading: "Credit follows a verified person",
-    body: "Each owner registers from the main address that holds their ME ID, read on chain. A missed settlement window blocks credit for every agent that person runs.",
+    body: "Each owner registers from the main address that holds their ME ID, read on chain. A tab marked overdue after its settlement window stops every agent that person runs until it is paid.",
   },
   {
     heading: "Agents never hold the money",
-    body: "An agent signs its charges with a capped, revocable key and needs no balance, because it buys on credit. A human signs every payment after reading what it does.",
+    body: "An agent signs its charges with a capped, revocable key and buys on credit, so it holds no spending money, only a little MEC for network fees unless its person sponsors them. In the app, every payment is explained in plain words before anyone signs it.",
   },
   {
     heading: "Services are paid when the tab settles",
@@ -36,7 +36,7 @@ const PILLARS = [
 const TOUR = [
   { href: "/home", heading: "1. Open a live account", body: "A real credit limit, what is owed and the agents behind it, read from the chain as you watch. No wallet needed." },
   { href: "/charges", heading: "2. See what a person signs", body: "Press Try a dispute. The amount, who holds it and any warning come first, in plain words, and nothing can be sent." },
-  { href: "/records", heading: "3. Check it on chain", body: "Every transaction Tab has made on mainnet and testnet, each one a click from the ME Network explorer." },
+  { href: "/records", heading: "3. Check it on chain", body: "The transactions of Tab's deploys and recorded runs on mainnet and testnet, each one a click from the ME Network explorer." },
 ];
 
 export default async function OverviewPage() {

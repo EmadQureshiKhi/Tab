@@ -228,7 +228,7 @@ test("a tier gates credit weight rather than recognition, and says so", () => {
 
   const permissionless = tierDescriptor("permissionless");
   assert.equal(permissionless.carriesCreditWeight, false);
-  assert.match(permissionless.meaning, /paid in full/);
+  assert.match(permissionless.meaning, /less the protocol fee/);
   assert.match(permissionless.meaning, /weight of zero/);
 
   assert.ok(tierAccessibleName("permissionless", "Service").startsWith("Service curation tier:"));

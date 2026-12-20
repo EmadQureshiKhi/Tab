@@ -86,8 +86,8 @@ export function ChargesView(props: ChargesViewProps) {
   return (
     <section className="flex flex-col gap-6">
       <ScreenHeader eyebrow={props.networkName} title="Charges">
-        Every call your agents were billed for, in plain words. Inside a charge's dispute window you can flag it; its amount waits in escrow until the
-        service answers or the deadline passes.
+        Every call your agents were billed for, in plain words. Inside a charge's dispute window you can flag it and pay its amount into escrow: if the
+        service accepts or does not answer in time you are refunded, and if it contests you may escalate to curation, which rules.
       </ScreenHeader>
       {data.state === "idle" || data.state === "loading" ? (
         <Loading what="your charges" />

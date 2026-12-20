@@ -116,8 +116,8 @@ export function ExampleElsewhereView({ switching, onSwitch }: { switching: boole
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-sm font-semibold text-foreground">No wallet? Look around on Testnet</p>
         <p className="text-sm text-muted-foreground">
-          The owners on Mainnet are real people, so their accounts are not shown here. Testnet has a live account anyone can look through, and every Mainnet
-          transaction is in the{" "}
+          The owners on Mainnet are real people, so their accounts are not shown here. Testnet has a live account anyone can look through, and every
+          transaction of the Mainnet launch is in the{" "}
           <a href="/records" className="text-accent underline-offset-2 hover:underline">
             run records
           </a>

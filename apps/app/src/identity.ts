@@ -53,7 +53,7 @@ export function identityCard(lookup: MeIdLookup): IdentityCard {
       tier: 0,
       tone: "danger",
       headline: id.active ? `ME ID ${id.did} has no verification yet.` : `ME ID ${id.did} is not active.`,
-      detail: "New charges, agents and approvals are refused while it is inactive. Open tabs stay payable: settle still works.",
+      detail: `New charges, agents and approvals are refused ${id.active ? "until it is verified" : "while it is inactive"}. Open tabs stay payable: settle still works.`,
       did: id.did,
       kycLevel: id.kycLevel,
       region,

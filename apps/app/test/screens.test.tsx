@@ -192,7 +192,7 @@ test("home: credit per denom, open tabs, agents, the delinquency fix and the fro
   };
   const props = { networkName: "T", identity: { state: "idle" as const }, nowSeconds: NOW, did: "7", onFix: noop, onSettleAll: noop, onUnfreeze: noop, onRetry: noop };
   const out = html(<HomeView {...props} frozen home={{ state: "ready", value: home }} />);
-  assert.match(out, /Credit is blocked for every agent you run/);
+  assert.match(out, /No agent you run can be charged until this is paid/);
   assert.match(out, /Settle 0.003 MEC/);
   assert.match(out, /2 tabs have something due: 0\.007 MEC in all/);
   assert.match(out, /Settle everything due/);
