@@ -78,7 +78,7 @@ cargo +1.81.0 fetch   # must succeed
 The same source gives the same bytes on macOS arm64, Linux arm64 and Linux x86_64.
 CI's `contracts-reproducible` job runs `scripts/build-in-docker.sh --check --platform linux/amd64` and fails on any difference from `deploy/checksums.txt`, so those sums are what every host builds and what deployed code hashes are checked against.
 Reproducible means per commit: the contracts share crates, so a shared-crate change gives every contract built with it new bytes.
-Each stored code therefore records `built_from`, the commit whose `deploy/checksums.txt` first lists its hash, and `scripts/verify-onchain-code.mjs` checks it against that commit; the live codes must also equal today's sums (`SECURITY.md`, "Reproducible per commit", shows how to rebuild a given commit).
+Each stored code therefore records `built_from`, the commit whose `deploy/checksums.txt` first lists its hash, and `scripts/verify-onchain-code.mjs` checks it against that commit; the live codes must also equal today's sums and `scripts/rebuild-code.sh <code id>` rebuilds any earlier one from its source (`SECURITY.md`, "Reproducible per commit").
 
 - Why builds used to differ: cargo mixes each dependency's `-C metadata` into a crate's own, and build scripts and proc macros are compiled for the build host, so the host triple reached every wasm32 crate that uses a derive or has a build script.
   rustc derives symbol hashes, item order and `TypeId` values from that metadata, so the raw wasm already differed between hosts (same size, other bytes) before `wasm-opt` ran.

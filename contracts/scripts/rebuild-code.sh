@@ -45,7 +45,8 @@ echo "==> code $code ($network, $contract) from $TAG:$folder"
 
 # The tools this checkout already has are found first, as build.sh does.
 check="${COSMWASM_CHECK:-$(find_tool "$REPO_DIR" bin/cosmwasm-check || command -v cosmwasm-check || true)}"
-[ -z "$check" ] || export COSMWASM_CHECK="$check"
+[ -n "$check" ] || fail "cosmwasm-check not found; run: cargo +1.81.0 install --locked --root $(shared_tools_dir "$REPO_DIR") cosmwasm-check --version 1.5.8"
+export COSMWASM_CHECK="$check"
 bash "$work/contracts/scripts/build.sh" "$contract"
 got="$(sha256 < "$work/contracts/artifacts/${contract//-/_}.wasm" | cut -d' ' -f1)"
 [ "${KEEP:-}" != 1 ] || echo "source kept in $work"
