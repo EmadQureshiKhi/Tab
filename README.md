@@ -58,6 +58,7 @@ It is a beta, and these are its limits today:
   Growth by paying on time has been shown on testnet (0.1425 to 0.4125 MEC); on mainnet no limit has grown yet.
 - **A Bond caps credit, it does not insure it.** If a person never pays, the service carries that tab; a cover pool comes with the [next contract version](#the-next-contract-version), and the team covers the first outside services until then.
 - **The services, the stewards and the fee address are the team's.** The [roadmap](#roadmap) says how each is handed over.
+  The protocol fee goes to a team address because that is where the team's promise to the first outside services is paid from: an unpaid tab is made good from those fees first.
 
 ### Try it in two minutes
 
@@ -164,6 +165,11 @@ Each person's step was signed in ME Pass on a phone.
 | `tab-probe` | 8 | [`me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj`](https://explorer.mec.me/en-US/accountDetails/me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj) |
 
 The registry is the wasm admin of every Tab contract and itself, so an upgrade goes through the curation multisig and the registry's timelock.
+
+**Two waits keep every change public.**
+Every change to the registry, a service owner's new prices as much as curation pausing a service, setting a tier, replacing the stewards or adjusting the wait itself, is queued on chain and applies only after the registry's timelock, 48 hours on mainnet.
+So anyone who relies on Tab sees each change coming and has two days to react before it lands, and curation can still tune that wait as the network grows, each adjustment announced 48 hours ahead like any other change.
+New contract code waits longer: 35 days, fixed when the contracts were created and lowered by no change, longer than every exit, so every person and service can settle, withdraw and leave before an upgrade runs.
 
 Every mainnet batch is printed with its id before it is sent, and `deploy/probe.mjs` and `deploy/mainnet.mjs` send only with `--approved-batch <id>` from the owner; `pnpm verify:chain` re-checks every mainnet transaction and code hash.
 
@@ -455,7 +461,7 @@ Changing a contract on mainnet takes 35 days by design, longer than every exit, 
 |---|---|
 | One verified person, Arham Khan of the team, owns all three mainnet services, so each can be run, tested and exited with real money while the beta lasts | Services pass to separate verified owners and outside builders, and credit growth counts three different owners, not three different services, and never a service the person owns |
 | The three stewards of the 2 of 3 curation multisig are the team's keys | Stewards from outside the team join, by a curation handover through the registry's timelock, which needs no upgrade |
-| The protocol fee is paid to a team member's address, fixed when the contract was created | The fee goes to the curation multisig, and its address changes through the timelock instead of an upgrade |
+| The protocol fee goes to a team address, set when the contract was created, so the fees can make good an unpaid tab for the first outside services at once | The fee goes to the curation multisig, and its address changes through the timelock instead of an upgrade |
 | A refunded charge still counts toward the agent's cap; the app shows the owner how much and raises the cap by exactly that in one signature | A refund gives the cap back in the same transaction |
 | When a person never pays, the service carries that tab: at most one person's limit, which starts at 0.05 MEC or 0.5 USDT, and that person's credit stops everywhere until they pay | Part of the protocol fee fills a cover pool, and the contract repays the service from it automatically; the person still owes the tab, and stays blocked until it is paid |
 

@@ -278,6 +278,7 @@ The points below are enforced in the contracts; `contracts/INTERFACES.md` gives 
 - Every curation action on the registry (tiers, pausing a service, the timelock itself, the maximum settlement window, handing curation over, the list of Tab contracts, every migration and renouncing upgrades) is queued and waits the timelock in force when it was queued: 48 hours in production, 120 seconds on testnet.
   On mainnet the registry started at a 1-hour timelock for the launch, and a queued change raised it to 48 hours on 2026-12-16 (the `harden` batch in `deploy/records/mainnet-launch.json`); migrations wait the longer migrate delay below in any case.
   There is no emergency path that skips it.
+  The point is that nothing changes by surprise: every change is public on chain for the whole wait, so anyone who relies on Tab can react before it applies, and curation can tune the wait itself only through the same public queue.
 - A queued change applies only within 7 days of its due time and then expires, so no change can be held armed and fired at will.
 - A handover to new curation retires everything the old curation queued, and curation can only be handed to a contract (`tab-registry/tests/curation.rs`).
 - Curation rules escalated disputes, and only within the ruling window; a silent curation means a refund to the payer.
