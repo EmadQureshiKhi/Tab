@@ -6,6 +6,7 @@
     "lost_disputes",
     "open_disputes",
     "service_id",
+    "split_disputes",
     "upheld_disputes"
   ],
   "properties": {
@@ -23,6 +24,12 @@
     },
     "service_id": {
       "type": "string"
+    },
+    "split_disputes": {
+      "description": "Escalated disputes curation never ruled on, split in half (since tab-book 0.6.0).",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
     },
     "upheld_disputes": {
       "description": "Disputes released to the service.",

@@ -961,7 +961,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Applies a passed deadline. Anyone. Silence favours the payer: a silent service or silent curation means a refund; a silent owner after a contest means release to the service.",
+        "description": "Applies a passed deadline. Anyone. A silent service means a refund; a silent owner after a contest means release to the service; a silent curation splits the escrow in half, an odd base unit to the payer and the other half released to the service as a normal release (the protocol fee on that half only). An escalated dispute on a financed delivery is refunded instead, as before 0.6.0: the vault books a refunded delivery as its loss and has no way to book half of one.",
         "type": "object",
         "required": [
           "resolve_expired"
@@ -2841,6 +2841,13 @@
               "enum": [
                 "upheld"
               ]
+            },
+            {
+              "description": "Escalated and never ruled on: half the escrow went back to the owner (with any odd base unit) and half to the service (since tab-book 0.6.0).",
+              "type": "string",
+              "enum": [
+                "split"
+              ]
             }
           ]
         },
@@ -3042,6 +3049,13 @@
               "type": "string",
               "enum": [
                 "upheld"
+              ]
+            },
+            {
+              "description": "Escalated, and curation never ruled: half the escrow back to the owner (with any odd base unit), half released to the service (since tab-book 0.6.0).",
+              "type": "string",
+              "enum": [
+                "split"
               ]
             }
           ]
@@ -3247,6 +3261,13 @@
               "type": "string",
               "enum": [
                 "upheld"
+              ]
+            },
+            {
+              "description": "Escalated, and curation never ruled: half the escrow back to the owner (with any odd base unit), half released to the service (since tab-book 0.6.0).",
+              "type": "string",
+              "enum": [
+                "split"
               ]
             }
           ]
@@ -3672,6 +3693,7 @@
         "lost_disputes",
         "open_disputes",
         "service_id",
+        "split_disputes",
         "upheld_disputes"
       ],
       "properties": {
@@ -3689,6 +3711,12 @@
         },
         "service_id": {
           "type": "string"
+        },
+        "split_disputes": {
+          "description": "Escalated disputes curation never ruled on, split in half (since tab-book 0.6.0).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
         },
         "upheld_disputes": {
           "description": "Disputes released to the service.",

@@ -181,6 +181,9 @@ pub struct ServiceStats {
     pub lost: u32,
     pub upheld: u32,
     pub open: u32,
+    /// Escalated disputes curation never ruled on, split in half (0.6.0).
+    #[serde(default)]
+    pub split: u32,
 }
 
 pub const CONFIG: Item<Config> = Item::new("cfg");

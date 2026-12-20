@@ -668,9 +668,9 @@ A dispute deadline passed and its default outcome applied.
 | `service_id` | The service. |
 | `denom` | The denom. |
 | `seq` | The delivery. |
-| `outcome` | `refunded` or `upheld`. |
+| `outcome` | `refunded` (a silent service), `upheld` (a silent owner after a contest) or `split` (a silent curation, since tab-book 0.6.0: `refunded` goes back to the payer, the rest is released to `to`). |
 | `amount` | Amount moved. |
-| `to` | Who received it. |
+| `to` | Who received it: the owner for a refund, the service (or the vault) for a release or a split. |
 | `refunded` | Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0). |
 
 ## `tab_round_created`

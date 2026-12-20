@@ -767,7 +767,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Applies a passed deadline. Anyone. Silence favours the payer: a silent service or silent curation means a refund; a silent owner after a contest means release to the service.",
+      "description": "Applies a passed deadline. Anyone. A silent service means a refund; a silent owner after a contest means release to the service; a silent curation splits the escrow in half, an odd base unit to the payer and the other half released to the service as a normal release (the protocol fee on that half only). An escalated dispute on a financed delivery is refunded instead, as before 0.6.0: the vault books a refunded delivery as its loss and has no way to book half of one.",
       "type": "object",
       "required": [
         "resolve_expired"

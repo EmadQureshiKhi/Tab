@@ -360,9 +360,13 @@ pub enum ExecuteMsg {
         seq: u64,
         for_owner: bool,
     },
-    /// Applies a passed deadline. Anyone. Silence favours the payer: a silent
-    /// service or silent curation means a refund; a silent owner after a
-    /// contest means release to the service.
+    /// Applies a passed deadline. Anyone. A silent service means a refund; a
+    /// silent owner after a contest means release to the service; a silent
+    /// curation splits the escrow in half, an odd base unit to the payer and
+    /// the other half released to the service as a normal release (the
+    /// protocol fee on that half only). An escalated dispute on a financed
+    /// delivery is refunded instead, as before 0.6.0: the vault books a
+    /// refunded delivery as its loss and has no way to book half of one.
     ResolveExpired {
         did: String,
         service_id: String,
@@ -771,6 +775,9 @@ pub enum DeliveryState {
     Refunded,
     /// Resolved for the service; the escrow went to the service (or the vault).
     Upheld,
+    /// Escalated and never ruled on: half the escrow went back to the owner
+    /// (with any odd base unit) and half to the service (since tab-book 0.6.0).
+    Split,
 }
 
 #[cw_serde]
@@ -903,6 +910,10 @@ pub enum DisputeStatus {
     Refunded,
     /// Escrow released to the service (or the vault).
     Upheld,
+    /// Escalated, and curation never ruled: half the escrow back to the
+    /// owner (with any odd base unit), half released to the service (since
+    /// tab-book 0.6.0).
+    Split,
 }
 
 /// Who or what ended a dispute.
@@ -962,6 +973,8 @@ pub struct ServiceStatsResponse {
     pub upheld_disputes: u32,
     /// Disputes still open, contested or escalated.
     pub open_disputes: u32,
+    /// Escalated disputes curation never ruled on, split in half (since tab-book 0.6.0).
+    pub split_disputes: u32,
 }
 
 // ----------------------------------------------------------------- response data

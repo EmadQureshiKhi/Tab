@@ -4,9 +4,11 @@
 //! `open`, `due` and the delinquency clock. The service accepts (refund) or
 //! contests within the response window; after a contest the owner may
 //! escalate to curation within the escalation window; curation rules within
-//! the ruling window. `resolve_expired` applies a passed deadline, and
-//! silence favours the payer: a silent service or a silent curation means a
-//! refund, a silent owner after a contest means a release to the service.
+//! the ruling window. `resolve_expired` applies a passed deadline: a silent
+//! service means a refund, a silent owner after a contest a release to the
+//! service, and a silent curation (0.6.0) splits the escrow in half, an odd
+//! base unit to the payer, the half released as a normal release (a
+//! financed delivery is refunded instead, as before).
 //!
 //! No step reads ME ID. A release pays the service's collection address
 //! minus the protocol fee, or the vault in full when the delivery was
@@ -14,7 +16,7 @@
 //! bank balance in each denom equals `ESCROW` plus `HELD_FOR_VAULT` plus
 //! `COVER_POOL`.
 
-use cosmwasm_std::{Addr, DepsMut, Env, Event, HexBinary, MessageInfo, Response, SubMsg};
+use cosmwasm_std::{Addr, DepsMut, Env, Event, HexBinary, MessageInfo, Response, SubMsg, Uint128};
 use tab_types::book::{DeliveryState, DisputeResolver, DisputeStatus, VaultHookSource};
 use tab_types::common::is_hash;
 use tab_types::events::{key as k, kind};
@@ -60,6 +62,7 @@ fn status_name(status: &DisputeStatus) -> &'static str {
         DisputeStatus::Escalated => "escalated",
         DisputeStatus::Refunded => "refunded",
         DisputeStatus::Upheld => "upheld",
+        DisputeStatus::Split => "split",
     }
 }
 
@@ -154,11 +157,25 @@ struct Finished {
     messages: Vec<SubMsg<MeMsg>>,
     to: Addr,
     events: Vec<Event>,
-    refunded: cosmwasm_std::Uint128,
+    refunded: Uint128,
 }
 
-/// Ends a dispute: the escrow goes back to the owner (`for_owner`) or to the
-/// service (or the vault, for a financed delivery).
+/// How a dispute ends.
+#[derive(Clone, Copy, PartialEq)]
+enum Outcome {
+    /// The escrow goes back to the payer.
+    Refund,
+    /// The escrow goes to the service, or to the vault for a financed delivery.
+    Release,
+    /// Half each, an odd base unit to the payer: an escalated dispute
+    /// curation never ruled on.
+    Split,
+}
+
+/// Ends a dispute with `outcome`. The part refunded goes to the owner's
+/// main address and off the spending of the agent that made the delivery;
+/// the part released is a normal release (the protocol fee on that part
+/// only). `to` is who received the released part, else the owner.
 #[allow(clippy::too_many_arguments)]
 fn finish(
     deps: &mut DepsMut,
@@ -167,10 +184,16 @@ fn finish(
     config: &Config,
     target: &Target,
     dispute: &mut DisputeRecord,
-    for_owner: bool,
+    outcome: Outcome,
     by: DisputeResolver,
 ) -> Result<Finished, ContractError> {
     let amount = dispute.amount;
+    let released = match outcome {
+        Outcome::Refund => Uint128::zero(),
+        Outcome::Release => amount,
+        Outcome::Split => amount.multiply_ratio(1u128, 2u128),
+    };
+    let refunded = amount - released;
     let denom = target.denom.as_str();
     let tab_key = (target.did.as_str(), target.service_id.as_str(), denom);
     let mut tab = TABS.load(deps.storage, tab_key)?;
@@ -179,15 +202,14 @@ fn finish(
         .may_load(deps.storage, &target.service_id)?
         .unwrap_or_default();
 
+    let owner = OWNERS.load(deps.storage, &target.did)?;
     let mut payouts = vec![];
     let mut hooks = vec![];
     let mut events = vec![];
-    let mut refunded = cosmwasm_std::Uint128::zero();
-    let to = if for_owner {
-        let owner = OWNERS.load(deps.storage, &target.did)?;
-        payouts.push(payout(&owner.main, amount, denom));
+    let mut to = owner.main.clone();
+    if outcome != Outcome::Release {
+        payouts.push(payout(&owner.main, refunded, denom));
         // The agent that made the delivery may spend what came back again.
-        refunded = amount;
         give_back(deps, &delivery.agent, denom, refunded)?;
         // The vault that financed the delivery learns of its loss at once.
         if dispute.financed {
@@ -201,12 +223,9 @@ fn finish(
                 target.seq,
             )?);
         }
-        delivery.state = DeliveryState::Refunded;
-        dispute.status = DisputeStatus::Refunded;
-        stats.lost += 1;
-        owner.main
-    } else {
-        let to = if dispute.financed {
+    }
+    if outcome != Outcome::Refund {
+        to = if dispute.financed {
             let vault = crate::vault::financing_vault(config, dispute.vault.as_ref())?;
             // A failing vault never locks the escrow: if the hook fails the
             // book holds the money for the vault (`retry_vault_hook`).
@@ -218,7 +237,7 @@ fn finish(
                 denom,
                 VaultHookSource::DisputeRelease,
                 target.seq,
-                amount,
+                released,
             )?);
             vault
         } else {
@@ -244,18 +263,30 @@ fn finish(
                 &service,
                 bill.collection,
             );
-            let fee = fee_of(deps.api, config, &env.contract.address, &listed, amount);
+            let fee = fee_of(deps.api, config, &env.contract.address, &listed, released);
             let (to_treasury, funded) = take_fee(deps.storage, config, denom, fee, &info.sender)?;
             payouts.push(to_treasury);
-            payouts.push(payout(&to, amount - fee, denom));
+            payouts.push(payout(&to, released - fee, denom));
             events.extend(funded);
             to
         };
-        delivery.state = DeliveryState::Upheld;
-        dispute.status = DisputeStatus::Upheld;
-        stats.upheld += 1;
-        to
+    }
+    let (state, status) = match outcome {
+        Outcome::Refund => {
+            stats.lost += 1;
+            (DeliveryState::Refunded, DisputeStatus::Refunded)
+        }
+        Outcome::Release => {
+            stats.upheld += 1;
+            (DeliveryState::Upheld, DisputeStatus::Upheld)
+        }
+        Outcome::Split => {
+            stats.split += 1;
+            (DeliveryState::Split, DisputeStatus::Split)
+        }
     };
+    delivery.state = state;
+    dispute.status = status;
     stats.open = stats.open.saturating_sub(1);
     dispute.resolved_by = Some(by);
     dispute.resolved_at = Some(env.block.time.seconds());
@@ -287,7 +318,7 @@ fn give_back(
     deps: &mut DepsMut,
     agent: &Addr,
     denom: &str,
-    refunded: cosmwasm_std::Uint128,
+    refunded: Uint128,
 ) -> Result<(), ContractError> {
     if let Some(spent) = AGENT_SPENT.may_load(deps.storage, (agent, denom))? {
         AGENT_SPENT.save(
@@ -450,7 +481,7 @@ pub fn accept_dispute(mut deps: DepsMut, env: Env, info: MessageInfo, target: Ta
         &config,
         &target,
         &mut dispute,
-        true,
+        Outcome::Refund,
         DisputeResolver::Service,
     )?;
     Ok(Response::new()
@@ -544,7 +575,11 @@ pub fn rule_dispute(
         &config,
         &target,
         &mut dispute,
-        for_owner,
+        if for_owner {
+            Outcome::Refund
+        } else {
+            Outcome::Release
+        },
         DisputeResolver::Curation,
     )?;
     Ok(Response::new()
@@ -565,11 +600,16 @@ pub fn resolve_expired(mut deps: DepsMut, env: Env, info: MessageInfo, target: T
     cw_utils::nonpayable(&info)?;
     let config = CONFIG.load(deps.storage)?;
     let mut dispute = load(&deps, &target)?;
-    // Silence favours the payer.
-    let for_owner = match dispute.status {
-        DisputeStatus::Open | DisputeStatus::Escalated => true,
-        DisputeStatus::Contested => false,
-        DisputeStatus::Refunded | DisputeStatus::Upheld => {
+    // A silent service means a refund and a silent owner after a contest a
+    // release. A silent curation splits the escrow, except for a financed
+    // delivery, which is refunded: the vault books a refunded delivery as a
+    // loss and has no way to book half of one.
+    let outcome = match dispute.status {
+        DisputeStatus::Open => Outcome::Refund,
+        DisputeStatus::Escalated if dispute.financed => Outcome::Refund,
+        DisputeStatus::Escalated => Outcome::Split,
+        DisputeStatus::Contested => Outcome::Release,
+        DisputeStatus::Refunded | DisputeStatus::Upheld | DisputeStatus::Split => {
             return Err(ContractError::DisputeStatus {
                 status: status_name(&dispute.status).to_string(),
                 expected: "open, contested or escalated".to_string(),
@@ -588,7 +628,7 @@ pub fn resolve_expired(mut deps: DepsMut, env: Env, info: MessageInfo, target: T
         &config,
         &target,
         &mut dispute,
-        for_owner,
+        outcome,
         DisputeResolver::Deadline,
     )?;
     Ok(Response::new()
@@ -596,7 +636,14 @@ pub fn resolve_expired(mut deps: DepsMut, env: Env, info: MessageInfo, target: T
         .add_event(
             target
                 .event(kind::DISPUTE_EXPIRED)
-                .a(k::OUTCOME, if for_owner { "refunded" } else { "upheld" })
+                .a(
+                    k::OUTCOME,
+                    match outcome {
+                        Outcome::Refund => "refunded",
+                        Outcome::Release => "upheld",
+                        Outcome::Split => "split",
+                    },
+                )
                 .a(k::AMOUNT, dispute.amount.to_string())
                 .a(k::TO, &done.to)
                 .a(k::REFUNDED, done.refunded.to_string())

@@ -169,6 +169,13 @@
           "enum": [
             "upheld"
           ]
+        },
+        {
+          "description": "Escalated and never ruled on: half the escrow went back to the owner (with any odd base unit) and half to the service (since tab-book 0.6.0).",
+          "type": "string",
+          "enum": [
+            "split"
+          ]
         }
       ]
     },

@@ -590,15 +590,13 @@ fn silence_favours_the_payer() {
         ContractError::DisputeNotExpired { .. }
     ));
     t.advance(1);
+    // Since 0.6.0 a silent curation splits the escrow (tests/dispute_outcomes.rs).
     let res = t.ok(&keeper, expire_msg(3));
-    assert_eq!(
-        attr(one(&res, kind::DISPUTE_EXPIRED), k::OUTCOME),
-        "refunded"
-    );
+    assert_eq!(attr(one(&res, kind::DISPUTE_EXPIRED), k::OUTCOME), "split");
     assert_eq!(
         t.err(&keeper, expire_msg(3)),
         ContractError::DisputeStatus {
-            status: "refunded".into(),
+            status: "split".into(),
             expected: "open, contested or escalated".into()
         }
     );
@@ -631,7 +629,7 @@ fn a_dispute_reaches_each_terminal_state() {
     t.advance(ESCALATION_WINDOW + 1);
     t.ok(&keeper, expire_msg(4)); // upheld: the owner was silent
     t.advance(RULING_WINDOW);
-    t.ok(&keeper, expire_msg(5)); // refunded: curation was silent
+    t.ok(&keeper, expire_msg(5)); // split: curation was silent
     t.ok(&keeper, expire_msg(6)); // upheld: the owner was silent
 
     let all: DisputesResponse = t.query(&QueryMsg::Disputes {
@@ -653,14 +651,19 @@ fn a_dispute_reaches_each_terminal_state() {
             (2, Refunded, Some(Curation)),
             (3, Upheld, Some(Curation)),
             (4, Upheld, Some(Deadline)),
-            (5, Refunded, Some(Deadline)),
+            (5, Split, Some(Deadline)),
             (6, Upheld, Some(Deadline)),
         ]
     );
     let s = stats(&t);
     assert_eq!(
-        (s.lost_disputes, s.upheld_disputes, s.open_disputes),
-        (3, 3, 0)
+        (
+            s.lost_disputes,
+            s.upheld_disputes,
+            s.split_disputes,
+            s.open_disputes
+        ),
+        (2, 3, 1, 0)
     );
     assert_eq!(t.escrow(UMEC), 0);
     assert_eq!(t.balance(&t.book.clone()), t.cover_pool(UMEC));

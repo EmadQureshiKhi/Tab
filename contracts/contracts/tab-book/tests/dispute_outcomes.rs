@@ -187,3 +187,130 @@ fn the_cap_given_back_never_goes_below_zero() {
         ContractError::DisputeStatus { .. }
     ));
 }
+
+// ------------------------------------------------------------------ a silent curation splits
+
+fn fee(amount: u128) -> u128 {
+    amount * u128::from(FEE_BPS) / 10_000
+}
+
+/// Opens a dispute on `seq` for its whole amount, contests and escalates
+/// it, and lets the ruling window pass.
+fn escalated_and_expired(t: &mut Book, seq: u64) {
+    let owner = t.owner_two();
+    let amount = t.deliveries(DID_TWO, SERVICE)[seq as usize - 1].amount;
+    t.ok_with(&owner, open_msg(seq), &umec(amount.u128()));
+    let operator = t.operator.clone();
+    t.ok(&operator, contest_msg(seq));
+    t.ok(&owner, escalate_msg(seq));
+    t.advance(RULING_WINDOW + 1);
+}
+
+/// Curation never rules: half the escrow goes back to the payer and half is
+/// released to the service, with the protocol fee (and its cover share) on
+/// that half only. The agent's spending falls by the refunded half.
+#[test]
+fn a_silent_curation_splits_the_escrow_in_half() {
+    let (mut t, a) = capped(100 * PRICE);
+    let owner = t.owner_two();
+    t.deliver_ok(&a, SERVICE, 20);
+    let seq = t.deliver_ok(&a, SERVICE, 4);
+    escalated_and_expired(&mut t, seq);
+    let (collection, treasury) = (t.collection.clone(), t.treasury.clone());
+    let before = (
+        t.balance(&owner),
+        t.balance(&collection),
+        t.balance(&treasury),
+    );
+    let keeper = t.chain.account("keeper");
+    let res = t.ok(&keeper, expire_msg(seq));
+    let half = 2 * PRICE;
+    let e = one(&res, kind::DISPUTE_EXPIRED);
+    assert_eq!(attr(e, k::OUTCOME), "split");
+    assert_eq!(attr(e, k::AMOUNT), (4 * PRICE).to_string());
+    assert_eq!(attr(e, k::REFUNDED), half.to_string());
+    assert_eq!(attr(e, k::TO), collection.as_str());
+    assert_eq!(t.balance(&owner) - before.0, half);
+    assert_eq!(t.balance(&collection) - before.1, half - fee(half));
+    assert_eq!(t.balance(&treasury) - before.2, treasury_part(fee(half)));
+    assert_eq!(t.cover_pool(UMEC), fee(half) - treasury_part(fee(half)));
+    let d = t.dispute(DID_TWO, SERVICE, seq);
+    assert_eq!(d.status, tab_types::book::DisputeStatus::Split);
+    assert_eq!(
+        t.deliveries(DID_TWO, SERVICE)[seq as usize - 1].state,
+        tab_types::book::DeliveryState::Split
+    );
+    let stats: tab_types::book::ServiceStatsResponse =
+        t.query(&tab_types::book::QueryMsg::ServiceStats {
+            service_id: SERVICE.into(),
+        });
+    assert_eq!(
+        (
+            stats.lost_disputes,
+            stats.upheld_disputes,
+            stats.split_disputes,
+            stats.open_disputes
+        ),
+        (0, 0, 1, 0)
+    );
+    assert_eq!(spent(&t, &a), 22 * PRICE);
+    // The split delivery stays out of what is due; the rest settles.
+    assert_eq!(t.due(DID_TWO, SERVICE, seq).due.u128(), 20 * PRICE);
+    t.settle(&owner, DID_TWO, SERVICE, seq, 20 * PRICE);
+    t.check_invariants();
+}
+
+/// An odd escrow gives its odd base unit to the payer.
+#[test]
+fn an_odd_base_unit_goes_to_the_payer() {
+    let (mut t, a) = capped(100 * PRICE);
+    let owner = t.owner_two();
+    t.deliver_ok(&a, SERVICE, 20);
+    let price = PRICE + 1;
+    t.set_price(SERVICE, TOOL, UMEC, Some(price));
+    let nonce = t.next_nonce(&a, SERVICE);
+    let item = t.item(&a, SERVICE, 1, price, nonce);
+    let operator = t.operator.clone();
+    let (_, result) = t.record_as(&operator, vec![item]);
+    let seq = result.recorded[0].seq;
+    escalated_and_expired(&mut t, seq);
+    let collection = t.collection.clone();
+    let before = (t.balance(&owner), t.balance(&collection));
+    let keeper = t.chain.account("keeper");
+    let res = t.ok(&keeper, expire_msg(seq));
+    let released = price / 2;
+    assert_eq!(
+        attr(one(&res, kind::DISPUTE_EXPIRED), k::REFUNDED),
+        (price - released).to_string()
+    );
+    assert_eq!(t.balance(&owner) - before.0, price - released);
+    assert_eq!(price - released, released + 1);
+    assert_eq!(t.balance(&collection) - before.1, released - fee(released));
+    t.check_invariants();
+}
+
+/// An escalated dispute on a financed delivery that curation never rules
+/// on is refunded in full, as before: the vault books a refunded delivery
+/// as its loss, and has no way to book half of one.
+#[test]
+fn a_financed_delivery_is_refunded_when_curation_is_silent() {
+    let (mut t, a) = Book::ready();
+    t.set_vault();
+    let owner = t.owner_two();
+    t.deliver_ok(&a, SERVICE, 20);
+    let seq = t.deliver_ok(&a, SERVICE, 4);
+    t.finance(DID_TWO, SERVICE, seq).unwrap();
+    escalated_and_expired(&mut t, seq);
+    let before = t.balance(&owner);
+    let keeper = t.chain.account("keeper");
+    let res = t.ok(&keeper, expire_msg(seq));
+    let e = one(&res, kind::DISPUTE_EXPIRED);
+    assert_eq!(attr(e, k::OUTCOME), "refunded");
+    assert_eq!(attr(e, k::REFUNDED), (4 * PRICE).to_string());
+    assert_eq!(t.balance(&owner) - before, 4 * PRICE);
+    assert!(t
+        .vault_calls()
+        .iter()
+        .any(|c| c.hook == "on_dispute_refund"));
+    t.check_invariants();
+}

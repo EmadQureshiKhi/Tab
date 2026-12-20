@@ -950,9 +950,12 @@ pub const SPEC: &[EventSpec] = &[
             a(k::SERVICE_ID, "The service."),
             a(k::DENOM, "The denom."),
             a(k::SEQ, "The delivery."),
-            a(k::OUTCOME, "`refunded` or `upheld`."),
+            a(
+                k::OUTCOME,
+                "`refunded` (a silent service), `upheld` (a silent owner after a contest) or `split` (a silent curation, since tab-book 0.6.0: `refunded` goes back to the payer, the rest is released to `to`).",
+            ),
             a(k::AMOUNT, "Amount moved."),
-            a(k::TO, "Who received it."),
+            a(k::TO, "Who received it: the owner for a refund, the service (or the vault) for a release or a split."),
             a(
                 k::REFUNDED,
                 "Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0).",

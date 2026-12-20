@@ -746,6 +746,8 @@ fn escrow_comes_back_when_the_service_never_answers_the_id_read_fails_and_the_se
     assert_eq!(s.world.balance(&s.world.book), 0);
 }
 
+/// Since tab-book 0.6.0 a silent curation splits the escrow: half comes back
+/// to the owner (with any odd base unit), half goes to the service.
 #[test]
 fn escrow_comes_back_when_curation_never_rules_and_the_owner_holds_another_did_now() {
     let mut s = setup();
@@ -767,10 +769,10 @@ fn escrow_comes_back_when_curation_never_rules_and_the_owner_holds_another_did_n
     let anyone = stranger(&mut s.world, "anyone");
     s.world
         .book_ok(&anyone, resolve(DID_A, SERVICE_A, seq), &[]);
-    assert_eq!(s.world.balance(&s.owner) - before, 2 * PRICE_A);
+    assert_eq!(s.world.balance(&s.owner) - before, PRICE_A);
     assert_eq!(
         s.world.dispute(DID_A, SERVICE_A, seq).status,
-        DisputeStatus::Refunded
+        DisputeStatus::Split
     );
 }
 

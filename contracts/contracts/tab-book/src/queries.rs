@@ -178,6 +178,7 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> StdResult<Binary> {
                 lost_disputes: stats.lost,
                 upheld_disputes: stats.upheld,
                 open_disputes: stats.open,
+                split_disputes: stats.split,
             })
         }
         QueryMsg::VaultHooks { start_after, limit } => {

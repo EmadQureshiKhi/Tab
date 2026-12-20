@@ -187,6 +187,13 @@
           "enum": [
             "upheld"
           ]
+        },
+        {
+          "description": "Escalated, and curation never ruled: half the escrow back to the owner (with any odd base unit), half released to the service (since tab-book 0.6.0).",
+          "type": "string",
+          "enum": [
+            "split"
+          ]
         }
       ]
     },
