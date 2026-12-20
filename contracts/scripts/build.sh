@@ -8,10 +8,6 @@
 #  1. Rust 1.81.0 only: newer compilers emit bulk-memory and reference-types
 #     instructions that wasmvm 1.4.1 rejects.
 #  2. wasm-opt -Oz with --signext-lowering, so no sign-extension ops remain.
-#     tab-book, the largest, also builds its dependencies at opt-level "z"
-#     (contracts/Cargo.toml sets it for tab-book's own crate) and runs
-#     wasm-opt's passes until they change nothing more (--converge): see
-#     SIZE_DEPS_CONTRACTS below.
 #  3. No float instruction may remain: the chain refuses the upload
 #     ("Float operator detected"), so the build fails here instead.
 #  4. cosmwasm-check 1.5.8 against the chain's capability set (up to cosmwasm_1_4).
@@ -120,9 +116,8 @@ check_no_host_paths() {
 # artifact's line in the checksum file is then rewritten.
 built=()
 optimise_and_check() {
-  local raw="$1" out="$2" wat="${2%.wasm}.wat" flags=("${WASM_OPT_FLAGS[@]}")
-  [ "${3:-}" = converge ] && flags+=(--converge)
-  "$WASM_OPT" "${flags[@]}" "$raw" -o "$out"
+  local raw="$1" out="$2" wat="${2%.wasm}.wat"
+  "$WASM_OPT" "${WASM_OPT_FLAGS[@]}" "$raw" -o "$out"
 
   "$WASM_OPT" --print "$out" > "$wat"
   if grep -qE '\((f32|f64)\.[a-z]' "$wat"; then
@@ -147,43 +142,16 @@ fi
 
 mkdir -p "$ARTIFACTS"
 
-# Contracts whose dependencies (crates.io and our own packages) build at
-# opt-level "z" as well, through cargo --config for that build only, so every
-# other contract keeps its bytes and its gas. tab-book needs it to stay under
-# wasmd's 819,200-byte upload limit: with its dependencies at opt-level 3 it
-# was 831,221 bytes, at "z" 825,960 (contract version 2, before any feature
-# was cut). Their wasm-opt run also repeats its passes until they change
-# nothing (--converge, about 360 bytes on tab-book). Both settings are part
-# of the build, so they are as reproducible as the rest; opt-level "z" costs
-# some gas in the dependencies' code.
-SIZE_DEPS_CONTRACTS=(tab-book)
-SIZE_DEPS_PACKAGES=('"*"' tab-types tab-limit me-id)
-size_deps_config() {
-  local contract="$1" wanted package
-  for wanted in "${SIZE_DEPS_CONTRACTS[@]}"; do
-    [ "$wanted" = "$contract" ] || continue
-    for package in "${SIZE_DEPS_PACKAGES[@]}"; do
-      printf '%s\n' --config "profile.release.package.$package.opt-level=\"z\""
-    done
-  done
-}
-
 for name in "${names[@]}"; do
   [ -f "$CONTRACTS_DIR/contracts/$name/Cargo.toml" ] || fail "no contract named $name"
   lib="${name//-/_}"
   echo "==> $name"
   (
     cd "$CONTRACTS_DIR"
-    extra=()
-    while IFS= read -r arg; do extra+=("$arg"); done < <(size_deps_config "$name")
     cargo "+$TOOLCHAIN" build -q --release --locked --lib \
-      --target wasm32-unknown-unknown -p "$name" -j "$JOBS" "${extra[@]+"${extra[@]}"}"
+      --target wasm32-unknown-unknown -p "$name" -j "$JOBS"
   )
-  converge=""
-  for wanted in "${SIZE_DEPS_CONTRACTS[@]}"; do
-    [ "$wanted" = "$name" ] && converge=converge
-  done
-  optimise_and_check "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/$lib.wasm" "$ARTIFACTS/$lib.wasm" "$converge"
+  optimise_and_check "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/$lib.wasm" "$ARTIFACTS/$lib.wasm"
 done
 
 # ---------------------------------------------------------------- curation multisig: begin

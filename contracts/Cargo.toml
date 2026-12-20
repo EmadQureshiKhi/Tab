@@ -59,7 +59,5 @@ overflow-checks = true
 # tab-book is the largest contract: at opt-level 3 it optimises to 817,054
 # bytes, against wasmd's default 800 KiB (819,200 byte) upload limit. Size
 # optimisation keeps it at 796,204 bytes; other contracts keep their bytes.
-# From contract version 2, scripts/build.sh also builds tab-book's
-# dependencies at opt-level "z", for that build only (SIZE_DEPS_CONTRACTS).
 [profile.release.package.tab-book]
 opt-level = "z"
