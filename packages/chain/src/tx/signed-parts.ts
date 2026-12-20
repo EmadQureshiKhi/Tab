@@ -263,6 +263,7 @@ export function signedExecuteMismatches(reading: SignedTxReading, request: Execu
       else if (!sameJson(call.msg, asked.value)) problems.push(`the message is ${JSON.stringify(call.msg)}, not ${JSON.stringify(asked.value)}`);
     }
   }
+  if (reading.fee.payer !== "" && reading.fee.payer !== request.sender) problems.push(`its fee is charged to ${reading.fee.payer}, not ${request.sender}`);
   if (reading.signerCount !== 1 || reading.signer === undefined) problems.push(`it names ${reading.signerCount} signers, not 1`);
   else {
     if (reading.signer.kind === undefined) problems.push(`its signer key type ${reading.signer.typeUrl} is not one ME accepts`);

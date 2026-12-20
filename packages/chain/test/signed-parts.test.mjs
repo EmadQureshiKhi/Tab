@@ -114,3 +114,19 @@ test("checkSignedExecute refuses a fee far above what a contract call costs, or 
     assert.match(refused.error.message, why);
   }
 });
+
+test("checkSignedExecute refuses a fee charged to someone else; a memo and a fee granter are the wallet's to choose and are reported", () => {
+  const other = "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m";
+  const withInfo = (edit) => {
+    const info = AuthInfo.decode(parts.authInfoBytes);
+    edit(info.fee);
+    return { ...parts, authInfoBytes: AuthInfo.encode(info).finish() };
+  };
+  const charged = checkSignedExecute(withInfo((fee) => (fee.payer = other)), request);
+  assert.equal(charged.ok, false);
+  assert.match(charged.error.message, /its fee is charged to me1exwqf/);
+  assert.equal(value(checkSignedExecute(withInfo((fee) => (fee.payer = request.sender)), request)).fee.payer, request.sender);
+  assert.equal(value(checkSignedExecute(withInfo((fee) => (fee.granter = other)), request)).fee.granter, other);
+  const noted = { ...parts, bodyBytes: bodyWith([executeMessage(request.sender, request.contract, request.msg, [])], "from a wallet") };
+  assert.equal(value(checkSignedExecute(noted, request)).memo, "from a wallet");
+});
