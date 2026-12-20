@@ -2,14 +2,15 @@
 
 /**
  * The example account a visitor without a wallet sees on Home, Charges,
- * Agents and Identity: read live from the chain, and always labelled.
+ * Agents and Identity on Testnet: read live from the chain, and always
+ * labelled. On Mainnet there is none, and the visitor is shown the way to it.
  */
 
 import { readMeId, type MeIdLookup, type TabBookContractTypes as Book } from "@tabai/chain";
 import { ok } from "@tabai/shared";
 
 import { isNotFoundError, smartQuery } from "../../src/chain/reads";
-import { EXAMPLE_OWNERS } from "../../src/config/example-owner";
+import { exampleOwner } from "../../src/config/example-owner";
 import { useNetworkChoice } from "../shell/network-switch";
 import { Button } from "../ui/button";
 import { useApp, type Loadable, type OwnerRecord } from "./app-state";
@@ -22,14 +23,15 @@ export interface ExampleAccount {
   readonly owner: Loadable<OwnerRecord>;
 }
 
-/** Reads the example account while `enabled`; idle otherwise. */
-export function useExampleAccount(enabled: boolean): ExampleAccount {
+/** Reads the network's example account while `enabled`; `undefined` where the network has none. */
+export function useExampleAccount(enabled: boolean): ExampleAccount | undefined {
   const app = useApp();
-  const { address } = EXAMPLE_OWNERS[app.network];
+  const address = exampleOwner(app.network)?.address;
   const book = app.contracts["tab-book"];
-  const [identity] = useRead(enabled, () => readMeId(app.config, address), [app.config, address]);
+  const reads = enabled && address !== undefined;
+  const [identity] = useRead(reads, () => readMeId(app.config, address ?? ""), [app.config, address]);
   const [owner] = useRead<OwnerRecord>(
-    enabled && book !== undefined,
+    reads && book !== undefined,
     async () => {
       const answer = await smartQuery<Book.OwnerResponse>(app.config, book ?? "", { owner_by_address: { address } });
       if (answer.ok) return ok(answer.value.owner);
@@ -37,11 +39,11 @@ export function useExampleAccount(enabled: boolean): ExampleAccount {
     },
     [app.config, book, address],
   );
-  return { address, identity, owner };
+  return address === undefined ? undefined : { address, identity, owner };
 }
 
-/** The line above every example screen: whose account this is, and the two ways on. */
-export function ExampleBannerView({ whose, address, explorerUrl, other, switching, onSwitch }: { whose: string; address: string; explorerUrl: string; other: string | undefined; switching: boolean; onSwitch: () => void }) {
+/** The line above every example screen: whose account this is, and the way to one's own. */
+export function ExampleBannerView({ whose, address, explorerUrl }: { whose: string; address: string; explorerUrl: string }) {
   return (
     <aside aria-label="Live example" className="flex flex-col gap-3 rounded-lg border border-accent/50 bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="example-banner">
       <div className="flex min-w-0 flex-col gap-1">
@@ -52,35 +54,45 @@ export function ExampleBannerView({ whose, address, explorerUrl, other, switchin
           wallet to see your own.
         </p>
       </div>
-      <div className="flex shrink-0 flex-wrap gap-2">
-        <Button asChild variant="customTallPrimary" size="sm">
-          <a href="/connect" className="no-underline">
-            Connect
-          </a>
-        </Button>
-        {other === undefined ? null : (
-          <Button variant="outline" size="sm" onClick={onSwitch} disabled={switching} data-testid="example-switch">
-            See it on {other}
-          </Button>
-        )}
-      </div>
+      <Button asChild variant="customTallPrimary" size="sm" className="shrink-0 self-start sm:self-auto">
+        <a href="/connect" className="no-underline">
+          Connect
+        </a>
+      </Button>
     </aside>
   );
 }
 
 export function ExampleBanner() {
   const app = useApp();
-  const { pending, choose } = useNetworkChoice(app.network);
-  const { address, whose } = EXAMPLE_OWNERS[app.network];
-  const other = app.network === "mainnet" ? "Testnet" : app.mainnetLive ? "Mainnet" : undefined;
+  const example = exampleOwner(app.network);
+  return example === undefined ? null : <ExampleBannerView whose={example.whose} address={example.address} explorerUrl={app.explorerUrl} />;
+}
+
+/** Shown on Mainnet with no wallet: an owner there is a real person, so the live example is on Testnet. */
+export function ExampleElsewhereView({ switching, onSwitch }: { switching: boolean; onSwitch: () => void }) {
   return (
-    <ExampleBannerView
-      whose={whose}
-      address={address}
-      explorerUrl={app.explorerUrl}
-      other={other}
-      switching={pending}
-      onSwitch={() => choose(app.network === "mainnet" ? "testnet" : "mainnet")}
-    />
+    <aside aria-label="Live example on Testnet" className="flex flex-col gap-3 rounded-lg border border-accent/50 bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="example-elsewhere">
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="text-sm font-semibold text-foreground">No wallet? Look around on Testnet</p>
+        <p className="text-sm text-muted-foreground">
+          The owners on Mainnet are real people, so their accounts are not shown here. Testnet has a live account anyone can look through, and every Mainnet
+          transaction is in the{" "}
+          <a href="/records" className="text-accent underline-offset-2 hover:underline">
+            run records
+          </a>
+          .
+        </p>
+      </div>
+      <Button variant="outline" size="sm" onClick={onSwitch} disabled={switching} className="shrink-0 self-start sm:self-auto" data-testid="example-switch">
+        See a live example
+      </Button>
+    </aside>
   );
+}
+
+export function ExampleElsewhere() {
+  const app = useApp();
+  const { pending, choose } = useNetworkChoice(app.network);
+  return exampleOwner(app.network) === undefined ? <ExampleElsewhereView switching={pending} onSwitch={() => choose("testnet")} /> : null;
 }

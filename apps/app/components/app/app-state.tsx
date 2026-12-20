@@ -18,7 +18,7 @@ import { isMeAddress, ok } from "@tabai/shared";
 import type { ContractAddresses } from "../../src/config/contract-kinds";
 import type { NetworkKey } from "../../src/config/contracts";
 import { browserEndpoints, networkOf, type BrowserEndpoints } from "../../src/config/endpoints";
-import { EXAMPLE_OWNERS } from "../../src/config/example-owner";
+import { exampleOwner } from "../../src/config/example-owner";
 import { chainReaderFor, delegationReaderFor, isNotFoundError, latestBlock, meIdReaderFor, paymentHistoryReaderFor, readConfig, smartQuery, type LatestBlock } from "../../src/chain/reads";
 import { buildSheet, type SheetHost, type SheetModel, type SignRequest } from "../../src/sheet/model";
 import { requestSummary } from "../../src/sheet/summary";
@@ -109,8 +109,8 @@ export interface AppState {
   refreshIdentity(): void;
   /**
    * Opens the sign sheet for `request`; resolves when the person closes it.
-   * With no wallet it is a preview: the sheet explains what the example
-   * account would sign, and offers no signature.
+   * With no wallet on Testnet it is a preview: the sheet explains what the
+   * example account would sign, and offers no signature.
    */
   sign(request: SignRequest): Promise<SignOutcome>;
   explainHost(): SheetHost;
@@ -489,9 +489,13 @@ export function AppProvider({
     (request: SignRequest) =>
       new Promise<SignOutcome>((resolve) => {
         const preview = wallet.address === undefined;
-        const sender = wallet.address ?? EXAMPLE_OWNERS[network].address;
+        const sender = wallet.address ?? exampleOwner(network)?.address;
         historySourceRef.current = undefined;
         setSheet({ request, preview, model: undefined, buildError: undefined, phase: "explaining", status: undefined, error: undefined, resolve });
+        if (sender === undefined) {
+          setSheet((open) => (open === undefined ? open : { ...open, phase: "ready", buildError: "Connect a wallet first: the sheet explains what your address would sign." }));
+          return;
+        }
         const onNetwork = sheetNetwork(request);
         const elsewhere = onNetwork === network ? undefined : readConfig(browserEndpoints(onNetwork, origin));
         const base = elsewhere === undefined ? explainHost() : { ...explainHost(), meId: meIdReaderFor(elsewhere), chain: chainReaderFor(elsewhere) };

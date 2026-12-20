@@ -325,7 +325,7 @@ test("no wallet: Home, Charges, Agents and Identity show the live example, and a
   await installWorld(page, { noWallet: true });
   await page.goto("/home", READY);
   const banner = page.getByTestId("example-banner");
-  await expect(banner).toContainText("Live example: the owner in Tab's Testnet run");
+  await expect(banner).toContainText("Live example: Tab's Testnet account");
   await expect(page.getByTestId("wallet-chip")).toHaveText("CONNECT");
   await expect(page.getByRole("heading", { name: "Open tabs" })).toBeVisible();
   await expect(page.getByText("Verified human, KYC level 2, region Kenya (ken).")).toBeVisible();
@@ -356,6 +356,20 @@ test("no wallet: Home, Charges, Agents and Identity show the live example, and a
   await expect(banner).toBeVisible();
   await expect(page.getByTestId("identity-card")).toContainText("Verified human, KYC level 2");
   await expect(page.getByTestId("register-owner")).toHaveCount(0);
+});
+
+test("no wallet on Mainnet: no one's account is shown, and one press opens the live example on Testnet", async ({ page }) => {
+  await installWorld(page, { noWallet: true });
+  await page.context().addCookies([{ name: "tab-network", value: "mainnet", url: page.url() === "about:blank" ? "http://127.0.0.1" : page.url() }]);
+  for (const path of ["/home", "/charges", "/agents", "/identity"]) {
+    await page.goto(path, READY);
+    await expect(page.getByTestId("example-elsewhere")).toContainText("The owners on Mainnet are real people");
+    await expect(page.getByTestId("example-banner")).toHaveCount(0);
+    await expect(page.getByTestId("identity-card")).toHaveCount(0);
+  }
+  await page.goto("/home", READY);
+  await page.getByTestId("example-switch").click();
+  await expect(page.getByTestId("example-banner")).toBeVisible();
 });
 
 test("connecting a wallet replaces the example with the person's own account", async ({ page }) => {

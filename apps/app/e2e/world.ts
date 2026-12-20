@@ -19,7 +19,7 @@ import { Secp256k1, sha256 } from "@cosmjs/crypto";
 import { canonicalExecute, keyAddress, noteHash, sha256Hex, splitHash, toBase64 } from "@tabai/explain";
 import { buildMerkleTree, claimInput, ME_MAINNET, toBech32, treeDocument, treeSplitHashHex, type MerkleTree } from "@tabai/shared";
 
-import { EXAMPLE_OWNERS } from "../src/config/example-owner";
+import { exampleOwner } from "../src/config/example-owner";
 import { addAgentConsentBytes } from "../src/screens/agent-input";
 
 const REST = "https://beta-hub-1317.explorer-testnet.me";
@@ -108,7 +108,7 @@ const MERKLE_DID_BASE = 3_000_000_000_000;
 const MERKLE_PAYEES = new Map<string, number>(Array.from({ length: 5_000 }, (_, n) => [merklePayee(n), n] as const));
 
 /** The example account a visitor with no wallet sees has the world owner's record, under its real address. */
-const EXAMPLE = EXAMPLE_OWNERS.testnet.address;
+const EXAMPLE = exampleOwner("testnet")?.address;
 
 export function meIdAnswer(address: string): { status: number; body: unknown } {
   const generated = MERKLE_PAYEES.get(address);
