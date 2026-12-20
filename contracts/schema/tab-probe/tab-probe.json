@@ -370,7 +370,7 @@
               "type": "string"
             },
             "did": {
-              "description": "The ME ID number, for example `1000000000001`.",
+              "description": "The ME ID number, for example `2612129581092`.",
               "type": "string"
             },
             "kyc_level": {
