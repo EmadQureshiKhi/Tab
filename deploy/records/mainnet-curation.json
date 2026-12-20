@@ -6,7 +6,7 @@
   "contract_link": "https://explorer.mec.me/en-US/accountDetails/me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x",
   "code_id": 9,
   "code_sha256": "1d6ca40f2918cb1ee0a1433cb6d1251beb263591353cd4de0f7013bbf8f2d128",
-  "code_built_from": "9ad3599ce3065a021258691bc5d7d0f083078a9b",
+  "code_built_from": "6ed75fc9cdecf1a37168925d7b202a5063789c11",
   "artifact": "cw3_fixed_multisig.wasm",
   "instantiated_code_id": 9,
   "admin": null,
