@@ -16,6 +16,10 @@ export const SETTLEMENT_WINDOW_CEILING_SECS = 30 * DAY;
 export const MAX_NOTICE_SECS = 90 * DAY;
 /** tab-book's `MAX_OPEN_DISPUTES_LIMIT`. */
 export const MAX_OPEN_DISPUTES_LIMIT = 64;
+/** `tab_types::book_terms::MAX_PROTOCOL_FEE_BPS`. */
+export const MAX_PROTOCOL_FEE_BPS = 500;
+/** `tab_types::book::MAX_LOST_DISPUTE_COOLDOWN_SECS`. */
+export const MAX_LOST_DISPUTE_COOLDOWN_SECS = 365 * DAY;
 /** `tab_types::vault::MAX_MIN_HOLD_SECS`. */
 export const MAX_MIN_HOLD_SECS = 30 * DAY;
 /** `tab_types::vault::MAX_WRITE_DOWN_WINDOWS`. */
@@ -41,6 +45,11 @@ export function bounds(p: ParamSet): Bound[] {
   const b = (name: string, rule: string, ok: boolean, enforced = true): Bound => ({ name, rule, ok, enforced });
   const out: Bound[] = [
     b("registry_timelock_secs", "1 s to 30 d (registry)", p.registry_timelock_secs >= 1 && p.registry_timelock_secs <= MAX_TIMELOCK_SECS),
+    b(
+      "registry_min_timelock_secs",
+      "1 s to the timelock, fixed for good (registry)",
+      p.registry_min_timelock_secs >= 1 && p.registry_min_timelock_secs <= p.registry_timelock_secs,
+    ),
     b("registry_migrate_delay_secs", "1 s to 120 d, fixed at instantiation (registry)", p.registry_migrate_delay_secs >= 1 && p.registry_migrate_delay_secs <= MAX_MIGRATE_DELAY_SECS),
     b("max_settlement_window_secs", "1 s to 30 d (registry)", p.max_settlement_window_secs >= 1 && p.max_settlement_window_secs <= SETTLEMENT_WINDOW_CEILING_SECS),
     b(
@@ -54,12 +63,19 @@ export function bounds(p: ParamSet): Bound[] {
       p.bond_notice_secs >= p.max_settlement_window_secs + disputeChain,
       false,
     ),
+    b("bond_credit_grace_secs", "below the Bond notice (bond)", p.bond_credit_grace_secs >= 0 && p.bond_credit_grace_secs < p.bond_notice_secs),
     b("dispute windows", "each above zero; together under the migrate delay (book)", p.response_window_secs > 0 && p.escalation_window_secs > 0 && p.ruling_window_secs > 0 && disputeChain < p.registry_migrate_delay_secs),
     b("claim_max_age_secs", "above zero (book)", p.claim_max_age_secs > 0),
     b("min_dispute_window_secs", "above zero and at most min_settlement_window_secs (book)", p.min_dispute_window_secs > 0 && p.min_dispute_window_secs <= p.min_settlement_window_secs),
-    b("protocol_fee_bps", "at most 10000 (book)", p.protocol_fee_bps >= 0 && p.protocol_fee_bps <= 10_000),
+    b("protocol_fee_bps", "at most 500 (book)", p.protocol_fee_bps >= 0 && p.protocol_fee_bps <= MAX_PROTOCOL_FEE_BPS),
+    b("cover_share_bps", "at most 10000 (book)", p.cover_share_bps >= 0 && p.cover_share_bps <= 10_000),
     b("dispute_cap_bps", "at most 10000 (book)", p.dispute_cap_bps >= 0 && p.dispute_cap_bps <= 10_000),
     b("max_open_disputes", "1 to 64 (book)", p.max_open_disputes >= 1 && p.max_open_disputes <= MAX_OPEN_DISPUTES_LIMIT),
+    b(
+      "lost_dispute_cooldown_secs",
+      "1 s to 365 d (book)",
+      p.lost_dispute_cooldown_secs >= 1 && p.lost_dispute_cooldown_secs <= MAX_LOST_DISPUTE_COOLDOWN_SECS,
+    ),
     b("growth_factor_bps", "at most 10000 (book, tab-limit)", p.growth_factor_bps >= 0 && p.growth_factor_bps <= 10_000),
     b("ramp_secs", "a positive multiple of 30 (book, tab-limit)", p.ramp_secs > 0 && p.ramp_secs % 30 === 0),
     b(

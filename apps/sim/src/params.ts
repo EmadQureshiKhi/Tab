@@ -37,9 +37,11 @@ export interface CreditSet {
 /** Every value the simulation varies, with the deploy file's names. */
 export interface ParamSet {
   readonly registry_timelock_secs: number;
+  readonly registry_min_timelock_secs: number;
   readonly registry_migrate_delay_secs: number;
   readonly max_settlement_window_secs: number;
   readonly bond_notice_secs: number;
+  readonly bond_credit_grace_secs: number;
   readonly response_window_secs: number;
   readonly escalation_window_secs: number;
   readonly ruling_window_secs: number;
@@ -50,9 +52,11 @@ export interface ParamSet {
   readonly ramp_secs: number;
   readonly growth_factor_bps: number;
   readonly protocol_fee_bps: number;
+  readonly cover_share_bps: number;
   readonly claim_max_age_secs: number;
   readonly dispute_cap_bps: number;
   readonly max_open_disputes: number;
+  readonly lost_dispute_cooldown_secs: number;
   readonly rounds_max_chunk: number;
   readonly curation_voting_secs: number;
   readonly credit: readonly CreditSet[];
@@ -63,9 +67,11 @@ export interface ParamSet {
 export function testnetSet(): ParamSet {
   return {
     registry_timelock_secs: TESTNET.registry_timelock_secs,
+    registry_min_timelock_secs: TESTNET.registry_min_timelock_secs,
     registry_migrate_delay_secs: TESTNET.registry_migrate_delay_secs,
     max_settlement_window_secs: TESTNET.max_settlement_window_secs,
     bond_notice_secs: TESTNET.bond_notice_secs,
+    bond_credit_grace_secs: TESTNET.bond_credit_grace_secs,
     response_window_secs: TESTNET.response_window_secs,
     escalation_window_secs: TESTNET.escalation_window_secs,
     ruling_window_secs: TESTNET.ruling_window_secs,
@@ -76,9 +82,11 @@ export function testnetSet(): ParamSet {
     ramp_secs: TESTNET.ramp_secs,
     growth_factor_bps: TESTNET.growth_factor_bps,
     protocol_fee_bps: TESTNET.protocol_fee_bps,
+    cover_share_bps: TESTNET.cover_share_bps,
     claim_max_age_secs: TESTNET.claim_max_age_secs,
     dispute_cap_bps: TESTNET.dispute_cap_bps,
     max_open_disputes: TESTNET.max_open_disputes,
+    lost_dispute_cooldown_secs: TESTNET.lost_dispute_cooldown_secs,
     rounds_max_chunk: TESTNET.rounds_max_chunk,
     curation_voting_secs: TESTNET.curation_voting_secs,
     credit: [

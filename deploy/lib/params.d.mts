@@ -2,9 +2,11 @@
 
 export interface TestnetParams {
   readonly registry_timelock_secs: number;
+  readonly registry_min_timelock_secs: number;
   readonly registry_migrate_delay_secs: number;
   readonly max_settlement_window_secs: number;
   readonly bond_notice_secs: number;
+  readonly bond_credit_grace_secs: number;
   readonly response_window_secs: number;
   readonly escalation_window_secs: number;
   readonly ruling_window_secs: number;
@@ -16,6 +18,8 @@ export interface TestnetParams {
   readonly tier_two_min_bond_umec: string;
   readonly growth_factor_bps: number;
   readonly protocol_fee_bps: number;
+  readonly cover_share_bps: number;
+  readonly lost_dispute_cooldown_secs: number;
   readonly claim_max_age_secs: number;
   readonly dispute_cap_bps: number;
   readonly max_open_disputes: number;
@@ -45,9 +49,11 @@ export interface CreditValues {
 export interface MainnetParams {
   readonly registry_timelock_secs: number;
   readonly registry_launch_timelock_secs: number;
+  readonly registry_min_timelock_secs: number;
   readonly registry_migrate_delay_secs: number;
   readonly max_settlement_window_secs: number;
   readonly bond_notice_secs: number;
+  readonly bond_credit_grace_secs: number;
   readonly response_window_secs: number;
   readonly escalation_window_secs: number;
   readonly ruling_window_secs: number;
@@ -58,6 +64,8 @@ export interface MainnetParams {
   readonly ramp_secs: number;
   readonly growth_factor_bps: number;
   readonly protocol_fee_bps: number;
+  readonly cover_share_bps: number;
+  readonly lost_dispute_cooldown_secs: number;
   readonly claim_max_age_secs: number;
   readonly dispute_cap_bps: number;
   readonly max_open_disputes: number;

@@ -6,6 +6,8 @@ import { schemaErrors } from "./json-schema.mjs";
 
 export const TESTNET = {
   registry_timelock_secs: 120,
+  // The least timelock curation can ever set (tab-registry 0.3.0).
+  registry_min_timelock_secs: 60,
   // Least delay of a migration, fixed at instantiation: above the Bond notice
   // (840 s) and the dispute windows together (540 s), so every exit started
   // when a migration is queued finishes before it can land. Mainnet: 35 days.
@@ -14,6 +16,9 @@ export const TESTNET = {
   max_settlement_window_secs: 300,
   // At least the longest settlement window plus the response, escalation and ruling windows.
   bond_notice_secs: 300 + 120 + 120 + 300,
+  // How long a requested withdrawal still counts toward credit (tab-bond
+  // 0.4.0): one settlement window, under the notice.
+  bond_credit_grace_secs: 300,
   response_window_secs: 120,
   escalation_window_secs: 120,
   ruling_window_secs: 300,
@@ -28,9 +33,13 @@ export const TESTNET = {
   tier_two_min_bond_umec: "1000000",
   growth_factor_bps: 5000,
   protocol_fee_bps: 50,
+  // Half of each protocol fee stays in the cover pool (tab-book 0.6.0).
+  cover_share_bps: 5000,
   claim_max_age_secs: 300,
   dispute_cap_bps: 2000,
   max_open_disputes: 16,
+  // Ten minutes without the dispute-cap exemption after a lost dispute.
+  lost_dispute_cooldown_secs: 600,
   rounds_max_chunk: 100,
   // One day for a steward to vote on a curation proposal.
   curation_voting_secs: 86_400,
@@ -67,11 +76,17 @@ export const MAINNET = {
   // queued `set_timelock` raises it.
   registry_timelock_secs: 48 * HOUR,
   registry_launch_timelock_secs: 1 * HOUR,
+  // The least timelock curation can ever set (tab-registry 0.3.0): 24 h. A
+  // fresh deploy starts at its launch timelock, so its floor is at most that
+  // (registryInstantiate); the live registry gets 24 h at its migration.
+  registry_min_timelock_secs: 24 * HOUR,
   // Longer than every exit: Bond notice, the dispute chain, a 28-day round.
   registry_migrate_delay_secs: 35 * DAY,
   max_settlement_window_secs: 72 * HOUR,
   // The longest settlement window plus the response, escalation and ruling windows (11.5 d).
   bond_notice_secs: 72 * HOUR + 36 * HOUR + 72 * HOUR + 96 * HOUR,
+  // How long a requested withdrawal still counts toward credit: 3 days.
+  bond_credit_grace_secs: 3 * DAY,
   // The shortest windows in which 95% of services, owners and stewards act.
   response_window_secs: 36 * HOUR,
   escalation_window_secs: 72 * HOUR,
@@ -84,6 +99,10 @@ export const MAINNET = {
   ramp_secs: 30 * DAY,
   growth_factor_bps: 5000,
   protocol_fee_bps: 50,
+  // Half of each protocol fee stays in the cover pool.
+  cover_share_bps: 5000,
+  // 30 days without the dispute-cap exemption after a lost dispute.
+  lost_dispute_cooldown_secs: 30 * DAY,
   claim_max_age_secs: 300,
   // 30%: with disputes open for days, 20% refused 6.7% of fair disputes in the simulation.
   dispute_cap_bps: 3000,
@@ -153,10 +172,13 @@ export function roundsInstantiate(p = TESTNET) {
  * are), so they are named by their predicted instantiate2 addresses.
  */
 export function registryInstantiate({ curation, tabContracts }, p = TESTNET) {
+  // Mainnet starts at its launch timelock; a queued set_timelock raises it.
+  const timelock = p.registry_launch_timelock_secs ?? p.registry_timelock_secs;
   return {
     curation,
-    // Mainnet starts at its launch timelock; a queued set_timelock raises it.
-    timelock_secs: p.registry_launch_timelock_secs ?? p.registry_timelock_secs,
+    timelock_secs: timelock,
+    // The floor may not be above the timelock it starts at.
+    min_timelock_secs: Math.min(p.registry_min_timelock_secs, timelock),
     max_settlement_window_secs: p.max_settlement_window_secs,
     tab_contracts: tabContracts,
     migrate_delay_secs: p.registry_migrate_delay_secs,
@@ -164,7 +186,7 @@ export function registryInstantiate({ curation, tabContracts }, p = TESTNET) {
 }
 
 export function bondInstantiate({ registry }, p = TESTNET) {
-  return { registry, notice_secs: p.bond_notice_secs };
+  return { registry, notice_secs: p.bond_notice_secs, credit_grace_secs: p.bond_credit_grace_secs };
 }
 
 
@@ -202,12 +224,14 @@ export function bookInstantiate({ registry, bond, curation, treasury }, p = TEST
     curation,
     treasury,
     protocol_fee_bps: p.protocol_fee_bps,
+    cover_share_bps: p.cover_share_bps,
     claim_max_age_secs: p.claim_max_age_secs,
     response_window_secs: p.response_window_secs,
     escalation_window_secs: p.escalation_window_secs,
     ruling_window_secs: p.ruling_window_secs,
     dispute_cap_bps: p.dispute_cap_bps,
     max_open_disputes: p.max_open_disputes,
+    lost_dispute_cooldown_secs: p.lost_dispute_cooldown_secs,
     credit: creditEntries(p),
     growth_factor_bps: p.growth_factor_bps,
     ramp_secs: p.ramp_secs,
@@ -237,8 +261,6 @@ export const V2_RELEASE = "v2";
 /** A value taken from the set being upgraded: `contractRef("curation")` is that set's curation multisig. */
 export const contractRef = (name) => ({ $contract: name });
 
-const rest = (what) => ({ [TODO]: `the rest of ${what}'s MigrateMsg, if it has more fields: add them, then delete this line` });
-
 /**
  * The order the migrations are queued and applied in, in one transaction.
  * The registry comes last: every other migration then runs while the
@@ -254,26 +276,48 @@ export const V2_ORDER = ["tab-book", "tab-bond", "tab-rounds", "tab-vault", "tab
  * 0.6.0, tab-registry 0.2.0 to 0.3.0, tab-bond 0.3.0 to 0.4.0, tab-rounds
  * 0.3.0 to 0.4.0, and the testnet vault at its own version (its bytes change
  * with the shared crates). The launch rehearsal on testnet takes the mainnet
- * messages, as it takes every mainnet parameter. Fill each `$todo` from the
- * contract's MigrateMsg, then delete it; `v2Migrate` also checks each message
- * against the migrate schema in contracts/schema.
+ * messages, as it takes every mainnet parameter. Each message holds every
+ * field its contract's MigrateMsg needs from the stored version; `v2Migrate`
+ * refuses one with a `$todo` left and checks each against the migrate schema
+ * in contracts/schema. What each contract checks when it applies:
+ * - tab-registry: `min_timelock_secs` from 1 to the stored timelock (testnet
+ *   120 s; mainnet and the rehearsal 48 h); `migrate_delay_secs` absent.
+ * - tab-bond: `credit_grace_secs` below the stored notice (testnet 840 s;
+ *   mainnet and the rehearsal 11.5 d).
+ * - tab-book: `treasury` a valid address that is not a Tab contract;
+ *   `cover_share_bps` 0 to 10000; `lost_dispute_cooldown_secs` 1 s to 365 d.
+ * - tab-rounds and tab-vault: `{}`.
  */
 export const V2_MIGRATE = {
   testnet: {
-    // The least timelock curation can set from now on.
-    "tab-registry": { min_timelock_secs: 60, ...rest("tab-registry 0.3.0") },
-    "tab-bond": { credit_grace_secs: 300, ...rest("tab-bond 0.4.0") },
-    // The protocol fee goes to the set's curation multisig from now on.
-    "tab-book": { treasury: contractRef("curation"), ...rest("tab-book 0.6.0") },
-    "tab-rounds": { ...rest("tab-rounds 0.4.0") },
+    // The least timelock curation can set from now on (60 s).
+    "tab-registry": { min_timelock_secs: TESTNET.registry_min_timelock_secs },
+    // A requested withdrawal keeps counting toward credit this long (300 s).
+    "tab-bond": { credit_grace_secs: TESTNET.bond_credit_grace_secs },
+    // The protocol fee goes to the set's curation multisig from now on, half
+    // of it stays in the cover pool, and a lost dispute takes the
+    // dispute-cap exemption away for ten minutes.
+    "tab-book": {
+      treasury: contractRef("curation"),
+      cover_share_bps: TESTNET.cover_share_bps,
+      lost_dispute_cooldown_secs: TESTNET.lost_dispute_cooldown_secs,
+    },
+    "tab-rounds": {},
     // Same version, new bytes: the empty message every Tab contract took so far.
     "tab-vault": {},
   },
   mainnet: {
-    "tab-registry": { min_timelock_secs: 86_400, ...rest("tab-registry 0.3.0") },
-    "tab-bond": { credit_grace_secs: 259_200, ...rest("tab-bond 0.4.0") },
-    "tab-book": { treasury: contractRef("curation"), ...rest("tab-book 0.6.0") },
-    "tab-rounds": { ...rest("tab-rounds 0.4.0") },
+    // 24 h.
+    "tab-registry": { min_timelock_secs: MAINNET.registry_min_timelock_secs },
+    // 3 days.
+    "tab-bond": { credit_grace_secs: MAINNET.bond_credit_grace_secs },
+    // Half of each fee to the cover pool; a lost dispute takes the exemption away for 30 days.
+    "tab-book": {
+      treasury: contractRef("curation"),
+      cover_share_bps: MAINNET.cover_share_bps,
+      lost_dispute_cooldown_secs: MAINNET.lost_dispute_cooldown_secs,
+    },
+    "tab-rounds": {},
   },
 };
 
@@ -288,7 +332,7 @@ export const V2_MIGRATE = {
 export const V2_CONFIG_FIELDS = {
   "tab-registry": ["min_timelock_secs"],
   "tab-bond": ["credit_grace_secs"],
-  "tab-book": ["treasury"],
+  "tab-book": ["treasury", "cover_share_bps", "lost_dispute_cooldown_secs"],
   "tab-rounds": [],
   "tab-vault": [],
 };

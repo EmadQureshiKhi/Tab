@@ -64,22 +64,22 @@ test("an unfilled placeholder is refused, wherever it is, and named with its pat
   assert.deepEqual(unfilled({ a: 1, b: [{ c: { [TODO]: "the c field" } }] }), [{ path: "/b/0/c", what: "the c field" }]);
   assert.deepEqual(unfilled({ [TODO]: "more fields", x: 1 }), [{ path: "/", what: "more fields" }]);
   assert.deepEqual(unfilled({ a: [1, "b", null], c: { d: true } }), []);
-  // Today's table: every contract the builders change still has its placeholder.
-  for (const name of ["tab-book", "tab-bond", "tab-rounds", "tab-registry"]) {
-    for (const network of ["mainnet", "testnet"]) {
-      const { problems } = v2Migrate(network, name, { curation: addr("curation") });
-      assert.equal(problems.length, 1, `${network} ${name}`);
-      assert.match(problems[0], new RegExp(`^${name} /: the rest of ${name} `));
+  // Today's table is filled: every message fits its contract's migrate schema.
+  for (const network of ["mainnet", "testnet"]) {
+    for (const name of Object.keys(V2_MIGRATE[network])) {
+      assert.deepEqual(unfilled(V2_MIGRATE[network][name]), [], `${network} ${name}`);
+      const { problems } = v2Migrate(network, name, { curation: addr("curation") }, { schema: migrateSchema(name) });
+      assert.deepEqual(problems, [], `${network} ${name}`);
     }
   }
-  assert.deepEqual(v2Migrate("testnet", "tab-vault", { curation: addr("curation") }).problems, []);
 });
 
 test("a message resolves the set's own addresses and names the config fields the read-back expects", () => {
   const curation = addr("rehearsal curation");
   const book = v2Migrate("mainnet", "tab-book", { curation });
   assert.equal(book.msg.treasury, curation);
-  assert.deepEqual(book.config, { treasury: curation });
+  assert.deepEqual(book.config, { treasury: curation, cover_share_bps: 5_000, lost_dispute_cooldown_secs: 2_592_000 });
+  assert.deepEqual(v2Migrate("testnet", "tab-book", { curation }).config, { treasury: curation, cover_share_bps: 5_000, lost_dispute_cooldown_secs: 600 });
   assert.deepEqual(v2Migrate("mainnet", "tab-registry", { curation }).config, { min_timelock_secs: 86_400 });
   assert.deepEqual(v2Migrate("testnet", "tab-bond", { curation }).config, { credit_grace_secs: 300 });
   assert.deepEqual(resolveContracts({ a: [contractRef("x")], b: { c: contractRef("y") } }, { x: "me1x", y: "me1y" }), { a: ["me1x"], b: { c: "me1y" } });
@@ -141,10 +141,12 @@ test("the schema check reads the shapes cosmwasm-schema writes", () => {
   assert.equal(schemaErrors({ kind: "plain", list: [1, 2, 3] }, schema).length, 1);
   assert.equal(schemaErrors({ kind: "plain", list: [4_294_967_296] }, schema).length, 1, "above uint32");
   assert.match(schemaErrors({ kind: "plain" }, { $ref: "#/definitions/Missing" }).join(), /does not define/);
-  // Today's migrate schemas, as generated: the registry takes only migrate_delay_secs.
+  // Today's migrate schemas, as generated: every field optional, nothing else taken.
   assert.deepEqual(schemaErrors({}, migrateSchema("tab-book")), []);
-  assert.match(schemaErrors({ treasury: "me1t" }, migrateSchema("tab-book")).join(), /unknown field treasury \(it takes no fields\)/);
-  assert.match(schemaErrors({ min_timelock_secs: 1 }, migrateSchema("tab-registry")).join(), /unknown field min_timelock_secs/);
+  assert.deepEqual(schemaErrors({ treasury: "me1t", cover_share_bps: 5000, lost_dispute_cooldown_secs: 600 }, migrateSchema("tab-book")), []);
+  assert.match(schemaErrors({ grace: 1 }, migrateSchema("tab-book")).join(), /unknown field grace/);
+  assert.deepEqual(schemaErrors({ min_timelock_secs: 1 }, migrateSchema("tab-registry")), []);
+  assert.match(schemaErrors({ treasury: "me1t" }, migrateSchema("tab-rounds")).join(), /unknown field treasury \(it takes no fields\)/);
   assert.equal(migrateSchema("no-such-contract"), null);
 });
 
@@ -159,9 +161,10 @@ test("crate versions come from Cargo.toml, a workspace version included", () => 
   assert.deepEqual(planned.map((m) => m.name), ["tab-book", "tab-registry"]);
   for (const m of planned) {
     assert.equal(m.version, crateVersion(m.name));
-    // Today's schemas refuse nothing yet: the placeholder is reported first.
-    assert.equal(m.problems.length, 1);
+    // Today's messages are filled and fit today's schemas.
+    assert.deepEqual(m.problems, [], m.name);
   }
+  assert.deepEqual(planned.map((m) => m.version), ["0.6.0", "0.3.0"]);
 });
 
 // ---------------------------------------------------------------- the read-back
