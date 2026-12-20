@@ -1,0 +1,205 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DisputesResponse",
+  "type": "object",
+  "required": [
+    "disputes"
+  ],
+  "properties": {
+    "disputes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/DisputeInfo"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "DisputeInfo": {
+      "type": "object",
+      "required": [
+        "amount",
+        "credit",
+        "deadline",
+        "denom",
+        "did",
+        "financed",
+        "opened_at",
+        "reason_hash",
+        "seq",
+        "service_id",
+        "status"
+      ],
+      "properties": {
+        "amount": {
+          "description": "The escrowed amount: the part of the delivery not paid from prepaid credit (before tab-book 0.4.0, the whole delivery amount).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "contest_hash": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HexBinary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "credit": {
+          "description": "The part of the delivery paid from prepaid credit; a refund returns it to the tab's credit, a release leaves it spent. Zero for disputes opened before tab-book 0.4.0.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "deadline": {
+          "description": "End of the current stage's window; meaningless once resolved.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "denom": {
+          "type": "string"
+        },
+        "did": {
+          "type": "string"
+        },
+        "financed": {
+          "description": "The delivery was financed, so a release pays the vault.",
+          "type": "boolean"
+        },
+        "opened_at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "reason_hash": {
+          "$ref": "#/definitions/HexBinary"
+        },
+        "resolved_at": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "resolved_by": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DisputeResolver"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/DisputeStatus"
+        },
+        "vault": {
+          "description": "The vault that financed it, which a release pays; `None` when not financed (or financed before 0.5.0, by the vault then in force).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "DisputeResolver": {
+      "description": "Who or what ended a dispute.",
+      "oneOf": [
+        {
+          "description": "The service accepted.",
+          "type": "string",
+          "enum": [
+            "service"
+          ]
+        },
+        {
+          "description": "Curation ruled.",
+          "type": "string",
+          "enum": [
+            "curation"
+          ]
+        },
+        {
+          "description": "A deadline passed (`resolve_expired`).",
+          "type": "string",
+          "enum": [
+            "deadline"
+          ]
+        }
+      ]
+    },
+    "DisputeStatus": {
+      "oneOf": [
+        {
+          "description": "Waiting for the service (response window).",
+          "type": "string",
+          "enum": [
+            "open"
+          ]
+        },
+        {
+          "description": "Waiting for the owner to escalate (escalation window).",
+          "type": "string",
+          "enum": [
+            "contested"
+          ]
+        },
+        {
+          "description": "Waiting for curation (ruling window).",
+          "type": "string",
+          "enum": [
+            "escalated"
+          ]
+        },
+        {
+          "description": "Escrow returned to the owner.",
+          "type": "string",
+          "enum": [
+            "refunded"
+          ]
+        },
+        {
+          "description": "Escrow released to the service (or the vault).",
+          "type": "string",
+          "enum": [
+            "upheld"
+          ]
+        }
+      ]
+    },
+    "HexBinary": {
+      "description": "Bytes, hex-encoded.",
+      "type": "string"
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

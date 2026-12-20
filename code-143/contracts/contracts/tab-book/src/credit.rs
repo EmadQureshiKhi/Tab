@@ -1,0 +1,154 @@
+//! The credit limit as the book uses it: stored history and counterparties,
+//! the limit cache, and the inputs to the pure `tab_limit::credit_limit`.
+
+use std::collections::BTreeMap;
+
+use cosmwasm_std::{Order, StdResult, Storage, Uint128, Uint256};
+use me_id::Tier;
+use tab_limit::{
+    credit_limit, default_min_contribution, terms_for_tier, BondEntry, CreditTerms, LimitError,
+    LimitParams, SettlementRecord, BOND_CAP_BPS, BPS,
+};
+use tab_types::book::{HISTORY_RING, MAX_COUNTERPARTIES};
+
+use crate::state::{Config, COUNTERPARTIES, HISTORY, HISTORY_COUNT};
+
+/// Baseline and ceiling for `tier` in `denom`; zero for a denom without credit terms.
+pub fn terms(config: &Config, denom: &str, tier: Tier) -> CreditTerms {
+    match config.credit.iter().find(|c| c.denom == denom) {
+        Some(entry) => terms_for_tier(tier.as_u8(), &entry.tier_two),
+        None => CreditTerms::zero(),
+    }
+}
+
+/// The limit parameters for `tier` in `denom`, evaluated at `now`.
+pub fn params(config: &Config, denom: &str, tier: Tier, now: u64) -> LimitParams {
+    let entry = config.credit.iter().find(|c| c.denom == denom);
+    let tier_two = entry
+        .map(|c| c.tier_two.clone())
+        .unwrap_or_else(CreditTerms::zero);
+    let min_counterparty_contribution = entry
+        .and_then(|c| c.min_counterparty_contribution)
+        .unwrap_or_else(|| default_min_contribution(tier_two.baseline));
+    LimitParams {
+        denom: denom.to_string(),
+        terms: terms_for_tier(tier.as_u8(), &tier_two),
+        growth_factor_bps: config.growth_factor_bps,
+        ramp_secs: config.ramp_secs,
+        evaluated_at: now,
+        min_counterparty_contribution,
+    }
+}
+
+/// Every stored settlement record of a person in a denom (at most 512).
+pub fn history(storage: &dyn Storage, did: &str, denom: &str) -> StdResult<Vec<SettlementRecord>> {
+    HISTORY
+        .prefix((did, denom))
+        .range(storage, None, None, Order::Ascending)
+        .map(|item| item.map(|(_, record)| record))
+        .collect()
+}
+
+/// Writes a settlement record into the ring, overwriting the oldest once 512 are held.
+pub fn append_history(
+    storage: &mut dyn Storage,
+    did: &str,
+    denom: &str,
+    record: &SettlementRecord,
+) -> StdResult<u32> {
+    let count = HISTORY_COUNT
+        .may_load(storage, (did, denom))?
+        .unwrap_or_default();
+    let index = (count % HISTORY_RING as u64) as u32;
+    HISTORY.save(storage, (did, denom, index), record)?;
+    HISTORY_COUNT.save(storage, (did, denom), &(count + 1))?;
+    Ok(index)
+}
+
+/// Whether a settlement record can ever count toward a limit: the filter
+/// `tab_limit::credit_limit` applies before weighing (any denom is the
+/// caller's to match). A record failing it never contributes, at any age.
+pub fn contributes(record: &SettlementRecord) -> bool {
+    record.curated
+        && record.bonded
+        && record.on_time
+        && record.first_delivery_at != 0
+        && record.first_delivery_at < record.settled_at
+        && !record.amount.is_zero()
+}
+
+/// The services a person has authorised or settled with in `denom`.
+pub fn counterparties(storage: &dyn Storage, did: &str, denom: &str) -> StdResult<Vec<String>> {
+    Ok(COUNTERPARTIES
+        .may_load(storage, (did, denom))?
+        .unwrap_or_default())
+}
+
+/// Adds `service_id` to the person's counterparties in `denom`. Returns
+/// `false` without a change when 32 others are already listed.
+pub fn add_counterparty(
+    storage: &mut dyn Storage,
+    did: &str,
+    denom: &str,
+    service_id: &str,
+) -> StdResult<bool> {
+    let mut list = counterparties(storage, did, denom)?;
+    if list.iter().any(|s| s == service_id) {
+        return Ok(true);
+    }
+    if list.len() >= MAX_COUNTERPARTIES {
+        return Ok(false);
+    }
+    list.push(service_id.to_string());
+    COUNTERPARTIES.save(storage, (did, denom), &list)?;
+    Ok(true)
+}
+
+/// Bond entries for the limit, one per counterparty with a free Bond.
+pub fn bond_entries(free: &BTreeMap<String, Uint128>, denom: &str) -> Vec<BondEntry> {
+    free.iter()
+        .filter(|(_, amount)| !amount.is_zero())
+        .map(|(service_id, amount)| BondEntry {
+            service_id: service_id.clone(),
+            denom: denom.to_string(),
+            amount: *amount,
+        })
+        .collect()
+}
+
+/// 95% of the free Bonds, rounded down, the same way `tab-limit` caps a limit.
+pub fn bond_cap(free: &BTreeMap<String, Uint128>) -> Uint128 {
+    let sum = free
+        .values()
+        .fold(Uint256::zero(), |acc, v| acc + Uint256::from(*v));
+    let cap = sum * Uint256::from(BOND_CAP_BPS) / Uint256::from(BPS);
+    Uint128::try_from(cap).unwrap_or(Uint128::MAX)
+}
+
+/// The full computation from stored history and the given free Bonds.
+pub fn compute(
+    storage: &dyn Storage,
+    config: &Config,
+    did: &str,
+    denom: &str,
+    tier: Tier,
+    free: &BTreeMap<String, Uint128>,
+    now: u64,
+) -> StdResult<Result<Uint128, LimitError>> {
+    let params = params(config, denom, tier, now);
+    // Tiers 0 and 1, and denoms without credit terms, get nothing: skip the history read.
+    if params.terms.ceiling.is_zero() {
+        return Ok(Ok(Uint128::zero()));
+    }
+    let records = history(storage, did, denom)?;
+    Ok(credit_limit(&records, &bond_entries(free, denom), &params))
+}
+
+/// The tier as the `tab_limit_refreshed` event writes it.
+pub fn tier_name(tier: Tier) -> &'static str {
+    match tier {
+        Tier::Refused => "refused",
+        Tier::Verified => "verified",
+        Tier::Credit => "credit",
+    }
+}

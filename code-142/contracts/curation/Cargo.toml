@@ -1,0 +1,40 @@
+# Builds the curation multisig: the stock cw3-fixed-multisig 1.1.2 from
+# crates.io, with none of our code in it (scripts/build.sh, curation block).
+#
+# The crate's own published lockfile pins crates that no longer compile with
+# Rust 1.81, so this tiny workspace of its own depends on it and carries:
+# - the same [profile.release] as contracts/Cargo.toml;
+# - a Cargo.lock whose every package matches contracts/Cargo.lock in name,
+#   version, source and checksum, so the multisig builds from the very crates
+#   the multi-tests ran.
+# build.sh checks both and builds with --locked --offline after cargo fetch.
+# The artifact is the crates.io source built with our toolchain and recipe, so
+# its hash differs from upstream release artifacts.
+#
+# After contracts/Cargo.lock changes, regenerate this lock from it:
+#   cp ../Cargo.lock Cargo.lock && cargo +1.81.0 tree --offline -q > /dev/null
+[package]
+name = "tab-curation-build"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+cw3-fixed-multisig = "=1.1.2"
+
+[profile.release]
+opt-level = 3
+debug = false
+rpath = false
+lto = true
+debug-assertions = false
+codegen-units = 1
+panic = "abort"
+incremental = false
+overflow-checks = true
+
+# A workspace of its own, outside contracts/Cargo.toml's members.
+[workspace]

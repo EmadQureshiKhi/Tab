@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ConfigResponse",
+  "type": "object",
+  "required": [
+    "curation",
+    "max_settlement_window_secs",
+    "migrate_delay_secs",
+    "tab_contracts",
+    "timelock_secs",
+    "upgrades_renounced"
+  ],
+  "properties": {
+    "curation": {
+      "$ref": "#/definitions/Addr"
+    },
+    "max_settlement_window_secs": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "migrate_delay_secs": {
+      "description": "Least delay of a `migrate`, fixed at instantiation.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "tab_contracts": {
+      "description": "The Tab contracts the registry may migrate; the registry itself is always migratable and not listed.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Addr"
+      }
+    },
+    "timelock_secs": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "upgrades_renounced": {
+      "description": "Set for good by `renounce_upgrades`: no Tab contract has a wasm admin and every `migrate` is refused.",
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    }
+  }
+}

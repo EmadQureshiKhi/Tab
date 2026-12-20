@@ -1,0 +1,518 @@
+//! Disputes on single deliveries, with the flagged amount in escrow.
+//!
+//! The owner escrows the delivery amount, which takes the delivery out of
+//! `open`, `due` and the delinquency clock. The service accepts (refund) or
+//! contests within the response window; after a contest the owner may
+//! escalate to curation within the escalation window; curation rules within
+//! the ruling window. `resolve_expired` applies a passed deadline, and
+//! silence favours the payer: a silent service or a silent curation means a
+//! refund, a silent owner after a contest means a release to the service.
+//!
+//! No step reads ME ID. A release pays the service's collection address
+//! minus the protocol fee, or the vault in full when the delivery was
+//! financed. The book's bank balance in each denom always equals `ESCROW`.
+
+use cosmwasm_std::{Addr, CosmosMsg, DepsMut, Env, HexBinary, MessageInfo, Response};
+use tab_types::book::{DeliveryState, DisputeResolver, DisputeStatus};
+use tab_types::common::is_hash;
+use tab_types::events::{key as k, kind};
+use tab_types::MeMsg;
+
+use crate::emit::{flag, hex, Ev};
+use crate::error::ContractError;
+use crate::external;
+use crate::settlement::{fee_of, pay, payee, payout};
+use crate::state::{
+    Config, DisputeRecord, CONFIG, DELIVERIES, DISPUTES, ESCROW, OWNERS, PERSON_DISPUTES,
+    PERSON_OPEN, SERVICE_STATS, TABS,
+};
+
+type Res = Result<Response<MeMsg>, ContractError>;
+
+/// One delivery, as every dispute message names it.
+pub struct Target {
+    pub did: String,
+    pub service_id: String,
+    pub denom: String,
+    pub seq: u64,
+}
+
+impl Target {
+    fn key(&self) -> (&str, &str, (&str, u64)) {
+        (&self.did, &self.service_id, (self.denom.as_str(), self.seq))
+    }
+
+    fn event(&self, kind: &str) -> Ev {
+        Ev::new(kind)
+            .a(k::DID, &self.did)
+            .a(k::SERVICE_ID, &self.service_id)
+            .a(k::DENOM, &self.denom)
+            .a(k::SEQ, self.seq.to_string())
+    }
+}
+
+fn status_name(status: &DisputeStatus) -> &'static str {
+    match status {
+        DisputeStatus::Open => "open",
+        DisputeStatus::Contested => "contested",
+        DisputeStatus::Escalated => "escalated",
+        DisputeStatus::Refunded => "refunded",
+        DisputeStatus::Upheld => "upheld",
+    }
+}
+
+fn require_status(dispute: &DisputeRecord, expected: DisputeStatus) -> Result<(), ContractError> {
+    if dispute.status != expected {
+        return Err(ContractError::DisputeStatus {
+            status: status_name(&dispute.status).to_string(),
+            expected: status_name(&expected).to_string(),
+        });
+    }
+    Ok(())
+}
+
+fn within_deadline(env: &Env, dispute: &DisputeRecord) -> Result<(), ContractError> {
+    if env.block.time.seconds() > dispute.deadline {
+        return Err(ContractError::DisputeDeadlinePassed {
+            deadline: dispute.deadline,
+        });
+    }
+    Ok(())
+}
+
+fn load(deps: &DepsMut, target: &Target) -> Result<DisputeRecord, ContractError> {
+    DISPUTES
+        .may_load(deps.storage, target.key())?
+        .ok_or(ContractError::DisputeUnknown { seq: target.seq })
+}
+
+/// The sender must be the owner's main address.
+fn require_owner(deps: &DepsMut, target: &Target, sender: &Addr) -> Result<Addr, ContractError> {
+    let owner =
+        OWNERS
+            .may_load(deps.storage, &target.did)?
+            .ok_or_else(|| ContractError::OwnerUnknown {
+                did: target.did.clone(),
+            })?;
+    if owner.main != *sender {
+        return Err(ContractError::unauthorized(
+            "only the owner's main address may do this",
+        ));
+    }
+    Ok(owner.main)
+}
+
+/// The sender must be the service's operator or owner.
+fn require_service(
+    deps: &DepsMut,
+    config: &Config,
+    target: &Target,
+    sender: &Addr,
+) -> Result<(), ContractError> {
+    let bill = external::billing(
+        &deps.querier,
+        &config.registry,
+        &target.service_id,
+        &target.denom,
+        &[],
+    )?;
+    let service = bill.service.ok_or_else(|| ContractError::ServiceUnknown {
+        service_id: target.service_id.clone(),
+    })?;
+    if *sender != service.operator && *sender != service.owner {
+        return Err(ContractError::unauthorized(
+            "only the service's operator or owner may answer a dispute",
+        ));
+    }
+    Ok(())
+}
+
+/// Moves a dispute and its delivery to a new non-final stage.
+fn advance(
+    deps: &mut DepsMut,
+    target: &Target,
+    dispute: &DisputeRecord,
+    state: DeliveryState,
+) -> Result<(), ContractError> {
+    let tab = TABS.load(
+        deps.storage,
+        (&target.did, &target.service_id, &target.denom),
+    )?;
+    let mut delivery = DELIVERIES.load(deps.storage, (tab.id, target.seq))?;
+    delivery.state = state;
+    DELIVERIES.save(deps.storage, (tab.id, target.seq), &delivery)?;
+    DISPUTES.save(deps.storage, target.key(), dispute)?;
+    Ok(())
+}
+
+/// Ends a dispute: the escrow goes back to the owner (`for_owner`) or to the
+/// service (or the vault, for a financed delivery). Returns the payments and
+/// who received the escrow.
+fn finish(
+    deps: &mut DepsMut,
+    env: &Env,
+    config: &Config,
+    target: &Target,
+    dispute: &mut DisputeRecord,
+    for_owner: bool,
+    by: DisputeResolver,
+) -> Result<(Vec<CosmosMsg<MeMsg>>, Addr), ContractError> {
+    let amount = dispute.amount;
+    let denom = target.denom.as_str();
+    let tab_key = (target.did.as_str(), target.service_id.as_str(), denom);
+    let mut tab = TABS.load(deps.storage, tab_key)?;
+    let mut delivery = DELIVERIES.load(deps.storage, (tab.id, target.seq))?;
+    let mut stats = SERVICE_STATS
+        .may_load(deps.storage, &target.service_id)?
+        .unwrap_or_default();
+
+    let mut payouts = vec![];
+    let mut hooks = vec![];
+    let to = if for_owner {
+        let owner = OWNERS.load(deps.storage, &target.did)?;
+        payouts.push(payout(&owner.main, amount, denom));
+        delivery.state = DeliveryState::Refunded;
+        dispute.status = DisputeStatus::Refunded;
+        stats.lost += 1;
+        owner.main
+    } else {
+        let to = if dispute.financed {
+            let vault = config.vault.clone().ok_or(ContractError::VaultUnset {})?;
+            hooks.push(external::on_dispute_release(
+                &vault,
+                &target.did,
+                &target.service_id,
+                denom,
+                target.seq,
+                amount,
+            )?);
+            vault
+        } else {
+            let bill = external::billing(
+                &deps.querier,
+                &config.registry,
+                &target.service_id,
+                denom,
+                &[],
+            )?;
+            let service = bill
+                .service
+                .clone()
+                .ok_or_else(|| ContractError::ServiceUnknown {
+                    service_id: target.service_id.clone(),
+                })?;
+            let listed = external::registry_config(&deps.querier, &config.registry)?.tab_contracts;
+            let to = payee(
+                deps.api,
+                config,
+                &env.contract.address,
+                &listed,
+                &service,
+                bill.collection,
+            );
+            let fee = fee_of(config, amount);
+            payouts.push(payout(&config.treasury, fee, denom));
+            payouts.push(payout(&to, amount - fee, denom));
+            to
+        };
+        delivery.state = DeliveryState::Upheld;
+        dispute.status = DisputeStatus::Upheld;
+        stats.upheld += 1;
+        to
+    };
+    stats.open = stats.open.saturating_sub(1);
+    dispute.resolved_by = Some(by);
+    dispute.resolved_at = Some(env.block.time.seconds());
+    tab.open_disputes.retain(|seq| *seq != target.seq);
+
+    TABS.save(deps.storage, tab_key, &tab)?;
+    DELIVERIES.save(deps.storage, (tab.id, target.seq), &delivery)?;
+    DISPUTES.save(deps.storage, target.key(), dispute)?;
+    SERVICE_STATS.save(deps.storage, &target.service_id, &stats)?;
+    let escrow = ESCROW.may_load(deps.storage, denom)?.unwrap_or_default();
+    ESCROW.save(deps.storage, denom, &escrow.checked_sub(amount)?)?;
+
+    let mut messages = pay(deps.api, payouts)?;
+    messages.append(&mut hooks);
+    Ok((messages, to))
+}
+
+pub fn open_dispute(
+    deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    target: Target,
+    reason_hash: HexBinary,
+) -> Res {
+    let config = CONFIG.load(deps.storage)?;
+    if !is_hash(&reason_hash) {
+        return Err(ContractError::InvalidHash {});
+    }
+    require_owner(&deps, &target, &info.sender)?;
+    let tab_key = (
+        target.did.as_str(),
+        target.service_id.as_str(),
+        target.denom.as_str(),
+    );
+    let mut tab =
+        TABS.may_load(deps.storage, tab_key)?
+            .ok_or_else(|| ContractError::TabUnknown {
+                did: target.did.clone(),
+                service_id: target.service_id.clone(),
+                denom: target.denom.clone(),
+            })?;
+    let seq = target.seq;
+    if seq == 0 || seq > tab.last_seq {
+        return Err(ContractError::DeliveryUnknown { seq });
+    }
+    if seq <= tab.settled_seq {
+        return Err(ContractError::DeliverySettled { seq });
+    }
+    let mut delivery = DELIVERIES.load(deps.storage, (tab.id, seq))?;
+    if delivery.state != DeliveryState::Open {
+        return Err(ContractError::DisputeExists { seq });
+    }
+    if !delivery.from_prepaid.is_zero() {
+        return Err(ContractError::DeliveryPrepaid { seq });
+    }
+    let now = env.block.time.seconds();
+    if now > delivery.dispute_by {
+        return Err(ContractError::DisputeWindowClosed {
+            seq,
+            dispute_by: delivery.dispute_by,
+        });
+    }
+    let amount = delivery.amount;
+    let paid = cw_utils::must_pay(&info, &target.denom)?;
+    if paid != amount {
+        return Err(ContractError::FundsMismatch {
+            denom: target.denom.clone(),
+            expected: amount,
+            got: paid,
+        });
+    }
+    if tab.open_disputes.len() >= config.max_open_disputes as usize {
+        return Err(ContractError::TooManyOpenDisputes {
+            max: config.max_open_disputes,
+        });
+    }
+    // The cap: disputed value on the person's unsettled deliveries in this
+    // denom, this one included, within the cap share of their unsettled
+    // charges over all their tabs. A tab with no open dispute may always open
+    // one: the escrow already makes disputing worthless to a non-payer.
+    let person_key = (target.did.as_str(), target.denom.as_str());
+    let mut person = PERSON_DISPUTES
+        .may_load(deps.storage, person_key)?
+        .unwrap_or_default();
+    let person_disputed = person.disputed.checked_add(amount)?;
+    if !tab.open_disputes.is_empty()
+        && person_disputed.full_mul(10_000u128) > person.unsettled.full_mul(config.dispute_cap_bps)
+    {
+        return Err(ContractError::DisputeCapExceeded {
+            disputed: person_disputed,
+            unsettled: person.unsettled,
+            cap_bps: config.dispute_cap_bps,
+        });
+    }
+    person.disputed = person_disputed;
+    PERSON_DISPUTES.save(deps.storage, person_key, &person)?;
+    let disputed = tab.disputed.checked_add(amount)?;
+
+    delivery.state = DeliveryState::Disputed;
+    DELIVERIES.save(deps.storage, (tab.id, seq), &delivery)?;
+    tab.open = tab.open.checked_sub(amount)?;
+    tab.disputed = disputed;
+    tab.open_disputes.push(seq);
+    let financed = seq <= tab.financed_seq;
+    TABS.save(deps.storage, tab_key, &tab)?;
+    let person_key = (target.did.as_str(), target.denom.as_str());
+    let person_open = PERSON_OPEN
+        .may_load(deps.storage, person_key)?
+        .unwrap_or_default();
+    PERSON_OPEN.save(deps.storage, person_key, &person_open.checked_sub(amount)?)?;
+    let escrow = ESCROW
+        .may_load(deps.storage, &target.denom)?
+        .unwrap_or_default();
+    ESCROW.save(deps.storage, &target.denom, &escrow.checked_add(amount)?)?;
+    let mut stats = SERVICE_STATS
+        .may_load(deps.storage, &target.service_id)?
+        .unwrap_or_default();
+    stats.open += 1;
+    SERVICE_STATS.save(deps.storage, &target.service_id, &stats)?;
+
+    let deadline = now.saturating_add(config.response_window_secs);
+    let dispute = DisputeRecord {
+        amount,
+        opened_at: now,
+        reason_hash: reason_hash.clone(),
+        contest_hash: None,
+        status: DisputeStatus::Open,
+        deadline,
+        resolved_by: None,
+        resolved_at: None,
+        financed,
+    };
+    DISPUTES.save(deps.storage, target.key(), &dispute)?;
+    Ok(Response::new().add_event(
+        target
+            .event(kind::DISPUTE_OPENED)
+            .a(k::AMOUNT, amount.to_string())
+            .a(k::REASON_HASH, hex(&reason_hash))
+            .a(k::DEADLINE, deadline.to_string())
+            .done(),
+    ))
+}
+
+pub fn accept_dispute(mut deps: DepsMut, env: Env, info: MessageInfo, target: Target) -> Res {
+    cw_utils::nonpayable(&info)?;
+    let config = CONFIG.load(deps.storage)?;
+    let mut dispute = load(&deps, &target)?;
+    require_status(&dispute, DisputeStatus::Open)?;
+    within_deadline(&env, &dispute)?;
+    require_service(&deps, &config, &target, &info.sender)?;
+    let (messages, _) = finish(
+        &mut deps,
+        &env,
+        &config,
+        &target,
+        &mut dispute,
+        true,
+        DisputeResolver::Service,
+    )?;
+    Ok(Response::new().add_messages(messages).add_event(
+        target
+            .event(kind::DISPUTE_ACCEPTED)
+            .a(k::AMOUNT, dispute.amount.to_string())
+            .done(),
+    ))
+}
+
+pub fn contest_dispute(
+    mut deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    target: Target,
+    reason_hash: HexBinary,
+) -> Res {
+    cw_utils::nonpayable(&info)?;
+    let config = CONFIG.load(deps.storage)?;
+    if !is_hash(&reason_hash) {
+        return Err(ContractError::InvalidHash {});
+    }
+    let mut dispute = load(&deps, &target)?;
+    require_status(&dispute, DisputeStatus::Open)?;
+    within_deadline(&env, &dispute)?;
+    require_service(&deps, &config, &target, &info.sender)?;
+    dispute.status = DisputeStatus::Contested;
+    dispute.contest_hash = Some(reason_hash.clone());
+    dispute.deadline = env
+        .block
+        .time
+        .seconds()
+        .saturating_add(config.escalation_window_secs);
+    advance(&mut deps, &target, &dispute, DeliveryState::Contested)?;
+    Ok(Response::new().add_event(
+        target
+            .event(kind::DISPUTE_CONTESTED)
+            .a(k::REASON_HASH, hex(&reason_hash))
+            .a(k::DEADLINE, dispute.deadline.to_string())
+            .done(),
+    ))
+}
+
+pub fn escalate_dispute(mut deps: DepsMut, env: Env, info: MessageInfo, target: Target) -> Res {
+    cw_utils::nonpayable(&info)?;
+    let config = CONFIG.load(deps.storage)?;
+    let mut dispute = load(&deps, &target)?;
+    require_status(&dispute, DisputeStatus::Contested)?;
+    within_deadline(&env, &dispute)?;
+    require_owner(&deps, &target, &info.sender)?;
+    dispute.status = DisputeStatus::Escalated;
+    dispute.deadline = env
+        .block
+        .time
+        .seconds()
+        .saturating_add(config.ruling_window_secs);
+    advance(&mut deps, &target, &dispute, DeliveryState::Escalated)?;
+    Ok(Response::new().add_event(
+        target
+            .event(kind::DISPUTE_ESCALATED)
+            .a(k::DEADLINE, dispute.deadline.to_string())
+            .done(),
+    ))
+}
+
+pub fn rule_dispute(
+    mut deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    target: Target,
+    for_owner: bool,
+) -> Res {
+    cw_utils::nonpayable(&info)?;
+    let config = CONFIG.load(deps.storage)?;
+    // Curation is whoever the registry names now.
+    let curation = external::registry_config(&deps.querier, &config.registry)?.curation;
+    if info.sender != curation {
+        return Err(ContractError::unauthorized("only curation may rule"));
+    }
+    let mut dispute = load(&deps, &target)?;
+    require_status(&dispute, DisputeStatus::Escalated)?;
+    within_deadline(&env, &dispute)?;
+    let (messages, to) = finish(
+        &mut deps,
+        &env,
+        &config,
+        &target,
+        &mut dispute,
+        for_owner,
+        DisputeResolver::Curation,
+    )?;
+    Ok(Response::new().add_messages(messages).add_event(
+        target
+            .event(kind::DISPUTE_RULED)
+            .a(k::FOR_OWNER, flag(for_owner))
+            .a(k::AMOUNT, dispute.amount.to_string())
+            .a(k::TO, &to)
+            .done(),
+    ))
+}
+
+pub fn resolve_expired(mut deps: DepsMut, env: Env, info: MessageInfo, target: Target) -> Res {
+    cw_utils::nonpayable(&info)?;
+    let config = CONFIG.load(deps.storage)?;
+    let mut dispute = load(&deps, &target)?;
+    // Silence favours the payer.
+    let for_owner = match dispute.status {
+        DisputeStatus::Open | DisputeStatus::Escalated => true,
+        DisputeStatus::Contested => false,
+        DisputeStatus::Refunded | DisputeStatus::Upheld => {
+            return Err(ContractError::DisputeStatus {
+                status: status_name(&dispute.status).to_string(),
+                expected: "open, contested or escalated".to_string(),
+            })
+        }
+    };
+    if env.block.time.seconds() <= dispute.deadline {
+        return Err(ContractError::DisputeNotExpired {
+            deadline: dispute.deadline,
+        });
+    }
+    let (messages, to) = finish(
+        &mut deps,
+        &env,
+        &config,
+        &target,
+        &mut dispute,
+        for_owner,
+        DisputeResolver::Deadline,
+    )?;
+    Ok(Response::new().add_messages(messages).add_event(
+        target
+            .event(kind::DISPUTE_EXPIRED)
+            .a(k::OUTCOME, if for_owner { "refunded" } else { "upheld" })
+            .a(k::AMOUNT, dispute.amount.to_string())
+            .a(k::TO, &to)
+            .done(),
+    ))
+}

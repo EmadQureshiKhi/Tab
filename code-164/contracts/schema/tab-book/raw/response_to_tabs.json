@@ -1,0 +1,115 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TabsResponse",
+  "type": "object",
+  "required": [
+    "tabs"
+  ],
+  "properties": {
+    "tabs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/TabInfo"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "TabInfo": {
+      "description": "One tab: one person, one service, one denom.",
+      "type": "object",
+      "required": [
+        "denom",
+        "did",
+        "financed_seq",
+        "last_seq",
+        "open",
+        "prepaid",
+        "service_id",
+        "settled_seq"
+      ],
+      "properties": {
+        "delinquent_seq": {
+          "description": "The delivery a delinquency mark was set on; cleared by settling past it.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "denom": {
+          "type": "string"
+        },
+        "did": {
+          "type": "string"
+        },
+        "financed_by": {
+          "description": "The vault that financed up to `financed_seq`; `None` for a tab never financed, or financed before tab-book 0.5.0 (by the vault in force).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "financed_seq": {
+          "description": "Deliveries up to here were financed by the vault (0 if none).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "first_delivery_at": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "last_seq": {
+          "description": "Highest delivery sequence number recorded (0 before the first).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "open": {
+          "description": "Sum of unsettled `Open` deliveries not paid from prepaid credit.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "prepaid": {
+          "description": "Prepaid credit on this tab, spent before credit.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "settled_seq": {
+          "description": "Every delivery up to here is settled.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

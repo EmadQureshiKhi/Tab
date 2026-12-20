@@ -1,0 +1,143 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LinesResponse",
+  "type": "object",
+  "required": [
+    "lines",
+    "round_id",
+    "split_version"
+  ],
+  "properties": {
+    "lines": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Line"
+      }
+    },
+    "round_id": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "split_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "HexBinary": {
+      "description": "Bytes, hex-encoded.",
+      "type": "string"
+    },
+    "Line": {
+      "type": "object",
+      "required": [
+        "address",
+        "amount",
+        "did",
+        "index",
+        "note_hash",
+        "state"
+      ],
+      "properties": {
+        "address": {
+          "$ref": "#/definitions/Addr"
+        },
+        "amount": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "did": {
+          "description": "The payee's DID when the line was appended.",
+          "type": "string"
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "note_hash": {
+          "$ref": "#/definitions/HexBinary"
+        },
+        "state": {
+          "$ref": "#/definitions/LineState"
+        }
+      },
+      "additionalProperties": false
+    },
+    "LineState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "pending",
+            "paid"
+          ]
+        },
+        {
+          "type": "object",
+          "required": [
+            "skipped"
+          ],
+          "properties": {
+            "skipped": {
+              "type": "object",
+              "required": [
+                "reason"
+              ],
+              "properties": {
+                "reason": {
+                  "$ref": "#/definitions/SkipReason"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "SkipReason": {
+      "description": "Why `pay` skipped a line.",
+      "oneOf": [
+        {
+          "description": "The address has no ME ID any more.",
+          "type": "string",
+          "enum": [
+            "no_id"
+          ]
+        },
+        {
+          "description": "The ME ID is not active.",
+          "type": "string",
+          "enum": [
+            "inactive"
+          ]
+        },
+        {
+          "description": "The ME ID is now in another region.",
+          "type": "string",
+          "enum": [
+            "region"
+          ]
+        },
+        {
+          "description": "The KYC level is below the round's minimum.",
+          "type": "string",
+          "enum": [
+            "kyc"
+          ]
+        }
+      ]
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

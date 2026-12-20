@@ -1,0 +1,906 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExecuteMsg",
+  "oneOf": [
+    {
+      "description": "Registers the sender as the owner of their DID. Reads ME ID live: the sender must be an ME ID main address at tier 1 or 2. One owner record per DID. Takes no funds.",
+      "type": "object",
+      "required": [
+        "register_owner"
+      ],
+      "properties": {
+        "register_owner": {
+          "type": "object",
+          "properties": {
+            "guardian": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Sets or clears the guardian, who may only freeze. Owner; no ME ID read.",
+      "type": "object",
+      "required": [
+        "set_guardian"
+      ],
+      "properties": {
+        "set_guardian": {
+          "type": "object",
+          "properties": {
+            "guardian": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Registers an agent key. Owner; reads ME ID live (tier 1 or 2). The book derives the address from the 33-byte compressed `pubkey` and refuses a mismatch with `agent`. An address is an agent of one DID only, ever. `expiry` must be in the future; up to 8 caps with distinct denoms; `label` is up to 64 characters of text.",
+      "type": "object",
+      "required": [
+        "add_agent"
+      ],
+      "properties": {
+        "add_agent": {
+          "type": "object",
+          "required": [
+            "agent",
+            "caps",
+            "expiry",
+            "label",
+            "pubkey"
+          ],
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "caps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/AgentCap"
+              }
+            },
+            "expiry": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "label": {
+              "type": "string"
+            },
+            "pubkey": {
+              "$ref": "#/definitions/Binary"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Changes an unrevoked agent's caps, expiry or label; `None` keeps a field. Owner; reads ME ID live. A cap below what was already spent just stops spending.",
+      "type": "object",
+      "required": [
+        "update_agent"
+      ],
+      "properties": {
+        "update_agent": {
+          "type": "object",
+          "required": [
+            "agent"
+          ],
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "caps": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/definitions/AgentCap"
+              }
+            },
+            "expiry": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Revokes an agent at once and for good; a new key is a new agent. Owner; no ME ID read.",
+      "type": "object",
+      "required": [
+        "revoke_agent"
+      ],
+      "properties": {
+        "revoke_agent": {
+          "type": "object",
+          "required": [
+            "agent"
+          ],
+          "properties": {
+            "agent": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Stops every agent of a person. `did: None` freezes the sender's own DID (owner); `Some(did)` lets that DID's guardian freeze it. No ME ID read.",
+      "type": "object",
+      "required": [
+        "freeze"
+      ],
+      "properties": {
+        "freeze": {
+          "type": "object",
+          "properties": {
+            "did": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Lifts a freeze. Owner only (never the guardian); reads ME ID live.",
+      "type": "object",
+      "required": [
+        "unfreeze"
+      ],
+      "properties": {
+        "unfreeze": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Lets `service_id` bill the sender (an agent) up to `max` in `denom`, cumulative, until `expiry`. Re-authorising replaces `max` and `expiry` and keeps what was spent. Reads the owner's ME ID live. Adds the service to the person's counterparties in `denom` (at most 32).",
+      "type": "object",
+      "required": [
+        "authorise"
+      ],
+      "properties": {
+        "authorise": {
+          "type": "object",
+          "required": [
+            "denom",
+            "expiry",
+            "max",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "expiry": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "max": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Ends the sender's authorisation for a service and denom. Agent; no ME ID read.",
+      "type": "object",
+      "required": [
+        "revoke_authorisation"
+      ],
+      "properties": {
+        "revoke_authorisation": {
+          "type": "object",
+          "required": [
+            "denom",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Lets another key sign metering claims for the sender (an agent) until `expiry`. 33-byte compressed key; at most 8 live per agent.",
+      "type": "object",
+      "required": [
+        "set_delegate"
+      ],
+      "properties": {
+        "set_delegate": {
+          "type": "object",
+          "required": [
+            "expiry",
+            "pubkey"
+          ],
+          "properties": {
+            "expiry": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "pubkey": {
+              "$ref": "#/definitions/Binary"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Ends a delegate. Agent; no ME ID read.",
+      "type": "object",
+      "required": [
+        "revoke_delegate"
+      ],
+      "properties": {
+        "revoke_delegate": {
+          "type": "object",
+          "required": [
+            "pubkey"
+          ],
+          "properties": {
+            "pubkey": {
+              "$ref": "#/definitions/Binary"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Records up to 50 deliveries. The sender must be the operator of every item's service that exists, or the whole message fails; an item naming an unknown service is rejected with `service_unknown` instead. Each item is checked in `RejectCode` order; a failing item is skipped with a `tab_delivery_rejected` event and the rest still apply. Reads each person's ME ID live, once per execute; an ME ID read that fails in a way other than \"not found\" aborts the whole message (by design: an outage never charges or refuses anyone), so the gateway retries such a batch, smaller if needed. Takes no funds. Sets the response data to a `RecordDeliveriesResult`.",
+      "type": "object",
+      "required": [
+        "record_deliveries"
+      ],
+      "properties": {
+        "record_deliveries": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/DeliveryItem"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Pays deliveries `settled_seq + 1 ..= through_seq` of one tab. Anyone may pay; no ME ID read. Takes exactly one coin in `denom`, at least `due` (fails with the due amount otherwise); the surplus becomes prepaid credit on this tab. In one message: the financed part goes to the vault (`on_settlement`), the protocol fee to the treasury, the rest to the service's collection address. Sets the response data to a `SettleResult`. Refreshing the limit cache never makes a settlement fail: if `tab_limit::credit_limit` refuses its input, the old cache value is kept.",
+      "type": "object",
+      "required": [
+        "settle"
+      ],
+      "properties": {
+        "settle": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "service_id",
+            "through_seq"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "through_seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Settles up to 20 tabs. Takes one coin per denom used, each exactly the sum of that denom's dues (no surplus in a batch). Otherwise as `settle`. The limit cache is refreshed once per person and denom in the batch, not once per item: a refresh reads up to 512 history records (about 364,000 gas measured on testnet at 512).",
+      "type": "object",
+      "required": [
+        "settle_batch"
+      ],
+      "properties": {
+        "settle_batch": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/SettleItem"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Pays a service for a call outside credit (the 402 flow). Takes exactly one coin in a denom the service accepts; forwards it minus the protocol fee to the collection address and emits `tab_prepaid` with `ref`, which the gateway checks for single use. Stays outside credit history. No ME ID read; nothing is stored.",
+      "type": "object",
+      "required": [
+        "prepay"
+      ],
+      "properties": {
+        "prepay": {
+          "type": "object",
+          "required": [
+            "ref",
+            "service_id"
+          ],
+          "properties": {
+            "ref": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Marks a person delinquent because delivery `seq` is unsettled, `Open` and past its `settle_by`. Anyone. Zeroes the person's credit in every denom for every agent until that delivery is settled.",
+      "type": "object",
+      "required": [
+        "mark_delinquent"
+      ],
+      "properties": {
+        "mark_delinquent": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "seq",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Recomputes the cached limit with a live ME ID read. Anyone.",
+      "type": "object",
+      "required": [
+        "refresh_limit"
+      ],
+      "properties": {
+        "refresh_limit": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Flags one delivery. The owner's main address only, with funds equal to the delivery amount, held in escrow. Allowed while the delivery is `Open`, unsettled, not paid from prepaid credit and within its `dispute_by`; the tab's unsettled disputed value may not exceed `dispute_cap_bps` of its unsettled delivery value, and at most `max_open_disputes` may be open. No ME ID read.",
+      "type": "object",
+      "required": [
+        "open_dispute"
+      ],
+      "properties": {
+        "open_dispute": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "reason_hash",
+            "seq",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "reason_hash": {
+              "$ref": "#/definitions/HexBinary"
+            },
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The service (operator or owner) accepts: the escrow is refunded to the owner, the delivery becomes `Refunded`, and the service's lost-dispute count rises. Within the response window.",
+      "type": "object",
+      "required": [
+        "accept_dispute"
+      ],
+      "properties": {
+        "accept_dispute": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "seq",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The service (operator or owner) contests, within the response window.",
+      "type": "object",
+      "required": [
+        "contest_dispute"
+      ],
+      "properties": {
+        "contest_dispute": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "reason_hash",
+            "seq",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "reason_hash": {
+              "$ref": "#/definitions/HexBinary"
+            },
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The owner escalates a contested dispute to curation, within the escalation window.",
+      "type": "object",
+      "required": [
+        "escalate_dispute"
+      ],
+      "properties": {
+        "escalate_dispute": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "seq",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Curation rules on an escalated dispute, within the ruling window: `for_owner` refunds the escrow, otherwise it is released to the service.",
+      "type": "object",
+      "required": [
+        "rule_dispute"
+      ],
+      "properties": {
+        "rule_dispute": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "for_owner",
+            "seq",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "for_owner": {
+              "type": "boolean"
+            },
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Applies a passed deadline. Anyone. Silence favours the payer: a silent service or silent curation means a refund; a silent owner after a contest means release to the service.",
+      "type": "object",
+      "required": [
+        "resolve_expired"
+      ],
+      "properties": {
+        "resolve_expired": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "seq",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Marks a tab's open, undisputed deliveries up to `through_seq` as financed, so their settlement pays the vault. The vault only.",
+      "type": "object",
+      "required": [
+        "set_financed"
+      ],
+      "properties": {
+        "set_financed": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "service_id",
+            "through_seq"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "through_seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Sets the vault address. Curation only, once.",
+      "type": "object",
+      "required": [
+        "set_vault"
+      ],
+      "properties": {
+        "set_vault": {
+          "type": "object",
+          "required": [
+            "vault"
+          ],
+          "properties": {
+            "vault": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ],
+  "definitions": {
+    "AgentCap": {
+      "description": "One per-denom spending cap the owner sets for an agent.",
+      "type": "object",
+      "required": [
+        "denom",
+        "max_spend"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "max_spend": {
+          "description": "Most the agent may ever be charged in this denom, cumulative.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Binary": {
+      "description": "Bytes, base64-encoded.",
+      "type": "string"
+    },
+    "DeliveryItem": {
+      "description": "One metered delivery, as the service's operator submits it.",
+      "type": "object",
+      "required": [
+        "agent",
+        "denom",
+        "expected_unit_price",
+        "issued_at",
+        "nonce",
+        "service_id",
+        "signature",
+        "tool",
+        "units"
+      ],
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "delegate_pubkey": {
+          "description": "The delegate key that signed, if not the agent's own key (33 bytes).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Binary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "denom": {
+          "type": "string"
+        },
+        "expected_unit_price": {
+          "description": "The unit price the agent signed; must equal the registry price now.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "issued_at": {
+          "description": "When the agent signed (seconds).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "nonce": {
+          "description": "Strictly above the last nonce of this agent with this service.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "signature": {
+          "description": "64-byte compact secp256k1 signature over the claim digest (see `claim`).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Binary"
+            }
+          ]
+        },
+        "tool": {
+          "type": "string"
+        },
+        "units": {
+          "description": "At least 1.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "HexBinary": {
+      "description": "Bytes, hex-encoded.",
+      "type": "string"
+    },
+    "SettleItem": {
+      "description": "What to settle: deliveries `settled_seq + 1 ..= through_seq` of one tab.",
+      "type": "object",
+      "required": [
+        "denom",
+        "did",
+        "service_id",
+        "through_seq"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "did": {
+          "type": "string"
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "through_seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

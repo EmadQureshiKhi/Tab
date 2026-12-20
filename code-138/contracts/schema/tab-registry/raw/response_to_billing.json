@@ -1,0 +1,172 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BillingResponse",
+  "type": "object",
+  "required": [
+    "prices"
+  ],
+  "properties": {
+    "collection": {
+      "description": "Where `denom` is paid; `None` when the service does not accept it.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Addr"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "prices": {
+      "description": "One entry per requested tool, in request order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ToolPrice"
+      }
+    },
+    "service": {
+      "description": "`None` when the service is unknown.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ServiceInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "CollectionInfo": {
+      "description": "A collection address in a response.",
+      "type": "object",
+      "required": [
+        "address",
+        "denom"
+      ],
+      "properties": {
+        "address": {
+          "$ref": "#/definitions/Addr"
+        },
+        "denom": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ServiceInfo": {
+      "type": "object",
+      "required": [
+        "collections",
+        "dispute_window_secs",
+        "operator",
+        "owner",
+        "owner_did",
+        "registered_at",
+        "service_id",
+        "settlement_window_secs",
+        "tier"
+      ],
+      "properties": {
+        "collections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CollectionInfo"
+          }
+        },
+        "dispute_window_secs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "operator": {
+          "description": "Records deliveries and answers disputes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            }
+          ]
+        },
+        "owner": {
+          "description": "The main address that registered it; proposes service changes.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            }
+          ]
+        },
+        "owner_did": {
+          "description": "The owner's DID at registration.",
+          "type": "string"
+        },
+        "registered_at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "settlement_window_secs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "tier": {
+          "$ref": "#/definitions/ServiceTier"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ServiceTier": {
+      "oneOf": [
+        {
+          "description": "Anyone who registers; settlements with it never grow credit.",
+          "type": "string",
+          "enum": [
+            "permissionless"
+          ]
+        },
+        {
+          "description": "Set by curation; settlements with it can grow credit.",
+          "type": "string",
+          "enum": [
+            "curated"
+          ]
+        }
+      ]
+    },
+    "ToolPrice": {
+      "description": "One tool's price in a billing answer.",
+      "type": "object",
+      "required": [
+        "tool"
+      ],
+      "properties": {
+        "tool": {
+          "type": "string"
+        },
+        "unit_price": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

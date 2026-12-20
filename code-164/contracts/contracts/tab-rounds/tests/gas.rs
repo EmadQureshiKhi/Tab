@@ -1,0 +1,486 @@
+//! Gas sanity for 50 lines, the most one `append_lines` or `pay` handles.
+//!
+//! The multi-test harness has no gas meter, so these tests call the contract's
+//! entry points directly over a counting store and a counting ME ID querier,
+//! and bound the work that costs gas on chain: ME ID reads, store reads and
+//! writes, messages and outputs. The work of a call must not grow with the
+//! size of the round. The figures are then turned into an estimate with the
+//! Cosmos SDK's KV gas table and the probe's measured `multi_send` cost; this is
+//! an estimate, not a measurement, and the real figure comes from a testnet run.
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::marker::PhantomData;
+
+use cosmwasm_std::testing::{mock_env, mock_info, MockStorage};
+use cosmwasm_std::{
+    coins, from_json, Binary, ContractResult, CosmosMsg, Empty, Env, HexBinary, Order, OwnedDeps,
+    Querier, QuerierResult, QueryRequest, Record, Response, Storage, SystemResult, Timestamp,
+    Uint128,
+};
+use tab_rounds::contract::{execute, instantiate};
+use tab_testing::{DidRecord, MeApi, DID_NOT_FOUND_ERROR, HOME_REGION, UMEC};
+use tab_types::rounds::{ExecuteMsg, InstantiateMsg, LineInput, PayResult};
+use tab_types::MeMsg;
+
+// ------------------------------------------------------------------ counting store and querier
+
+#[derive(Default)]
+struct CountingStorage {
+    inner: MockStorage,
+    reads: Cell<u64>,
+    read_bytes: Cell<u64>,
+    iterated: Cell<u64>,
+    writes: u64,
+    write_bytes: u64,
+    deletes: u64,
+}
+
+#[derive(Debug, PartialEq)]
+struct Work {
+    reads: u64,
+    read_bytes: u64,
+    iterated: u64,
+    writes: u64,
+    write_bytes: u64,
+    deletes: u64,
+    did_reads: u64,
+}
+
+impl CountingStorage {
+    fn reset(&mut self) {
+        self.reads.set(0);
+        self.read_bytes.set(0);
+        self.iterated.set(0);
+        self.writes = 0;
+        self.write_bytes = 0;
+        self.deletes = 0;
+    }
+}
+
+impl Storage for CountingStorage {
+    fn get(&self, key: &[u8]) -> Option<Vec<u8>> {
+        let value = self.inner.get(key);
+        self.reads.set(self.reads.get() + 1);
+        let bytes = key.len() + value.as_ref().map_or(0, Vec::len);
+        self.read_bytes.set(self.read_bytes.get() + bytes as u64);
+        value
+    }
+
+    fn range<'a>(
+        &'a self,
+        start: Option<&[u8]>,
+        end: Option<&[u8]>,
+        order: Order,
+    ) -> Box<dyn Iterator<Item = Record> + 'a> {
+        let items: Vec<Record> = self.inner.range(start, end, order).collect();
+        self.iterated.set(self.iterated.get() + items.len() as u64);
+        let bytes: usize = items.iter().map(|(k, v)| k.len() + v.len()).sum();
+        self.read_bytes.set(self.read_bytes.get() + bytes as u64);
+        Box::new(items.into_iter())
+    }
+
+    fn set(&mut self, key: &[u8], value: &[u8]) {
+        self.writes += 1;
+        self.write_bytes += (key.len() + value.len()) as u64;
+        self.inner.set(key, value);
+    }
+
+    fn remove(&mut self, key: &[u8]) {
+        self.deletes += 1;
+        self.inner.remove(key);
+    }
+}
+
+/// Answers `/metaearth.did.Query/Did` from a table, as the chain does, and counts reads.
+#[derive(Default)]
+struct DidQuerier {
+    records: BTreeMap<String, String>,
+    reads: Cell<u64>,
+}
+
+impl Querier for DidQuerier {
+    fn raw_query(&self, bin_request: &[u8]) -> QuerierResult {
+        let request: QueryRequest<Empty> = from_json(bin_request).unwrap();
+        let QueryRequest::Stargate { path, data } = request else {
+            panic!("the contract only reads ME ID");
+        };
+        assert_eq!(path, me_id::DID_QUERY_PATH);
+        // `0x0a`, a one-byte length (addresses are short) and the address.
+        let data = data.as_slice();
+        assert_eq!((data[0], data[1] as usize), (0x0a, data.len() - 2));
+        let address = String::from_utf8(data[2..].to_vec()).unwrap();
+        self.reads.set(self.reads.get() + 1);
+        match self.records.get(&address) {
+            Some(json) => SystemResult::Ok(ContractResult::Ok(Binary::from(json.as_bytes()))),
+            None => SystemResult::Ok(ContractResult::Err(DID_NOT_FOUND_ERROR.to_string())),
+        }
+    }
+}
+
+type Deps = OwnedDeps<CountingStorage, MeApi, DidQuerier>;
+
+struct Draft {
+    round_id: u64,
+    appends: Vec<Work>,
+    seal: Work,
+    split_hash: HexBinary,
+}
+
+struct Bench {
+    deps: Deps,
+    env: Env,
+    creator: String,
+    approvers: Vec<String>,
+    payees: Vec<String>,
+}
+
+impl Bench {
+    fn new(max_chunk: u32, payees: usize) -> Self {
+        let api = MeApi::new();
+        let mut querier = DidQuerier::default();
+        let mut person = |name: &str, did: String, level: u8| -> String {
+            let address = api.account(name).into_string();
+            let record = DidRecord::active(&did, level, HOME_REGION);
+            querier
+                .records
+                .insert(address.clone(), record.proto_json(&address));
+            address
+        };
+        let creator = person("creator", "2612170000000".into(), 2);
+        let approvers: Vec<String> = (1..=3)
+            .map(|i| person(&format!("steward-{i}"), format!("261217100000{i}"), 2))
+            .collect();
+        let payees: Vec<String> = (0..payees)
+            .map(|i| person(&format!("payee-{i}"), format!("26121720{i:05}"), 1))
+            .collect();
+        let mut env = mock_env();
+        env.block.time = Timestamp::from_seconds(1_797_120_000);
+        env.contract.address = api.long_address("tab-rounds");
+        let mut deps = OwnedDeps {
+            storage: CountingStorage::default(),
+            api,
+            querier,
+            custom_query_type: PhantomData,
+        };
+        instantiate(
+            deps.as_mut(),
+            env.clone(),
+            mock_info(&creator, &[]),
+            InstantiateMsg { max_chunk },
+        )
+        .unwrap();
+        Bench {
+            deps,
+            env,
+            creator,
+            approvers,
+            payees,
+        }
+    }
+
+    fn run(&mut self, sender: &str, funds: u128, msg: ExecuteMsg) -> (Response<MeMsg>, Work) {
+        self.deps.storage.reset();
+        self.deps.querier.reads.set(0);
+        let funds = if funds == 0 {
+            vec![]
+        } else {
+            coins(funds, UMEC)
+        };
+        let response = execute(
+            self.deps.as_mut(),
+            self.env.clone(),
+            mock_info(sender, &funds),
+            msg,
+        )
+        .unwrap();
+        let s = &self.deps.storage;
+        let work = Work {
+            reads: s.reads.get(),
+            read_bytes: s.read_bytes.get(),
+            iterated: s.iterated.get(),
+            writes: s.writes,
+            write_bytes: s.write_bytes,
+            deletes: s.deletes,
+            did_reads: self.deps.querier.reads.get(),
+        };
+        (response, work)
+    }
+
+    /// A round over every payee at one MEC each, sealed and approved by two of three.
+    fn approved_round(&mut self) -> (u64, Vec<Work>) {
+        let draft = self.drafted_round();
+        self.approve(draft.round_id, &draft.split_hash);
+        (draft.round_id, draft.appends)
+    }
+
+    /// A round over every payee at one MEC each, proposed, appended in calls of 50 and sealed.
+    fn drafted_round(&mut self) -> Draft {
+        let creator = self.creator.clone();
+        let pool = self.payees.len() as u128 * 100_000_000;
+        self.run(
+            &creator,
+            pool,
+            ExecuteMsg::CreateRound {
+                region: HOME_REGION.into(),
+                min_kyc: None,
+                denom: UMEC.into(),
+                approvers: self.approvers.clone(),
+                quorum: 2,
+                approve_by: 1_797_120_000 + 86_400,
+                pay_by: 1_797_120_000 + 7 * 86_400,
+                refund_to: creator.clone(),
+                title: "gas".into(),
+                purpose_hash: HexBinary::from([1u8; 32]),
+            },
+        );
+        let round_id = 1;
+        self.run(
+            &creator,
+            0,
+            ExecuteMsg::ProposeSplit {
+                round_id,
+                records_hash: HexBinary::from([2u8; 32]),
+                draft_hash: HexBinary::from([3u8; 32]),
+            },
+        );
+        let mut appends = Vec::new();
+        for chunk in self.payees.clone().chunks(50) {
+            let lines = chunk
+                .iter()
+                .map(|address| LineInput {
+                    address: address.clone(),
+                    amount: Uint128::new(100_000_000),
+                    note_hash: HexBinary::from([4u8; 32]),
+                })
+                .collect();
+            let (_, work) = self.run(&creator, 0, ExecuteMsg::AppendLines { round_id, lines });
+            appends.push(work);
+        }
+        let (sealed, seal) = self.run(&creator, 0, ExecuteMsg::SealSplit { round_id });
+        let split_hash = sealed.events[0]
+            .attributes
+            .iter()
+            .find(|a| a.key == "split_hash")
+            .map(|a| HexBinary::from_hex(&a.value).unwrap())
+            .unwrap();
+        Draft {
+            round_id,
+            appends,
+            seal,
+            split_hash,
+        }
+    }
+
+    fn approve(&mut self, round_id: u64, split_hash: &HexBinary) {
+        for approver in self.approvers.clone().iter().take(2) {
+            self.run(
+                approver,
+                0,
+                ExecuteMsg::ApproveSplit {
+                    round_id,
+                    split_hash: split_hash.clone(),
+                },
+            );
+        }
+    }
+
+    fn pay(&mut self, round_id: u64) -> (Vec<MeMsg>, PayResult, Work) {
+        let keeper = self.creator.clone();
+        let (response, work) = self.run(
+            &keeper,
+            0,
+            ExecuteMsg::Pay {
+                round_id,
+                limit: None,
+            },
+        );
+        let result: PayResult = from_json(response.data.as_ref().unwrap()).unwrap();
+        let msgs = response
+            .messages
+            .into_iter()
+            .map(|sub| match sub.msg {
+                CosmosMsg::Custom(msg) => msg,
+                other => panic!("pay sends only multi_send, got {other:?}"),
+            })
+            .collect();
+        (msgs, result, work)
+    }
+}
+
+// ------------------------------------------------------------------ the estimate
+
+/// Cosmos SDK `KVGasConfig` defaults, which wasmd applies to contract storage.
+const READ_FLAT: u64 = 1_000;
+const READ_PER_BYTE: u64 = 3;
+const WRITE_FLAT: u64 = 2_000;
+const WRITE_PER_BYTE: u64 = 30;
+const DELETE_FLAT: u64 = 1_000;
+const ITER_NEXT_FLAT: u64 = 30;
+/// Bytes wasmd puts before every contract key (a prefix byte and the 32-byte address).
+const KEY_PREFIX: u64 = 33;
+/// An execute that does nothing, measured on testnet (`limit_bench` with 0 records).
+const BASE_EXECUTE: u64 = 166_012;
+/// One `multi_send` output to a fresh account, measured on testnet (50 outputs: +1,424,368).
+const PER_OUTPUT: u64 = 28_500;
+/// A deliberately high bound for one `Did` read; the probe measured a found read
+/// at about 2,300 gas more than a not-found one.
+const PER_DID_READ: u64 = 10_000;
+
+fn estimate(work: &Work, outputs: u64) -> u64 {
+    let reads = work.reads + work.iterated;
+    BASE_EXECUTE
+        + reads * READ_FLAT
+        + (work.read_bytes + work.reads * KEY_PREFIX) * READ_PER_BYTE
+        + work.iterated * ITER_NEXT_FLAT
+        + work.writes * WRITE_FLAT
+        + (work.write_bytes + work.writes * KEY_PREFIX) * WRITE_PER_BYTE
+        + work.deletes * DELETE_FLAT
+        + work.did_reads * PER_DID_READ
+        + outputs * PER_OUTPUT
+}
+
+fn outputs(msgs: &[MeMsg]) -> usize {
+    msgs.iter()
+        .map(|MeMsg::MultiSend { output, .. }| output.len())
+        .sum()
+}
+
+// ------------------------------------------------------------------ tests
+
+#[test]
+fn fifty_lines_stay_within_bounded_work() {
+    let mut bench = Bench::new(100, 50);
+    let (round_id, appends) = bench.approved_round();
+
+    // append_lines: one ME ID read per payee; an address and a DID check per
+    // line; then a line, its address, its DID and the round written.
+    let append = &appends[0];
+    assert_eq!(append.did_reads, 50);
+    assert_eq!(append.writes, 50 * 3 + 1);
+    assert_eq!(append.deletes, 0);
+    assert!(append.reads <= 1 + 50 * 2, "{append:?}");
+    let append_gas = estimate(append, 0);
+    assert!(
+        append_gas < 2_500_000,
+        "append_lines of 50: about {append_gas} gas"
+    );
+
+    // pay: one read per payee, every line and the round written, one message.
+    let (msgs, result, pay) = bench.pay(round_id);
+    assert_eq!((result.paid_count, result.done), (50, true));
+    assert_eq!(pay.did_reads, 50, "each payee read once");
+    assert_eq!(pay.writes, 50 + 1);
+    assert_eq!(pay.deletes, 0);
+    assert!(pay.reads <= 2 + 50, "{pay:?}");
+    assert_eq!(msgs.len(), 1);
+    assert_eq!(outputs(&msgs), 50);
+    let pay_gas = estimate(&pay, 50);
+    assert!(pay_gas < 3_500_000, "pay of 50: about {pay_gas} gas");
+    println!("estimated gas: append_lines(50) {append_gas}, pay(50) {pay_gas}");
+}
+
+#[test]
+fn pay_lines_of_fifty_stays_within_bounded_work() {
+    let mut bench = Bench::new(100, 50);
+    let (round_id, _) = bench.approved_round();
+    let keeper = bench.creator.clone();
+    // Out of order, as a keeper paying around a stuck line would send them.
+    let indices: Vec<u32> = (0..50).rev().collect();
+    let (response, work) = bench.run(&keeper, 0, ExecuteMsg::PayLines { round_id, indices });
+    let result: PayResult = from_json(response.data.as_ref().unwrap()).unwrap();
+    assert_eq!((result.paid_count, result.done), (50, true));
+    assert_eq!(work.did_reads, 50, "each payee read once");
+    assert_eq!(work.writes, 50 + 1);
+    assert!(work.reads <= 2 + 50, "{work:?}");
+    assert_eq!(response.messages.len(), 1);
+    let pay_lines_gas = estimate(&work, 50);
+    assert!(
+        pay_lines_gas < 3_500_000,
+        "pay_lines of 50: about {pay_lines_gas} gas"
+    );
+    println!("estimated gas: pay_lines(50) {pay_lines_gas}");
+}
+
+#[test]
+fn the_work_of_a_call_does_not_grow_with_the_round() {
+    let mut bench = Bench::new(100, 200);
+    let (round_id, appends) = bench.approved_round();
+    assert_eq!(appends.len(), 4);
+    let first = &appends[0];
+    for later in &appends[1..] {
+        assert_eq!(later.did_reads, first.did_reads);
+        assert_eq!(later.writes, first.writes);
+        assert_eq!(later.reads, first.reads);
+    }
+    let mut pays = Vec::new();
+    for _ in 0..4 {
+        let (msgs, _, work) = bench.pay(round_id);
+        assert_eq!(outputs(&msgs), 50);
+        pays.push(work);
+    }
+    for later in &pays[1..] {
+        assert_eq!(later.did_reads, 50);
+        assert_eq!(later.writes, pays[0].writes);
+        assert_eq!(later.reads, pays[0].reads);
+    }
+}
+
+#[test]
+fn sealing_and_redrafting_two_hundred_lines_stay_bounded() {
+    let mut bench = Bench::new(100, 200);
+    let draft = bench.drafted_round();
+
+    // seal_split reads every line once, writes only the round and reads no ME ID.
+    let seal = &draft.seal;
+    assert_eq!(seal.did_reads, 0);
+    assert_eq!(seal.iterated, 200);
+    assert_eq!(seal.writes, 1);
+    // Hashing the lines inside the contract is compute, which this estimate leaves out.
+    let seal_gas = estimate(seal, 0);
+    assert!(
+        seal_gas < 1_500_000,
+        "seal_split of 200: about {seal_gas} gas"
+    );
+
+    // A new proposal removes the 200 lines with their addresses and DIDs, nothing more.
+    let creator = bench.creator.clone();
+    let (_, propose) = bench.run(
+        &creator,
+        0,
+        ExecuteMsg::ProposeSplit {
+            round_id: draft.round_id,
+            records_hash: HexBinary::from([5u8; 32]),
+            draft_hash: HexBinary::from([6u8; 32]),
+        },
+    );
+    assert_eq!(propose.did_reads, 0);
+    assert_eq!(propose.deletes, 200 * 3);
+    assert_eq!(propose.writes, 1);
+    let propose_gas = estimate(&propose, 0);
+    assert!(
+        propose_gas < 2_000_000,
+        "propose_split over 200 lines: about {propose_gas} gas"
+    );
+    println!("estimated gas: seal_split(200) {seal_gas}, propose_split over 200 {propose_gas}");
+}
+
+#[test]
+fn outputs_are_chunked_with_exact_totals() {
+    let mut bench = Bench::new(7, 50);
+    let (round_id, _) = bench.approved_round();
+    let (msgs, result, _) = bench.pay(round_id);
+    assert_eq!(result.paid_count, 50);
+    let sizes: Vec<usize> = msgs
+        .iter()
+        .map(|MeMsg::MultiSend { output, .. }| output.len())
+        .collect();
+    assert_eq!(sizes, vec![7, 7, 7, 7, 7, 7, 7, 1]);
+    let mut grand = 0u128;
+    for MeMsg::MultiSend { amount, output } in &msgs {
+        let sum: u128 = output.iter().map(|o| o.amount[0].amount.u128()).sum();
+        assert_eq!(amount, &coins(sum, UMEC), "input equals outputs");
+        grand += sum;
+    }
+    assert_eq!(grand, 50 * 100_000_000);
+}

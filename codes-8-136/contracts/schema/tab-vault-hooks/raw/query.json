@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "VaultQueryMsg",
+  "oneOf": [
+    {
+      "description": "The Bond a service must keep free in `denom` while the vault has exposure to it; zero when none.",
+      "type": "object",
+      "required": [
+        "required_bond"
+      ],
+      "properties": {
+        "required_bond": {
+          "type": "object",
+          "required": [
+            "denom",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

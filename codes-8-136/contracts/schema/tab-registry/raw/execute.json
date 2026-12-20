@@ -1,0 +1,459 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExecuteMsg",
+  "oneOf": [
+    {
+      "description": "Registers a service. Validation: `service_id` matches `[a-z0-9._-]{3,64}` and is new; 1 to 8 collections with distinct valid denoms; 0 to 64 prices, each above zero for a known tool name (`[a-z0-9._-]{1,64}`) in an accepted denom; `0 < dispute_window_secs <= settlement_window_secs <= max_settlement_window_secs` (the dispute window never outlasts the settlement window, so settling on time never cuts off a dispute). Starts `Permissionless`. Takes no funds.",
+      "type": "object",
+      "required": [
+        "register_service"
+      ],
+      "properties": {
+        "register_service": {
+          "type": "object",
+          "required": [
+            "collections",
+            "dispute_window_secs",
+            "operator",
+            "prices",
+            "service_id",
+            "settlement_window_secs"
+          ],
+          "properties": {
+            "collections": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Collection"
+              }
+            },
+            "dispute_window_secs": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "operator": {
+              "type": "string"
+            },
+            "prices": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Price"
+              }
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "settlement_window_secs": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Queues a change, validated now with the same rules as registration and checked again when applied. Applies after the timelock in force when queued.",
+      "type": "object",
+      "required": [
+        "queue_change"
+      ],
+      "properties": {
+        "queue_change": {
+          "type": "object",
+          "required": [
+            "change",
+            "target"
+          ],
+          "properties": {
+            "change": {
+              "$ref": "#/definitions/Change"
+            },
+            "target": {
+              "$ref": "#/definitions/ChangeTarget"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Applies a queued change whose `eta` has passed. Anyone may call it.",
+      "type": "object",
+      "required": [
+        "apply_change"
+      ],
+      "properties": {
+        "apply_change": {
+          "type": "object",
+          "required": [
+            "change_id"
+          ],
+          "properties": {
+            "change_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Drops a queued change. The proposer or curation only.",
+      "type": "object",
+      "required": [
+        "cancel_change"
+      ],
+      "properties": {
+        "cancel_change": {
+          "type": "object",
+          "required": [
+            "change_id"
+          ],
+          "properties": {
+            "change_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ],
+  "definitions": {
+    "Change": {
+      "description": "A queued change. Service changes are proposed by the service owner, except `set_tier`, which only curation proposes; config changes only by curation.",
+      "oneOf": [
+        {
+          "description": "Sets or removes prices (service target). A price change never touches recorded deliveries; claims signed at the old price are refused once it applies (`price_changed_mid_call`).",
+          "type": "object",
+          "required": [
+            "set_prices"
+          ],
+          "properties": {
+            "set_prices": {
+              "type": "object",
+              "required": [
+                "prices"
+              ],
+              "properties": {
+                "prices": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/PriceUpdate"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Replaces the collection list (service target). A denom that still has prices cannot be dropped.",
+          "type": "object",
+          "required": [
+            "set_collections"
+          ],
+          "properties": {
+            "set_collections": {
+              "type": "object",
+              "required": [
+                "collections"
+              ],
+              "properties": {
+                "collections": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/Collection"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New windows (service target), same rules as registration. Deliveries keep the windows in force when they were recorded.",
+          "type": "object",
+          "required": [
+            "set_windows"
+          ],
+          "properties": {
+            "set_windows": {
+              "type": "object",
+              "required": [
+                "dispute_window_secs",
+                "settlement_window_secs"
+              ],
+              "properties": {
+                "dispute_window_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                },
+                "settlement_window_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New operator key (service target).",
+          "type": "object",
+          "required": [
+            "set_operator"
+          ],
+          "properties": {
+            "set_operator": {
+              "type": "object",
+              "required": [
+                "operator"
+              ],
+              "properties": {
+                "operator": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New tier (service target); curation only.",
+          "type": "object",
+          "required": [
+            "set_tier"
+          ],
+          "properties": {
+            "set_tier": {
+              "type": "object",
+              "required": [
+                "tier"
+              ],
+              "properties": {
+                "tier": {
+                  "$ref": "#/definitions/ServiceTier"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New timelock (config target); curation only. Changes already queued keep their `eta`.",
+          "type": "object",
+          "required": [
+            "set_timelock"
+          ],
+          "properties": {
+            "set_timelock": {
+              "type": "object",
+              "required": [
+                "timelock_secs"
+              ],
+              "properties": {
+                "timelock_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New maximum settlement window (config target); curation only.",
+          "type": "object",
+          "required": [
+            "set_max_settlement_window"
+          ],
+          "properties": {
+            "set_max_settlement_window": {
+              "type": "object",
+              "required": [
+                "max_settlement_window_secs"
+              ],
+              "properties": {
+                "max_settlement_window_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New curation address (config target); curation only.",
+          "type": "object",
+          "required": [
+            "set_curation"
+          ],
+          "properties": {
+            "set_curation": {
+              "type": "object",
+              "required": [
+                "curation"
+              ],
+              "properties": {
+                "curation": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ChangeTarget": {
+      "description": "What a change applies to.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "service"
+          ],
+          "properties": {
+            "service": {
+              "type": "object",
+              "required": [
+                "service_id"
+              ],
+              "properties": {
+                "service_id": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "config"
+          ],
+          "properties": {
+            "config": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Collection": {
+      "description": "Where a service is paid in one denom. Having one means the denom is accepted. The address must be valid and must not be a module account the bank refuses to pay (`accounts::is_blocked_module_account`), or every settlement in that denom would fail.",
+      "type": "object",
+      "required": [
+        "address",
+        "denom"
+      ],
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "denom": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Price": {
+      "description": "One price: `unit_price` base units of `denom` per unit of `tool`; above zero.",
+      "type": "object",
+      "required": [
+        "denom",
+        "tool",
+        "unit_price"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "unit_price": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PriceUpdate": {
+      "description": "A price to set, or to remove with `unit_price: None`.",
+      "type": "object",
+      "required": [
+        "denom",
+        "tool"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "unit_price": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ServiceTier": {
+      "oneOf": [
+        {
+          "description": "Anyone who registers; settlements with it never grow credit.",
+          "type": "string",
+          "enum": [
+            "permissionless"
+          ]
+        },
+        {
+          "description": "Set by curation; settlements with it can grow credit.",
+          "type": "string",
+          "enum": [
+            "curated"
+          ]
+        }
+      ]
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

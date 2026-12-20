@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "NonceResponse",
+  "type": "object",
+  "required": [
+    "agent",
+    "nonce",
+    "service_id"
+  ],
+  "properties": {
+    "agent": {
+      "$ref": "#/definitions/Addr"
+    },
+    "nonce": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "service_id": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    }
+  }
+}

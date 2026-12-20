@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "InstantiateMsg",
+  "type": "object",
+  "required": [
+    "curation",
+    "max_settlement_window_secs",
+    "tab_contracts",
+    "timelock_secs"
+  ],
+  "properties": {
+    "curation": {
+      "description": "The curation multisig (cw3-fixed-multisig, 2 of 3); must be a contract.",
+      "type": "string"
+    },
+    "max_settlement_window_secs": {
+      "description": "Longest settlement window a service may choose: 24 h in production. From 1 to `SETTLEMENT_WINDOW_CEILING_SECS`.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "tab_contracts": {
+      "description": "The Tab contracts from genesis, validated as `set_tab_contracts` is except that an entry need not hold a contract yet: bond and book read the registry's config when they are instantiated, so the deploy lists their predicted instantiate2 addresses here. May be empty. Every entry guards collections from the first block.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "timelock_secs": {
+      "description": "Delay between queueing and applying a change: 48 h in production (1 h at mainnet launch), 120 s on testnet and in the film. From 1 to `MAX_TIMELOCK_SECS`.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  },
+  "additionalProperties": false
+}

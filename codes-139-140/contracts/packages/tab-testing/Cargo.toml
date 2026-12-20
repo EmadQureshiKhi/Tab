@@ -1,0 +1,21 @@
+[package]
+name = "tab-testing"
+description = "cw-multi-test harness that behaves like ME Network for ME ID reads and multi_send (tests only)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+cosmwasm-std = { workspace = true }
+cw-multi-test = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tab-types = { workspace = true }
+
+[dev-dependencies]
+cosmwasm-schema = { workspace = true }
+schemars = { workspace = true }

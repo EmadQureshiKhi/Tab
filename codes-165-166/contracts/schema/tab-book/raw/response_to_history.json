@@ -1,0 +1,99 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HistoryResponse",
+  "type": "object",
+  "required": [
+    "records"
+  ],
+  "properties": {
+    "records": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/HistoryEntry"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "HistoryEntry": {
+      "type": "object",
+      "required": [
+        "index",
+        "record"
+      ],
+      "properties": {
+        "index": {
+          "description": "Position in the 512-record ring.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "record": {
+          "$ref": "#/definitions/SettlementRecord"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SettlementRecord": {
+      "description": "One settlement, as recorded when a person's tab was paid.",
+      "type": "object",
+      "required": [
+        "amount",
+        "bonded",
+        "curated",
+        "denom",
+        "first_delivery_at",
+        "on_time",
+        "service_id",
+        "settled_at"
+      ],
+      "properties": {
+        "amount": {
+          "description": "Amount settled, in base units.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "bonded": {
+          "description": "Whether the service held a Bond in this denom when it was paid.",
+          "type": "boolean"
+        },
+        "curated": {
+          "description": "Whether the service held the Curated tier when it was paid.",
+          "type": "boolean"
+        },
+        "denom": {
+          "description": "Denom of the settlement.",
+          "type": "string"
+        },
+        "first_delivery_at": {
+          "description": "Block time of the earliest delivery on that tab, in seconds; 0 means none was ever recorded.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "on_time": {
+          "description": "Whether the oldest delivery paid was still inside its settlement window.",
+          "type": "boolean"
+        },
+        "service_id": {
+          "description": "The service that was paid.",
+          "type": "string"
+        },
+        "settled_at": {
+          "description": "Block time of the settlement, in seconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

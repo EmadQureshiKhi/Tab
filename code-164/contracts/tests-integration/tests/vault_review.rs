@@ -1,0 +1,1792 @@
+//! Independent review of the Tab Vault and its tab-book and tab-bond hooks.
+//!
+//! Finding tests are `#[ignore]` and named after their finding id. Each one
+//! asserts the safe property at its end, so it fails today and passes once
+//! the finding is fixed: run them with `cargo test --test vault_review --
+//! --ignored`. The tests that are not ignored are invariants that hold.
+
+use cosmwasm_std::{coins, Addr, Order, Uint128};
+use cw_multi_test::Executor;
+use tab_testing::{HOME_REGION, MEC, UMEC};
+use tab_tests_integration::*;
+use tab_types::bond::ExecuteMsg as BondMsg;
+use tab_types::book::{ExecuteMsg as BookMsg, QueryMsg as BookQuery};
+use tab_types::events::{key, kind};
+use tab_types::vault::{
+    DidExposureResponse, ExecuteMsg, PoolResponse, QueryMsg, RecoveryResponse,
+    ServiceExposureResponse, VaultParams, WriteDownsResponse,
+};
+
+const PRICE_A: u128 = 1_000_000;
+const DEAD: u128 = tab_types::vault::DEAD_SHARES;
+
+struct V {
+    w: World,
+    owner: Addr,
+    agent: Agent,
+}
+
+fn setup(params: VaultParams) -> V {
+    let mut w = World::deploy();
+    w.register_demo_services(MEC);
+    w.make_curated(SERVICE_A);
+    w.deploy_vault(params);
+    let owner = w.chain.people.level_two.clone();
+    w.register_owner(&owner);
+    let agent = agent("review agent a");
+    w.add_agent(&owner, DID_A, &agent, 100 * MEC);
+    w.authorise(&agent, SERVICE_A, 100 * MEC);
+    V { w, owner, agent }
+}
+
+fn funded(w: &mut World, name: &str) -> Addr {
+    let who = w.account(name);
+    w.chain.fund(&who, 1_000 * MEC, UMEC);
+    who
+}
+
+fn pool_of(w: &World, vault: &Addr) -> PoolResponse {
+    w.query(vault, &QueryMsg::Pool {})
+}
+
+fn shares_of(w: &World, vault: &Addr, who: &Addr) -> u128 {
+    let answer: tab_types::vault::BalanceResponse = w.query(
+        vault,
+        &QueryMsg::Balance {
+            address: who.to_string(),
+        },
+    );
+    answer.balance.u128()
+}
+
+fn redeem_all(w: &mut World, who: &Addr) -> u128 {
+    let shares = w.shares_of(who);
+    let before = w.balance(who);
+    w.vault_ok(
+        who,
+        ExecuteMsg::RequestRedeem {
+            shares: Uint128::new(shares),
+        },
+        &[],
+    );
+    w.balance(who) - before
+}
+
+fn write_down(w: &mut World, who: &Addr) -> anyhow::Result<cw_multi_test::AppResponse> {
+    write_down_of(w, who, DID_A, SERVICE_A)
+}
+
+fn write_down_of(
+    w: &mut World,
+    who: &Addr,
+    did: &str,
+    service_id: &str,
+) -> anyhow::Result<cw_multi_test::AppResponse> {
+    let msg = w.write_down_msg(did, service_id);
+    w.vault_exec(who, &msg, &[])
+}
+
+/// The service withdraws its Bond down to what the vault requires.
+fn withdraw_bond_to_required(w: &mut World) -> u128 {
+    withdraw_bond_of(w, SERVICE_A)
+}
+
+fn withdraw_bond_of(w: &mut World, service_id: &str) -> u128 {
+    let exposure: ServiceExposureResponse = w.vault_query(&QueryMsg::Service {
+        service_id: service_id.into(),
+    });
+    let required = exposure.required_bond.u128();
+    withdraw_bond_down_to(w, service_id, required);
+    required
+}
+
+/// The service's Bond goes down to `keep` (from 1 MEC), after the notice.
+fn withdraw_bond_down_to(w: &mut World, service_id: &str, keep: u128) {
+    let owner = w.service_owner.clone();
+    let bond = w.bond.clone();
+    w.ok(
+        &owner,
+        &bond,
+        &BondMsg::RequestWithdraw {
+            service_id: service_id.into(),
+            denom: UMEC.into(),
+            amount: Uint128::new(MEC - keep),
+        },
+        &[],
+    );
+    w.advance(NOTICE);
+    w.ok(
+        &owner,
+        &bond,
+        &BondMsg::Withdraw {
+            service_id: service_id.into(),
+            denom: UMEC.into(),
+        },
+        &[],
+    );
+}
+
+fn new_vault(w: &mut World, params: VaultParams) -> Addr {
+    w.chain
+        .app
+        .instantiate_contract(
+            w.codes.vault,
+            w.deployer.clone(),
+            &tab_types::vault::InstantiateMsg {
+                registry: w.registry.to_string(),
+                book: w.book.to_string(),
+                bond: w.bond.to_string(),
+                treasury: w.treasury.to_string(),
+                denom: UMEC.to_string(),
+                share_name: "Tab Vault MEC".into(),
+                share_symbol: "tvMEC".into(),
+                share_decimals: 8,
+                params,
+            },
+            &[],
+            "tab-vault replacement",
+            Some(w.registry.to_string()),
+        )
+        .unwrap()
+}
+
+// ------------------------------------------------------------------ findings
+
+/// H-1: replacing the vault in the book sends every later repayment of the
+/// tabs the old vault financed (settlements, dispute releases, held hooks
+/// retried) to the new vault, which has no position and owes it all to the
+/// service. The old vault can never write those positions down once the
+/// person has paid (`settled_seq >= financed_seq`), so their principal stays
+/// in its assets for good: the share price is inflated, the first lenders out
+/// are overpaid from idle cash, and the last lenders' queued shares never
+/// fill. The service is paid twice for the same deliveries.
+#[test]
+fn h1_a_replaced_vault_loses_the_repayments_of_what_it_financed() {
+    let params = VaultParams {
+        did_cap_bps: 10_000,
+        ..World::vault_params()
+    };
+    let mut v = setup(params.clone());
+    let l = funded(&mut v.w, "old vault lender");
+    v.w.lend(&l, 20_000_000);
+    let old = v.w.vault_addr();
+    let replacement = new_vault(&mut v.w, params);
+    let (book, bond) = (v.w.book.clone(), v.w.bond.clone());
+    v.w.curate(
+        &book,
+        &BookMsg::SetVault {
+            vault: replacement.to_string(),
+        },
+    )
+    .unwrap();
+    v.w.curate(
+        &bond,
+        &BondMsg::ProposeVault {
+            vault: replacement.to_string(),
+        },
+    )
+    .unwrap();
+
+    // While the replacement waits, the old vault still finances.
+    v.w.advance(2 * NOTICE + 1 - 60);
+    let seq = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    let face = 10 * PRICE_A;
+    let collection = v.w.services[SERVICE_A].collection.clone();
+    let start = v.w.balance(&collection);
+    v.w.take_advance(SERVICE_A, DID_A, seq).unwrap();
+    v.w.advance(60);
+    let who = funded(&mut v.w, "anyone");
+    v.w.book_ok(&who, BookMsg::AcceptVault {}, &[]);
+    v.w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
+    // The world's vault checks assume one vault; both are read by hand below.
+    v.w.vault = None;
+    // The bond now asks the replacement, which has no exposure: the whole
+    // Bond can start to leave while the old vault's advance is out.
+    let service_owner = v.w.service_owner.clone();
+    let request = v.w.step(
+        &service_owner,
+        &bond,
+        &BondMsg::RequestWithdraw {
+            service_id: SERVICE_A.into(),
+            denom: UMEC.into(),
+            amount: Uint128::new(MEC),
+        },
+        &[],
+    );
+    eprintln!(
+        "whole Bond withdrawal request accepted: {}",
+        request.is_ok()
+    );
+
+    // The person pays on time: the money goes to the replacement.
+    let owner = v.owner.clone();
+    let s = v.w.settle_all(&owner, DID_A, SERVICE_A);
+    assert_eq!(s.settlements[0].to_vault.u128(), face);
+    let fresh: ServiceExposureResponse = v.w.query(
+        &replacement,
+        &QueryMsg::Service {
+            service_id: SERVICE_A.into(),
+        },
+    );
+    eprintln!("replacement owes the service {}", fresh.payable);
+    // (Fixed: the replacement received nothing, so it owes nothing.)
+    let _ = v.w.chain.app.execute_contract(
+        who.clone(),
+        replacement.clone(),
+        &ExecuteMsg::PayService {
+            service_id: SERVICE_A.into(),
+        },
+        &[],
+    );
+    let service_got = v.w.balance(&collection) - start;
+    eprintln!("the service received {service_got} for face {face}");
+
+    // The old vault cannot realise the loss: the tab is settled.
+    let err =
+        v.w.chain
+            .app
+            .execute_contract(
+                who.clone(),
+                old.clone(),
+                &v.w.write_down_msg(DID_A, SERVICE_A),
+                &[],
+            )
+            .unwrap_err();
+    eprintln!("old vault write_down: {}", err.root_cause());
+    let p = pool_of(&v.w, &old);
+    eprintln!(
+        "old vault: advanced {} idle {} total_assets {}",
+        p.advanced, p.idle, p.total_assets
+    );
+
+    // Its only lender asks for everything.
+    let shares = shares_of(&v.w, &old, &l);
+    let before = v.w.balance(&l);
+    v.w.chain
+        .app
+        .execute_contract(
+            l.clone(),
+            old.clone(),
+            &ExecuteMsg::RequestRedeem {
+                shares: Uint128::new(shares),
+            },
+            &[],
+        )
+        .unwrap();
+    let got = v.w.balance(&l) - before;
+    let p = pool_of(&v.w, &old);
+    eprintln!(
+        "old vault lender got {got} of 20000000; {} shares queued for good",
+        p.queued_shares
+    );
+
+    // Safe properties: the money for what the old vault financed reaches it,
+    // its lender leaves whole, and the service is paid once.
+    assert_eq!(p.advanced.u128(), 0, "the old vault's advance came back");
+    assert!(
+        got + DEAD + 2 >= 20_000_000,
+        "the old vault's lender leaves whole: {got}"
+    );
+    assert!(
+        service_got <= face,
+        "the service is paid at most the face: {service_got}"
+    );
+}
+
+/// M-1: `write_down` dates a position by the delivery right after
+/// `settled_seq`, which may be an old delivery paid entirely from prepaid
+/// credit (never delinquent, never in the vault's face). Anyone can then
+/// write down an advance minutes after it was made, on a person in good
+/// standing whose financed deliveries are not even due, and take the
+/// service's Bond for it.
+#[test]
+fn m1_a_fresh_advance_is_written_down_at_once_behind_an_old_prepaid_delivery() {
+    let mut v = setup(World::vault_params());
+    let l = funded(&mut v.w, "lender");
+    v.w.lend(&l, 10 * MEC);
+    let owner = v.owner.clone();
+    let s1 = v.w.deliver_ok(&v.agent, SERVICE_A, 1);
+    // Two units of prepaid credit on the tab (a settle surplus from before
+    // tab-book 0.4.0; settle now takes exactly the due).
+    v.w.settle(&owner, DID_A, SERVICE_A, s1, PRICE_A);
+    v.w.seed_credit(DID_A, SERVICE_A, 2 * PRICE_A);
+    let s2 = v.w.deliver_ok(&v.agent, SERVICE_A, 2);
+    let d2 = &v.w.deliveries(DID_A, SERVICE_A)[s2 as usize - 1];
+    assert_eq!(d2.from_prepaid, d2.amount, "paid from prepaid credit");
+    let who = funded(&mut v.w, "anyone");
+    // Nothing is owed on it, so it can never make the person delinquent.
+    assert!(v
+        .w
+        .book_exec(
+            &who,
+            &BookMsg::MarkDelinquent {
+                did: DID_A.into(),
+                service_id: SERVICE_A.into(),
+                denom: UMEC.into(),
+                seq: s2,
+            },
+            &[],
+        )
+        .is_err());
+
+    v.w.advance(3 * SETTLEMENT_WINDOW + 1);
+    let s3 = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    v.w.take_advance(SERVICE_A, DID_A, s3).unwrap();
+    let d3 = v.w.deliveries(DID_A, SERVICE_A)[s3 as usize - 1].clone();
+    assert!(v.w.now() < d3.settle_by, "nothing financed is due yet");
+
+    let free_before = v.w.free_bonds(&[SERVICE_A.to_string()])[0].amount.u128();
+    let res = write_down(&mut v.w, &who);
+    if let Ok(res) = &res {
+        let e = one(res, kind::VAULT_LOSS);
+        let free_after = v.w.free_bonds(&[SERVICE_A.to_string()])[0].amount.u128();
+        eprintln!(
+            "written down {}s after the advance: loss {} from_bond {} (Bond {} -> {})",
+            v.w.now() - d3.at,
+            attr(e, key::LOSS),
+            attr(e, key::FROM_BOND),
+            free_before,
+            free_after
+        );
+    }
+    assert!(
+        res.is_err(),
+        "an advance to a person in good standing, nothing yet due, cannot be written down"
+    );
+}
+
+/// M-2: losses are realised only when someone calls `write_down` (or
+/// `recover_dispute`), at a time anyone can foresee, while redemptions fill
+/// at once from idle cash at the realised price. With `bond_cover_bps` above
+/// 10000 (allowed up to 20000), a lender who leaves just before the
+/// write-down takes par and leaves the whole uncovered loss to those who
+/// stay. The same holds between a financed dispute's refund and its
+/// `recover_dispute`.
+#[test]
+fn m2_a_lender_leaves_at_par_before_a_foreseeable_write_down() {
+    // (Fixed: `bond_cover_bps` is at most 10000 now, so the Bond the
+    // service must keep covers the whole loss; with 15000 the vault is
+    // refused at instantiation.)
+    let params = VaultParams {
+        did_cap_bps: 10_000,
+        ..World::vault_params()
+    };
+    let mut v = setup(params);
+    let quick = funded(&mut v.w, "quick lender");
+    let slow = funded(&mut v.w, "slow lender");
+    v.w.lend(&quick, 30_000_000);
+    v.w.lend(&slow, 30_000_000);
+    let seq = v.w.deliver_ok(&v.agent, SERVICE_A, 20);
+    v.w.take_advance(SERVICE_A, DID_A, seq).unwrap();
+    withdraw_bond_to_required(&mut v.w);
+    let at = v.w.deliveries(DID_A, SERVICE_A)[0].at;
+    v.w.advance((at + 3 * SETTLEMENT_WINDOW).saturating_sub(v.w.now()));
+
+    // The person has not paid; the write-down is due. One lender leaves first.
+    let got = redeem_all(&mut v.w, &quick);
+    eprintln!("quick lender got {got} of 30000000");
+    let who = funded(&mut v.w, "anyone");
+    let res = write_down(&mut v.w, &who).unwrap();
+    let uncovered: u128 = attr(one(&res, kind::VAULT_LOSS), key::UNCOVERED)
+        .parse()
+        .unwrap();
+    let p = v.w.vault_pool();
+    let slow_value = v.w.shares_of(&slow) * p.total_assets.u128() / p.total_shares.u128();
+    let slow_loss = 30_000_000 - slow_value;
+    eprintln!("uncovered {uncovered}; slow lender lost {slow_loss}");
+    // Safe property: the lenders of the moment share it pro rata.
+    assert!(
+        slow_loss <= uncovered / 2 + DEAD,
+        "the slow lender bears only its share of the loss: {slow_loss} of {uncovered}"
+    );
+}
+
+/// L-1: the 5 percent per-person cap is read against `total_assets` at the
+/// moment of the advance. A deposit made just before it and redeemed right
+/// after (filled at once from idle) raises the cap for that one advance, so
+/// one person's exposure can be any share of the pool once the deposit is
+/// gone.
+#[test]
+fn l1_the_per_person_cap_is_bypassed_by_a_deposit_for_one_advance() {
+    // (Fixed: shares wait `min_hold_secs` before they can be queued.)
+    let mut v = setup(VaultParams {
+        min_hold_secs: SETTLEMENT_WINDOW,
+        ..World::vault_params()
+    });
+    let l = funded(&mut v.w, "lender");
+    v.w.lend(&l, MEC);
+    let seq = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    assert!(v.w.take_advance(SERVICE_A, DID_A, seq).is_err(), "over 5%");
+    // A friend of the service deposits for one advance and leaves.
+    let friend = funded(&mut v.w, "friend of the service");
+    v.w.lend(&friend, MEC);
+    v.w.take_advance(SERVICE_A, DID_A, seq).unwrap();
+    let shares = v.w.shares_of(&friend);
+    assert!(
+        v.w.vault_exec(
+            &friend,
+            &ExecuteMsg::RequestRedeem {
+                shares: Uint128::new(shares)
+            },
+            &[]
+        )
+        .is_err(),
+        "the deposit cannot leave right after the advance"
+    );
+    let p = v.w.vault_pool();
+    let d: DidExposureResponse = v.w.vault_query(&QueryMsg::Did { did: DID_A.into() });
+    eprintln!(
+        "one person: {} of total assets {}",
+        d.advanced, p.total_assets
+    );
+    assert!(
+        d.advanced.u128() * 10_000 <= p.total_assets.u128() * 500,
+        "one person stays within 5% of the pool"
+    );
+}
+
+/// L-2: the discount is recognised in one step when the person pays, not
+/// accrued while the cash is out. A deposit made just before a settlement and
+/// redeemed right after takes its pro-rata part of income earned on cash it
+/// never lent.
+#[test]
+fn l2_a_deposit_held_across_one_settlement_takes_the_discount() {
+    // (Fixed: shares wait `min_hold_secs`, one settlement window, before
+    // they can be queued, so a deposit shares the risk of a whole window.)
+    let mut v = setup(VaultParams {
+        min_hold_secs: SETTLEMENT_WINDOW,
+        ..World::vault_params()
+    });
+    let l = funded(&mut v.w, "lender");
+    v.w.lend(&l, 10 * MEC);
+    let seq = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    v.w.take_advance(SERVICE_A, DID_A, seq).unwrap();
+    v.w.advance(SETTLEMENT_WINDOW - 10);
+    let jit = funded(&mut v.w, "just in time");
+    v.w.lend(&jit, 90 * MEC);
+    let owner = v.owner.clone();
+    v.w.settle_all(&owner, DID_A, SERVICE_A);
+    let shares = v.w.shares_of(&jit);
+    let res = v.w.vault_exec(
+        &jit,
+        &ExecuteMsg::RequestRedeem {
+            shares: Uint128::new(shares),
+        },
+        &[],
+    );
+    assert!(
+        res.is_err(),
+        "a deposit made just before a settlement cannot leave right after it"
+    );
+}
+
+// ------------------------------------------------------------------ invariants
+
+/// Every unit of the lenders' money: `idle + advanced + clawback` plus all
+/// cash ever set aside for the queue equals deposits plus income minus
+/// realised losses. Checked after each step of a run with income, a
+/// partial fill in a crunch, a write-down beyond the Bond, a late deposit
+/// and late recovery.
+fn conservation(w: &World, deposits: u128) {
+    let p = w.vault_pool();
+    let storage = w.chain.app.contract_storage(&w.vault_addr());
+    let mut queued_cash = 0u128;
+    for item in tab_vault::state::BATCHES.range(&*storage, None, None, Order::Ascending) {
+        queued_cash += item.unwrap().1.cash.u128();
+    }
+    assert_eq!(
+        p.idle.u128() + p.advanced.u128() + p.clawback.u128() + queued_cash,
+        deposits + p.income.u128() - p.losses.u128(),
+        "assets plus cash set aside for the queue equal deposits plus income less losses"
+    );
+}
+
+/// Recovery shares of a write-down: the shares each holder had at the
+/// snapshot (balances and queued) add up to the snapshot's shares, so the
+/// entitlements never add up to more than was recovered; each claim pays
+/// once and only the holders of that moment.
+fn recovery_adds_up(w: &mut World, id: u64, holders: &[Addr]) {
+    let records: WriteDownsResponse = w.vault_query(&QueryMsg::WriteDowns {
+        start_after: None,
+        limit: None,
+    });
+    let record = records
+        .write_downs
+        .iter()
+        .find(|r| r.id == id)
+        .unwrap()
+        .clone();
+    let mut held = 0u128;
+    let mut entitled = 0u128;
+    let vault = w.vault_addr();
+    let mut everyone: Vec<Addr> = holders.to_vec();
+    everyone.push(vault.clone());
+    for who in &everyone {
+        let r: RecoveryResponse = w.vault_query(&QueryMsg::Recovery {
+            write_down_id: id,
+            address: who.to_string(),
+        });
+        held += r.shares.u128();
+        entitled += r.entitled.u128();
+    }
+    assert!(held <= record.shares.u128(), "no share counted twice");
+    assert!(
+        record.shares.u128() - held <= everyone.len() as u128,
+        "every share of the moment is someone's (rounding per queued entry only)"
+    );
+    assert!(entitled <= record.recovered.u128());
+    let mut paid = 0u128;
+    for who in holders {
+        let before = w.balance(who);
+        let _ = w.vault_exec(who, &ExecuteMsg::ClaimRecovery { write_down_id: id }, &[]);
+        paid += w.balance(who) - before;
+        assert!(
+            w.vault_exec(who, &ExecuteMsg::ClaimRecovery { write_down_id: id }, &[])
+                .is_err(),
+            "a second claim pays nothing"
+        );
+    }
+    assert!(paid <= record.recovered.u128());
+    assert!(
+        record.recovered.u128() - paid <= DEAD * 2 + holders.len() as u128,
+        "only the locked shares' part and rounding stay unclaimed"
+    );
+}
+
+#[test]
+fn lenders_money_is_conserved_and_recoveries_add_up() {
+    let params = VaultParams {
+        did_cap_bps: 10_000,
+        ..World::vault_params()
+    };
+    let mut v = setup(params);
+    let early = funded(&mut v.w, "early");
+    let queued = funded(&mut v.w, "queued");
+    let buyer = v.w.account("buyer");
+    let late = funded(&mut v.w, "late");
+    let owner = v.owner.clone();
+    let mut deposits = 0u128;
+
+    v.w.lend(&early, 20_000_000);
+    v.w.lend(&queued, 5_000_000);
+    deposits += 25_000_000;
+    conservation(&v.w, deposits);
+
+    // A small advance repaid: income.
+    let s1 = v.w.deliver_ok(&v.agent, SERVICE_A, 2);
+    v.w.take_advance(SERVICE_A, DID_A, s1).unwrap();
+    conservation(&v.w, deposits);
+    v.w.settle_all(&owner, DID_A, SERVICE_A);
+    conservation(&v.w, deposits);
+    assert!(v.w.vault_pool().income.u128() > 0);
+
+    // The big one: most of the cash goes out.
+    let s2 = v.w.deliver_ok(&v.agent, SERVICE_A, 20);
+    v.w.take_advance(SERVICE_A, DID_A, s2).unwrap();
+    conservation(&v.w, deposits);
+    // A crunch: one lender asks for everything, part fills, part waits.
+    let half = v.w.shares_of(&queued) / 2;
+    v.w.vault_ok(
+        &queued,
+        ExecuteMsg::Transfer {
+            recipient: buyer.to_string(),
+            amount: Uint128::new(half),
+        },
+        &[],
+    );
+    let all = v.w.shares_of(&early);
+    v.w.vault_ok(
+        &early,
+        ExecuteMsg::RequestRedeem {
+            shares: Uint128::new(all),
+        },
+        &[],
+    );
+    conservation(&v.w, deposits);
+    assert!(v.w.vault_pool().queued_shares.u128() > 0, "part waits");
+
+    // The Bond shrinks below what is required (the one way: past a vault
+    // that stopped answering), then the tab is written down.
+    let required: ServiceExposureResponse = v.w.vault_query(&QueryMsg::Service {
+        service_id: SERVICE_A.into(),
+    });
+    v.w.drain_bond_past_a_silent_vault(SERVICE_A, required.required_bond.u128() / 2);
+    let at = v.w.deliveries(DID_A, SERVICE_A)[s2 as usize - 1].at;
+    v.w.advance((at + 3 * SETTLEMENT_WINDOW).saturating_sub(v.w.now()));
+    let who = funded(&mut v.w, "anyone");
+    let res = write_down(&mut v.w, &who).unwrap();
+    assert_ne!(attr(one(&res, kind::VAULT_LOSS), key::UNCOVERED), "0");
+    conservation(&v.w, deposits);
+
+    // After the snapshot: a late deposit fills the queue and shares move.
+    v.w.lend(&late, 30_000_000);
+    deposits += 30_000_000;
+    conservation(&v.w, deposits);
+    let some = v.w.shares_of(&buyer) / 3;
+    v.w.vault_ok(
+        &buyer,
+        ExecuteMsg::Transfer {
+            recipient: late.to_string(),
+            amount: Uint128::new(some),
+        },
+        &[],
+    );
+    let _ =
+        v.w.vault_exec(&early, &ExecuteMsg::Withdraw { limit: None }, &[]);
+    conservation(&v.w, deposits);
+
+    // The person pays late: recovery for the holders of the moment only.
+    v.w.settle_all(&owner, DID_A, SERVICE_A);
+    conservation(&v.w, deposits);
+    let holders = [early.clone(), queued.clone(), buyer.clone(), late.clone()];
+    let r: RecoveryResponse = v.w.vault_query(&QueryMsg::Recovery {
+        write_down_id: 1,
+        address: late.to_string(),
+    });
+    assert_eq!(r.entitled.u128(), 0, "a lender of later gets nothing of it");
+    recovery_adds_up(&mut v.w, 1, &holders);
+    conservation(&v.w, deposits);
+}
+
+/// With `bond_cover_bps` at most 10000 the Bond covers every loss: a
+/// small Bond, advances up to the cap, a financed delivery refunded and the
+/// rest written down still realise nothing for the lenders.
+#[test]
+fn with_cover_within_the_bond_no_loss_reaches_the_lenders() {
+    let mut v = setup(VaultParams {
+        did_cap_bps: 10_000,
+        ..World::vault_params()
+    });
+    let l = funded(&mut v.w, "lender");
+    v.w.lend(&l, 100_000_000);
+    let owner = v.owner.clone();
+    let a = v.w.deliver_ok(&v.agent, SERVICE_A, 5);
+    let b = v.w.deliver_ok(&v.agent, SERVICE_A, 6);
+    let c = v.w.deliver_ok(&v.agent, SERVICE_A, 2);
+    // The service asks to take its Bond down to 0.1 MEC.
+    let service_owner = v.w.service_owner.clone();
+    let bond = v.w.bond.clone();
+    v.w.ok(
+        &service_owner,
+        &bond,
+        &BondMsg::RequestWithdraw {
+            service_id: SERVICE_A.into(),
+            denom: UMEC.into(),
+            amount: Uint128::new(MEC - 10_000_000),
+        },
+        &[],
+    );
+    // Two advances on two ranges, up to 95% of the free Bond.
+    v.w.take_advance(SERVICE_A, DID_A, a).unwrap();
+    v.w.take_advance(SERVICE_A, DID_A, b).unwrap();
+    assert!(matches!(
+        err_as::<tab_vault::ContractError>(v.w.take_advance(SERVICE_A, DID_A, c).unwrap_err()),
+        tab_vault::ContractError::BondCoverExceeded { .. }
+    ));
+    // The person disputes the first range and the service gives in.
+    let amount = v.w.deliveries(DID_A, SERVICE_A)[a as usize - 1].amount;
+    v.w.book_ok(
+        &owner,
+        BookMsg::OpenDispute {
+            did: DID_A.into(),
+            service_id: SERVICE_A.into(),
+            denom: UMEC.into(),
+            seq: a,
+            reason_hash: hash_of("never came"),
+        },
+        &coins(amount.u128(), UMEC),
+    );
+    let operator = v.w.services[SERVICE_A].operator.clone();
+    // tab-book reports the refund to the vault, which books the loss at once.
+    let res = v.w.book_ok(
+        &operator,
+        BookMsg::AcceptDispute {
+            did: DID_A.into(),
+            service_id: SERVICE_A.into(),
+            denom: UMEC.into(),
+            seq: a,
+        },
+        &[],
+    );
+    // The Bond leaves after that.
+    v.w.advance(NOTICE);
+    v.w.ok(
+        &service_owner,
+        &bond,
+        &BondMsg::Withdraw {
+            service_id: SERVICE_A.into(),
+            denom: UMEC.into(),
+        },
+        &[],
+    );
+    let who = funded(&mut v.w, "anyone");
+    assert_eq!(attr(one(&res, kind::VAULT_LOSS), key::UNCOVERED), "0");
+    assert_ne!(attr(one(&res, kind::VAULT_LOSS), key::FROM_HOLDBACK), "0");
+    // The rest is never paid and is written down, holdback netted included.
+    let at = v.w.deliveries(DID_A, SERVICE_A)[b as usize - 1].at;
+    v.w.advance((at + 3 * SETTLEMENT_WINDOW).saturating_sub(v.w.now()));
+    let tab: tab_types::book::TabResponse = v.w.book_query(&BookQuery::Tab {
+        did: DID_A.into(),
+        service_id: SERVICE_A.into(),
+        denom: UMEC.into(),
+    });
+    assert!(tab.tab.settled_seq < tab.tab.financed_seq);
+    let res = write_down(&mut v.w, &who).unwrap();
+    assert_eq!(attr(one(&res, kind::VAULT_LOSS), key::UNCOVERED), "0");
+    let p = v.w.vault_pool();
+    assert_eq!(p.losses.u128(), 0, "lenders lost nothing");
+    assert_eq!((p.advanced.u128(), p.clawback.u128()), (0, 0));
+    assert_eq!(p.total_assets.u128(), 100_000_000 + p.income.u128());
+}
+
+/// A lender who moves shares to another address between two write-downs
+/// never counts a share twice: at each snapshot the holders' shares add up
+/// to the snapshot's shares exactly.
+#[test]
+fn moving_shares_between_two_snapshots_never_counts_them_twice() {
+    let params = VaultParams {
+        did_cap_bps: 10_000,
+        ..World::vault_params()
+    };
+    let mut v = setup(params);
+    v.w.make_curated(SERVICE_B);
+    let agent_b = {
+        let who = v.w.person("person b", DID_B, 2, HOME_REGION);
+        v.w.register_owner(&who);
+        let a = agent("review agent b");
+        v.w.add_agent(&who, DID_B, &a, 100 * MEC);
+        v.w.authorise(&a, SERVICE_B, 100 * MEC);
+        a
+    };
+    let x = funded(&mut v.w, "x");
+    let y = v.w.account("y");
+    v.w.lend(&x, 40_000_000);
+    let sa = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    v.w.take_advance(SERVICE_A, DID_A, sa).unwrap();
+    let sb = v.w.deliver_ok(&agent_b, SERVICE_B, 10);
+    v.w.take_advance(SERVICE_B, DID_B, sb).unwrap();
+    for service in [SERVICE_A, SERVICE_B] {
+        let required: ServiceExposureResponse = v.w.vault_query(&QueryMsg::Service {
+            service_id: service.into(),
+        });
+        v.w.drain_bond_past_a_silent_vault(service, required.required_bond.u128() / 2);
+    }
+    let who = funded(&mut v.w, "anyone");
+    let at = v.w.deliveries(DID_B, SERVICE_B)[0].at;
+    v.w.advance((at + 3 * SETTLEMENT_WINDOW).saturating_sub(v.w.now()));
+    let res = write_down_of(&mut v.w, &who, DID_A, SERVICE_A).unwrap();
+    assert_eq!(attr(one(&res, kind::VAULT_LOSS), key::WRITE_DOWN_ID), "1");
+    let half = v.w.shares_of(&x) / 2;
+    v.w.vault_ok(
+        &x,
+        ExecuteMsg::Transfer {
+            recipient: y.to_string(),
+            amount: Uint128::new(half),
+        },
+        &[],
+    );
+    let res = write_down_of(&mut v.w, &who, DID_B, SERVICE_B).unwrap();
+    assert_eq!(attr(one(&res, kind::VAULT_LOSS), key::WRITE_DOWN_ID), "2");
+    // y moves some back after the second snapshot; nothing changes for either.
+    v.w.vault_ok(
+        &y,
+        ExecuteMsg::Transfer {
+            recipient: x.to_string(),
+            amount: Uint128::new(half / 2),
+        },
+        &[],
+    );
+    let records: WriteDownsResponse = v.w.vault_query(&QueryMsg::WriteDowns {
+        start_after: None,
+        limit: None,
+    });
+    let vault = v.w.vault_addr();
+    for record in &records.write_downs {
+        let held: Vec<u128> = [&x, &y, &vault]
+            .iter()
+            .map(|who| {
+                let r: RecoveryResponse = v.w.vault_query(&QueryMsg::Recovery {
+                    write_down_id: record.id,
+                    address: who.to_string(),
+                });
+                r.shares.u128()
+            })
+            .collect();
+        assert_eq!(
+            held.iter().sum::<u128>(),
+            record.shares.u128(),
+            "write-down {}: the snapshot's shares, each once",
+            record.id
+        );
+        if record.id == 1 {
+            assert_eq!(held[1], 0, "y held nothing at the first");
+        } else {
+            assert_eq!(held[1], half, "y held half at the second");
+        }
+    }
+}
+
+// ------------------------------------------------------------------ a hostile vault
+
+/// A vault double curation could install by mistake (or a compromised one):
+/// it refuses hooks, or re-enters tab-book's `retry_vault_hook` with the id
+/// of the hook it is answering, and answers `required_bond` with whatever it
+/// was told.
+mod hostile {
+    use cosmwasm_std::{
+        from_json, to_json_binary, Binary, Deps, DepsMut, Env, MessageInfo, Response, StdError,
+        StdResult, Uint128, WasmMsg,
+    };
+    use cw_multi_test::{Contract, ContractWrapper};
+    use serde::{Deserialize, Serialize};
+    use tab_types::book::{ExecuteMsg as BookMsg, QueryMsg as BookQuery, VaultHooksResponse};
+    use tab_types::vault::RequiredBondResponse;
+    use tab_types::MeMsg;
+
+    #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub struct Init {
+        pub book: String,
+        pub required: Uint128,
+    }
+
+    #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Msg {
+        OnSettlement {
+            did: String,
+            service_id: String,
+            denom: String,
+            through_seq: u64,
+        },
+        OnDisputeRelease {
+            did: String,
+            service_id: String,
+            denom: String,
+            seq: u64,
+        },
+        /// `accept`, `refuse` or `reenter` (once, then `accept`).
+        SetMode { mode: String },
+        /// Finances a tab with the funds attached.
+        Finance {
+            did: String,
+            service_id: String,
+            denom: String,
+            through_seq: u64,
+        },
+    }
+
+    #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum Query {
+        RequiredBond { service_id: String, denom: String },
+    }
+
+    fn load<T: serde::de::DeserializeOwned>(deps: Deps, key: &[u8]) -> StdResult<T> {
+        from_json(
+            deps.storage
+                .get(key)
+                .ok_or_else(|| StdError::generic_err("unset"))?,
+        )
+    }
+
+    fn instantiate(deps: DepsMut, _: Env, _: MessageInfo, msg: Init) -> StdResult<Response> {
+        deps.storage.set(b"book", &to_json_binary(&msg.book)?);
+        deps.storage
+            .set(b"required", &to_json_binary(&msg.required)?);
+        deps.storage.set(b"mode", &to_json_binary(&"accept")?);
+        Ok(Response::new())
+    }
+
+    fn hook(deps: DepsMut) -> StdResult<Response> {
+        let mode: String = load(deps.as_ref(), b"mode")?;
+        match mode.as_str() {
+            "refuse" => Err(StdError::generic_err("this vault refuses")),
+            "reenter" => {
+                deps.storage.set(b"mode", &to_json_binary(&"accept")?);
+                let book: String = load(deps.as_ref(), b"book")?;
+                let held: VaultHooksResponse = deps.querier.query_wasm_smart(
+                    &book,
+                    &BookQuery::VaultHooks {
+                        start_after: None,
+                        limit: None,
+                    },
+                )?;
+                // The newest record is the hook being answered right now.
+                let id = held.hooks.iter().map(|h| h.id).max().unwrap_or_default();
+                Ok(Response::new().add_message(WasmMsg::Execute {
+                    contract_addr: book,
+                    msg: to_json_binary(&BookMsg::RetryVaultHook { id })?,
+                    funds: vec![],
+                }))
+            }
+            _ => Ok(Response::new()),
+        }
+    }
+
+    fn execute(deps: DepsMut, _: Env, info: MessageInfo, msg: Msg) -> StdResult<Response> {
+        match msg {
+            Msg::OnSettlement { .. } | Msg::OnDisputeRelease { .. } => hook(deps),
+            Msg::SetMode { mode } => {
+                deps.storage.set(b"mode", &to_json_binary(&mode)?);
+                Ok(Response::new())
+            }
+            Msg::Finance {
+                did,
+                service_id,
+                denom,
+                through_seq,
+            } => {
+                let book: String = load(deps.as_ref(), b"book")?;
+                Ok(Response::new().add_message(WasmMsg::Execute {
+                    contract_addr: book,
+                    msg: to_json_binary(&BookMsg::SetFinanced {
+                        did,
+                        service_id,
+                        denom,
+                        through_seq,
+                    })?,
+                    funds: info.funds,
+                }))
+            }
+        }
+    }
+
+    fn query(deps: Deps, _: Env, msg: Query) -> StdResult<Binary> {
+        match msg {
+            Query::RequiredBond { service_id, denom } => to_json_binary(&RequiredBondResponse {
+                service_id,
+                denom,
+                required: load(deps, b"required")?,
+            }),
+        }
+    }
+
+    pub fn contract() -> Box<dyn Contract<MeMsg>> {
+        Box::new(ContractWrapper::new_with_empty(execute, instantiate, query))
+    }
+}
+
+/// The deployed contracts with the demo services and person A, and a
+/// hostile vault double answering `required_bond` with `required`.
+fn hostile_world(required: u128) -> (World, Addr, Agent, Addr) {
+    let mut w = World::deploy();
+    w.register_demo_services(MEC);
+    let owner = w.chain.people.level_two.clone();
+    w.register_owner(&owner);
+    let a = agent("hostile vault agent");
+    w.add_agent(&owner, DID_A, &a, 100 * MEC);
+    w.authorise(&a, SERVICE_A, 100 * MEC);
+    let code = w.chain.app.store_code(hostile::contract());
+    let vault = w
+        .chain
+        .app
+        .instantiate_contract(
+            code,
+            w.deployer.clone(),
+            &hostile::Init {
+                book: w.book.to_string(),
+                required: Uint128::new(required),
+            },
+            &[],
+            "hostile vault",
+            None,
+        )
+        .unwrap();
+    (w, owner, a, vault)
+}
+
+fn settle_exec(
+    w: &mut World,
+    owner: &Addr,
+    through_seq: u64,
+    amount: u128,
+) -> anyhow::Result<cw_multi_test::AppResponse> {
+    w.book_exec(
+        owner,
+        &BookMsg::Settle {
+            did: DID_A.into(),
+            service_id: SERVICE_A.into(),
+            denom: UMEC.into(),
+            through_seq,
+        },
+        &coins(amount, UMEC),
+    )
+}
+
+/// M-3: tab-book's `reply` fails when the hook's record is gone, and
+/// `retry_vault_hook` takes any record, the one in flight included. A vault
+/// that answers a hook by retrying that same hook id (after refusing one
+/// earlier hook so some money is held) makes `reply` error, which reverts the
+/// person's whole settlement; the same path reverts a dispute release. So a
+/// hostile or compromised vault can stop every settlement of a financed tab
+/// (the person then turns delinquent) until curation replaces it.
+#[test]
+fn m3_a_vault_retrying_its_own_hook_reverts_the_persons_settlement() {
+    let (mut w, owner, a, vault) = hostile_world(0);
+    let book = w.book.clone();
+    w.curate(
+        &book,
+        &BookMsg::SetVault {
+            vault: vault.to_string(),
+        },
+    )
+    .unwrap();
+    w.advance(2 * NOTICE + 1);
+    let who = funded(&mut w, "anyone");
+    w.book_ok(&who, BookMsg::AcceptVault {}, &[]);
+    let finance = |w: &mut World, who: &Addr, through_seq: u64, paid: u128| {
+        w.chain
+            .app
+            .execute_contract(
+                who.clone(),
+                vault.clone(),
+                &hostile::Msg::Finance {
+                    did: DID_A.into(),
+                    service_id: SERVICE_A.into(),
+                    denom: UMEC.into(),
+                    through_seq,
+                },
+                &coins(paid, UMEC),
+            )
+            .unwrap();
+    };
+    let mode = |w: &mut World, who: &Addr, mode: &str| {
+        w.chain
+            .app
+            .execute_contract(
+                who.clone(),
+                vault.clone(),
+                &hostile::Msg::SetMode { mode: mode.into() },
+                &[],
+            )
+            .unwrap();
+    };
+
+    // One refused hook: the book holds its money, the settlement goes ahead.
+    let s1 = w.deliver_ok(&a, SERVICE_A, 10);
+    finance(&mut w, &who, s1, 6 * PRICE_A);
+    mode(&mut w, &who, "refuse");
+    settle_exec(&mut w, &owner, s1, 10 * PRICE_A).expect("a refused hook never stops a settlement");
+    let held: tab_types::book::VaultHooksResponse = w.book_query(&BookQuery::VaultHooks {
+        start_after: None,
+        limit: None,
+    });
+    assert_eq!(held.hooks.len(), 1);
+
+    // Then the vault answers a hook by retrying that very hook.
+    let s2 = w.deliver_ok(&a, SERVICE_A, 5);
+    finance(&mut w, &who, s2, 3 * PRICE_A);
+    mode(&mut w, &who, "reenter");
+    let res = settle_exec(&mut w, &owner, s2, 5 * PRICE_A);
+    if let Err(e) = &res {
+        eprintln!("the settlement reverted: {}", e.root_cause());
+    }
+    assert!(res.is_ok(), "a vault can never stop a person's settlement");
+}
+
+/// L-3: a vault that answers `required_bond` with a huge number (hostile,
+/// compromised or buggy) used to stop every Bond request and withdrawal.
+/// (Fixed in two steps. First, an answer above the Bond counted as no
+/// answer, which R-2 showed lets an honest vault's whole Bond leave; now an
+/// answer above the Bond holds the whole Bond, and only for as long as that
+/// vault keeps answering. Second, curation frees the Bonds: it replaces the
+/// vault (twice the notice plus one second), then removes it from the
+/// retiring vaults one notice after proposing it (it answers above zero for
+/// the probe service, which has no Bond). The owner's own notice follows, so
+/// the exit completes exactly four notices plus one second after curation's
+/// proposal; this test checks that bound to the second.)
+#[test]
+fn l3_a_vault_answering_a_huge_requirement_holds_the_bond_until_curation_removes_it() {
+    let (mut w, _owner, _a, vault) = hostile_world(1_000_000 * MEC);
+    let bond = w.bond.clone();
+    w.curate(
+        &bond,
+        &BondMsg::ProposeVault {
+            vault: vault.to_string(),
+        },
+    )
+    .unwrap();
+    w.advance(2 * NOTICE + 1);
+    let who = funded(&mut w, "anyone");
+    w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
+    let service_owner = w.service_owner.clone();
+    let half = BondMsg::RequestWithdraw {
+        service_id: SERVICE_A.into(),
+        denom: UMEC.into(),
+        amount: Uint128::new(MEC / 2),
+    };
+    let withdraw = BondMsg::Withdraw {
+        service_id: SERVICE_A.into(),
+        denom: UMEC.into(),
+    };
+    assert!(
+        w.step(&service_owner, &bond, &half, &[]).is_err(),
+        "an answering vault holds the whole Bond"
+    );
+
+    // Curation replaces the vault with a healthy one.
+    let t0 = w.now();
+    let healthy = new_vault(&mut w, World::vault_params());
+    w.curate(
+        &bond,
+        &BondMsg::ProposeVault {
+            vault: healthy.to_string(),
+        },
+    )
+    .unwrap();
+    w.advance(2 * NOTICE + 1);
+    w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
+    assert!(
+        w.step(&service_owner, &bond, &half, &[]).is_err(),
+        "a retiring vault that answers still holds the Bond"
+    );
+    // It answers above the Bond for the probe service, so curation may remove it.
+    w.curate(
+        &bond,
+        &BondMsg::ProposeRemoval {
+            vault: vault.to_string(),
+        },
+    )
+    .unwrap();
+    w.advance(NOTICE - 1);
+    assert!(
+        w.step(&who, &bond, &BondMsg::RemoveVault {}, &[]).is_err(),
+        "removed only a full notice after the proposal"
+    );
+    w.advance(1);
+    let res = w.ok(&who, &bond, &BondMsg::RemoveVault {}, &[]);
+    assert_eq!(
+        attr(one(&res, kind::VAULT_REMOVED), key::VAULT),
+        vault.as_str()
+    );
+    let config: tab_types::bond::ConfigResponse =
+        w.query(&bond, &tab_types::bond::QueryMsg::Config {});
+    assert!(config.retiring.is_empty() && config.proposed_removal.is_none());
+
+    // The owner's exit now takes its own notice: four notices and one second
+    // after curation proposed the replacement.
+    w.ok(&service_owner, &bond, &half, &[]);
+    w.advance(NOTICE - 1);
+    assert!(w.step(&service_owner, &bond, &withdraw, &[]).is_err());
+    w.advance(1);
+    assert_eq!(w.now(), t0 + 4 * NOTICE + 1);
+    w.ok(&service_owner, &bond, &withdraw, &[]);
+}
+
+// ------------------------------------------------------------------ re-review of the fixes
+
+/// The service's free Bond in umec.
+fn free_bond(w: &World, service_id: &str) -> u128 {
+    w.free_bonds(&[service_id.to_string()])
+        .first()
+        .map_or(0, |e| e.amount.u128())
+}
+
+/// The service asks for its whole free Bond, waits the notice and the extra
+/// notice for a vault that does not answer, and withdraws. Whether the
+/// withdrawal went through.
+fn try_whole_bond_exit(w: &mut World, service_id: &str) -> bool {
+    let owner = w.service_owner.clone();
+    let bond = w.bond.clone();
+    let free = free_bond(w, service_id);
+    let request = w.step(
+        &owner,
+        &bond,
+        &BondMsg::RequestWithdraw {
+            service_id: service_id.into(),
+            denom: UMEC.into(),
+            amount: Uint128::new(free),
+        },
+        &[],
+    );
+    eprintln!("request of the whole Bond accepted: {}", request.is_ok());
+    if request.is_err() {
+        return false;
+    }
+    let withdraw = BondMsg::Withdraw {
+        service_id: service_id.into(),
+        denom: UMEC.into(),
+    };
+    w.advance(NOTICE);
+    if w.step(&owner, &bond, &withdraw, &[]).is_ok() {
+        return true;
+    }
+    w.advance(NOTICE);
+    w.step(&owner, &bond, &withdraw, &[]).is_ok()
+}
+
+/// R-1: tab-bond sums the requirement of the vault and every retiring vault,
+/// but one vault that does not answer (or answers above the Bond) turns the
+/// whole sum into "no answer", and after one extra notice into zero. A vault
+/// curation replaced because it broke stays retiring for good
+/// (`release_vaults` needs its `pool` answer), so from then on every service
+/// can withdraw its whole Bond while the new, healthy vault has cash out,
+/// and the next write-down is a loss for the new vault's lenders.
+#[test]
+fn r1_a_broken_retiring_vault_lets_every_bond_leave_under_the_new_vault() {
+    let mut v = setup(World::vault_params());
+    // The first vault breaks (here: migrated to code that answers nothing)
+    // and curation replaces it.
+    let broken = v.w.vault_addr();
+    let silent = v.w.chain.app.store_code(silent_contract());
+    v.w.migrate_through_registry(&broken, silent);
+    let healthy = v.w.deploy_vault(World::vault_params());
+    let config: tab_types::bond::ConfigResponse =
+        v.w.query(&v.w.bond.clone(), &tab_types::bond::QueryMsg::Config {});
+    assert_eq!(config.vault, Some(healthy.clone()));
+    assert_eq!(config.retiring, vec![broken.clone()]);
+    let who = funded(&mut v.w, "anyone");
+    let bond = v.w.bond.clone();
+    assert!(
+        v.w.step(&who, &bond, &BondMsg::ReleaseVaults {}, &[])
+            .is_err(),
+        "the broken vault cannot be released"
+    );
+
+    // The healthy vault advances; the service then leaves with its Bond.
+    let l = funded(&mut v.w, "lender");
+    v.w.lend(&l, 10 * MEC);
+    let seq = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    v.w.take_advance(SERVICE_A, DID_A, seq).unwrap();
+    let required: ServiceExposureResponse = v.w.vault_query(&QueryMsg::Service {
+        service_id: SERVICE_A.into(),
+    });
+    let left = try_whole_bond_exit(&mut v.w, SERVICE_A);
+    eprintln!(
+        "whole Bond left: {left}; free Bond now {} against the healthy vault's requirement {}",
+        free_bond(&v.w, SERVICE_A),
+        required.required_bond
+    );
+    assert!(
+        free_bond(&v.w, SERVICE_A) >= required.required_bond.u128(),
+        "the healthy vault's requirement stays covered"
+    );
+}
+
+/// R-2: an answer above the Bond now counts as "no answer". An honest vault
+/// gives one whenever curation lowers `bond_cover_bps` (asks services for
+/// more cover): `required = exposure * 10000 / bond_cover_bps` can then
+/// exceed the Bond, and after one extra notice the service withdraws all of
+/// it while its advances are out.
+#[test]
+fn r2_tightening_the_cover_lets_the_whole_bond_leave() {
+    let mut v = setup(World::vault_params());
+    let l = funded(&mut v.w, "lender");
+    v.w.lend(&l, 10 * MEC);
+    let seq = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    v.w.take_advance(SERVICE_A, DID_A, seq).unwrap();
+    // Curation asks for twenty times the cover: 5% instead of 95%.
+    let vault = v.w.vault_addr();
+    v.w.curate(
+        &vault,
+        &ExecuteMsg::ProposeParams {
+            params: VaultParams {
+                bond_cover_bps: 500,
+                ..World::vault_params()
+            },
+        },
+    )
+    .unwrap();
+    v.w.advance(TIMELOCK);
+    let who = funded(&mut v.w, "anyone");
+    v.w.vault_ok(&who, ExecuteMsg::ApplyParams {}, &[]);
+    let required: ServiceExposureResponse = v.w.vault_query(&QueryMsg::Service {
+        service_id: SERVICE_A.into(),
+    });
+    eprintln!(
+        "requirement {} against a Bond of {}",
+        required.required_bond,
+        free_bond(&v.w, SERVICE_A)
+    );
+    let left = try_whole_bond_exit(&mut v.w, SERVICE_A);
+    eprintln!("whole Bond left: {left}");
+    assert!(
+        free_bond(&v.w, SERVICE_A) >= required.advanced.u128(),
+        "the Bond still covers what the vault advanced"
+    );
+}
+
+/// R-3: shares that move carry the sender's hold, and the hold covers all of
+/// the receiver's shares. Anyone who has just deposited (a dust amount) can
+/// send one share to any lender and lock that lender's whole balance for
+/// another `min_hold_secs`, again and again.
+#[test]
+fn r3_one_share_from_a_fresh_depositor_locks_a_lenders_whole_balance() {
+    let mut v = setup(VaultParams {
+        min_hold_secs: SETTLEMENT_WINDOW,
+        ..World::vault_params()
+    });
+    let victim = funded(&mut v.w, "victim lender");
+    v.w.lend(&victim, 10 * MEC);
+    v.w.advance(SETTLEMENT_WINDOW + 1);
+    // The victim's own hold has passed. A griefer deposits dust and sends one share.
+    let griefer = funded(&mut v.w, "griefer");
+    v.w.lend(&griefer, 10);
+    v.w.vault_ok(
+        &griefer,
+        ExecuteMsg::Transfer {
+            recipient: victim.to_string(),
+            amount: Uint128::one(),
+        },
+        &[],
+    );
+    let shares = v.w.shares_of(&victim) - 1;
+    let res = v.w.vault_exec(
+        &victim,
+        &ExecuteMsg::RequestRedeem {
+            shares: Uint128::new(shares),
+        },
+        &[],
+    );
+    if let Err(e) = &res {
+        eprintln!("the victim cannot leave: {}", e.root_cause());
+    }
+    assert!(
+        res.is_ok(),
+        "a lender whose own hold has passed can queue the shares it held"
+    );
+}
+
+/// R-4 (L-1 after the fix): the hold only delays the friend's exit. Once it
+/// passes, the deposit that lifted the per-person cap leaves and one person
+/// holds more than 5% of the pool.
+///
+/// Kept ignored as an accepted residual risk. The cap is a concentration
+/// limit read when an advance is made; no rule read then can hold afterwards
+/// without blocking lenders' exits, because any lender leaving shrinks the
+/// pool and raises every person's share of it (an honest exit does it as
+/// well as the friend's). Measuring the cap against seasoned deposits only
+/// moves the friend's deposit earlier: once seasoned it is also past its hold
+/// and leaves right after the advance, as here. What bounds the harm is the
+/// first loss: every advance stays within `bond_cover_bps` (at most 100%) of
+/// the service's free Bond, which now cannot leave while any vault that
+/// answers holds it to that requirement (R-1, R-2), so a loss on this
+/// person's advance is taken from the service's Bond before any lender's
+/// share price falls. The friend's own deposit also bears the pool's results
+/// for the whole hold.
+#[test]
+#[ignore = "R-4: accepted residual risk, bounded by the service's Bond as first loss (see the comment)"]
+fn r4_the_per_person_cap_is_bypassed_by_a_deposit_held_for_the_hold() {
+    let mut v = setup(VaultParams {
+        min_hold_secs: SETTLEMENT_WINDOW,
+        ..World::vault_params()
+    });
+    let l = funded(&mut v.w, "lender");
+    v.w.lend(&l, MEC);
+    let seq = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    assert!(v.w.take_advance(SERVICE_A, DID_A, seq).is_err(), "over 5%");
+    let friend = funded(&mut v.w, "friend of the service");
+    v.w.lend(&friend, MEC);
+    v.w.take_advance(SERVICE_A, DID_A, seq).unwrap();
+    v.w.advance(SETTLEMENT_WINDOW);
+    let back = redeem_all(&mut v.w, &friend);
+    eprintln!("the friend got back {back} of {MEC} after the hold");
+    let p = v.w.vault_pool();
+    let d: DidExposureResponse = v.w.vault_query(&QueryMsg::Did { did: DID_A.into() });
+    eprintln!(
+        "one person: {} of total assets {}",
+        d.advanced, p.total_assets
+    );
+    assert!(
+        d.advanced.u128() * 10_000 <= p.total_assets.u128() * 500,
+        "one person stays within 5% of the pool"
+    );
+}
+
+/// R-5: `write_down` now scans at most ten pages of 30 deliveries for the
+/// oldest one still owed in cash, and skips every delivery that is not
+/// `open` (refunded, upheld, in dispute). A tab with more than 300 such
+/// deliveries between `settled_seq` and its financed ones can never be
+/// written down: the advance stays in the vault's assets and the Bond is
+/// never taken, so lenders cannot get out at a fair price and the queue
+/// cannot drain from that cash.
+#[test]
+fn r5_resolved_disputes_ahead_of_a_financed_delivery_block_its_write_down() {
+    let mut v = setup(World::vault_params());
+    let l = funded(&mut v.w, "lender");
+    v.w.lend(&l, 10 * MEC);
+    let owner = v.owner.clone();
+    let operator = v.w.services[SERVICE_A].operator.clone();
+    let book = v.w.book.clone();
+    // 301 one-unit deliveries, each disputed and refunded at once (the
+    // service gives in; an unanswered dispute ends the same way).
+    for _ in 0..301 {
+        let seq = v.w.deliver_ok(&v.agent, SERVICE_A, 1);
+        let target = |seq| (DID_A.to_string(), SERVICE_A.to_string(), seq);
+        let (did, service_id, seq) = target(seq);
+        v.w.chain
+            .app
+            .execute_contract(
+                owner.clone(),
+                book.clone(),
+                &BookMsg::OpenDispute {
+                    did: did.clone(),
+                    service_id: service_id.clone(),
+                    denom: UMEC.into(),
+                    seq,
+                    reason_hash: hash_of("nothing came"),
+                },
+                &coins(PRICE_A, UMEC),
+            )
+            .unwrap();
+        v.w.chain
+            .app
+            .execute_contract(
+                operator.clone(),
+                book.clone(),
+                &BookMsg::AcceptDispute {
+                    did,
+                    service_id,
+                    denom: UMEC.into(),
+                    seq,
+                },
+                &[],
+            )
+            .unwrap();
+    }
+    let financed = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    let at = v.w.now();
+    v.w.take_advance(SERVICE_A, DID_A, financed).unwrap();
+    // The person never pays.
+    v.w.advance(3 * SETTLEMENT_WINDOW + 1);
+    let who = funded(&mut v.w, "anyone");
+    let res = write_down(&mut v.w, &who);
+    if let Err(e) = &res {
+        eprintln!(
+            "write_down {}s after the financed delivery: {}",
+            v.w.now() - at,
+            e.root_cause()
+        );
+    }
+    assert!(res.is_ok(), "an unpaid advance can always be written down");
+}
+
+// ------------------------------------------------------------------ the fixes, further
+
+/// Lists `vaults` among the Tab contracts, so curation can migrate each of
+/// them through the registry (deploying a vault lists only the newest).
+fn list_vaults(w: &mut World, vaults: &[&Addr]) {
+    let mut contracts = vec![w.rounds.to_string(), w.bond.to_string(), w.book.to_string()];
+    contracts.extend(vaults.iter().map(|v| v.to_string()));
+    let id = w.curate_queue(
+        tab_types::registry::ChangeTarget::Config {},
+        tab_types::registry::Change::SetTabContracts { contracts },
+    );
+    w.advance(TIMELOCK);
+    w.apply(id).unwrap();
+}
+
+/// R-1, the way out: curation removes a retiring vault that has not answered
+/// for a full notice, never one that answers as a vault must.
+#[test]
+fn r1_curation_removes_a_silent_retiring_vault_after_one_notice_and_never_a_healthy_one() {
+    let mut v = setup(World::vault_params());
+    let first = v.w.vault_addr();
+    let second = v.w.deploy_vault(World::vault_params());
+    let bond = v.w.bond.clone();
+    let who = funded(&mut v.w, "anyone");
+    // A healthy retiring vault (it answers zero for the probe service) keeps
+    // its lenders' cover: curation cannot remove it.
+    assert!(v
+        .w
+        .curate(
+            &bond,
+            &BondMsg::ProposeRemoval {
+                vault: first.to_string()
+            }
+        )
+        .is_err());
+    // Nor the vault in force: it is not retiring.
+    assert!(v
+        .w
+        .curate(
+            &bond,
+            &BondMsg::ProposeRemoval {
+                vault: second.to_string()
+            }
+        )
+        .is_err());
+    // The first vault breaks: now curation may propose its removal.
+    list_vaults(&mut v.w, &[&first, &second]);
+    let silent = v.w.chain.app.store_code(silent_contract());
+    v.w.migrate_through_registry(&first, silent);
+    v.w.curate(
+        &bond,
+        &BondMsg::ProposeRemoval {
+            vault: first.to_string(),
+        },
+    )
+    .unwrap();
+    v.w.advance(NOTICE - 1);
+    assert!(v
+        .w
+        .step(&who, &bond, &BondMsg::RemoveVault {}, &[])
+        .is_err());
+    v.w.advance(1);
+    let res = v.w.ok(&who, &bond, &BondMsg::RemoveVault {}, &[]);
+    assert_eq!(
+        attr(one(&res, kind::VAULT_REMOVED), key::VAULT),
+        first.as_str()
+    );
+    let config: tab_types::bond::ConfigResponse =
+        v.w.query(&bond, &tab_types::bond::QueryMsg::Config {});
+    assert!(config.retiring.is_empty());
+    assert_eq!(config.vault, Some(second));
+}
+
+/// R-1: a retiring vault that answers again before its removal is not removed.
+#[test]
+fn r1_a_retiring_vault_that_answers_again_is_not_removed() {
+    let mut v = setup(World::vault_params());
+    let first = v.w.vault_addr();
+    let second = v.w.deploy_vault(World::vault_params());
+    list_vaults(&mut v.w, &[&first, &second]);
+    let bond = v.w.bond.clone();
+    let who = funded(&mut v.w, "anyone");
+    let silent = v.w.chain.app.store_code(silent_contract());
+    v.w.migrate_through_registry(&first, silent);
+    v.w.curate(
+        &bond,
+        &BondMsg::ProposeRemoval {
+            vault: first.to_string(),
+        },
+    )
+    .unwrap();
+    // Curation migrates it back to working code within the notice.
+    let vault_code = v.w.codes.vault;
+    v.w.migrate_through_registry(&first, vault_code);
+    v.w.advance(NOTICE);
+    assert!(v
+        .w
+        .step(&who, &bond, &BondMsg::RemoveVault {}, &[])
+        .is_err());
+    let config: tab_types::bond::ConfigResponse =
+        v.w.query(&bond, &tab_types::bond::QueryMsg::Config {});
+    assert_eq!(config.retiring, vec![first]);
+}
+
+/// R-3: a griefer's share never holds the victim's own deposit longer than
+/// its own hold, and the received share waits only for its sender's hold.
+#[test]
+fn r3_a_received_share_never_extends_the_hold_on_a_lenders_own_deposit() {
+    let mut v = setup(VaultParams {
+        min_hold_secs: SETTLEMENT_WINDOW,
+        ..World::vault_params()
+    });
+    let victim = funded(&mut v.w, "victim lender");
+    v.w.lend(&victim, 10 * MEC);
+    // Just before the victim's hold ends, a griefer sends one fresh share.
+    v.w.advance(SETTLEMENT_WINDOW - 10);
+    let griefer = funded(&mut v.w, "griefer");
+    v.w.lend(&griefer, 10);
+    v.w.vault_ok(
+        &griefer,
+        ExecuteMsg::Transfer {
+            recipient: victim.to_string(),
+            amount: Uint128::one(),
+        },
+        &[],
+    );
+    // The victim's own deposit is free when its own hold ends.
+    v.w.advance(10);
+    let shares = v.w.shares_of(&victim) - 1;
+    v.w.vault_ok(
+        &victim,
+        ExecuteMsg::RequestRedeem {
+            shares: Uint128::new(shares),
+        },
+        &[],
+    );
+    // The received share is held until its sender's deposit hold ends.
+    assert!(v
+        .w
+        .vault_exec(
+            &victim,
+            &ExecuteMsg::RequestRedeem {
+                shares: Uint128::one()
+            },
+            &[]
+        )
+        .is_err());
+    v.w.advance(SETTLEMENT_WINDOW - 10);
+    v.w.vault_ok(
+        &victim,
+        ExecuteMsg::RequestRedeem {
+            shares: Uint128::one(),
+        },
+        &[],
+    );
+}
+
+/// R-3: a fresh deposit still cannot leave early through another address,
+/// and a lender's free shares stay free when they move.
+#[test]
+fn r3_a_fresh_deposit_stays_held_wherever_it_moves() {
+    let mut v = setup(VaultParams {
+        min_hold_secs: SETTLEMENT_WINDOW,
+        ..World::vault_params()
+    });
+    let old = funded(&mut v.w, "old lender");
+    v.w.lend(&old, 10 * MEC);
+    v.w.advance(SETTLEMENT_WINDOW);
+    let fresh = funded(&mut v.w, "fresh lender");
+    let minted = v.w.lend(&fresh, MEC);
+    let accomplice = funded(&mut v.w, "accomplice");
+    // The old lender's free shares move free.
+    v.w.vault_ok(
+        &old,
+        ExecuteMsg::Transfer {
+            recipient: accomplice.to_string(),
+            amount: Uint128::new(MEC),
+        },
+        &[],
+    );
+    // The fresh deposit moves held.
+    v.w.vault_ok(
+        &fresh,
+        ExecuteMsg::Transfer {
+            recipient: accomplice.to_string(),
+            amount: Uint128::new(minted),
+        },
+        &[],
+    );
+    let redeem = |amount: u128| ExecuteMsg::RequestRedeem {
+        shares: Uint128::new(amount),
+    };
+    assert!(v.w.vault_exec(&accomplice, &redeem(MEC + 1), &[]).is_err());
+    v.w.vault_ok(&accomplice, redeem(MEC), &[]);
+    v.w.advance(SETTLEMENT_WINDOW - 1);
+    assert!(v.w.vault_exec(&accomplice, &redeem(1), &[]).is_err());
+    v.w.advance(1);
+    v.w.vault_ok(&accomplice, redeem(minted), &[]);
+}
+
+/// A replaced vault cannot write down a range the vault in force financed
+/// since, even while it still holds a position of its own on that tab.
+#[test]
+fn a_replaced_vault_never_writes_down_another_vaults_range() {
+    let mut v = setup(World::vault_params());
+    let l = funded(&mut v.w, "first vault lender");
+    v.w.lend(&l, 10 * MEC);
+    let first = v.w.vault_addr();
+    let owner = v.owner.clone();
+    // The first vault finances s1; the owner disputes it and settles the
+    // delivery after it, so the tab is settled past s1 while s1's dispute
+    // keeps the first vault's position open.
+    let s1 = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    v.w.take_advance(SERVICE_A, DID_A, s1).unwrap();
+    let s2 = v.w.deliver_ok(&v.agent, SERVICE_A, 1);
+    v.w.book_ok(
+        &owner,
+        BookMsg::OpenDispute {
+            did: DID_A.into(),
+            service_id: SERVICE_A.into(),
+            denom: UMEC.into(),
+            seq: s1,
+            reason_hash: hash_of("nothing came"),
+        },
+        &coins(10 * PRICE_A, UMEC),
+    );
+    v.w.settle_all(&owner, DID_A, SERVICE_A);
+    assert_eq!(v.w.tab(DID_A, SERVICE_A).settled_seq, s2);
+    // Curation replaces the vault; the new one finances s3.
+    let second = v.w.deploy_vault(World::vault_params());
+    let l2 = funded(&mut v.w, "second vault lender");
+    v.w.lend(&l2, 10 * MEC);
+    let s3 = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    v.w.take_advance(SERVICE_A, DID_A, s3).unwrap();
+    assert_eq!(v.w.tab(DID_A, SERVICE_A).financed_by, Some(second.clone()));
+    let mine: tab_types::vault::PositionResponse = v.w.query(
+        &first,
+        &QueryMsg::Position {
+            did: DID_A.into(),
+            service_id: SERVICE_A.into(),
+        },
+    );
+    assert!(
+        !mine.position.principal.is_zero(),
+        "s1's dispute is still open"
+    );
+    v.w.advance(3 * SETTLEMENT_WINDOW + 1);
+    let who = funded(&mut v.w, "anyone");
+    let msg = v.w.write_down_msg(DID_A, SERVICE_A);
+    let err =
+        v.w.chain
+            .app
+            .execute_contract(who.clone(), first.clone(), &msg, &[])
+            .unwrap_err();
+    assert!(
+        err.root_cause().to_string().contains("another vault"),
+        "{}",
+        err.root_cause()
+    );
+    // The vault that financed it writes it down.
+    v.w.vault_ok(&who, msg, &[]);
+}
+
+/// R-5: `write_down` reads only the delivery it names, which must be one
+/// this vault financed and still owed in cash, and is dated by it.
+#[test]
+fn r5_write_down_checks_the_delivery_it_is_given() {
+    let mut v = setup(World::vault_params());
+    let l = funded(&mut v.w, "lender");
+    v.w.lend(&l, 10 * MEC);
+    let owner = v.owner.clone();
+    let operator = v.w.services[SERVICE_A].operator.clone();
+    let refunded = v.w.deliver_ok(&v.agent, SERVICE_A, 1);
+    v.w.book_ok(
+        &owner,
+        BookMsg::OpenDispute {
+            did: DID_A.into(),
+            service_id: SERVICE_A.into(),
+            denom: UMEC.into(),
+            seq: refunded,
+            reason_hash: hash_of("nothing came"),
+        },
+        &coins(PRICE_A, UMEC),
+    );
+    v.w.book_ok(
+        &operator,
+        BookMsg::AcceptDispute {
+            did: DID_A.into(),
+            service_id: SERVICE_A.into(),
+            denom: UMEC.into(),
+            seq: refunded,
+        },
+        &[],
+    );
+    let financed = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
+    let at = v.w.now();
+    v.w.take_advance(SERVICE_A, DID_A, financed).unwrap();
+    let later = v.w.deliver_ok(&v.agent, SERVICE_A, 1);
+    let who = funded(&mut v.w, "anyone");
+    let wd = |seq| ExecuteMsg::WriteDown {
+        did: DID_A.into(),
+        service_id: SERVICE_A.into(),
+        seq,
+    };
+    let reason = |w: &mut World, seq| {
+        w.vault_exec(&who, &wd(seq), &[])
+            .unwrap_err()
+            .root_cause()
+            .to_string()
+    };
+    // Dated by the named delivery's own window.
+    let early = reason(&mut v.w, financed);
+    assert!(
+        early.contains(&format!("from {}", at + 3 * SETTLEMENT_WINDOW)),
+        "{early}"
+    );
+    v.w.advance(3 * SETTLEMENT_WINDOW + 1);
+    // Not a delivery owed in cash, or outside the financed range: refused.
+    for seq in [0, refunded, later, later + 1] {
+        let why = reason(&mut v.w, seq);
+        assert!(why.contains("still owed in cash"), "{seq}: {why}");
+    }
+    let res = v.w.vault_ok(&who, wd(financed), &[]);
+    assert_eq!(
+        attr(one(&res, kind::VAULT_LOSS), key::SEQ),
+        financed.to_string()
+    );
+}

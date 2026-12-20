@@ -1,0 +1,7 @@
+# ME Hub runs wasmvm 1.4.1, which rejects the bulk-memory and reference-types
+# instructions newer compilers emit, so contracts build with Rust 1.81.0 only.
+[toolchain]
+channel = "1.81.0"
+targets = ["wasm32-unknown-unknown"]
+components = ["clippy", "rustfmt"]
+profile = "minimal"

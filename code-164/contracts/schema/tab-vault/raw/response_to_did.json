@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DidExposureResponse",
+  "type": "object",
+  "required": [
+    "advanced",
+    "did"
+  ],
+  "properties": {
+    "advanced": {
+      "$ref": "#/definitions/Uint128"
+    },
+    "did": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

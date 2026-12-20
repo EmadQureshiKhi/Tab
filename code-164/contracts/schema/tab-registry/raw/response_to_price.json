@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PriceResponse",
+  "type": "object",
+  "required": [
+    "denom",
+    "service_id",
+    "tool"
+  ],
+  "properties": {
+    "denom": {
+      "type": "string"
+    },
+    "service_id": {
+      "type": "string"
+    },
+    "tool": {
+      "type": "string"
+    },
+    "unit_price": {
+      "description": "`None` when there is no such price.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

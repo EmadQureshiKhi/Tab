@@ -1,0 +1,1212 @@
+{
+  "contract_name": "tab-rounds",
+  "contract_version": "0.1.0",
+  "idl_version": "1.0.0",
+  "instantiate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "InstantiateMsg",
+    "type": "object",
+    "required": [
+      "max_chunk"
+    ],
+    "properties": {
+      "max_chunk": {
+        "description": "Outputs per `multi_send` message: 100 to start.",
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0.0
+      }
+    },
+    "additionalProperties": false
+  },
+  "execute": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "ExecuteMsg",
+    "oneOf": [
+      {
+        "description": "Creates a round funded with the one attached coin in `denom` (the pool). The creator needs an active ME ID. `region` is a region id such as `ken`; `min_kyc` 1 to 5 (default 1); 1 to 9 approvers, each an active ME ID in any region, counted once per DID; `1 <= quorum <= approvers`; `now < approve_by <= pay_by`; `title` up to 128 characters; `purpose_hash` 32 bytes.",
+        "type": "object",
+        "required": [
+          "create_round"
+        ],
+        "properties": {
+          "create_round": {
+            "type": "object",
+            "required": [
+              "approve_by",
+              "approvers",
+              "denom",
+              "pay_by",
+              "purpose_hash",
+              "quorum",
+              "refund_to",
+              "region",
+              "title"
+            ],
+            "properties": {
+              "approve_by": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "approvers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "denom": {
+                "type": "string"
+              },
+              "min_kyc": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint8",
+                "minimum": 0.0
+              },
+              "pay_by": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "purpose_hash": {
+                "$ref": "#/definitions/HexBinary"
+              },
+              "quorum": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "refund_to": {
+                "type": "string"
+              },
+              "region": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Adds the one attached coin (in the round's denom) to the pool. Anyone, before the round is approved; no ME ID read. Leftovers always go to `refund_to`.",
+        "type": "object",
+        "required": [
+          "fund"
+        ],
+        "properties": {
+          "fund": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Opens a new split version. The creator, before quorum.",
+        "type": "object",
+        "required": [
+          "propose_split"
+        ],
+        "properties": {
+          "propose_split": {
+            "type": "object",
+            "required": [
+              "draft_hash",
+              "records_hash",
+              "round_id"
+            ],
+            "properties": {
+              "draft_hash": {
+                "description": "SHA-256 of the AI draft as reviewed.",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/HexBinary"
+                  }
+                ]
+              },
+              "records_hash": {
+                "description": "SHA-256 of the task records the draft was built from.",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/HexBinary"
+                  }
+                ]
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Adds up to 50 lines to the current draft. The creator. Each line is refused (failing the message) for an invalid address, a blocked module account (`accounts::is_blocked_module_account`), a zero amount, a DID already in the split, no ME ID, an inactive ID, the wrong region or too low a KYC level; the drafter filters these first, so this is a backstop.",
+        "type": "object",
+        "required": [
+          "append_lines"
+        ],
+        "properties": {
+          "append_lines": {
+            "type": "object",
+            "required": [
+              "lines",
+              "round_id"
+            ],
+            "properties": {
+              "lines": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/LineInput"
+                }
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Fixes the split: checks the total against the pool and sets `split_hash`. The creator. Reads no ME ID (lines were checked on append).",
+        "type": "object",
+        "required": [
+          "seal_split"
+        ],
+        "properties": {
+          "seal_split": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Approves the sealed split with this exact hash. An approver with an active ME ID.",
+        "type": "object",
+        "required": [
+          "approve_split"
+        ],
+        "properties": {
+          "approve_split": {
+            "type": "object",
+            "required": [
+              "round_id",
+              "split_hash"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "split_hash": {
+                "$ref": "#/definitions/HexBinary"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Withdraws the sender's approval, before quorum.",
+        "type": "object",
+        "required": [
+          "revoke_approval"
+        ],
+        "properties": {
+          "revoke_approval": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pays up to `limit` lines (default and most 50) from the cursor, after quorum and before `pay_by`. Anyone. Each payee's ME ID is read again; eligible lines go into `multi_send` messages, the others are marked skipped with a reason. The cursor moves only if the transaction succeeds. An ME ID read that fails other than \"not found\" aborts the call, so the keeper retries it, with a smaller `limit` if needed. Sets the response data to a `PayResult`.",
+        "type": "object",
+        "required": [
+          "pay"
+        ],
+        "properties": {
+          "pay": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Refunds the remainder (skipped lines and anything unallocated) to `refund_to` and closes the round. Anyone, once every line is processed, or after `approve_by` without quorum, or after `pay_by`.",
+        "type": "object",
+        "required": [
+          "close_round"
+        ],
+        "properties": {
+          "close_round": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Refunds the whole pool to `refund_to`. The creator, before quorum.",
+        "type": "object",
+        "required": [
+          "cancel_round"
+        ],
+        "properties": {
+          "cancel_round": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ],
+    "definitions": {
+      "HexBinary": {
+        "description": "Bytes, hex-encoded.",
+        "type": "string"
+      },
+      "LineInput": {
+        "description": "One payee line as the creator submits it.",
+        "type": "object",
+        "required": [
+          "address",
+          "amount",
+          "note_hash"
+        ],
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/definitions/Uint128"
+          },
+          "note_hash": {
+            "description": "SHA-256 of the line's note (for example the task it pays for).",
+            "allOf": [
+              {
+                "$ref": "#/definitions/HexBinary"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "Uint128": {
+        "description": "A 128-bit unsigned integer, as a decimal string.",
+        "type": "string"
+      }
+    }
+  },
+  "query": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "QueryMsg",
+    "oneOf": [
+      {
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "properties": {
+          "config": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Fails if the round does not exist.",
+        "type": "object",
+        "required": [
+          "round"
+        ],
+        "properties": {
+          "round": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Ordered by id.",
+        "type": "object",
+        "required": [
+          "rounds"
+        ],
+        "properties": {
+          "rounds": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "start_after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Lines of the current split version, ordered by index.",
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "limit": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              },
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              },
+              "start_after": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Approvals of the current split version (at most 9).",
+        "type": "object",
+        "required": [
+          "approvals"
+        ],
+        "properties": {
+          "approvals": {
+            "type": "object",
+            "required": [
+              "round_id"
+            ],
+            "properties": {
+              "round_id": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0.0
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ]
+  },
+  "migrate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "MigrateMsg",
+    "description": "Every Tab contract takes this empty message on migration.",
+    "type": "object",
+    "additionalProperties": false
+  },
+  "sudo": null,
+  "responses": {
+    "approvals": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ApprovalsResponse",
+      "type": "object",
+      "required": [
+        "approvals",
+        "round_id",
+        "split_version"
+      ],
+      "properties": {
+        "approvals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Approval"
+          }
+        },
+        "round_id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "split_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "Approval": {
+          "type": "object",
+          "required": [
+            "address",
+            "approved_at",
+            "did",
+            "split_version"
+          ],
+          "properties": {
+            "address": {
+              "$ref": "#/definitions/Addr"
+            },
+            "approved_at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "did": {
+              "type": "string"
+            },
+            "split_version": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "config": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ConfigResponse",
+      "type": "object",
+      "required": [
+        "max_chunk"
+      ],
+      "properties": {
+        "max_chunk": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "lines": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "LinesResponse",
+      "type": "object",
+      "required": [
+        "lines",
+        "round_id",
+        "split_version"
+      ],
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Line"
+          }
+        },
+        "round_id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "split_version": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "HexBinary": {
+          "description": "Bytes, hex-encoded.",
+          "type": "string"
+        },
+        "Line": {
+          "type": "object",
+          "required": [
+            "address",
+            "amount",
+            "did",
+            "index",
+            "note_hash",
+            "state"
+          ],
+          "properties": {
+            "address": {
+              "$ref": "#/definitions/Addr"
+            },
+            "amount": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "did": {
+              "description": "The payee's DID when the line was appended.",
+              "type": "string"
+            },
+            "index": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "note_hash": {
+              "$ref": "#/definitions/HexBinary"
+            },
+            "state": {
+              "$ref": "#/definitions/LineState"
+            }
+          },
+          "additionalProperties": false
+        },
+        "LineState": {
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "pending",
+                "paid"
+              ]
+            },
+            {
+              "type": "object",
+              "required": [
+                "skipped"
+              ],
+              "properties": {
+                "skipped": {
+                  "type": "object",
+                  "required": [
+                    "reason"
+                  ],
+                  "properties": {
+                    "reason": {
+                      "$ref": "#/definitions/SkipReason"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "SkipReason": {
+          "description": "Why `pay` skipped a line.",
+          "oneOf": [
+            {
+              "description": "The address has no ME ID any more.",
+              "type": "string",
+              "enum": [
+                "no_id"
+              ]
+            },
+            {
+              "description": "The ME ID is not active.",
+              "type": "string",
+              "enum": [
+                "inactive"
+              ]
+            },
+            {
+              "description": "The ME ID is now in another region.",
+              "type": "string",
+              "enum": [
+                "region"
+              ]
+            },
+            {
+              "description": "The KYC level is below the round's minimum.",
+              "type": "string",
+              "enum": [
+                "kyc"
+              ]
+            }
+          ]
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "round": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "RoundResponse",
+      "type": "object",
+      "required": [
+        "round"
+      ],
+      "properties": {
+        "round": {
+          "$ref": "#/definitions/RoundInfo"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "Approver": {
+          "type": "object",
+          "required": [
+            "address",
+            "did"
+          ],
+          "properties": {
+            "address": {
+              "$ref": "#/definitions/Addr"
+            },
+            "did": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "HexBinary": {
+          "description": "Bytes, hex-encoded.",
+          "type": "string"
+        },
+        "RoundInfo": {
+          "type": "object",
+          "required": [
+            "approvals",
+            "approve_by",
+            "approvers",
+            "created_at",
+            "creator",
+            "creator_did",
+            "cursor",
+            "denom",
+            "id",
+            "line_count",
+            "min_kyc",
+            "paid",
+            "pay_by",
+            "pool",
+            "purpose_hash",
+            "quorum",
+            "refund_to",
+            "refunded",
+            "region",
+            "skipped",
+            "split_version",
+            "status",
+            "title",
+            "total"
+          ],
+          "properties": {
+            "approvals": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "approve_by": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "approvers": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Approver"
+              }
+            },
+            "created_at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "creator": {
+              "$ref": "#/definitions/Addr"
+            },
+            "creator_did": {
+              "type": "string"
+            },
+            "cursor": {
+              "description": "Next line index `pay` processes.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "denom": {
+              "type": "string"
+            },
+            "draft_hash": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "line_count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "min_kyc": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0.0
+            },
+            "paid": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "pay_by": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "pool": {
+              "description": "Everything funded so far.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "purpose_hash": {
+              "$ref": "#/definitions/HexBinary"
+            },
+            "quorum": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "records_hash": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "refund_to": {
+              "$ref": "#/definitions/Addr"
+            },
+            "refunded": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "region": {
+              "type": "string"
+            },
+            "skipped": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "split_hash": {
+              "description": "Set by `seal_split`: [`split_hash`] of the current lines.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "split_version": {
+              "description": "Starts at 0; each `propose_split` adds one.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "status": {
+              "$ref": "#/definitions/RoundStatus"
+            },
+            "title": {
+              "type": "string"
+            },
+            "total": {
+              "description": "Sum of the current split's lines.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "RoundStatus": {
+          "type": "string",
+          "enum": [
+            "open",
+            "drafting",
+            "sealed",
+            "approved",
+            "closed",
+            "cancelled"
+          ]
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "rounds": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "RoundsResponse",
+      "type": "object",
+      "required": [
+        "rounds"
+      ],
+      "properties": {
+        "rounds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RoundInfo"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "Approver": {
+          "type": "object",
+          "required": [
+            "address",
+            "did"
+          ],
+          "properties": {
+            "address": {
+              "$ref": "#/definitions/Addr"
+            },
+            "did": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "HexBinary": {
+          "description": "Bytes, hex-encoded.",
+          "type": "string"
+        },
+        "RoundInfo": {
+          "type": "object",
+          "required": [
+            "approvals",
+            "approve_by",
+            "approvers",
+            "created_at",
+            "creator",
+            "creator_did",
+            "cursor",
+            "denom",
+            "id",
+            "line_count",
+            "min_kyc",
+            "paid",
+            "pay_by",
+            "pool",
+            "purpose_hash",
+            "quorum",
+            "refund_to",
+            "refunded",
+            "region",
+            "skipped",
+            "split_version",
+            "status",
+            "title",
+            "total"
+          ],
+          "properties": {
+            "approvals": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "approve_by": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "approvers": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/Approver"
+              }
+            },
+            "created_at": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "creator": {
+              "$ref": "#/definitions/Addr"
+            },
+            "creator_did": {
+              "type": "string"
+            },
+            "cursor": {
+              "description": "Next line index `pay` processes.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "denom": {
+              "type": "string"
+            },
+            "draft_hash": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "line_count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "min_kyc": {
+              "type": "integer",
+              "format": "uint8",
+              "minimum": 0.0
+            },
+            "paid": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "pay_by": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "pool": {
+              "description": "Everything funded so far.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "purpose_hash": {
+              "$ref": "#/definitions/HexBinary"
+            },
+            "quorum": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "records_hash": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "refund_to": {
+              "$ref": "#/definitions/Addr"
+            },
+            "refunded": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "region": {
+              "type": "string"
+            },
+            "skipped": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "split_hash": {
+              "description": "Set by `seal_split`: [`split_hash`] of the current lines.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "split_version": {
+              "description": "Starts at 0; each `propose_split` adds one.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "status": {
+              "$ref": "#/definitions/RoundStatus"
+            },
+            "title": {
+              "type": "string"
+            },
+            "total": {
+              "description": "Sum of the current split's lines.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "RoundStatus": {
+          "type": "string",
+          "enum": [
+            "open",
+            "drafting",
+            "sealed",
+            "approved",
+            "closed",
+            "cancelled"
+          ]
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

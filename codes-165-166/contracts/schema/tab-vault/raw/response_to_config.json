@@ -1,0 +1,136 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ConfigResponse",
+  "type": "object",
+  "required": [
+    "bond",
+    "book",
+    "denom",
+    "params",
+    "registry",
+    "treasury"
+  ],
+  "properties": {
+    "bond": {
+      "$ref": "#/definitions/Addr"
+    },
+    "book": {
+      "$ref": "#/definitions/Addr"
+    },
+    "denom": {
+      "type": "string"
+    },
+    "params": {
+      "$ref": "#/definitions/VaultParams"
+    },
+    "pending_params": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/PendingParams"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "registry": {
+      "$ref": "#/definitions/Addr"
+    },
+    "treasury": {
+      "$ref": "#/definitions/Addr"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "PendingParams": {
+      "description": "Parameters proposed by curation and when they can apply.",
+      "type": "object",
+      "required": [
+        "eta",
+        "params",
+        "proposed_by"
+      ],
+      "properties": {
+        "eta": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "params": {
+          "$ref": "#/definitions/VaultParams"
+        },
+        "proposed_by": {
+          "description": "The curation that proposed them; `apply_params` is refused once the registry names another curation.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "VaultParams": {
+      "description": "Rates and caps. Production: 8000, 150, 9500, 500, 1000, 3, 21600 (one settlement window); testnet the same with `min_hold_secs` 300.",
+      "type": "object",
+      "required": [
+        "advance_bps",
+        "bond_cover_bps",
+        "did_cap_bps",
+        "discount_bps",
+        "min_hold_secs",
+        "treasury_share_bps",
+        "write_down_windows"
+      ],
+      "properties": {
+        "advance_bps": {
+          "description": "Share of face advanced: 8000 (80%). From 1 to 10000.",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0.0
+        },
+        "bond_cover_bps": {
+          "description": "Most of a service's free Bond its advanced cash plus what it owes the vault may reach: 9500 (95%). From 1 to `MAX_BOND_COVER_BPS` (10000).",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0.0
+        },
+        "did_cap_bps": {
+          "description": "Most of the vault's assets one person's advanced cash may reach: 500 (5%). From 1 to 10000.",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0.0
+        },
+        "discount_bps": {
+          "description": "Discount on face, taken out of the advance: 150 (1.5%). At most `advance_bps - 5000`, since tab-book refuses financing that pays a service less than half of face (`book::MIN_FINANCE_BPS`).",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0.0
+        },
+        "min_hold_secs": {
+          "description": "How long shares must be held after a deposit (or after they are received) before they can be queued for redemption, so a deposit cannot ride one advance or one settlement in and out: at least one settlement window in production. At most `MAX_MIN_HOLD_SECS`.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "treasury_share_bps": {
+          "description": "Share of the realised discount paid to the treasury: 1000 (10%). At most 10000.",
+          "type": "integer",
+          "format": "uint16",
+          "minimum": 0.0
+        },
+        "write_down_windows": {
+          "description": "Settlement windows after a financed delivery was recorded before its tab may be written down: 3. From 1 to `MAX_WRITE_DOWN_WINDOWS`.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

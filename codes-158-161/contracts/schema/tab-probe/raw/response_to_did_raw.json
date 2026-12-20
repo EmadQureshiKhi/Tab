@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DidRawResponse",
+  "type": "object",
+  "required": [
+    "outcome",
+    "text"
+  ],
+  "properties": {
+    "outcome": {
+      "$ref": "#/definitions/DidRawOutcome"
+    },
+    "raw": {
+      "description": "The answer bytes, when there was an answer.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Binary"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text": {
+      "description": "The answer as UTF-8 (lossy), or the error text exactly as the contract saw it.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Binary": {
+      "description": "Bytes, base64-encoded.",
+      "type": "string"
+    },
+    "DidRawOutcome": {
+      "oneOf": [
+        {
+          "description": "The chain answered with a document.",
+          "type": "string",
+          "enum": [
+            "ok"
+          ]
+        },
+        {
+          "description": "The chain answered with an error (for example code 111).",
+          "type": "string",
+          "enum": [
+            "error"
+          ]
+        },
+        {
+          "description": "The query itself was refused by the host.",
+          "type": "string",
+          "enum": [
+            "system_error"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,58 @@
+[workspace]
+members = ["packages/*", "contracts/*", "tools/*", "tests-integration"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+# Exact pair proven on ME Hub (wasmd 0.43.0, wasmvm 1.4.1). Never enable the
+# `cosmwasm_1_5` feature: the chain advertises capabilities up to `cosmwasm_1_4`.
+cosmwasm-std = { version = "=1.5.8", features = ["stargate"] }
+cosmwasm-schema = "=1.5.8"
+cw-storage-plus = "=1.2.0"
+cw2 = "=1.1.2"
+cw-utils = "=1.0.3"
+sha2 = "0.10"
+ripemd = "0.1"
+thiserror = "1"
+schemars = "0.8"
+serde = { version = "1", default-features = false, features = ["derive"] }
+
+# Test-only.
+cw-multi-test = "=1.2.0"
+anyhow = "1"
+proptest = "=1.8.0"
+serde_json = "1"
+
+# Workspace crates.
+me-id = { path = "packages/me-id" }
+tab-limit = { path = "packages/tab-limit" }
+tab-types = { path = "packages/tab-types" }
+tab-testing = { path = "packages/tab-testing" }
+tab-probe = { path = "contracts/tab-probe" }
+tab-registry = { path = "contracts/tab-registry", features = ["library"] }
+tab-bond = { path = "contracts/tab-bond", features = ["library"] }
+tab-book = { path = "contracts/tab-book", features = ["library"] }
+tab-rounds = { path = "contracts/tab-rounds", features = ["library"] }
+
+[profile.release]
+opt-level = 3
+debug = false
+rpath = false
+lto = true
+debug-assertions = false
+codegen-units = 1
+panic = "abort"
+incremental = false
+overflow-checks = true
+
+# tab-book is the largest contract: at opt-level 3 it optimises to 817,054
+# bytes, against wasmd's default 800 KiB (819,200 byte) upload limit. Size
+# optimisation keeps it near 730,000 bytes; other contracts keep their bytes.
+[profile.release.package.tab-book]
+opt-level = "z"

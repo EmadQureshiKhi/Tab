@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ServiceStatsResponse",
+  "type": "object",
+  "required": [
+    "lost_disputes",
+    "open_disputes",
+    "service_id",
+    "upheld_disputes"
+  ],
+  "properties": {
+    "lost_disputes": {
+      "description": "Disputes refunded to owners (accepted, ruled for the owner, or expired in their favour).",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "open_disputes": {
+      "description": "Disputes still open, contested or escalated.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "service_id": {
+      "type": "string"
+    },
+    "upheld_disputes": {
+      "description": "Disputes released to the service.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    }
+  },
+  "additionalProperties": false
+}

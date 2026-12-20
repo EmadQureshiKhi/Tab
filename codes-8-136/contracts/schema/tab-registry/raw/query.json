@@ -1,0 +1,253 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "QueryMsg",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "config"
+      ],
+      "properties": {
+        "config": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Fails if the service is unknown.",
+      "type": "object",
+      "required": [
+        "service"
+      ],
+      "properties": {
+        "service": {
+          "type": "object",
+          "required": [
+            "service_id"
+          ],
+          "properties": {
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Ordered by service id.",
+      "type": "object",
+      "required": [
+        "services"
+      ],
+      "properties": {
+        "services": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "start_after": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": [
+        "price"
+      ],
+      "properties": {
+        "price": {
+          "type": "object",
+          "required": [
+            "denom",
+            "service_id",
+            "tool"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Ordered by (tool, denom).",
+      "type": "object",
+      "required": [
+        "prices"
+      ],
+      "properties": {
+        "prices": {
+          "type": "object",
+          "required": [
+            "service_id"
+          ],
+          "properties": {
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "start_after": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/PriceKey"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Everything tab-book needs to bill up to 20 tools in one denom, in one query. Never fails for an unknown service: `service` is then `None`.",
+      "type": "object",
+      "required": [
+        "billing"
+      ],
+      "properties": {
+        "billing": {
+          "type": "object",
+          "required": [
+            "denom",
+            "service_id",
+            "tools"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "tools": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Fails if no such change is queued.",
+      "type": "object",
+      "required": [
+        "pending_change"
+      ],
+      "properties": {
+        "pending_change": {
+          "type": "object",
+          "required": [
+            "change_id"
+          ],
+          "properties": {
+            "change_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Queued changes, ordered by id; `service_id: None` lists all, config changes included.",
+      "type": "object",
+      "required": [
+        "pending_changes"
+      ],
+      "properties": {
+        "pending_changes": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "service_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start_after": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ],
+  "definitions": {
+    "PriceKey": {
+      "type": "object",
+      "required": [
+        "denom",
+        "tool"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

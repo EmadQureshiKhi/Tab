@@ -1,0 +1,254 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RoundsResponse",
+  "type": "object",
+  "required": [
+    "rounds"
+  ],
+  "properties": {
+    "rounds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/RoundInfo"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "Approver": {
+      "type": "object",
+      "required": [
+        "address",
+        "did"
+      ],
+      "properties": {
+        "address": {
+          "$ref": "#/definitions/Addr"
+        },
+        "did": {
+          "description": "The DID read at `create_round`; approvals must come from it.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "HexBinary": {
+      "description": "Bytes, hex-encoded.",
+      "type": "string"
+    },
+    "RoundInfo": {
+      "type": "object",
+      "required": [
+        "approvals",
+        "approve_by",
+        "approvers",
+        "created_at",
+        "creator",
+        "creator_did",
+        "cursor",
+        "denom",
+        "id",
+        "line_count",
+        "min_kyc",
+        "paid",
+        "pay_by",
+        "pool",
+        "processed",
+        "purpose_hash",
+        "quorum",
+        "refund_to",
+        "refunded",
+        "region",
+        "skipped",
+        "split_version",
+        "status",
+        "title",
+        "total"
+      ],
+      "properties": {
+        "approvals": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "approve_by": {
+          "description": "Funding, drafting and approving are open while block time is before this.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "approvers": {
+          "description": "Fixed at `create_round`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Approver"
+          }
+        },
+        "created_at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "creator": {
+          "$ref": "#/definitions/Addr"
+        },
+        "creator_did": {
+          "type": "string"
+        },
+        "cursor": {
+          "description": "Next line index `pay` looks at; every line before it is processed.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "denom": {
+          "type": "string"
+        },
+        "draft_hash": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HexBinary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "line_count": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "min_kyc": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0.0
+        },
+        "paid": {
+          "description": "Sum of the lines paid.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "pay_by": {
+          "description": "`pay` and `pay_lines` are open while block time is before this.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "pool": {
+          "description": "Everything funded so far.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "processed": {
+          "description": "Lines paid or skipped; the round is done when this equals `line_count`.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "purpose_hash": {
+          "$ref": "#/definitions/HexBinary"
+        },
+        "quorum": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "records_hash": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HexBinary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "refund_to": {
+          "$ref": "#/definitions/Addr"
+        },
+        "refunded": {
+          "description": "Set at close or cancel: the rest of the pool returned to `refund_to`, beyond the skipped lines (never allocated, or in lines still pending). Once closed or cancelled, `paid + skipped + refunded == pool`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "region": {
+          "type": "string"
+        },
+        "skipped": {
+          "description": "Sum of the lines skipped and not paid since; returned to `refund_to` at close.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "split_hash": {
+          "description": "Set by `seal_split`: [`split_hash`] of the current lines.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HexBinary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "split_version": {
+          "description": "Starts at 0; each `propose_split` adds one.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "status": {
+          "$ref": "#/definitions/RoundStatus"
+        },
+        "title": {
+          "type": "string"
+        },
+        "total": {
+          "description": "Sum of the current split's lines.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "RoundStatus": {
+      "type": "string",
+      "enum": [
+        "open",
+        "drafting",
+        "sealed",
+        "approved",
+        "closed",
+        "cancelled"
+      ]
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

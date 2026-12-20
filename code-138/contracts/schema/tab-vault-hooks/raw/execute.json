@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "VaultExecuteMsg",
+  "oneOf": [
+    {
+      "description": "A person settled deliveries the vault financed, up to `through_seq`. Sent by tab-book only, with the financed amount attached in `denom`.",
+      "type": "object",
+      "required": [
+        "on_settlement"
+      ],
+      "properties": {
+        "on_settlement": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "service_id",
+            "through_seq"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "through_seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

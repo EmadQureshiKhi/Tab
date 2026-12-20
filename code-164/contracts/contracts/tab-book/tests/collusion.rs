@@ -1,0 +1,276 @@
+//! A collusion ring: a person and the services they control record fake
+//! deliveries and settle them on time to grow a limit, then default. Each
+//! bound from BRIEF 8 holds through the contract: the bond cap, three curated
+//! counterparties each reaching `min_counterparty_contribution`, the 25%
+//! concentration cap, the age ramp and the on-time filter. The contract's
+//! limit always equals the pure `tab_limit::credit_limit` over its own
+//! published history.
+
+mod common;
+
+use common::*;
+use cosmwasm_std::Uint128;
+use tab_limit::{
+    credit_limit, default_min_contribution, BondEntry, CreditTerms, LimitParams, SettlementRecord,
+};
+use tab_testing::{MEC, UMEC};
+use tab_types::book::{ExecuteMsg, HistoryResponse, QueryMsg};
+use tab_types::codes::RejectCode;
+use tab_types::registry::ServiceTier;
+
+const RING: [&str; 3] = ["ring.one", "ring.two", "ring.three"];
+/// A high ceiling, so the ring's own bounds are what bind.
+const HIGH_CEILING: u128 = 1_000 * MEC;
+
+struct Ring {
+    t: Book,
+    a: Agent,
+    bonds: Vec<(String, u128)>,
+}
+
+impl Ring {
+    fn new(tiers: [ServiceTier; 3], bond: u128) -> Self {
+        let mut t = Book::with(|m| m.credit[0].tier_two.ceiling = Uint128::new(HIGH_CEILING));
+        let owner = t.owner_two();
+        t.register(&owner);
+        let a = agent(AGENT_SEED);
+        t.add_agent(&owner, &a, 100_000 * MEC);
+        let mut bonds = vec![];
+        for (service, tier) in RING.iter().zip(tiers) {
+            t.add_service(service, tier, bond);
+            t.authorise(&a, service, 100_000 * MEC);
+            bonds.push((service.to_string(), bond));
+        }
+        Ring { t, a, bonds }
+    }
+
+    /// Fake calls recorded, then settled by the ring itself, `delay` seconds later.
+    fn round(&mut self, service: &str, calls: u64, delay: u64) {
+        let seq = self.t.deliver_ok(&self.a, service, calls);
+        self.t.advance(delay);
+        let due = self.t.due(DID_TWO, service, seq).due.u128();
+        let owner = self.t.owner_two();
+        self.t.settle(&owner, DID_TWO, service, seq, due);
+    }
+
+    fn set_bond(&mut self, service: &str, amount: u128) {
+        self.t.set_free(service, UMEC, amount);
+        for (s, b) in self.bonds.iter_mut() {
+            if s == service {
+                *b = amount;
+            }
+        }
+    }
+
+    fn history(&self) -> Vec<SettlementRecord> {
+        let page: HistoryResponse = self.t.query(&QueryMsg::History {
+            did: DID_TWO.into(),
+            denom: UMEC.into(),
+            start_after: None,
+            limit: Some(100),
+        });
+        page.records.into_iter().map(|e| e.record).collect()
+    }
+
+    /// The pure limit over the book's published history and the Bonds now.
+    fn expected(&self) -> u128 {
+        let bonds: Vec<BondEntry> = self
+            .bonds
+            .iter()
+            .filter(|(_, amount)| *amount > 0)
+            .map(|(service, amount)| BondEntry {
+                service_id: service.clone(),
+                denom: UMEC.into(),
+                amount: Uint128::new(*amount),
+            })
+            .collect();
+        let params = LimitParams {
+            denom: UMEC.into(),
+            terms: CreditTerms {
+                baseline: Uint128::new(BASELINE),
+                ceiling: Uint128::new(HIGH_CEILING),
+            },
+            growth_factor_bps: 5_000,
+            ramp_secs: RAMP_SECS,
+            evaluated_at: self.t.now(),
+            min_counterparty_contribution: default_min_contribution(Uint128::new(BASELINE)),
+        };
+        credit_limit(&self.history(), &bonds, &params)
+            .unwrap()
+            .u128()
+    }
+
+    /// The limit after a refresh by anyone: the contract's computation.
+    fn refreshed(&mut self) -> u128 {
+        let keeper = self.t.chain.account("keeper");
+        self.t.ok(
+            &keeper,
+            ExecuteMsg::RefreshLimit {
+                did: DID_TWO.into(),
+                denom: UMEC.into(),
+            },
+        );
+        let limit = self.t.credit_limit(DID_TWO);
+        assert_eq!(limit.cached.unwrap().value, limit.computed);
+        let computed = limit.computed.u128();
+        assert_eq!(computed, self.expected(), "contract and pure limit agree");
+        computed
+    }
+
+    fn build(&mut self, volumes: [u64; 3], rounds: usize, delay: u64) {
+        for _ in 0..rounds {
+            for (service, calls) in RING.iter().zip(volumes) {
+                if calls > 0 {
+                    self.round(service, calls, delay);
+                }
+            }
+        }
+    }
+}
+
+const CURATED: [ServiceTier; 3] = [
+    ServiceTier::Curated,
+    ServiceTier::Curated,
+    ServiceTier::Curated,
+];
+
+#[test]
+fn two_ring_services_and_a_dust_third_never_grow_a_limit() {
+    let mut ring = Ring::new(CURATED, 5 * MEC);
+    // Two services, 100 calls each per round, five rounds: 0.5 MEC each.
+    ring.build([100, 100, 0], 5, 5);
+    ring.t.advance(RAMP_SECS);
+    assert_eq!(ring.refreshed(), BASELINE);
+    // A third with dust volume: below 10% of the baseline, so still nothing.
+    ring.build([0, 0, 19], 1, 5);
+    ring.t.advance(RAMP_SECS);
+    assert_eq!(ring.refreshed(), BASELINE);
+    // Once the third reaches the minimum contribution, growth starts.
+    ring.build([0, 0, 1], 1, 5);
+    ring.t.advance(RAMP_SECS);
+    assert!(ring.refreshed() > BASELINE);
+}
+
+#[test]
+fn the_concentration_cap_bounds_a_dominant_counterparty() {
+    let mut ring = Ring::new(CURATED, 5 * MEC);
+    // One dominant service, two at the minimum contribution.
+    ring.build([150, 20, 20], 6, 5);
+    ring.t.advance(RAMP_SECS);
+    let limit = ring.refreshed();
+    // Weighted buckets after the ramp: 90M, 12M, 12M; contributions at 50%.
+    let contributions = [45_000_000u128, 6_000_000, 6_000_000];
+    let uncapped = BASELINE + contributions.iter().sum::<u128>();
+    assert!(limit < uncapped, "the cap binds: {limit} < {uncapped}");
+    // No counterparty contributes more than a quarter of the limit.
+    let counted: u128 = contributions.iter().map(|c| (*c).min(limit / 4)).sum();
+    assert!(limit <= BASELINE + counted);
+    // Closed form with one counterparty at the cap: 4 * (baseline + tail) / 3.
+    assert_eq!(limit, 4 * (BASELINE + 12_000_000) / 3);
+}
+
+#[test]
+fn the_age_ramp_weighs_fresh_history_at_a_quarter() {
+    let mut ring = Ring::new(CURATED, 5 * MEC);
+    ring.build([100, 100, 100], 2, 5);
+    let fresh = ring.refreshed();
+    ring.t.advance(RAMP_SECS / 2);
+    let half = ring.refreshed();
+    ring.t.advance(RAMP_SECS);
+    let aged = ring.refreshed();
+    assert!(
+        BASELINE < fresh && fresh < half && half < aged,
+        "{fresh} {half} {aged}"
+    );
+    // Each bucket is 20M of on-time volume: a quarter of it weighs in at first.
+    assert_eq!(fresh, BASELINE + 3 * (20_000_000 / 4 / 2));
+    assert_eq!(aged, BASELINE + 3 * (20_000_000 / 2));
+}
+
+#[test]
+fn late_or_uncurated_settlements_grow_nothing() {
+    // Late: every settlement after the settlement window.
+    let mut ring = Ring::new(CURATED, 5 * MEC);
+    ring.build([100, 100, 100], 3, SETTLEMENT_WINDOW + 1);
+    ring.t.advance(RAMP_SECS);
+    assert_eq!(ring.refreshed(), BASELINE);
+    assert!(ring.history().iter().all(|r| !r.on_time));
+
+    // Uncurated: a permissionless third leaves two qualifying counterparties.
+    let mut ring = Ring::new(
+        [
+            ServiceTier::Curated,
+            ServiceTier::Curated,
+            ServiceTier::Permissionless,
+        ],
+        5 * MEC,
+    );
+    ring.build([100, 100, 100], 3, 5);
+    ring.t.advance(RAMP_SECS);
+    assert_eq!(ring.refreshed(), BASELINE);
+}
+
+#[test]
+fn the_bond_cap_bounds_the_ring_and_a_default_then_blocks_it() {
+    let mut ring = Ring::new(CURATED, 5 * MEC);
+    ring.build([100, 100, 100], 3, 5);
+    ring.t.advance(RAMP_SECS);
+    let grown = ring.refreshed();
+    assert!(grown > BASELINE);
+    // The services shrink their Bonds: 0.1 MEC each, 0.285 MEC of cap.
+    for service in RING {
+        ring.set_bond(service, 10_000_000);
+    }
+    let cap = 3 * 10_000_000 * 95 / 100;
+    assert!(cap < grown);
+    let limit = ring.refreshed();
+    assert_eq!(limit, cap);
+    // At delivery the live bond cap applies even before a refresh.
+    for service in RING {
+        ring.set_bond(service, 5_000_000);
+    }
+    let live_cap = 3 * 5_000_000 * 95 / 100;
+    assert_eq!(ring.t.headroom(DID_TWO).limit.u128(), live_cap);
+
+    // The ring draws everything it can and walks away.
+    let calls = (live_cap / PRICE) as u64;
+    assert_eq!(
+        ring.t.deliver(&ring.a, RING[0], calls + 1),
+        RejectCode::LimitExceeded.as_u16()
+    );
+    ring.t.deliver_ok(&ring.a, RING[0], calls);
+    let exposure = ring.t.headroom(DID_TWO).open.u128();
+    let bonds: u128 = ring.bonds.iter().map(|(_, b)| b).sum();
+    assert!(
+        exposure < bonds,
+        "unpaid exposure {exposure} stays under the Bonds {bonds}"
+    );
+    ring.t.advance(SETTLEMENT_WINDOW + 1);
+    let keeper = ring.t.chain.account("keeper");
+    let seq = ring.t.tab(DID_TWO, RING[0]).last_seq;
+    ring.t.ok(
+        &keeper,
+        ExecuteMsg::MarkDelinquent {
+            did: DID_TWO.into(),
+            service_id: RING[0].into(),
+            denom: UMEC.into(),
+            seq,
+        },
+    );
+    // Every agent of the person, old or new, is now refused everywhere.
+    let owner = ring.t.owner_two();
+    let fresh = agent("a fresh key for the same person");
+    ring.t.add_agent(&owner, &fresh, MEC);
+    ring.t.authorise(&fresh, RING[1], MEC);
+    for (a, service) in [(&ring.a, RING[1]), (&fresh, RING[1]), (&ring.a, RING[2])] {
+        let nonce = ring.t.next_nonce(a, service);
+        let item = ring.t.item(a, service, 1, PRICE, nonce);
+        let operator = ring.t.operators[service].clone();
+        let (_, result) = ring.t.record_as(&operator, vec![item]);
+        assert_eq!(
+            result.rejected[0].code,
+            RejectCode::PersonDelinquent.as_u16()
+        );
+    }
+    ring.t.check_invariants();
+}

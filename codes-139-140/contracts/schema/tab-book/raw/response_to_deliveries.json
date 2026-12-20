@@ -1,0 +1,184 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DeliveriesResponse",
+  "type": "object",
+  "required": [
+    "deliveries"
+  ],
+  "properties": {
+    "deliveries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Delivery"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "Delivery": {
+      "type": "object",
+      "required": [
+        "agent",
+        "amount",
+        "at",
+        "claim_hash",
+        "cum_prepaid",
+        "cum_total",
+        "dispute_by",
+        "from_prepaid",
+        "seq",
+        "settle_by",
+        "settled",
+        "state",
+        "tool",
+        "unit_price",
+        "units"
+      ],
+      "properties": {
+        "agent": {
+          "$ref": "#/definitions/Addr"
+        },
+        "amount": {
+          "description": "`units * unit_price`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "at": {
+          "description": "Block time when recorded.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "claim_hash": {
+          "description": "SHA-256 of the claim bytes the agent signed.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HexBinary"
+            }
+          ]
+        },
+        "cum_prepaid": {
+          "description": "Running total of `from_prepaid` over the tab, this delivery included.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "cum_total": {
+          "description": "Running total of `amount` over the tab, this delivery included.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "dispute_by": {
+          "description": "`at` plus the service's dispute window when recorded.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "from_prepaid": {
+          "description": "The part of `amount` paid from prepaid credit at once.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "settle_by": {
+          "description": "`at` plus the service's settlement window when recorded; after it the delivery may be marked delinquent.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "settled": {
+          "description": "Derived: `seq <= settled_seq`.",
+          "type": "boolean"
+        },
+        "state": {
+          "$ref": "#/definitions/DeliveryState"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "unit_price": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "units": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "DeliveryState": {
+      "oneOf": [
+        {
+          "description": "Normal; payable by `settle`.",
+          "type": "string",
+          "enum": [
+            "open"
+          ]
+        },
+        {
+          "description": "Flagged by the owner; out of `due` and of the delinquency clock.",
+          "type": "string",
+          "enum": [
+            "disputed"
+          ]
+        },
+        {
+          "description": "The service contested the dispute.",
+          "type": "string",
+          "enum": [
+            "contested"
+          ]
+        },
+        {
+          "description": "The owner escalated to curation.",
+          "type": "string",
+          "enum": [
+            "escalated"
+          ]
+        },
+        {
+          "description": "Resolved for the owner; the escrow went back to them.",
+          "type": "string",
+          "enum": [
+            "refunded"
+          ]
+        },
+        {
+          "description": "Resolved for the service; the escrow went to the service (or the vault).",
+          "type": "string",
+          "enum": [
+            "upheld"
+          ]
+        }
+      ]
+    },
+    "HexBinary": {
+      "description": "Bytes, hex-encoded.",
+      "type": "string"
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

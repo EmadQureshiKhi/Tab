@@ -1,0 +1,36 @@
+[package]
+name = "tab-registry"
+description = "Tab service registry on ME Network: services, on-chain price list, timelocked changes and curated tiers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Leaves out the entry points so another contract or a test can use this crate.
+library = []
+
+[dependencies]
+cosmwasm-schema = { workspace = true }
+# cosmwasm_1_2 for the CodeInfo query that checks a queued migration's code id
+# (ME Hub supports capabilities up to cosmwasm_1_4).
+cosmwasm-std = { workspace = true, features = ["cosmwasm_1_2"] }
+cw-storage-plus = { workspace = true }
+cw-utils = { workspace = true }
+cw2 = { workspace = true }
+me-id = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+tab-types = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+anyhow = { workspace = true }
+cw-multi-test = { workspace = true, features = ["cosmwasm_1_2"] }
+tab-testing = { workspace = true }
+cw3-fixed-multisig = { version = "=1.1.2", features = ["library"] }
+cw3 = "=1.1.2"

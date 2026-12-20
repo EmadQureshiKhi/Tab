@@ -1,0 +1,111 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WriteDownsResponse",
+  "type": "object",
+  "required": [
+    "write_downs"
+  ],
+  "properties": {
+    "write_downs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/WriteDownInfo"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "LossCause": {
+      "description": "What a write-down or a lost dispute did.",
+      "oneOf": [
+        {
+          "description": "The owner won a dispute on a financed delivery.",
+          "type": "string",
+          "enum": [
+            "dispute"
+          ]
+        },
+        {
+          "description": "The tab stayed unpaid for `write_down_windows` settlement windows.",
+          "type": "string",
+          "enum": [
+            "write_down"
+          ]
+        }
+      ]
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    },
+    "WriteDownInfo": {
+      "description": "A realised loss that lowered the share price, with the shares of that moment.",
+      "type": "object",
+      "required": [
+        "at",
+        "cause",
+        "claimed",
+        "did",
+        "id",
+        "loss",
+        "recovered",
+        "service_id",
+        "shares"
+      ],
+      "properties": {
+        "at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "cause": {
+          "$ref": "#/definitions/LossCause"
+        },
+        "claimed": {
+          "description": "Of `recovered`, claimed so far.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "did": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "loss": {
+          "description": "The part of the loss neither holdback nor Bond covered.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "recovered": {
+          "description": "Money that came in later for the tab and went to these lenders.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "shares": {
+          "description": "Every share at that moment, queued ones included.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

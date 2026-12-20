@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DelegatesResponse",
+  "type": "object",
+  "required": [
+    "agent",
+    "delegates"
+  ],
+  "properties": {
+    "agent": {
+      "$ref": "#/definitions/Addr"
+    },
+    "delegates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/DelegateInfo"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "Binary": {
+      "description": "Bytes, base64-encoded.",
+      "type": "string"
+    },
+    "DelegateInfo": {
+      "type": "object",
+      "required": [
+        "expiry",
+        "pubkey"
+      ],
+      "properties": {
+        "expiry": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "pubkey": {
+          "$ref": "#/definitions/Binary"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

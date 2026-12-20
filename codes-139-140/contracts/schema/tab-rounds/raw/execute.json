@@ -1,0 +1,366 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ExecuteMsg",
+  "oneOf": [
+    {
+      "description": "Creates a round funded with the one attached coin in `denom` (the pool). The creator needs an active ME ID. `region` is a region id such as `ken`; `min_kyc` 1 to 5 (default 1); 1 to 9 approvers, each an active ME ID in any region, counted once per DID; `1 <= quorum <= approvers`; `now < approve_by <= pay_by`; `title` up to 128 characters; `purpose_hash` 32 bytes.",
+      "type": "object",
+      "required": [
+        "create_round"
+      ],
+      "properties": {
+        "create_round": {
+          "type": "object",
+          "required": [
+            "approve_by",
+            "approvers",
+            "denom",
+            "pay_by",
+            "purpose_hash",
+            "quorum",
+            "refund_to",
+            "region",
+            "title"
+          ],
+          "properties": {
+            "approve_by": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "approvers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "denom": {
+              "type": "string"
+            },
+            "min_kyc": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint8",
+              "minimum": 0.0
+            },
+            "pay_by": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "purpose_hash": {
+              "$ref": "#/definitions/HexBinary"
+            },
+            "quorum": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "refund_to": {
+              "type": "string"
+            },
+            "region": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Adds the one attached coin (in the round's denom) to the pool. Anyone, before the round is approved; no ME ID read. Leftovers always go to `refund_to`.",
+      "type": "object",
+      "required": [
+        "fund"
+      ],
+      "properties": {
+        "fund": {
+          "type": "object",
+          "required": [
+            "round_id"
+          ],
+          "properties": {
+            "round_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Opens a new split version. The creator, before quorum.",
+      "type": "object",
+      "required": [
+        "propose_split"
+      ],
+      "properties": {
+        "propose_split": {
+          "type": "object",
+          "required": [
+            "draft_hash",
+            "records_hash",
+            "round_id"
+          ],
+          "properties": {
+            "draft_hash": {
+              "description": "SHA-256 of the AI draft as reviewed.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                }
+              ]
+            },
+            "records_hash": {
+              "description": "SHA-256 of the task records the draft was built from.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                }
+              ]
+            },
+            "round_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Adds up to 50 lines to the current draft. The creator. Each line is refused (failing the message) for an invalid address, a blocked module account (`accounts::is_blocked_module_account`), a zero amount, a DID already in the split, no ME ID, an inactive ID, the wrong region or too low a KYC level; the drafter filters these first, so this is a backstop.",
+      "type": "object",
+      "required": [
+        "append_lines"
+      ],
+      "properties": {
+        "append_lines": {
+          "type": "object",
+          "required": [
+            "lines",
+            "round_id"
+          ],
+          "properties": {
+            "lines": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/LineInput"
+              }
+            },
+            "round_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Fixes the split: checks the total against the pool and sets `split_hash`. The creator. Reads no ME ID (lines were checked on append).",
+      "type": "object",
+      "required": [
+        "seal_split"
+      ],
+      "properties": {
+        "seal_split": {
+          "type": "object",
+          "required": [
+            "round_id"
+          ],
+          "properties": {
+            "round_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Approves the sealed split with this exact hash. An approver with an active ME ID.",
+      "type": "object",
+      "required": [
+        "approve_split"
+      ],
+      "properties": {
+        "approve_split": {
+          "type": "object",
+          "required": [
+            "round_id",
+            "split_hash"
+          ],
+          "properties": {
+            "round_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "split_hash": {
+              "$ref": "#/definitions/HexBinary"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Withdraws the sender's approval, before quorum.",
+      "type": "object",
+      "required": [
+        "revoke_approval"
+      ],
+      "properties": {
+        "revoke_approval": {
+          "type": "object",
+          "required": [
+            "round_id"
+          ],
+          "properties": {
+            "round_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Pays up to `limit` lines (default and most 50) from the cursor, after quorum and before `pay_by`. Anyone. Each payee's ME ID is read again; eligible lines go into `multi_send` messages, the others are marked skipped with a reason. The cursor moves only if the transaction succeeds. An ME ID read that fails other than \"not found\" aborts the call, so the keeper retries it, with a smaller `limit` if needed. Sets the response data to a `PayResult`.",
+      "type": "object",
+      "required": [
+        "pay"
+      ],
+      "properties": {
+        "pay": {
+          "type": "object",
+          "required": [
+            "round_id"
+          ],
+          "properties": {
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "round_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Refunds the remainder (skipped lines and anything unallocated) to `refund_to` and closes the round. Anyone, once every line is processed, or after `approve_by` without quorum, or after `pay_by`.",
+      "type": "object",
+      "required": [
+        "close_round"
+      ],
+      "properties": {
+        "close_round": {
+          "type": "object",
+          "required": [
+            "round_id"
+          ],
+          "properties": {
+            "round_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Refunds the whole pool to `refund_to`. The creator, before quorum.",
+      "type": "object",
+      "required": [
+        "cancel_round"
+      ],
+      "properties": {
+        "cancel_round": {
+          "type": "object",
+          "required": [
+            "round_id"
+          ],
+          "properties": {
+            "round_id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ],
+  "definitions": {
+    "HexBinary": {
+      "description": "Bytes, hex-encoded.",
+      "type": "string"
+    },
+    "LineInput": {
+      "description": "One payee line as the creator submits it.",
+      "type": "object",
+      "required": [
+        "address",
+        "amount",
+        "note_hash"
+      ],
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "amount": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "note_hash": {
+          "description": "SHA-256 of the line's note (for example the task it pays for).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/HexBinary"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

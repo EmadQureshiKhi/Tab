@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "QueryMsg",
+  "oneOf": [
+    {
+      "description": "The parsed live ME ID of `address` and its tier.",
+      "type": "object",
+      "required": [
+        "whois"
+      ],
+      "properties": {
+        "whois": {
+          "type": "object",
+          "required": [
+            "address"
+          ],
+          "properties": {
+            "address": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "The chain's raw answer to `Did` for `address`, or its error text verbatim. The address is passed through unchecked, so invalid input shows the chain's own error.",
+      "type": "object",
+      "required": [
+        "did_raw"
+      ],
+      "properties": {
+        "did_raw": {
+          "type": "object",
+          "required": [
+            "address"
+          ],
+          "properties": {
+            "address": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

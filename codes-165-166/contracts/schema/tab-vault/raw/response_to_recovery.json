@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RecoveryResponse",
+  "type": "object",
+  "required": [
+    "address",
+    "claimed",
+    "entitled",
+    "shares",
+    "write_down_id"
+  ],
+  "properties": {
+    "address": {
+      "$ref": "#/definitions/Addr"
+    },
+    "claimed": {
+      "$ref": "#/definitions/Uint128"
+    },
+    "entitled": {
+      "description": "Its share of what was recovered so far.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "shares": {
+      "description": "The address's shares at the write-down, queued ones included.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "write_down_id": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

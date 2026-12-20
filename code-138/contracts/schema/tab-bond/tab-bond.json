@@ -1,0 +1,493 @@
+{
+  "contract_name": "tab-bond",
+  "contract_version": "0.1.0",
+  "idl_version": "1.0.0",
+  "instantiate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "InstantiateMsg",
+    "type": "object",
+    "required": [
+      "curation",
+      "notice_secs",
+      "registry"
+    ],
+    "properties": {
+      "curation": {
+        "type": "string"
+      },
+      "notice_secs": {
+        "description": "Withdrawal notice. At least the longest settlement window plus the response, escalation and ruling windows (24 h + 24 h + 24 h + 72 h in production); fixed for the life of the contract.",
+        "type": "integer",
+        "format": "uint64",
+        "minimum": 0.0
+      },
+      "registry": {
+        "type": "string"
+      }
+    },
+    "additionalProperties": false
+  },
+  "execute": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "ExecuteMsg",
+    "oneOf": [
+      {
+        "description": "Adds the one attached coin to the service's Bond. Anyone; the service must exist and accept the denom.",
+        "type": "object",
+        "required": [
+          "deposit"
+        ],
+        "properties": {
+          "deposit": {
+            "type": "object",
+            "required": [
+              "service_id"
+            ],
+            "properties": {
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Moves `amount` from free to pending and (re)starts the notice period. A second request adds to the pending amount and restarts the clock.",
+        "type": "object",
+        "required": [
+          "request_withdraw"
+        ],
+        "properties": {
+          "request_withdraw": {
+            "type": "object",
+            "required": [
+              "amount",
+              "denom",
+              "service_id"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/definitions/Uint128"
+              },
+              "denom": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Returns the whole pending amount to free.",
+        "type": "object",
+        "required": [
+          "cancel_withdraw"
+        ],
+        "properties": {
+          "cancel_withdraw": {
+            "type": "object",
+            "required": [
+              "denom",
+              "service_id"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pays the pending amount to the sender (the service owner) once the notice has passed, after checking the vault requirement again.",
+        "type": "object",
+        "required": [
+          "withdraw"
+        ],
+        "properties": {
+          "withdraw": {
+            "type": "object",
+            "required": [
+              "denom",
+              "service_id"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pays `amount` of the free Bond to `to`. The vault only, for a loss on a tab it financed.",
+        "type": "object",
+        "required": [
+          "take"
+        ],
+        "properties": {
+          "take": {
+            "type": "object",
+            "required": [
+              "amount",
+              "denom",
+              "service_id",
+              "to"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/definitions/Uint128"
+              },
+              "denom": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Sets the vault address. Curation only, once.",
+        "type": "object",
+        "required": [
+          "set_vault"
+        ],
+        "properties": {
+          "set_vault": {
+            "type": "object",
+            "required": [
+              "vault"
+            ],
+            "properties": {
+              "vault": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ],
+    "definitions": {
+      "Uint128": {
+        "description": "A 128-bit unsigned integer, as a decimal string.",
+        "type": "string"
+      }
+    }
+  },
+  "query": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "QueryMsg",
+    "oneOf": [
+      {
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "properties": {
+          "config": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Zero for an unknown service or denom.",
+        "type": "object",
+        "required": [
+          "free"
+        ],
+        "properties": {
+          "free": {
+            "type": "object",
+            "required": [
+              "denom",
+              "service_id"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Free Bonds of up to 32 services in one denom, and their sum.",
+        "type": "object",
+        "required": [
+          "free_sum"
+        ],
+        "properties": {
+          "free_sum": {
+            "type": "object",
+            "required": [
+              "denom",
+              "service_ids"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "service_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Every denom of one service.",
+        "type": "object",
+        "required": [
+          "ledger"
+        ],
+        "properties": {
+          "ledger": {
+            "type": "object",
+            "required": [
+              "service_id"
+            ],
+            "properties": {
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ]
+  },
+  "migrate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "MigrateMsg",
+    "description": "Every Tab contract takes this empty message on migration.",
+    "type": "object",
+    "additionalProperties": false
+  },
+  "sudo": null,
+  "responses": {
+    "config": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ConfigResponse",
+      "type": "object",
+      "required": [
+        "curation",
+        "notice_secs",
+        "registry"
+      ],
+      "properties": {
+        "curation": {
+          "$ref": "#/definitions/Addr"
+        },
+        "notice_secs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "registry": {
+          "$ref": "#/definitions/Addr"
+        },
+        "vault": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        }
+      }
+    },
+    "free": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "FreeResponse",
+      "type": "object",
+      "required": [
+        "denom",
+        "free",
+        "service_id"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "free": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "service_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "free_sum": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "FreeSumResponse",
+      "type": "object",
+      "required": [
+        "denom",
+        "entries",
+        "total"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "entries": {
+          "description": "One entry per requested service, in request order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/FreeEntry"
+          }
+        },
+        "total": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "FreeEntry": {
+          "type": "object",
+          "required": [
+            "free",
+            "service_id"
+          ],
+          "properties": {
+            "free": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "ledger": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "LedgerResponse",
+      "type": "object",
+      "required": [
+        "positions",
+        "service_id"
+      ],
+      "properties": {
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BondPosition"
+          }
+        },
+        "service_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "BondPosition": {
+          "description": "One denom of a service's Bond.",
+          "type": "object",
+          "required": [
+            "denom",
+            "free",
+            "pending",
+            "staked",
+            "taken",
+            "withdrawn"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "free": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "notice_ends": {
+              "description": "When the pending amount may be withdrawn; `None` when nothing is pending.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "pending": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "staked": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "taken": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "withdrawn": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

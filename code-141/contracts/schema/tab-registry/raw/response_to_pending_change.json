@@ -1,0 +1,457 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PendingChangeResponse",
+  "type": "object",
+  "required": [
+    "change"
+  ],
+  "properties": {
+    "change": {
+      "$ref": "#/definitions/PendingChange"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "Binary": {
+      "description": "Bytes, base64-encoded.",
+      "type": "string"
+    },
+    "Change": {
+      "description": "A queued change. Service changes are proposed by the service owner, except `set_tier` and `set_paused`, which only curation proposes; config changes only by curation.",
+      "oneOf": [
+        {
+          "description": "Sets or removes prices (service target): 1 to 64 entries with distinct (tool, denom) pairs; a price that is set must be above zero, in a denom the service accepts both when queued and when applied; removing a price that does not exist is a no-op. A price change never touches recorded deliveries; claims signed at the old price are refused once it applies (`price_changed_mid_call`).",
+          "type": "object",
+          "required": [
+            "set_prices"
+          ],
+          "properties": {
+            "set_prices": {
+              "type": "object",
+              "required": [
+                "prices"
+              ],
+              "properties": {
+                "prices": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/PriceUpdate"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Replaces the collection list (service target). A denom that still has prices cannot be dropped (checked when queued and again when applied), so its prices go first, in an applied `set_prices`.",
+          "type": "object",
+          "required": [
+            "set_collections"
+          ],
+          "properties": {
+            "set_collections": {
+              "type": "object",
+              "required": [
+                "collections"
+              ],
+              "properties": {
+                "collections": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/Collection"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New windows (service target), same rules as registration, against the maximum in force when queued and again when applied. Deliveries keep the windows in force when they were recorded.",
+          "type": "object",
+          "required": [
+            "set_windows"
+          ],
+          "properties": {
+            "set_windows": {
+              "type": "object",
+              "required": [
+                "dispute_window_secs",
+                "settlement_window_secs"
+              ],
+              "properties": {
+                "dispute_window_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                },
+                "settlement_window_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New operator key (service target).",
+          "type": "object",
+          "required": [
+            "set_operator"
+          ],
+          "properties": {
+            "set_operator": {
+              "type": "object",
+              "required": [
+                "operator"
+              ],
+              "properties": {
+                "operator": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New tier (service target); curation only. `owner_did` must equal the service's recorded owner DID, when queued and when applied, so a tier meant for one person's service never lands on a service registered by someone else under the same id.",
+          "type": "object",
+          "required": [
+            "set_tier"
+          ],
+          "properties": {
+            "set_tier": {
+              "type": "object",
+              "required": [
+                "owner_did",
+                "tier"
+              ],
+              "properties": {
+                "owner_did": {
+                  "type": "string"
+                },
+                "tier": {
+                  "$ref": "#/definitions/ServiceTier"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Pauses or resumes a service (service target); curation only. `billing` reports it and tab-book refuses new deliveries for a paused service; settlement and Bond withdrawals keep working. It waits the full timelock like every change: there is no emergency pause.",
+          "type": "object",
+          "required": [
+            "set_paused"
+          ],
+          "properties": {
+            "set_paused": {
+              "type": "object",
+              "required": [
+                "paused"
+              ],
+              "properties": {
+                "paused": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New timelock (config target); curation only; 1 to `MAX_TIMELOCK_SECS`. Changes already queued keep their `eta`.",
+          "type": "object",
+          "required": [
+            "set_timelock"
+          ],
+          "properties": {
+            "set_timelock": {
+              "type": "object",
+              "required": [
+                "timelock_secs"
+              ],
+              "properties": {
+                "timelock_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New maximum settlement window (config target); curation only; 1 to `SETTLEMENT_WINDOW_CEILING_SECS`. Services keep the windows they have; the new maximum binds registrations and window changes from then on. tab-bond's withdrawal notice is fixed at its instantiation, so curation never raises this maximum past what that notice covers.",
+          "type": "object",
+          "required": [
+            "set_max_settlement_window"
+          ],
+          "properties": {
+            "set_max_settlement_window": {
+              "type": "object",
+              "required": [
+                "max_settlement_window_secs"
+              ],
+              "properties": {
+                "max_settlement_window_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New curation address (config target); curation only; must be a contract. Changes queued by the previous curation can no longer apply, and only the new curation may cancel them. A handover that will not be used (two queued, or a successor abandoned) should be cancelled: until it expires anyone may apply it.",
+          "type": "object",
+          "required": [
+            "set_curation"
+          ],
+          "properties": {
+            "set_curation": {
+              "type": "object",
+              "required": [
+                "curation"
+              ],
+              "properties": {
+                "curation": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Replaces the list of Tab contracts (config target); curation only. Up to `MAX_TAB_CONTRACTS` distinct contract addresses (book, bond, rounds, vaults), not the registry itself. Only these and the registry can be migrated through `migrate`, and none of them can be a collection address. Collections set before a contract is listed are not revisited.",
+          "type": "object",
+          "required": [
+            "set_tab_contracts"
+          ],
+          "properties": {
+            "set_tab_contracts": {
+              "type": "object",
+              "required": [
+                "contracts"
+              ],
+              "properties": {
+                "contracts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Migrates a Tab contract (config target); curation only. `contract` is the registry itself or one in the config's list; `new_code_id` is above zero and names stored code (checked when queued); `msg` (the contract's `MigrateMsg` as JSON) is at most `MAX_MIGRATE_MSG_BYTES`. When applied, the registry sends `WasmMsg::Migrate`, so it must be the wasm admin of each contract.",
+          "type": "object",
+          "required": [
+            "migrate"
+          ],
+          "properties": {
+            "migrate": {
+              "type": "object",
+              "required": [
+                "contract",
+                "msg",
+                "new_code_id"
+              ],
+              "properties": {
+                "contract": {
+                  "type": "string"
+                },
+                "msg": {
+                  "$ref": "#/definitions/Binary"
+                },
+                "new_code_id": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ChangeTarget": {
+      "description": "What a change applies to.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "service"
+          ],
+          "properties": {
+            "service": {
+              "type": "object",
+              "required": [
+                "service_id"
+              ],
+              "properties": {
+                "service_id": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "config"
+          ],
+          "properties": {
+            "config": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Collection": {
+      "description": "Where a service is paid in one denom. Having one means the denom is accepted. The address must be valid, must not be a module account the bank refuses to pay (`accounts::is_blocked_module_account`), or every settlement in that denom would fail, and must not be the registry or one of the Tab contracts in the config.",
+      "type": "object",
+      "required": [
+        "address",
+        "denom"
+      ],
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "denom": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PendingChange": {
+      "type": "object",
+      "required": [
+        "change",
+        "eta",
+        "expires_at",
+        "id",
+        "proposer",
+        "queued_at",
+        "target"
+      ],
+      "properties": {
+        "change": {
+          "$ref": "#/definitions/Change"
+        },
+        "eta": {
+          "description": "Earliest time `apply_change` succeeds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "expires_at": {
+          "description": "Latest time `apply_change` succeeds (`eta + APPLY_GRACE_SECS`); after it anyone may prune the change.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "proposer": {
+          "$ref": "#/definitions/Addr"
+        },
+        "queued_at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "target": {
+          "$ref": "#/definitions/ChangeTarget"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PriceUpdate": {
+      "description": "A price to set, or to remove with `unit_price: None`.",
+      "type": "object",
+      "required": [
+        "denom",
+        "tool"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "unit_price": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ServiceTier": {
+      "oneOf": [
+        {
+          "description": "Anyone who registers; settlements with it never grow credit.",
+          "type": "string",
+          "enum": [
+            "permissionless"
+          ]
+        },
+        {
+          "description": "Set by curation; settlements with it can grow credit.",
+          "type": "string",
+          "enum": [
+            "curated"
+          ]
+        }
+      ]
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

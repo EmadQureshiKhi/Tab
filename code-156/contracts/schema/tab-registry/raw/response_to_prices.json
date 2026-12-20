@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PricesResponse",
+  "type": "object",
+  "required": [
+    "prices",
+    "service_id"
+  ],
+  "properties": {
+    "prices": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Price"
+      }
+    },
+    "service_id": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Price": {
+      "description": "One price: `unit_price` base units of `denom` per unit of `tool`; above zero.",
+      "type": "object",
+      "required": [
+        "denom",
+        "tool",
+        "unit_price"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "unit_price": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

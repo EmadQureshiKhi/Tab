@@ -1,0 +1,29 @@
+[package]
+name = "tab-tests-integration"
+description = "Multi-contract tests: the registry, bond, book and rounds together with the real curation multisig, deployed in the testnet order (tests only, never built for chain)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = { workspace = true }
+cosmwasm-std = { workspace = true }
+cw-multi-test = { workspace = true, features = ["cosmwasm_1_2"] }
+cw-utils = { workspace = true }
+cw2 = { workspace = true }
+cw3 = "=1.1.2"
+cw3-fixed-multisig = { version = "=1.1.2", features = ["library"] }
+k256 = { version = "0.13", features = ["ecdsa"] }
+serde = { workspace = true }
+sha2 = { workspace = true }
+tab-book = { workspace = true }
+tab-bond = { workspace = true }
+tab-limit = { workspace = true }
+tab-registry = { workspace = true }
+tab-rounds = { workspace = true }
+tab-vault = { workspace = true }
+cw20-base = { workspace = true }
+tab-testing = { workspace = true }
+tab-types = { workspace = true }

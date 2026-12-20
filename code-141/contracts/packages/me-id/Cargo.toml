@@ -1,0 +1,15 @@
+[package]
+name = "me-id"
+description = "Read a person's ME ID on chain from a CosmWasm contract on ME Network"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cosmwasm-std = { workspace = true }
+cosmwasm-schema = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }

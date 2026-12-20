@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "FreeSumResponse",
+  "type": "object",
+  "required": [
+    "denom",
+    "entries",
+    "total"
+  ],
+  "properties": {
+    "denom": {
+      "type": "string"
+    },
+    "entries": {
+      "description": "One entry per requested service, in request order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/FreeEntry"
+      }
+    },
+    "total": {
+      "$ref": "#/definitions/Uint128"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "FreeEntry": {
+      "type": "object",
+      "required": [
+        "free",
+        "service_id"
+      ],
+      "properties": {
+        "free": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "service_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

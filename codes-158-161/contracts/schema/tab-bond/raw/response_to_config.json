@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ConfigResponse",
+  "type": "object",
+  "required": [
+    "notice_secs",
+    "registry"
+  ],
+  "properties": {
+    "notice_secs": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "proposed_vault": {
+      "description": "A vault proposed and not yet accepted.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/VaultProposal"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "registry": {
+      "$ref": "#/definitions/Addr"
+    },
+    "vault": {
+      "description": "Set once by `accept_vault`; `None` until then.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Addr"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "VaultProposal": {
+      "type": "object",
+      "required": [
+        "accept_after",
+        "proposed_by",
+        "vault"
+      ],
+      "properties": {
+        "accept_after": {
+          "description": "Earliest time `accept_vault` succeeds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "proposed_by": {
+          "description": "The registry curation that proposed it; it must still be curation at accept.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            }
+          ]
+        },
+        "vault": {
+          "$ref": "#/definitions/Addr"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

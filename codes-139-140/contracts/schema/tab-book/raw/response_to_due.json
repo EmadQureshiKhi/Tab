@@ -1,0 +1,86 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DueResponse",
+  "type": "object",
+  "required": [
+    "denom",
+    "did",
+    "disputed",
+    "due",
+    "financed",
+    "from_seq",
+    "prepaid",
+    "service_id",
+    "through_seq",
+    "total"
+  ],
+  "properties": {
+    "denom": {
+      "type": "string"
+    },
+    "did": {
+      "type": "string"
+    },
+    "disputed": {
+      "description": "Of which in dispute (escrowed separately).",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "due": {
+      "description": "`total - prepaid - disputed`: what `settle` charges.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "financed": {
+      "description": "Of `due`, the part owed to the vault (financed deliveries).",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "from_seq": {
+      "description": "`settled_seq + 1`.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "prepaid": {
+      "description": "Of which paid from prepaid credit at delivery.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "service_id": {
+      "type": "string"
+    },
+    "through_seq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "total": {
+      "description": "Delivery value in the range.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

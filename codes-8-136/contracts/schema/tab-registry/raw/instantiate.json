@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "InstantiateMsg",
+  "type": "object",
+  "required": [
+    "curation",
+    "max_settlement_window_secs",
+    "timelock_secs"
+  ],
+  "properties": {
+    "curation": {
+      "description": "The curation multisig (cw3-fixed-multisig, 2 of 3).",
+      "type": "string"
+    },
+    "max_settlement_window_secs": {
+      "description": "Longest settlement window a service may choose: 24 h in production.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "timelock_secs": {
+      "description": "Delay between queueing and applying a change: 48 h in production (1 h at mainnet launch), 120 s on testnet and in the film.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  },
+  "additionalProperties": false
+}

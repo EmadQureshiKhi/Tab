@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ConfigResponse",
+  "type": "object",
+  "required": [
+    "curation",
+    "max_settlement_window_secs",
+    "timelock_secs"
+  ],
+  "properties": {
+    "curation": {
+      "$ref": "#/definitions/Addr"
+    },
+    "max_settlement_window_secs": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "timelock_secs": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    }
+  }
+}

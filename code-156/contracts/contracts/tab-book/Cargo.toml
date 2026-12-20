@@ -1,0 +1,39 @@
+[package]
+name = "tab-book"
+description = "Tab book on ME Network: owners, agents, metered deliveries, settlement, credit, delinquency and disputes"
+# Above the workspace version: 0.2.0 and 0.3.0 changed the stored layout
+# (see `migrate`).
+version = "0.4.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Leaves out the entry points so another contract or a test can use this crate.
+library = []
+
+[dependencies]
+cosmwasm-schema = { workspace = true }
+cosmwasm-std = { workspace = true }
+cw-storage-plus = { workspace = true }
+cw-utils = { workspace = true }
+cw2 = { workspace = true }
+me-id = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+tab-types = { workspace = true }
+thiserror = { workspace = true }
+tab-limit = { workspace = true }
+sha2 = { workspace = true }
+[dev-dependencies]
+anyhow = { workspace = true }
+cw-multi-test = { workspace = true }
+tab-testing = { workspace = true }
+k256 = { version = "0.13", features = ["ecdsa"] }
+sha2 = { workspace = true }
+cw3-fixed-multisig = { version = "=1.1.2", features = ["library"] }
+cw3 = "=1.1.2"

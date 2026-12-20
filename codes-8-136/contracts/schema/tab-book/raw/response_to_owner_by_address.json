@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OwnerResponse",
+  "type": "object",
+  "required": [
+    "owner"
+  ],
+  "properties": {
+    "owner": {
+      "$ref": "#/definitions/Owner"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "Owner": {
+      "type": "object",
+      "required": [
+        "delinquent_tabs",
+        "did",
+        "frozen",
+        "main",
+        "registered_at"
+      ],
+      "properties": {
+        "delinquent_tabs": {
+          "description": "Tabs currently marked delinquent; any above zero blocks every agent.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "did": {
+          "type": "string"
+        },
+        "frozen": {
+          "type": "boolean"
+        },
+        "guardian": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "main": {
+          "description": "The ME ID main address that registered; the only address that acts as owner.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            }
+          ]
+        },
+        "registered_at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

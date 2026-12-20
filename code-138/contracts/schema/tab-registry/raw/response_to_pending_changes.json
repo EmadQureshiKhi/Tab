@@ -1,0 +1,366 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PendingChangesResponse",
+  "type": "object",
+  "required": [
+    "changes"
+  ],
+  "properties": {
+    "changes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/PendingChange"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "Change": {
+      "description": "A queued change. Service changes are proposed by the service owner, except `set_tier`, which only curation proposes; config changes only by curation.",
+      "oneOf": [
+        {
+          "description": "Sets or removes prices (service target). A price change never touches recorded deliveries; claims signed at the old price are refused once it applies (`price_changed_mid_call`).",
+          "type": "object",
+          "required": [
+            "set_prices"
+          ],
+          "properties": {
+            "set_prices": {
+              "type": "object",
+              "required": [
+                "prices"
+              ],
+              "properties": {
+                "prices": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/PriceUpdate"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "Replaces the collection list (service target). A denom that still has prices cannot be dropped.",
+          "type": "object",
+          "required": [
+            "set_collections"
+          ],
+          "properties": {
+            "set_collections": {
+              "type": "object",
+              "required": [
+                "collections"
+              ],
+              "properties": {
+                "collections": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/Collection"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New windows (service target), same rules as registration. Deliveries keep the windows in force when they were recorded.",
+          "type": "object",
+          "required": [
+            "set_windows"
+          ],
+          "properties": {
+            "set_windows": {
+              "type": "object",
+              "required": [
+                "dispute_window_secs",
+                "settlement_window_secs"
+              ],
+              "properties": {
+                "dispute_window_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                },
+                "settlement_window_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New operator key (service target).",
+          "type": "object",
+          "required": [
+            "set_operator"
+          ],
+          "properties": {
+            "set_operator": {
+              "type": "object",
+              "required": [
+                "operator"
+              ],
+              "properties": {
+                "operator": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New tier (service target); curation only.",
+          "type": "object",
+          "required": [
+            "set_tier"
+          ],
+          "properties": {
+            "set_tier": {
+              "type": "object",
+              "required": [
+                "tier"
+              ],
+              "properties": {
+                "tier": {
+                  "$ref": "#/definitions/ServiceTier"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New timelock (config target); curation only. Changes already queued keep their `eta`.",
+          "type": "object",
+          "required": [
+            "set_timelock"
+          ],
+          "properties": {
+            "set_timelock": {
+              "type": "object",
+              "required": [
+                "timelock_secs"
+              ],
+              "properties": {
+                "timelock_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New maximum settlement window (config target); curation only.",
+          "type": "object",
+          "required": [
+            "set_max_settlement_window"
+          ],
+          "properties": {
+            "set_max_settlement_window": {
+              "type": "object",
+              "required": [
+                "max_settlement_window_secs"
+              ],
+              "properties": {
+                "max_settlement_window_secs": {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0.0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "description": "New curation address (config target); curation only.",
+          "type": "object",
+          "required": [
+            "set_curation"
+          ],
+          "properties": {
+            "set_curation": {
+              "type": "object",
+              "required": [
+                "curation"
+              ],
+              "properties": {
+                "curation": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ChangeTarget": {
+      "description": "What a change applies to.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "service"
+          ],
+          "properties": {
+            "service": {
+              "type": "object",
+              "required": [
+                "service_id"
+              ],
+              "properties": {
+                "service_id": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "config"
+          ],
+          "properties": {
+            "config": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Collection": {
+      "description": "Where a service is paid in one denom. Having one means the denom is accepted. The address must be valid and must not be a module account the bank refuses to pay (`accounts::is_blocked_module_account`), or every settlement in that denom would fail.",
+      "type": "object",
+      "required": [
+        "address",
+        "denom"
+      ],
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "denom": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PendingChange": {
+      "type": "object",
+      "required": [
+        "change",
+        "eta",
+        "id",
+        "proposer",
+        "queued_at",
+        "target"
+      ],
+      "properties": {
+        "change": {
+          "$ref": "#/definitions/Change"
+        },
+        "eta": {
+          "description": "Earliest time `apply_change` succeeds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "proposer": {
+          "$ref": "#/definitions/Addr"
+        },
+        "queued_at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "target": {
+          "$ref": "#/definitions/ChangeTarget"
+        }
+      },
+      "additionalProperties": false
+    },
+    "PriceUpdate": {
+      "description": "A price to set, or to remove with `unit_price: None`.",
+      "type": "object",
+      "required": [
+        "denom",
+        "tool"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "unit_price": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ServiceTier": {
+      "oneOf": [
+        {
+          "description": "Anyone who registers; settlements with it never grow credit.",
+          "type": "string",
+          "enum": [
+            "permissionless"
+          ]
+        },
+        {
+          "description": "Set by curation; settlements with it can grow credit.",
+          "type": "string",
+          "enum": [
+            "curated"
+          ]
+        }
+      ]
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

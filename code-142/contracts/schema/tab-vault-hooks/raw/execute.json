@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "VaultExecuteMsg",
+  "oneOf": [
+    {
+      "description": "A person settled deliveries the vault financed, up to `through_seq` (never beyond the tab's `financed_seq`). Sent by tab-book only, with the financed amount attached in `denom`.",
+      "type": "object",
+      "required": [
+        "on_settlement"
+      ],
+      "properties": {
+        "on_settlement": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "service_id",
+            "through_seq"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            },
+            "through_seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "A dispute on financed delivery `seq` ended for the service; its escrow, the full delivery amount, is attached in `denom`. Sent by tab-book only.",
+      "type": "object",
+      "required": [
+        "on_dispute_release"
+      ],
+      "properties": {
+        "on_dispute_release": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "seq",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

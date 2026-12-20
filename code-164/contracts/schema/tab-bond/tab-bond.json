@@ -1,0 +1,650 @@
+{
+  "contract_name": "tab-bond",
+  "contract_version": "0.1.0",
+  "idl_version": "1.0.0",
+  "instantiate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "InstantiateMsg",
+    "type": "object",
+    "required": [
+      "notice_secs",
+      "registry"
+    ],
+    "properties": {
+      "notice_secs": {
+        "description": "Withdrawal notice. At least the longest settlement window plus the response, escalation and ruling windows (24 h + 24 h + 24 h + 72 h in production); fixed for the life of the contract. Instantiation reads the registry's config and refuses a notice shorter than its `max_settlement_window_secs` or longer than `MAX_NOTICE_SECS`.",
+        "type": "integer",
+        "format": "uint64",
+        "minimum": 0.0
+      },
+      "registry": {
+        "type": "string"
+      }
+    },
+    "additionalProperties": false
+  },
+  "execute": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "ExecuteMsg",
+    "oneOf": [
+      {
+        "description": "Adds the one attached coin to the service's Bond. Anyone; the service must exist and accept the denom.",
+        "type": "object",
+        "required": [
+          "deposit"
+        ],
+        "properties": {
+          "deposit": {
+            "type": "object",
+            "required": [
+              "service_id"
+            ],
+            "properties": {
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Moves `amount` from free to pending and (re)starts the notice period. A second request adds to the pending amount and restarts the clock.",
+        "type": "object",
+        "required": [
+          "request_withdraw"
+        ],
+        "properties": {
+          "request_withdraw": {
+            "type": "object",
+            "required": [
+              "amount",
+              "denom",
+              "service_id"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/definitions/Uint128"
+              },
+              "denom": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Returns the whole pending amount to free.",
+        "type": "object",
+        "required": [
+          "cancel_withdraw"
+        ],
+        "properties": {
+          "cancel_withdraw": {
+            "type": "object",
+            "required": [
+              "denom",
+              "service_id"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pays the pending amount to the sender (the service owner) once the notice has passed, after checking the vault requirement again.",
+        "type": "object",
+        "required": [
+          "withdraw"
+        ],
+        "properties": {
+          "withdraw": {
+            "type": "object",
+            "required": [
+              "denom",
+              "service_id"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Pays `amount` to `to` from the free Bond first, then from the amount pending withdrawal. The vault only, for a loss on a tab it financed. `to` must not be the bond itself or a module account the bank refuses to pay.",
+        "type": "object",
+        "required": [
+          "take"
+        ],
+        "properties": {
+          "take": {
+            "type": "object",
+            "required": [
+              "amount",
+              "denom",
+              "service_id",
+              "to"
+            ],
+            "properties": {
+              "amount": {
+                "$ref": "#/definitions/Uint128"
+              },
+              "denom": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Proposes the vault, or a replacement for it (not the vault in force). The registry's current curation only. `vault` must be a contract that answers `required_bond` for `VAULT_PROBE_SERVICE_ID` in `VAULT_PROBE_DENOM`. Replaces an earlier proposal and restarts its delay.",
+        "type": "object",
+        "required": [
+          "propose_vault"
+        ],
+        "properties": {
+          "propose_vault": {
+            "type": "object",
+            "required": [
+              "vault"
+            ],
+            "properties": {
+              "vault": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Sets the proposed vault in place of any earlier one. Anyone, from `accept_after` (twice the notice plus one second after the proposal), while the registry's curation is still the one that proposed it and the vault still answers the probe.",
+        "type": "object",
+        "required": [
+          "accept_vault"
+        ],
+        "properties": {
+          "accept_vault": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Drops the proposal. The registry's current curation only.",
+        "type": "object",
+        "required": [
+          "cancel_vault"
+        ],
+        "properties": {
+          "cancel_vault": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Stops holding replaced vaults to their requirement once their pool reports nothing advanced and nothing owed back. Anyone.",
+        "type": "object",
+        "required": [
+          "release_vaults"
+        ],
+        "properties": {
+          "release_vaults": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Proposes to stop holding a retiring vault that does not answer as a vault must: its `required_bond` for `VAULT_PROBE_SERVICE_ID` in `VAULT_PROBE_DENOM` fails, or is above zero (that service has no Bond, and a vault never requires more than the Bond). The registry's current curation only. Replaces an earlier proposal and restarts its delay.",
+        "type": "object",
+        "required": [
+          "propose_removal"
+        ],
+        "properties": {
+          "propose_removal": {
+            "type": "object",
+            "required": [
+              "vault"
+            ],
+            "properties": {
+              "vault": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Stops holding the proposed vault to its requirement and letting it take. Anyone, from `remove_after` (one notice after the proposal), while the registry's curation is still the one that proposed it, the vault is still retiring and it still does not answer as a vault must.",
+        "type": "object",
+        "required": [
+          "remove_vault"
+        ],
+        "properties": {
+          "remove_vault": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ],
+    "definitions": {
+      "Uint128": {
+        "description": "A 128-bit unsigned integer, as a decimal string.",
+        "type": "string"
+      }
+    }
+  },
+  "query": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "QueryMsg",
+    "oneOf": [
+      {
+        "type": "object",
+        "required": [
+          "config"
+        ],
+        "properties": {
+          "config": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Zero for an unknown service, or an unknown or malformed denom.",
+        "type": "object",
+        "required": [
+          "free"
+        ],
+        "properties": {
+          "free": {
+            "type": "object",
+            "required": [
+              "denom",
+              "service_id"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Free Bonds of up to 32 services in one denom, and their sum. Fails for more than 32 ids or an id listed twice, so a Bond is never counted twice.",
+        "type": "object",
+        "required": [
+          "free_sum"
+        ],
+        "properties": {
+          "free_sum": {
+            "type": "object",
+            "required": [
+              "denom",
+              "service_ids"
+            ],
+            "properties": {
+              "denom": {
+                "type": "string"
+              },
+              "service_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      {
+        "description": "Every denom of one service.",
+        "type": "object",
+        "required": [
+          "ledger"
+        ],
+        "properties": {
+          "ledger": {
+            "type": "object",
+            "required": [
+              "service_id"
+            ],
+            "properties": {
+              "service_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    ]
+  },
+  "migrate": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "MigrateMsg",
+    "description": "Every Tab contract takes this empty message on migration.",
+    "type": "object",
+    "additionalProperties": false
+  },
+  "sudo": null,
+  "responses": {
+    "config": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ConfigResponse",
+      "type": "object",
+      "required": [
+        "notice_secs",
+        "registry",
+        "retiring"
+      ],
+      "properties": {
+        "notice_secs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "proposed_removal": {
+          "description": "A retiring vault curation proposed to remove.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/VaultRemoval"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proposed_vault": {
+          "description": "A vault proposed and not yet accepted.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/VaultProposal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "registry": {
+          "$ref": "#/definitions/Addr"
+        },
+        "retiring": {
+          "description": "Replaced vaults still held to their requirement and allowed to take, until `release_vaults` finds them empty or `remove_vault` removes them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Addr"
+          }
+        },
+        "vault": {
+          "description": "Set (or replaced) by `accept_vault`; `None` until then.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Addr": {
+          "description": "A bech32 address.",
+          "type": "string"
+        },
+        "VaultProposal": {
+          "type": "object",
+          "required": [
+            "accept_after",
+            "proposed_by",
+            "vault"
+          ],
+          "properties": {
+            "accept_after": {
+              "description": "Earliest time `accept_vault` succeeds.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "proposed_by": {
+              "description": "The registry curation that proposed it; it must still be curation at accept.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Addr"
+                }
+              ]
+            },
+            "vault": {
+              "$ref": "#/definitions/Addr"
+            }
+          },
+          "additionalProperties": false
+        },
+        "VaultRemoval": {
+          "type": "object",
+          "required": [
+            "proposed_by",
+            "remove_after",
+            "vault"
+          ],
+          "properties": {
+            "proposed_by": {
+              "description": "The registry curation that proposed it; it must still be curation at removal.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Addr"
+                }
+              ]
+            },
+            "remove_after": {
+              "description": "Earliest time `remove_vault` succeeds: one notice after the proposal.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "vault": {
+              "$ref": "#/definitions/Addr"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "free": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "FreeResponse",
+      "type": "object",
+      "required": [
+        "denom",
+        "free",
+        "service_id"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "free": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "service_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "free_sum": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "FreeSumResponse",
+      "type": "object",
+      "required": [
+        "denom",
+        "entries",
+        "total"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "entries": {
+          "description": "One entry per requested service, in request order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/FreeEntry"
+          }
+        },
+        "total": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "FreeEntry": {
+          "type": "object",
+          "required": [
+            "free",
+            "service_id"
+          ],
+          "properties": {
+            "free": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    },
+    "ledger": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "LedgerResponse",
+      "type": "object",
+      "required": [
+        "positions",
+        "service_id"
+      ],
+      "properties": {
+        "positions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BondPosition"
+          }
+        },
+        "service_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "definitions": {
+        "BondPosition": {
+          "description": "One denom of a service's Bond.",
+          "type": "object",
+          "required": [
+            "denom",
+            "free",
+            "pending",
+            "staked",
+            "taken",
+            "withdrawn"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "free": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "notice_ends": {
+              "description": "When the pending amount may be withdrawn; `None` when nothing is pending.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "pending": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "staked": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "taken": {
+              "$ref": "#/definitions/Uint128"
+            },
+            "withdrawn": {
+              "$ref": "#/definitions/Uint128"
+            }
+          },
+          "additionalProperties": false
+        },
+        "Uint128": {
+          "description": "A 128-bit unsigned integer, as a decimal string.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

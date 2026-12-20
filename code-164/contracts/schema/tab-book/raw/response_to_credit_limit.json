@@ -1,0 +1,114 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CreditLimitResponse",
+  "type": "object",
+  "required": [
+    "computed",
+    "delinquent",
+    "denom",
+    "did",
+    "effective",
+    "tier"
+  ],
+  "properties": {
+    "cached": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/LimitCache"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "computed": {
+      "description": "The full recomputation now, before the live bond cap and delinquency.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "delinquent": {
+      "type": "boolean"
+    },
+    "denom": {
+      "type": "string"
+    },
+    "did": {
+      "type": "string"
+    },
+    "effective": {
+      "description": "`min(computed, tier ceiling, 95% of the counterparties' free Bond now)`, or zero while delinquent: what `record_deliveries` would use.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "tier": {
+      "description": "From the live ME ID read.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Tier"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "LimitCache": {
+      "description": "The cached limit for a person and denom.",
+      "type": "object",
+      "required": [
+        "computed_at",
+        "tier",
+        "value"
+      ],
+      "properties": {
+        "computed_at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "tier": {
+          "$ref": "#/definitions/Tier"
+        },
+        "value": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Tier": {
+      "description": "What a person may do, from their live ME ID.",
+      "oneOf": [
+        {
+          "description": "Tier 0: no ME ID, an inactive one, or KYC level 0. Refused everywhere identity is checked.",
+          "type": "string",
+          "enum": [
+            "refused"
+          ]
+        },
+        {
+          "description": "Tier 1: KYC level 1, a verified human. Prepaid calls and payouts, no credit.",
+          "type": "string",
+          "enum": [
+            "verified"
+          ]
+        },
+        {
+          "description": "Tier 2: KYC level 2 or higher. Credit.",
+          "type": "string",
+          "enum": [
+            "credit"
+          ]
+        }
+      ]
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

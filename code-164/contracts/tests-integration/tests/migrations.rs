@@ -1,0 +1,328 @@
+//! Migrations through the registry's timelocked `migrate`, the registry's own
+//! included, on the contracts as deployed.
+
+use cosmwasm_std::{Binary, CosmosMsg, WasmMsg};
+use cw_multi_test::Executor;
+use tab_registry::ContractError;
+use tab_testing::MEC;
+use tab_tests_integration::*;
+use tab_types::registry::{self, Change, ChangeTarget};
+
+fn migrate(contract: &str, new_code_id: u64) -> Change {
+    Change::Migrate {
+        contract: contract.to_string(),
+        new_code_id,
+        msg: Binary::from(b"{}".to_vec()),
+    }
+}
+
+/// The registry's own error from inside a curation proposal.
+fn refused(err: anyhow::Error) -> ContractError {
+    err_as(err)
+}
+
+#[test]
+fn the_registry_migrates_itself_and_every_listed_contract_after_the_timelock() {
+    let mut world = World::deploy();
+    world.register_demo_services(MEC);
+    let owner = world.chain.people.level_two.clone();
+    world.register_owner(&owner);
+    let a = agent("migration agent");
+    world.add_agent(&owner, DID_A, &a, 10 * MEC);
+    world.authorise(&a, SERVICE_A, 10 * MEC);
+    world.deliver_ok(&a, SERVICE_A, 2);
+
+    let next = Codes {
+        multisig: world.codes.multisig,
+        registry: world.chain.app.store_code(registry_contract()),
+        bond: world.chain.app.store_code(bond_contract()),
+        book: world.chain.app.store_code(book_contract()),
+        rounds: world.chain.app.store_code(rounds_contract()),
+        vault: world.codes.vault,
+    };
+    let versions_before: Vec<cw2::ContractVersion> =
+        [&world.registry, &world.bond, &world.book, &world.rounds]
+            .iter()
+            .map(|c| cw2::query_contract_info(&world.chain.app.wrap(), c.to_string()).unwrap())
+            .collect();
+
+    for (contract, code) in [
+        (world.book.clone(), next.book),
+        (world.bond.clone(), next.bond),
+        (world.rounds.clone(), next.rounds),
+        (world.registry.clone(), next.registry),
+    ] {
+        world.migrate_through_registry(&contract, code);
+    }
+    // To the same code id is allowed too (the testnet check does that).
+    let book = world.book.clone();
+    world.migrate_through_registry(&book, next.book);
+
+    let versions_after: Vec<cw2::ContractVersion> =
+        [&world.registry, &world.bond, &world.book, &world.rounds]
+            .iter()
+            .map(|c| cw2::query_contract_info(&world.chain.app.wrap(), c.to_string()).unwrap())
+            .collect();
+    assert_eq!(versions_before, versions_after);
+    let names: Vec<&str> = versions_after.iter().map(|v| v.contract.as_str()).collect();
+    assert_eq!(
+        names,
+        ["tab-registry", "tab-bond", "tab-book", "tab-rounds"]
+    );
+
+    // State survived and the contracts still work together.
+    assert_eq!(world.tab(DID_A, SERVICE_A).open.u128(), 2_000_000);
+    assert_eq!(world.service(SERVICE_B).owner, world.service_owner);
+    world.deliver_ok(&a, SERVICE_A, 1);
+    world.settle_all(&owner, DID_A, SERVICE_A);
+    // The registry is still admin of everything, itself included.
+    for contract in [&world.registry, &world.bond, &world.book, &world.rounds] {
+        assert_eq!(
+            world.contract_admin(contract),
+            Some(world.registry.to_string())
+        );
+    }
+}
+
+#[test]
+fn before_bond_and_book_are_listed_only_rounds_and_the_registry_can_be_migrated() {
+    let mut world = World::genesis();
+    let registry = world.registry.clone();
+    let book = world.book.to_string();
+    let book_code = world.codes.book;
+    let err = world
+        .curate(
+            &registry,
+            &registry::ExecuteMsg::QueueChange {
+                target: ChangeTarget::Config {},
+                change: migrate(&book, book_code),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(
+        refused(err),
+        ContractError::NotTabContract { address: book }
+    );
+
+    let rounds = world.rounds.clone();
+    let rounds_code = world.codes.rounds;
+    world.migrate_through_registry(&rounds, rounds_code);
+    let registry_code = world.codes.registry;
+    world.migrate_through_registry(&registry, registry_code);
+
+    // Once listed, the book can be migrated too.
+    world.list_tab_contracts();
+    let book = world.book.clone();
+    world.migrate_through_registry(&book, book_code);
+}
+
+#[test]
+fn nothing_else_can_migrate_a_tab_contract() {
+    let mut world = World::deploy();
+    // Curation itself is not a Tab contract.
+    let registry = world.registry.clone();
+    let curation = world.curation.to_string();
+    let multisig_code = world.codes.multisig;
+    let err = world
+        .curate(
+            &registry,
+            &registry::ExecuteMsg::QueueChange {
+                target: ChangeTarget::Config {},
+                change: migrate(&curation, multisig_code),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(
+        refused(err),
+        ContractError::NotTabContract { address: curation }
+    );
+
+    // A service owner cannot queue a migration.
+    world.register_demo_services(0);
+    let owner = world.service_owner.clone();
+    let book = world.book.to_string();
+    let book_code = world.codes.book;
+    let err = world
+        .registry_exec(
+            &owner,
+            &registry::ExecuteMsg::QueueChange {
+                target: ChangeTarget::Config {},
+                change: migrate(&book, book_code),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(refused(err), ContractError::NotCuration);
+
+    // The deployer handed over admin: a direct migration is refused by wasm.
+    let deployer = world.deployer.clone();
+    for contract in [&world.registry, &world.bond, &world.book, &world.rounds] {
+        let code = world.contract_code(contract);
+        assert!(world
+            .chain
+            .app
+            .execute(
+                deployer.clone(),
+                CosmosMsg::Wasm(WasmMsg::Migrate {
+                    contract_addr: contract.to_string(),
+                    new_code_id: code,
+                    msg: Binary::from(b"{}".to_vec()),
+                }),
+            )
+            .is_err());
+    }
+
+    // A queued migration that curation cancels never applies.
+    let id = world.curate_queue(ChangeTarget::Config {}, migrate(&book, book_code));
+    world
+        .curate(
+            &registry,
+            &registry::ExecuteMsg::CancelChange { change_id: id },
+        )
+        .unwrap();
+    world.advance(TIMELOCK);
+    assert!(world.apply(id).is_err());
+}
+
+/// F5: the testnet migrate delay outlasts every exit the deployed contracts
+/// allow, and a bond or book whose exits would not fit under it is refused.
+#[test]
+fn every_exit_fits_under_the_migrate_delay() {
+    let mut world = World::deploy();
+    assert_eq!(world.registry_config().migrate_delay_secs, MIGRATE_DELAY);
+    const _: () = assert!(NOTICE < MIGRATE_DELAY);
+    const _: () = assert!(RESPONSE_WINDOW + ESCALATION_WINDOW + RULING_WINDOW < MIGRATE_DELAY);
+    // Every round is out within 28 days, under the 35-day mainnet delay.
+    const _: () = assert!(tab_types::rounds::MAX_ROUND_SECS < 35 * 86_400);
+
+    let deployer = world.deployer.clone();
+    let registry = world.registry.to_string();
+    let mut bond_msg = bond_instantiate(&registry);
+    bond_msg.notice_secs = MIGRATE_DELAY;
+    let err = world
+        .chain
+        .app
+        .instantiate_contract(
+            world.codes.bond,
+            deployer.clone(),
+            &bond_msg,
+            &[],
+            "bond",
+            None,
+        )
+        .unwrap_err();
+    assert!(matches!(
+        err_as::<tab_bond::ContractError>(err),
+        tab_bond::ContractError::InvalidNotice { .. }
+    ));
+    bond_msg.notice_secs = MIGRATE_DELAY - 1;
+    world
+        .chain
+        .app
+        .instantiate_contract(
+            world.codes.bond,
+            deployer.clone(),
+            &bond_msg,
+            &[],
+            "bond",
+            None,
+        )
+        .unwrap();
+
+    let (bond, curation, treasury) = (
+        world.bond.to_string(),
+        world.curation.clone(),
+        world.treasury.clone(),
+    );
+    let mut book_msg = book_instantiate(&registry, &bond, &curation, &treasury);
+    book_msg.ruling_window_secs = MIGRATE_DELAY - RESPONSE_WINDOW - ESCALATION_WINDOW;
+    let err = world
+        .chain
+        .app
+        .instantiate_contract(
+            world.codes.book,
+            deployer.clone(),
+            &book_msg,
+            &[],
+            "book",
+            None,
+        )
+        .unwrap_err();
+    assert!(matches!(
+        err_as::<tab_book::ContractError>(err),
+        tab_book::ContractError::InvalidConfig { .. }
+    ));
+    book_msg.ruling_window_secs -= 1;
+    world
+        .chain
+        .app
+        .instantiate_contract(world.codes.book, deployer, &book_msg, &[], "book", None)
+        .unwrap();
+}
+
+/// tab-book 0.4.0 and tab-bond 0.2.0 state migrates: a tab financed before
+/// 0.5.0 (no recorded financing vault) still repays the vault in force, and
+/// a bond config without `retiring` reads as none retiring.
+#[test]
+fn book_from_0_4_0_and_bond_from_0_2_0_migrate_with_their_layouts() {
+    use cosmwasm_std::to_json_vec;
+    use tab_testing::UMEC;
+
+    let mut world = World::deploy();
+    world.register_demo_services(MEC);
+    world.make_curated(SERVICE_A);
+    let vault = world.deploy_vault(World::vault_params());
+    let owner = world.chain.people.level_two.clone();
+    world.register_owner(&owner);
+    let a = agent("old layout agent");
+    world.add_agent(&owner, DID_A, &a, 10 * MEC);
+    world.authorise(&a, SERVICE_A, 10 * MEC);
+    let lender = world.account("old layout lender");
+    world.chain.fund(&lender, 10 * MEC, UMEC);
+    world.lend(&lender, 10 * MEC);
+    let seq = world.deliver_ok(&a, SERVICE_A, 5);
+    world.take_advance(SERVICE_A, DID_A, seq).unwrap();
+
+    // Rewrite the state as 0.4.0 and 0.2.0 stored it.
+    let (book, bond) = (world.book.clone(), world.bond.clone());
+    {
+        let mut storage = world.chain.app.contract_storage_mut(&book);
+        let key = tab_book::state::TABS.key((DID_A, SERVICE_A, UMEC));
+        let tab = tab_book::state::TABS
+            .load(storage.as_ref(), (DID_A, SERVICE_A, UMEC))
+            .unwrap();
+        let json = String::from_utf8(to_json_vec(&tab).unwrap()).unwrap();
+        let old = json.replace(&format!(",\"financed_by\":\"{vault}\""), "");
+        assert_ne!(old, json, "the 0.5.0 field was there to remove");
+        storage.as_mut().set(&key, old.as_bytes());
+        cw2::set_contract_version(storage.as_mut(), "tab-book", "0.4.0").unwrap();
+    }
+    {
+        let mut storage = world.chain.app.contract_storage_mut(&bond);
+        let config = tab_bond::state::CONFIG.load(storage.as_ref()).unwrap();
+        let json = String::from_utf8(to_json_vec(&config).unwrap()).unwrap();
+        let old = json.replace(",\"retiring\":[]", "");
+        assert_ne!(old, json);
+        storage
+            .as_mut()
+            .set(tab_bond::state::CONFIG.as_slice(), old.as_bytes());
+        cw2::set_contract_version(storage.as_mut(), "tab-bond", "0.2.0").unwrap();
+    }
+
+    let next_book = world.chain.app.store_code(book_contract());
+    let next_bond = world.chain.app.store_code(bond_contract());
+    world.migrate_through_registry(&book, next_book);
+    world.migrate_through_registry(&bond, next_bond);
+    for (contract, version) in [(&book, "0.5.0"), (&bond, "0.3.0")] {
+        let info = cw2::query_contract_info(&world.chain.app.wrap(), contract.to_string()).unwrap();
+        assert_eq!(info.version, version);
+    }
+
+    // The old financed tab repays the vault in force; the bond reads no retiring vault.
+    let settled = world.settle_all(&owner, DID_A, SERVICE_A);
+    assert_eq!(settled.settlements[0].to_vault.u128(), 5_000_000);
+    assert_eq!(world.vault_pool().advanced.u128(), 0);
+    let config: tab_types::bond::ConfigResponse =
+        world.query(&bond, &tab_types::bond::QueryMsg::Config {});
+    assert!(config.retiring.is_empty());
+    assert_eq!(config.vault, Some(vault));
+}

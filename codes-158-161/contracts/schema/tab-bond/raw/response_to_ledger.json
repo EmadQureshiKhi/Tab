@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LedgerResponse",
+  "type": "object",
+  "required": [
+    "positions",
+    "service_id"
+  ],
+  "properties": {
+    "positions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/BondPosition"
+      }
+    },
+    "service_id": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "BondPosition": {
+      "description": "One denom of a service's Bond.",
+      "type": "object",
+      "required": [
+        "denom",
+        "free",
+        "pending",
+        "staked",
+        "taken",
+        "withdrawn"
+      ],
+      "properties": {
+        "denom": {
+          "type": "string"
+        },
+        "free": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "notice_ends": {
+          "description": "When the pending amount may be withdrawn; `None` when nothing is pending.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "pending": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "staked": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "taken": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "withdrawn": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

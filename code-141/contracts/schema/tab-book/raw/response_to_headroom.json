@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "HeadroomResponse",
+  "type": "object",
+  "required": [
+    "delinquent",
+    "denom",
+    "did",
+    "headroom",
+    "limit",
+    "open"
+  ],
+  "properties": {
+    "delinquent": {
+      "type": "boolean"
+    },
+    "denom": {
+      "type": "string"
+    },
+    "did": {
+      "type": "string"
+    },
+    "headroom": {
+      "description": "`limit - open`, never below zero.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
+    "limit": {
+      "$ref": "#/definitions/Uint128"
+    },
+    "open": {
+      "description": "Open total over every service in this denom.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

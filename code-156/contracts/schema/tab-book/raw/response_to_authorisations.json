@@ -1,0 +1,61 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AuthorisationsResponse",
+  "type": "object",
+  "required": [
+    "authorisations"
+  ],
+  "properties": {
+    "authorisations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/AuthorisationInfo"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "Addr": {
+      "description": "A bech32 address.",
+      "type": "string"
+    },
+    "AuthorisationInfo": {
+      "type": "object",
+      "required": [
+        "agent",
+        "denom",
+        "expiry",
+        "max",
+        "service_id",
+        "spent"
+      ],
+      "properties": {
+        "agent": {
+          "$ref": "#/definitions/Addr"
+        },
+        "denom": {
+          "type": "string"
+        },
+        "expiry": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "max": {
+          "$ref": "#/definitions/Uint128"
+        },
+        "service_id": {
+          "type": "string"
+        },
+        "spent": {
+          "$ref": "#/definitions/Uint128"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Uint128": {
+      "description": "A 128-bit unsigned integer, as a decimal string.",
+      "type": "string"
+    }
+  }
+}

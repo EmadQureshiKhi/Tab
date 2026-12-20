@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "InstantiateMsg",
+  "type": "object",
+  "required": [
+    "curation",
+    "notice_secs",
+    "registry"
+  ],
+  "properties": {
+    "curation": {
+      "type": "string"
+    },
+    "notice_secs": {
+      "description": "Withdrawal notice. At least the longest settlement window plus the response, escalation and ruling windows (24 h + 24 h + 24 h + 72 h in production); fixed for the life of the contract.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "registry": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}
