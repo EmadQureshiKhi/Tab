@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { holdFor } from "../dist/assemble.js";
 import { checkFreshness, createNonceGuard } from "../dist/authorisation.js";
 import { claimWindow, createChainClock } from "../dist/clock.js";
 import { DEFAULT_SERVICES_FILE, loadGatewayConfig, parseServicesFile, readServicesFile } from "../dist/config.js";
@@ -184,6 +185,9 @@ test("the claim window is the book's, narrowed by the flush interval", () => {
   assert.deepEqual(window, { maxAgeSecs: 275, maxFutureSecs: 60 });
   assert.equal(checkFreshness(1_000n, 1_275, window).ok, true);
   assert.equal(checkFreshness(1_000n, 1_276, window).error.code, "CLAIM_STALE");
+  // The service's own time and a held batch come off it too, so a claim at the edge can still be recorded.
+  assert.equal(claimWindow(10_000, 20_000).maxAgeSecs, 255);
+  assert.equal(claimWindow(10_000, 20_000, 60_000).maxAgeSecs, 195);
   assert.equal(checkFreshness(1_060n, 1_000, window).ok, true);
   assert.equal(checkFreshness(1_061n, 1_000, window).error.code, "CLAIM_FROM_FUTURE");
 });
@@ -382,4 +386,38 @@ test("the minute limiter counts each key alone, opens again after a minute, and 
   assert.equal(limiter.take("a"), 0);
   for (let i = 0; i < 20_000; i += 1) limiter.take(`k${i}`);
   assert.equal(limiter.take("k19999"), 0);
+});
+
+test("with the fee budget running down, a small batch waits up to a minute to share its fee; a full one never waits", async () => {
+  const limit = "1000000";
+  assert.deepEqual([null, "0", "249999", "250000", "499999", "500000", "999999"].map((spent) => holdFor({ limit, spent })), [0, 0, 0, 30_000, 30_000, 60_000, 60_000]);
+  assert.equal(holdFor(undefined), 0);
+
+  let at = 0;
+  let hold = 60;
+  const sent = [];
+  const queue = createDeliveryQueue({
+    maxItems: 3,
+    flushIntervalMs: 5,
+    holdMs: () => hold,
+    now: () => at,
+    chainNowSeconds: () => 1_000,
+    record: async (items) => (sent.push(items.length), { ok: true, value: { txHash: "A", recorded: items.map((_, index) => ({ index, seq: 1n })), rejected: [] } }),
+  });
+  const ticks = () => new Promise((resolve) => setTimeout(resolve, 30));
+  queue.start();
+  queue.commit(queue.reserve(terms(1)));
+  await ticks();
+  assert.deepEqual(sent, [], "one call is held");
+  at = 60;
+  await ticks();
+  assert.deepEqual(sent, [1], "until it has waited as long as it may");
+  for (const n of [2, 3, 4]) queue.commit(queue.reserve(terms(n)));
+  await ticks();
+  assert.deepEqual(sent, [1, 3], "a full batch goes at once");
+  hold = 0;
+  queue.commit(queue.reserve(terms(5)));
+  await ticks();
+  assert.deepEqual(sent, [1, 3, 1]);
+  queue.stop();
 });

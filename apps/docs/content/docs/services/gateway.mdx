@@ -35,6 +35,9 @@ If the service fails, the reservation is dropped: nothing delivered, nothing cha
 The queue is flushed with `record_deliveries` every 10 seconds or 20 items (`GATEWAY_FLUSH_INTERVAL_MS`, `GATEWAY_FLUSH_MAX_ITEMS`, at most 50), after a simulation.
 Items the contract rejects are logged with their reject code; the service carries those deliveries, bounded by one flush.
 On shutdown the gateway stops taking calls and records what is queued.
+When the operator key has a daily fee budget and a quarter of it is gone, a small batch waits up to a minute so that more calls share its fee.
+If three flushes in a row fail, the gateway takes no calls on credit for a minute, since it could not bill them, and says so on `/status`.
+One address may send 600 requests a minute and one agent 120 signed calls; past that the answer is a 429 and nothing is charged.
 Every served call waiting for its flush is also kept on disk under `GATEWAY_DATA_DIR`, so a gateway that stops without warning bills it at its next start; the book records each claim's nonce once, so a call is never billed twice.
 
 ## When credit is full: 402 and prepay

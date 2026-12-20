@@ -83,6 +83,12 @@ export interface DeliveryQueueOptions {
   /** Flush once this many items are queued; never more per transaction. At most 50. */
   readonly maxItems: number;
   readonly flushIntervalMs: number;
+  /**
+   * How long the timer may hold a batch smaller than `maxItems` back, in
+   * milliseconds, so more calls share its fee; asked at every tick. Zero (the
+   * default) flushes whatever is queued.
+   */
+  readonly holdMs?: () => number;
   /** The chain's time in seconds, for dropping claims that would land stale. */
   readonly chainNowSeconds: () => number;
   readonly now?: () => number;
@@ -146,6 +152,9 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
   let failures = 0;
   let lastFailureAt = 0;
   let flushing: Promise<unknown> = Promise.resolve();
+
+  /** Whether the timer should flush now: something is queued, and its oldest call has waited as long as it may be held. */
+  const due = (): boolean => queued.length > 0 && now() - Math.min(...queued.map((item) => item.reservedAt)) >= (options.holdMs?.() ?? 0);
 
   const report = (items: readonly Unrecorded[]): void => {
     if (items.length > 0) options.onUnrecorded?.(items);
@@ -271,7 +280,7 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
     start() {
       if (timer !== undefined) return;
       timer = setInterval(() => {
-        if (queued.length > 0 || unknown !== undefined) void flush();
+        if (unknown !== undefined || due()) void flush();
       }, options.flushIntervalMs);
       timer.unref?.();
     },

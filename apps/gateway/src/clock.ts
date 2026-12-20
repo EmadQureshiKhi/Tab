@@ -7,9 +7,10 @@
  * latest block's time and keeps the offset to the local clock, so `nowSeconds`
  * is synchronous and needs no read per request.
  *
- * The book judges at record time, up to one flush interval and a block or two
- * after the gateway served, so the gateway accepts a claim only while it will
- * still be fresh then: {@link claimWindow} narrows the 300 s by that margin.
+ * The book judges at record time, after the service has answered, the longest
+ * wait for a flush and a block or two, so the gateway accepts a claim only
+ * while it will still be fresh then: {@link claimWindow} narrows the 300 s by
+ * that margin.
  */
 
 import { causeOf, err, ok, type Result } from "@tabai/shared";
@@ -68,7 +69,12 @@ export interface ClaimWindow {
   readonly maxFutureSecs: number;
 }
 
-/** The serve-time window: the book's, narrowed by the time until the delivery is recorded. */
-export function claimWindow(flushIntervalMs: number): ClaimWindow {
-  return { maxAgeSecs: CLAIM_MAX_AGE_SECS - Math.ceil(flushIntervalMs / 1000) - RECORD_SLACK_SECS, maxFutureSecs: CLAIM_MAX_FUTURE_SECS };
+/**
+ * The serve-time window: the book's, narrowed by everything between the check
+ * and the record. `serviceMs` is the longest a service may take to answer, and
+ * `holdMs` the longest the queue may hold a small batch back: without them a
+ * claim near the edge would be served and then be too old to bill.
+ */
+export function claimWindow(flushIntervalMs: number, serviceMs = 0, holdMs = 0): ClaimWindow {
+  return { maxAgeSecs: CLAIM_MAX_AGE_SECS - Math.ceil((flushIntervalMs + serviceMs + holdMs) / 1000) - RECORD_SLACK_SECS, maxFutureSecs: CLAIM_MAX_FUTURE_SECS };
 }

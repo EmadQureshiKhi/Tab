@@ -161,8 +161,11 @@ const tabError = (category: TabError["category"], code: string, message: string,
 /** A refusal in the book's own vocabulary, so the gateway and the book name it the same. */
 const rejection = (name: string, values: Record<string, unknown> = {}): TabError => classifyDeliveryRejection({ rejection: { name, values } });
 
+/** The longest a service may take to answer; a claim is served only with this much of its life to spare. */
+export const SERVICE_TIMEOUT_MS = 20_000;
+
 /** Calls a service's tool over HTTP: `POST <upstream>/<tool>` with the caller's body. */
-export function httpDeliver(token: string | undefined, fetchImpl: typeof fetch = fetch, timeoutMs = 20_000): Deliver {
+export function httpDeliver(token: string | undefined, fetchImpl: typeof fetch = fetch, timeoutMs = SERVICE_TIMEOUT_MS): Deliver {
   return async (service, tool, body) => {
     const response = await fetchImpl(`${service.upstream}/${encodeURIComponent(tool)}`, {
       method: "POST",

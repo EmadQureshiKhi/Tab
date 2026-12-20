@@ -25,7 +25,7 @@ import type { Logger } from "./log.js";
 import { createDeliveryQueue, type DeliveryQueue, type QueuedDelivery, type RecordedBatch, type Unrecorded } from "./queue.js";
 import { createGatewayReads, type GatewayReads } from "./reads.js";
 import { accountSequence, createOperatorSender, type OperatorSender } from "./sender.js";
-import { createGatewayApp, type Deliver, type GatewayFeeBudget } from "./server.js";
+import { createGatewayApp, SERVICE_TIMEOUT_MS, type Deliver, type GatewayFeeBudget } from "./server.js";
 
 /** The chain reads the gateway needs: queries, transactions, accounts and block time. */
 export type AssemblyChain = Pick<MeChainClient, "smartQuery" | "getTx" | "searchTxs" | "getAccount" | "config"> & { readonly comet: BlockStatusSource };
@@ -107,6 +107,21 @@ const wireItem = (item: QueuedDelivery) => ({
   signature: Buffer.from(item.signature).toString("base64"),
 });
 
+/** The longest a small batch is held back to share its fee. */
+export const MAX_HOLD_MS = 60_000;
+
+/**
+ * How long to hold a small batch, by how much of today's fee budget is gone:
+ * not at all in the first quarter, then up to a minute. A trickle of single
+ * calls then costs a fee a minute rather than one every flush, and what is
+ * left of the budget lasts six times as long.
+ */
+export function holdFor(status: FeeBudgetStatus | undefined): number {
+  if (status === undefined || status.spent === null) return 0;
+  const used = Number((BigInt(status.spent) * 100n) / BigInt(status.limit));
+  return used < 25 ? 0 : used < 50 ? MAX_HOLD_MS / 2 : MAX_HOLD_MS;
+}
+
 export function assembleGateway(options: AssembleOptions): Gateway {
   const { log, chain, signing } = options;
   const localNow = options.localNowMs ?? Date.now;
@@ -151,6 +166,7 @@ export function assembleGateway(options: AssembleOptions): Gateway {
     lookup,
     maxItems: options.flushMaxItems,
     flushIntervalMs: options.flushIntervalMs,
+    ...(options.feeBudget === undefined ? {} : { holdMs: () => holdFor(options.feeBudget?.status()) }),
     chainNowSeconds: clock.nowSeconds,
     now: localNow,
     onRecorded: (batch, items) =>
@@ -198,7 +214,7 @@ export function assembleGateway(options: AssembleOptions): Gateway {
     verifier,
     queue,
     clock,
-    window: claimWindow(options.flushIntervalMs),
+    window: claimWindow(options.flushIntervalMs, SERVICE_TIMEOUT_MS, options.feeBudget === undefined ? 0 : MAX_HOLD_MS),
     nonces,
     deny,
     log,
