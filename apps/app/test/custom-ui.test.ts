@@ -340,6 +340,20 @@ test("the credit gauge names what is owed and says an overdue mark blocks every 
   assert.match(gauge, /every other denom/);
 });
 
+test("two credit gauges on one page each name their own heading", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createElement, Fragment } = await import("react");
+  const { CreditGauge } = await import("../components/custom-ui/credit-gauge");
+  const gauge = (asset: { symbol: string; decimals: number }) =>
+    createElement(CreditGauge, { asset, creditLimitBaseUnits: 5_000_000n, openAmountBaseUnits: 1_000_000n, headroomBaseUnits: 4_000_000n });
+  const page = renderToStaticMarkup(createElement(Fragment, null, gauge(MEC), gauge(USDT)));
+  const labelled = [...page.matchAll(/aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
+  const headings = [...page.matchAll(/<h3 id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(labelled.length, 2);
+  assert.notEqual(labelled[0], labelled[1]);
+  assert.deepEqual(headings, labelled);
+});
+
 /* ------------------------------------------------------- the credit curve */
 
 test("the credit curve states where the limit started and where it is, and draws a dot per Settlement", async () => {
