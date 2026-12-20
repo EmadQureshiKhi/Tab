@@ -203,6 +203,13 @@ export interface Tab402ClientOptions<Res extends Tab402Response = Tab402Response
    * clamped to `1` would leave them believing they had one.
    */
   readonly maxRetries?: 0 | 1;
+  /**
+   * Signs the call again for a repeat. A gateway uses a claim up whatever it
+   * answers, so the same headers sent twice are refused as a replay: without
+   * this, a `402` is not repeated (`maxRetries` defaults to 0), and with it
+   * both the repeat and the prepaid call carry a claim of their own.
+   */
+  readonly renewHeaders?: () => Promise<Result<Readonly<Record<string, string>>>>;
   /** Recorded on each accrual for the later settlement path. Never used to settle here. */
   readonly strategyId?: string;
   /**
@@ -299,7 +306,9 @@ export function createTab402Client<Res extends Tab402Response = Tab402Response>(
 ): Tab402Client<Res> {
   const logger = options.logger ?? defaultLogger;
   const now = options.now ?? (() => Date.now());
-  const maxRetries = options.maxRetries ?? 1;
+  const maxRetries = options.maxRetries ?? (options.renewHeaders === undefined ? 0 : 1);
+  /** The headers a repeat adds over the first request's: a fresh claim, when the caller can sign one. */
+  const renewed = async (): Promise<Result<Readonly<Record<string, string>>>> => (options.renewHeaders === undefined ? ok({}) : options.renewHeaders());
   const historyLimit = options.maxChargeHistory ?? 128;
 
   const history: ChargeAccrued[] = [];
@@ -470,6 +479,10 @@ export function createTab402Client<Res extends Tab402Response = Tab402Response>(
         { details: { url } },
       );
     }
+    // The offer names who is paid; it must be the service this 402 is about, not another one's.
+    if (declined !== undefined && chosen.extra.service_id !== declined.serviceId) {
+      return validationError("PREPAY_OFFER_FOR_ANOTHER_SERVICE", `${url} answered for ${declined.serviceId} and asks to prepay ${chosen.extra.service_id}; nothing was paid`, { details: { url } });
+    }
     const paid = await wrap(
       () => settings.payer(chosen),
       (error) => ({
@@ -493,8 +506,10 @@ export function createTab402Client<Res extends Tab402Response = Tab402Response>(
     }
     const proofHeaders = prepayProofHeaders(proof);
     if (!proofHeaders.ok) return proofHeaders;
+    const fresh = await renewed();
+    if (!fresh.ok) return fresh;
     const repeated = await wrap(
-      async () => send(url, { ...init, headers: { ...init.headers, ...proofHeaders.value } }),
+      async () => send(url, { ...init, headers: { ...init.headers, ...fresh.value, ...proofHeaders.value } }),
       (error) => ({
         category: "UPSTREAM",
         code: "FETCH_FAILED",
@@ -585,7 +600,9 @@ export function createTab402Client<Res extends Tab402Response = Tab402Response>(
       // The 402's body is of no use to anyone and would otherwise hold a socket.
       discard(first.value.response, logger);
 
-      const second = await attempt(url.value, requestInit, send, 2);
+      const fresh = await renewed();
+      if (!fresh.ok) return fresh;
+      const second = await attempt(url.value, { ...requestInit, headers: { ...requestInit.headers, ...fresh.value } }, send, 2);
       if (!second.ok) return second;
       if (second.value.response.status !== 402) return ok(second.value.response);
 

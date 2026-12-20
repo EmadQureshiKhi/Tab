@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TAB_HEADER, createTab402Client } from "../dist/http/index.js";
-import { X402_HEADER, paymentRequiredHeaders, readPrepayProof } from "../dist/x402/index.js";
+import { X402_HEADER, X402_VERSION, paymentRequiredHeaders, readPrepayProof } from "../dist/x402/index.js";
 import { TESTNET, meAddress, txHash } from "./helpers.mjs";
 
 const BASE_URL = "https://quotes.example/api/";
@@ -20,6 +20,11 @@ const SERVICE_ID = "tab.demo.a";
 const TOOL = "quote";
 const MEC = { chainId: TESTNET, denom: "umec" };
 const TAB_BOOK = meAddress(9, 32);
+
+const value = (result) => {
+  assert.ok(result.ok, JSON.stringify(result.error));
+  return result.value;
+};
 
 const silent = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} };
 
@@ -72,6 +77,8 @@ const clientOver = (script, options = {}) => {
   const client = createTab402Client({
     baseUrl: BASE_URL,
     agent: AGENT,
+    // The repeat is asked for here: without a way to sign the call again it is off by default.
+    maxRetries: 1,
     fetchImpl: recorder.impl,
     logger: silent,
     now: () => 1_700_000_000_000,
@@ -479,4 +486,41 @@ test("an offer above the ceiling or in another denom is not taken", async () => 
   const otherDenom = clientOver([offering()], { maxRetries: 0, prepay: { payer, denom: "uusdt" } });
   assert.equal((await otherDenom.client.fetch("quote")).error.code, "LIMIT_EXCEEDED");
   assert.equal(asked, 0);
+});
+
+test("with no way to sign the call again a 402 is not repeated; with one, the repeat and the prepaid call each carry a fresh claim", async () => {
+  const plain = recordingFetch([response({ status: 402, headers: chargeHeaders() })]);
+  const once = createTab402Client({ baseUrl: BASE_URL, agent: AGENT, fetchImpl: plain.impl, logger: silent });
+  assert.equal((await once.fetch("/quote")).ok, false);
+  assert.equal(plain.calls.length, 1, "the same claim twice would only be refused as a replay");
+
+  let signed = 1;
+  const offered = { ...chargeHeaders(), ...value(paymentRequiredHeaders({ x402Version: X402_VERSION, error: "limit", resource: { url: BASE_URL, description: "one call" }, accepts: [offer()] })) };
+  const renewing = recordingFetch([response({ status: 402, headers: chargeHeaders() }), response({ status: 402, headers: offered }), response({ status: 200 })]);
+  const client = createTab402Client({
+    baseUrl: BASE_URL,
+    agent: AGENT,
+    fetchImpl: renewing.impl,
+    logger: silent,
+    renewHeaders: async () => ({ ok: true, value: { [TAB_HEADER.claimNonce]: String((signed += 1)) } }),
+    prepay: { payer: async (chosen) => ({ ok: true, value: { x402Version: X402_VERSION, network: chosen.network, txHash: "AB".repeat(32), ref: chosen.extra.ref } }) },
+  });
+  const answered = await client.fetch("/quote", { headers: { [TAB_HEADER.claimNonce]: "1" } });
+  assert.equal(answered.ok, true, JSON.stringify(answered.error));
+  assert.deepEqual(renewing.calls.map((call) => call.init.headers[TAB_HEADER.claimNonce]), ["1", "2", "3"]);
+});
+
+test("an offer to prepay another service than the one that answered is refused before anything is paid", async () => {
+  let paid = 0;
+  const other = { ...chargeHeaders(), ...value(paymentRequiredHeaders({ x402Version: X402_VERSION, error: "limit", resource: { url: BASE_URL, description: "one call" }, accepts: [offer({ extra: { service_id: "someone.else", ref: "x402:1" } })] })) };
+  const client = createTab402Client({
+    baseUrl: BASE_URL,
+    agent: AGENT,
+    fetchImpl: recordingFetch([response({ status: 402, headers: other })]).impl,
+    logger: silent,
+    prepay: { payer: async () => ((paid += 1), { ok: true, value: undefined }) },
+  });
+  const refused = await client.fetch("/quote");
+  assert.equal(refused.error.code, "PREPAY_OFFER_FOR_ANOTHER_SERVICE");
+  assert.equal(paid, 0);
 });

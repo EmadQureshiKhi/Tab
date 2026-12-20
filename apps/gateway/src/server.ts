@@ -503,6 +503,7 @@ export function createGatewayApp(options: GatewayOptions): Hono {
           payTo: offer.payTo,
           network: offer.network,
           at: Date.now(),
+          agent,
         });
         const required = paymentRequiredHeaders({
           x402Version: X402_VERSION,
@@ -531,6 +532,25 @@ export function createGatewayApp(options: GatewayOptions): Hono {
 
   // ------------------------------------------------------------- prepaid
 
+  /** That this request carries a fresh claim for this call signed by `agent` (or its delegate); the claim is used up. */
+  const claimedBy = async (c: Context, agent: string, service: ServiceConfig, tool: ToolConfig, unitPrice: bigint): Promise<Result<void>> => {
+    const read = readClaim(c.req.raw.headers);
+    if (!read.ok) {
+      return { ok: false, error: tabError("AUTHORISATION", "PREPAY_CLAIM_REQUIRED", "a prepaid call carries a fresh claim signed by the agent the offer was made to, beside the payment proof; sign the call again and repeat it") };
+    }
+    const { claim } = read.value;
+    if (read.value.agent !== agent) return { ok: false, error: tabError("AUTHORISATION", "PREPAY_NOT_YOURS", "this offer was made to another agent") };
+    const fresh = checkFreshness(claim.issuedAt, options.clock.nowSeconds(), options.window);
+    if (!fresh.ok) return fresh;
+    const [seeded, verified] = await Promise.all([
+      options.nonces.seed(agent, service.serviceId),
+      options.verifier.verify({ ...claim, agent, serviceId: service.serviceId, denom, tool: tool.tool, units: 1, unitPrice }),
+    ]);
+    if (!seeded.ok) return { ok: false, error: { ...seeded.error, retryable: true } };
+    if (!verified.ok) return verified;
+    return options.nonces.accept(agent, service.serviceId, claim.nonce);
+  };
+
   const servePrepaid = async (c: Context, service: ServiceConfig, tool: ToolConfig, unitPrice: bigint): Promise<Response> => {
     const prepay = options.prepay;
     if (prepay === undefined) return fail(tabError("VALIDATION", "PREPAY_UNSUPPORTED", "this gateway makes no prepaid offers"));
@@ -543,6 +563,12 @@ export function createGatewayApp(options: GatewayOptions): Hono {
     }
     if (record.serviceId !== service.serviceId || record.tool !== tool.tool || BigInt(record.amount) < unitPrice) {
       return fail(tabError("VALIDATION", "PREPAY_REF_MISMATCH", `ref ${record.ref} was offered for ${record.tool} on ${record.serviceId} at ${record.amount} ${record.denom}, not for this call`));
+    }
+    // The ref and the transaction are public once the payment is in a block, so they alone prove nothing
+    // about who is asking: the call is the agent's that was offered it, shown by a fresh claim it signed.
+    if (record.agent !== undefined) {
+      const asked = await claimedBy(c, record.agent, service, tool, unitPrice);
+      if (!asked.ok) return fail(asked.error);
     }
     const offer: PaymentRequirements = {
       scheme: X402_SCHEME_EXACT,

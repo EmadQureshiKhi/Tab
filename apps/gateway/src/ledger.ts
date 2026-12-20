@@ -35,6 +35,8 @@ export interface OfferRecord {
   readonly payTo: string;
   readonly network: string;
   readonly at: number;
+  /** The agent the 402 was answered to: only its own signed claim can use the paid call. */
+  readonly agent?: string;
 }
 
 type Line =
@@ -83,7 +85,7 @@ export async function openPrepayLedger(dataDir: string, now: () => number = Date
       // A torn last line from a crash mid-write: what it said was never acted on.
       continue;
     }
-    if (line.t === "offer") offers.set(line.ref, { ref: line.ref, serviceId: line.serviceId, tool: line.tool, denom: line.denom, amount: line.amount, payTo: line.payTo, network: line.network, at: line.at });
+    if (line.t === "offer") offers.set(line.ref, { ref: line.ref, serviceId: line.serviceId, tool: line.tool, denom: line.denom, amount: line.amount, payTo: line.payTo, network: line.network, at: line.at, ...(line.agent === undefined ? {} : { agent: line.agent }) });
     else if (line.t === "paid") paid.set(line.ref, line.txHash);
     else if (line.t === "served") served.add(line.ref);
   }

@@ -40,7 +40,8 @@ Every served call waiting for its flush is also kept on disk under `GATEWAY_DATA
 ## When credit is full: 402 and prepay
 
 When the person's headroom cannot cover the call, the gateway answers `402` with the charge headers and a `PAYMENT-REQUIRED` offer: the network, the asset, the amount, tab-book as the payee, the service id and a single-use `ref`.
-The agent pays it with tab-book's `prepay{service_id, ref}` and repeats the call with `PAYMENT-SIGNATURE` carrying the transaction hash and the same `ref`.
+The agent pays it with tab-book's `prepay{service_id, ref}` and repeats the call with `PAYMENT-SIGNATURE` carrying the transaction hash and the same `ref`, and a fresh claim it signed.
+The hash and the `ref` are public once the payment is in a block, so the claim is what shows the call is still the agent's that was offered it; anyone else's request is refused.
 The gateway checks the `tab_prepaid` event on chain and that the `ref` was never used, then serves; the refs live in a durable ledger under `GATEWAY_DATA_DIR`.
 
 A cap or authorisation that has run out is a 403 (`CAP_EXCEEDED`, `AUTHORISATION_EXCEEDED`), not a 402, because no prepay changes it.

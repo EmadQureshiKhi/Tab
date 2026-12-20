@@ -222,20 +222,29 @@ test("a prepaid retry is verified on chain, served once without touching the tab
   const offer = value(readPaymentRequired(refused.headers)).accepts[0];
   const proof = await w.pay(offer);
 
-  const paid = await w.call("tab.demo.a", "quote.generate", proof);
+  // The proof is public once the payment is in a block: alone, or with someone else's signature, it buys nothing.
+  assert.equal(await codeOf(await w.call("tab.demo.a", "quote.generate", proof)), "PREPAY_CLAIM_REQUIRED");
+  const thief = { ...(await w.signed("tab.demo.a", "quote.generate", w.signerFor(w.stranger, { agent: w.agent }))), ...proof };
+  delete thief["Tab-Claim-Delegate"];
+  assert.equal(await codeOf(await w.call("tab.demo.a", "quote.generate", thief)), "CLAIM_SIGNATURE_INVALID");
+  const posing = { ...(await w.signed("tab.demo.a", "quote.generate", w.signerFor(w.stranger), w.stranger.address)), ...proof };
+  assert.equal(await codeOf(await w.call("tab.demo.a", "quote.generate", posing)), "PREPAY_NOT_YOURS");
+  assert.equal(w.calls.length, 0);
+
+  const paid = await w.call("tab.demo.a", "quote.generate", { ...(await w.signed()), ...proof });
   assert.equal(paid.status, 200);
   assert.ok(paid.headers.get(X402_HEADER.paymentResponse));
   assert.equal(w.gateway.queue.size(), 0, "a prepaid call lands on no tab");
   assert.equal(w.ledger.state(offer.extra.ref), "served");
 
-  const reused = await w.call("tab.demo.a", "quote.generate", proof);
+  const reused = await w.call("tab.demo.a", "quote.generate", { ...(await w.signed()), ...proof });
   assert.equal(reused.status, 409);
   assert.equal(await codeOf(reused), "PREPAY_REF_SPENT");
 
   // The ledger is durable: a gateway restarted on the same data directory refuses it too.
   await w.ledger.close();
   const restarted = await world({ chain: w.chain, dataDir: w.dataDir });
-  const afterRestart = await restarted.call("tab.demo.a", "quote.generate", proof);
+  const afterRestart = await restarted.call("tab.demo.a", "quote.generate", { ...(await restarted.signed()), ...proof });
   assert.equal(await codeOf(afterRestart), "PREPAY_REF_SPENT");
   assert.equal(w.calls.length + restarted.calls.length, 1);
 });
@@ -249,10 +258,10 @@ test("a paid ref survives a failed delivery and a restart, and is served on the 
   // The agent pays after the gateway restarted: the offer was written down.
   const restarted = await world({ chain: w.chain, dataDir: w.dataDir, deliver });
   const proof = await restarted.pay(offer);
-  assert.equal((await restarted.call("tab.demo.a", "quote.generate", proof)).status, 503);
+  assert.equal((await restarted.call("tab.demo.a", "quote.generate", { ...(await restarted.signed()), ...proof })).status, 503);
   assert.equal(restarted.ledger.state(offer.extra.ref), "paid");
   up = true;
-  assert.equal((await restarted.call("tab.demo.a", "quote.generate", proof)).status, 200);
+  assert.equal((await restarted.call("tab.demo.a", "quote.generate", { ...(await restarted.signed()), ...proof })).status, 200);
 });
 
 test("a proof for a ref the gateway never offered, or for another call, is refused", async () => {

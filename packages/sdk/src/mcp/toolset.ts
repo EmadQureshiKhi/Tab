@@ -560,9 +560,22 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     const signer = await claimSignerOf();
     if (!signer.ok) return { ok: false, error: errorOf(signer.error) };
     const prepayPayer = await prepayPayerOf();
+    const url = `${entry.endpoint.replace(/\/+$/, "")}/meter/${encodeURIComponent(input.value.tool)}`;
+    const signClaim = () =>
+      claimHeaders(signer.value, {
+        agent,
+        serviceId,
+        tool: input.value.tool,
+        units: 1,
+        ...(asset === undefined ? {} : { denom: asset.denom }),
+        method: "POST",
+        url,
+      });
     const client = createTab402Client({
       baseUrl: entry.endpoint,
       agent,
+      // A prepaid call proves who asks with a claim of its own: the first one is used up by the 402.
+      renewHeaders: signClaim,
       // The credit decision is the Service's, and this tool reports it rather than
       // arguing with it: a repeat would only meet the same refusal.
       maxRetries: 0,
@@ -573,19 +586,10 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
       ...(prepayPayer === undefined ? {} : { prepay: { payer: prepayPayer, network: settings.network.x402Network, ...(asset === undefined ? {} : { denom: asset.denom }) } }),
     });
 
-    const url = `${entry.endpoint.replace(/\/+$/, "")}/meter/${encodeURIComponent(input.value.tool)}`;
     const request: ServiceHeaderRequest = { method: "POST", url, tool: input.value.tool, agent, serviceId };
     const supplied = await serviceHeaders(entry, request);
     if (!supplied.ok) return { ok: false, error: errorOf(supplied.error) };
-    const claim = await claimHeaders(signer.value, {
-      agent,
-      serviceId,
-      tool: input.value.tool,
-      units: 1,
-      ...(asset === undefined ? {} : { denom: asset.denom }),
-      method: "POST",
-      url,
-    });
+    const claim = await signClaim();
     if (!claim.ok) return { ok: false, error: errorOf(claim.error) };
 
     const response = await client.fetch(url, {
