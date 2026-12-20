@@ -69,7 +69,7 @@ import { DirectSecp256k1HdWallet } from "@cosmjs/proto-signing";
 import { toBase64, toHex } from "@cosmjs/encoding";
 import { artifactOf, findBuiltFrom } from "../scripts/verify-onchain-code.mjs";
 import { KEYS_DIR, NETWORKS, RECORDS_DIR, REPO_DIR, mainCheckout, txLink } from "./lib/networks.mjs";
-import { minGasPrice, rest, sleep } from "./lib/chain.mjs";
+import { feeFor, minGasPrice, rest, sleep } from "./lib/chain.mjs";
 import { Record, Run, chainSeconds, contractInfo, eventsOf, signerFromFile, smart, untilChainTime, writeContractViews } from "./lib/kit.mjs";
 import { MAINNET, V2_RELEASE } from "./lib/params.mjs";
 import { lockRecord } from "./lib/record-lock.mjs";
@@ -1033,6 +1033,12 @@ function updateDeployment(change, { views = false } = {}) {
 }
 
 const when = (secs) => new Date(secs * 1000).toISOString();
+/**
+ * A generous allowance for what one apply_change adds around the migration it
+ * sends: on testnet a tab-book apply used about 280,000 gas, and the same
+ * migration simulated alone as the registry about 267,000.
+ */
+const APPLY_CHANGE_OVERHEAD_GAS = 150_000;
 
 /**
  * The checks of an upgrade batch's check step, added to `checks`. Returns
@@ -1074,7 +1080,14 @@ async function upgradeCheck(step, checks, expect) {
     }
     const sim = await simulateAs(network, u.contracts.map((c) => migrateMsg(registry, A[c.name], codeOf(c), c.msg)));
     ok("every migration, simulated together as the registry", sim.ok, sim.error);
-    if (sim.ok) entry.simulated_migrations_gas = sim.gas;
+    if (sim.ok) {
+      entry.simulated_migrations_gas = sim.gas;
+      // The apply batch's ceiling is part of its id: queue nothing it could not pay to apply.
+      const applyCeiling = BigInt(batches["upgrade-apply"].batch.fee_ceiling_umec);
+      const applyGas = sim.gas + APPLY_CHANGE_OVERHEAD_GAS * u.contracts.length;
+      const fee = BigInt(feeFor(network, run.price, applyGas).amount[0].amount);
+      ok(`upgrade-apply's fee ceiling (${applyCeiling} umec) covers the apply as simulated (about ${fee} umec)`, fee <= applyCeiling, { gas: applyGas, fee: fee.toString() });
+    }
     return undefined;
   }
 
