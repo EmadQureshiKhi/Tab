@@ -20,7 +20,7 @@ import { bondExit, changeWindow, checkWithdrawRequest, counterpartyBlocked, dura
 import { loadDirectory, type DirectoryEntry } from "../../../src/screens/service-directory";
 import { ServiceChangesPanel, type ServiceChangesProps } from "./service-changes";
 import { ServiceFinancing } from "./vault";
-import { disputeActive, foldResolved, type Query } from "../../../src/screens/owner";
+import { DISPUTE_LABEL, disputeActive, foldResolved, type Query } from "../../../src/screens/owner";
 import { assetUnitFor } from "../../custom-ui/format";
 import { TierBadge } from "../../custom-ui/tier-badge";
 import { Button } from "../../ui/button";
@@ -664,7 +664,7 @@ export function ServiceDetailView(props: {
           ))}
           <FactRow label="Settlement window">{windowWords(service.settlement_window_secs)}</FactRow>
           <FactRow label="Dispute window">{windowWords(service.dispute_window_secs)}</FactRow>
-          <FactRow label="Disputes lost">{stats === null ? "Not read" : `${stats.lost_disputes} lost, ${stats.upheld_disputes} upheld, ${stats.open_disputes} open`}</FactRow>
+          <FactRow label="Disputes">{stats === null ? "Not read" : `${stats.lost_disputes} refunded, ${stats.upheld_disputes} paid to the service, ${stats.open_disputes} open`}</FactRow>
         </dl>
       </Panel>
       <Panel title="Price list">
@@ -794,7 +794,7 @@ export function ServiceDetailView(props: {
                     ME ID {dispute.did}, delivery {dispute.seq}: <Amount base={dispute.amount} denom={dispute.denom} />
                     {disputeActive(dispute) ? " in escrow" : ""}
                   </span>
-                  <StateBadge tone={dispute.status === "open" ? "pending" : "muted"}>{dispute.status.charAt(0).toUpperCase() + dispute.status.slice(1)}</StateBadge>
+                  <StateBadge tone={dispute.status === "open" ? "pending" : "muted"}>{DISPUTE_LABEL[dispute.status]}</StateBadge>
                 </div>
                 {dispute.status === "open" ? (
                   <>

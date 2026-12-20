@@ -14,7 +14,7 @@ import { Amount, Panel, Stat, StatGrid } from "./kit";
 
 export function NetworkTotalsView({ networkName, totals }: { networkName: string; totals: NetworkTotals }) {
   const { refunded, released, open } = totals.disputes;
-  const endings = [refunded === 0 ? "" : `${refunded} refunded`, released === 0 ? "" : `${released} ruled for the service`, open === 0 ? "" : `${open} open`].filter((part) => part !== "");
+  const endings = [refunded === 0 ? "" : `${refunded} refunded`, released === 0 ? "" : `${released} paid to the service`, open === 0 ? "" : `${open} open`].filter((part) => part !== "");
   const paid = totals.rounds.paid;
   return (
     <Panel title={`Tab on ${networkName} so far`} aside={<a className="text-sm text-accent underline-offset-2 hover:underline" href="/records">Every transaction</a>}>

@@ -19,7 +19,7 @@ import { ConnectView } from "../components/app/screens/connect";
 import { IdentityView } from "../components/app/screens/identity";
 import { HomeView } from "../components/app/screens/home";
 import { AgentDetailView, AgentFormView, AgentsListView, refundedCharges, restoredCaps, type AgentDetail } from "../components/app/screens/agents";
-import { ChargesView } from "../components/app/screens/charges";
+import { ChargesView, resolvedWords } from "../components/app/screens/charges";
 import { SettleView } from "../components/app/screens/settle";
 import { ServiceDetailView, type ServiceDetail, ServicesView, RegisterServiceView, changeWords, checkServiceForm, serviceFormFromPaste, windowWords } from "../components/app/screens/services";
 import { directoryUrl, parseDirectory } from "../src/screens/service-directory";
@@ -255,6 +255,20 @@ test("charges: plain words, the dispute button while its window is open, dispute
   assert.match(open, /Say what went wrong first/);
 });
 
+test("charges: a deadline refund names whoever stayed silent, the service or curation", () => {
+  const base: Book.DisputeInfo = { did: "7", service_id: "tab.demo.a", denom: "umec", seq: 3, amount: "300000", reason_hash: "", status: "refunded", opened_at: NOW, deadline: NOW + 10, financed: false, credit: "0", resolved_by: "deadline", resolved_at: NOW + 11 };
+  assert.equal(resolvedWords(base), "at the deadline: the service did not answer in time");
+  assert.equal(resolvedWords({ ...base, contest_hash: null }), "at the deadline: the service did not answer in time");
+  assert.equal(resolvedWords({ ...base, contest_hash: "ab".repeat(32) }), "at the deadline: curation did not rule in time");
+  assert.equal(resolvedWords({ ...base, status: "upheld", contest_hash: "ab".repeat(32) }), "at the deadline: it was not escalated in time");
+  assert.equal(resolvedWords({ ...base, resolved_by: "curation" }), "by curation");
+  const props = { networkName: "T", nowSeconds: NOW, disputing: undefined, reason: "", onStartDispute: noop, onReason: noop, onDispute: noop, onEscalate: noop, onRetry: noop };
+  const out = html(<ChargesView {...props} data={{ state: "ready", value: { tabs: [], disputes: [{ ...base, contest_hash: "ab".repeat(32) }, { ...base, seq: 2, status: "upheld", contest_hash: "cd".repeat(32) }], labels: {} } }} />);
+  assert.match(out, /Refunded to you, at the deadline: curation did not rule in time/);
+  assert.match(out, /Paid to the service, at the deadline: it was not escalated in time/);
+  assert.doesNotMatch(out, /Upheld|Released to the service/);
+});
+
 test("settle: what is paid, the fee, where the money goes, and nothing due", () => {
   const plan = {
     did: "7",
@@ -339,7 +353,7 @@ test("services: browse, not deployed, register errors, and a service with a queu
   assert.match(later, /agents cannot authorise it or prepay it/);
   assert.match(later, /Remove from my counterparties/);
   assert.match(later, /A dispute with this service is still open/);
-  assert.match(page, /2 lost, 0 upheld, 1 open/);
+  assert.match(page, /2 refunded, 0 paid to the service, 1 open/);
   assert.match(page, /Accept and refund/);
   assert.match(page, /Free.*5 .*MEC/s);
   assert.equal(windowWords(86400), "1 day");
@@ -722,5 +736,5 @@ test("a network's totals are added up from public lists, page by page, and carry
   const page = html(<NetworkTotalsView networkName="ME Network Mainnet" totals={totals!} />).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   assert.match(page, /Tab on ME Network Mainnet so far/);
   assert.match(page, /0\.025 MEC/);
-  assert.match(page, /1 refunded, 1 ruled for the service, 1 open/);
+  assert.match(page, /1 refunded, 1 paid to the service, 1 open/);
 });

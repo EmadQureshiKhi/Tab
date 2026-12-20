@@ -11,7 +11,7 @@ import type { TabBookContractTypes as Book } from "@tabai/chain";
 import { sha256Hex } from "@tabai/explain";
 import { ok, type Result } from "@tabai/shared";
 
-import { deliveryStanding, deliveryWords, disputeActive, disputeEligibility, disputeEscrow, foldResolved, foldSettled, listAgents, listTabs, loadDeliveries, settleHref, tabOwes, type DeliveryStanding, type Query } from "../../../src/screens/owner";
+import { DISPUTE_LABEL, deliveryStanding, deliveryWords, disputeActive, disputeEligibility, disputeEscrow, foldResolved, foldSettled, listAgents, listTabs, loadDeliveries, settleHref, tabOwes, type DeliveryStanding, type Query } from "../../../src/screens/owner";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { useApp, type Loadable } from "../app-state";
@@ -38,7 +38,7 @@ const STANDING: Record<DeliveryStanding, { text: string; tone: Tone }> = {
   contested: { text: "Contested", tone: "notice" },
   escalated: { text: "Escalated", tone: "notice" },
   refunded: { text: "Refunded", tone: "muted" },
-  upheld: { text: "Upheld", tone: "muted" },
+  upheld: { text: "Paid to the service", tone: "muted" },
 };
 
 const DISPUTE_WORDS: Record<Book.DisputeStatus, string> = {
@@ -46,16 +46,21 @@ const DISPUTE_WORDS: Record<Book.DisputeStatus, string> = {
   contested: "The service contested it; you may escalate",
   escalated: "Escalated; curation rules",
   refunded: "Refunded to you",
-  upheld: "Released to the service",
+  upheld: "Paid to the service",
 };
 
-const DISPUTE_LABEL: Record<Book.DisputeStatus, string> = { open: "Open", contested: "Contested", escalated: "Escalated", refunded: "Refunded", upheld: "Upheld" };
-
-/** Who resolved a dispute. At the deadline, silence counts against whoever had to act next: the service on an open dispute, the owner on a contested one. */
-function resolvedWords(dispute: Book.DisputeInfo): string {
+/**
+ * Who resolved a dispute. At the deadline, silence counts against whoever had
+ * to act next: the service on an open dispute and curation on an escalated one
+ * (both refund the owner), the owner on a contested one (paid to the service).
+ * Only a contested dispute can be escalated, so a deadline refund that carries
+ * a `contest_hash` was curation's silence, and one without was the service's.
+ */
+export function resolvedWords(dispute: Book.DisputeInfo): string {
   if (dispute.resolved_by === "service") return "by the service";
   if (dispute.resolved_by === "curation") return "by curation";
-  return dispute.status === "refunded" ? "at the deadline: the service did not answer in time" : "at the deadline: it was not escalated in time";
+  if (dispute.status !== "refunded") return "at the deadline: it was not escalated in time";
+  return dispute.contest_hash === null || dispute.contest_hash === undefined ? "at the deadline: the service did not answer in time" : "at the deadline: curation did not rule in time";
 }
 
 

@@ -212,6 +212,9 @@ export async function loadDeliveries(query: Query, book: string, did: string, se
 /** Whether the disputed amount is still held in escrow. */
 export const disputeActive = (dispute: Book.DisputeInfo): boolean => dispute.status === "open" || dispute.status === "contested" || dispute.status === "escalated";
 
+/** One name per dispute status, the same on the owner's and the service's screens: a dispute ends refunded or paid to the service. */
+export const DISPUTE_LABEL: Record<Book.DisputeStatus, string> = { open: "Open", contested: "Contested", escalated: "Escalated", refunded: "Refunded", upheld: "Paid to the service" };
+
 /** How many finished charges (or disputes) a list shows before the rest fold away. */
 export const RECENT_FINISHED = 3;
 
