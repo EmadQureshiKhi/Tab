@@ -13,7 +13,12 @@
 //! - each counterparty adds at most its own free Bond: the limit is at most
 //!   the baseline plus the Bonds it relies on, each no more than its Bond;
 //! - raising a Bond never lowers the limit, and while every Bond the limit
-//!   relies on stays, it never falls below the bond cap of what is left.
+//!   relies on stays, it never falls below the bond cap of what is left;
+//! - settlements with services the person owns, or whose owner is unknown,
+//!   never change the limit.
+//!
+//! Services are owned as [`owner`] says: several services share an owner,
+//! one belongs to the person and one has no known owner.
 
 use cosmwasm_std::{Uint128, Uint256};
 use proptest::prelude::*;
@@ -24,6 +29,19 @@ use tab_limit::{
 
 const EVALUATED_AT: u64 = 1_800_000_000;
 const DENOMS: [&str; 2] = ["umec", "uusdt"];
+/// The person whose limit is computed.
+const PERSON: &str = "person";
+
+/// The owner of service `svc-<service>`: three owners share most services,
+/// every eighth from the seventh belongs to the person, every eighth from the
+/// eighth has no known owner.
+fn owner(service: usize) -> Option<String> {
+    match service % 8 {
+        6 => Some(PERSON.to_string()),
+        7 => None,
+        s => Some(format!("owner-{}", s % 3)),
+    }
+}
 
 fn amount() -> impl Strategy<Value = u128> {
     prop_oneof![
@@ -71,6 +89,7 @@ fn record(ramp: u64) -> impl Strategy<Value = SettlementRecord> {
                 };
                 SettlementRecord {
                     service_id: format!("svc-{service}"),
+                    owner_did: owner(service),
                     denom: DENOMS[denom].to_string(),
                     amount: Uint128::new(amount),
                     settled_at,
@@ -111,6 +130,7 @@ fn params(ramp: u64) -> impl Strategy<Value = LimitParams> {
     )
         .prop_map(move |(baseline, ceiling, growth, min)| LimitParams {
             denom: DENOMS[0].to_string(),
+            person_did: PERSON.to_string(),
             terms: CreditTerms {
                 baseline: Uint128::new(baseline),
                 ceiling: Uint128::new(ceiling),
@@ -154,6 +174,8 @@ fn wide_case() -> impl Strategy<Value = (Vec<SettlementRecord>, Vec<BondEntry>, 
             let settled_at = EVALUATED_AT - age;
             SettlementRecord {
                 service_id: format!("svc-{service}"),
+                // Each its own owner, so 33 services can contribute.
+                owner_did: Some(format!("owner-{service}")),
                 denom: DENOMS[0].to_string(),
                 amount: Uint128::new(amount),
                 settled_at,
@@ -208,7 +230,10 @@ fn exact_limit(history: &[SettlementRecord], bonds: &[BondEntry], p: &LimitParam
     let d = u256(30 * 10_000 * 10_000);
     let growth = u256(u128::from(p.growth_factor_bps));
 
-    let mut ids: Vec<String> = vec![];
+    // Counterparties are owners; each service counts under the owner its
+    // first counting record names, and backs that owner with its free Bond.
+    let mut services: Vec<(String, usize)> = vec![];
+    let mut owners: Vec<String> = vec![];
     let mut contributions: Vec<Uint256> = vec![];
     // Weighted volume before the growth factor, times 300000 (30 * 10000).
     let mut buckets: Vec<Uint256> = vec![];
@@ -220,6 +245,10 @@ fn exact_limit(history: &[SettlementRecord], bonds: &[BondEntry], p: &LimitParam
             && r.first_delivery_at != 0
             && r.first_delivery_at < r.settled_at
             && !r.amount.is_zero();
+        let owner = match &r.owner_did {
+            Some(o) if !o.is_empty() && *o != p.person_did => o.clone(),
+            _ => continue,
+        };
         if !passes {
             continue;
         }
@@ -231,25 +260,37 @@ fn exact_limit(history: &[SettlementRecord], bonds: &[BondEntry], p: &LimitParam
         let weight_x30 = u256(75_000 + 7_500 * u128::from(steps));
         let volume = Uint256::from(r.amount) * weight_x30;
         let scaled = volume * growth;
-        match ids.iter().position(|id| *id == r.service_id) {
-            Some(i) => {
-                contributions[i] += scaled;
-                buckets[i] += volume;
-            }
+        let i = match services.iter().find(|(id, _)| *id == r.service_id) {
+            Some((_, i)) => *i,
             None => {
-                ids.push(r.service_id.clone());
-                contributions.push(scaled);
-                buckets.push(volume);
+                let i = match owners.iter().position(|o| *o == owner) {
+                    Some(i) => i,
+                    None => {
+                        owners.push(owner);
+                        contributions.push(Uint256::zero());
+                        buckets.push(Uint256::zero());
+                        owners.len() - 1
+                    }
+                };
+                services.push((r.service_id.clone(), i));
+                i
             }
-        }
+        };
+        contributions[i] += scaled;
+        buckets[i] += volume;
     }
 
-    // Each counterparty's growth is capped at its own free Bond.
-    for (id, contribution) in ids.iter().zip(contributions.iter_mut()) {
-        let own = bonds
+    // Each counterparty's growth is capped at its services' free Bonds together.
+    for (i, contribution) in contributions.iter_mut().enumerate() {
+        let own = services
             .iter()
-            .find(|b| b.denom == p.denom && b.service_id == *id)
-            .map_or(Uint256::zero(), |b| Uint256::from(b.amount));
+            .filter(|(_, o)| *o == i)
+            .fold(Uint256::zero(), |acc, (id, _)| {
+                acc + bonds
+                    .iter()
+                    .find(|b| b.denom == p.denom && b.service_id == *id)
+                    .map_or(Uint256::zero(), |b| Uint256::from(b.amount))
+            });
         *contribution = (*contribution).min(own * d);
     }
 
@@ -431,6 +472,23 @@ proptest! {
             Uint256::from(after) >= Uint256::from(detail.limit).min(cap),
             "{} then {} under cap {}", detail.limit, after, cap
         );
+    }
+
+    #[test]
+    fn own_and_unknown_owners_never_change_the_limit((history, bonds, p, extra) in case()) {
+        let limit = credit_limit(&history, &bonds, &p).unwrap();
+        let outside: Vec<SettlementRecord> = history
+            .iter()
+            .filter(|r| r.owner_did.as_deref().is_some_and(|o| o != PERSON))
+            .cloned()
+            .collect();
+        prop_assert_eq!(credit_limit(&outside, &bonds, &p).unwrap(), limit);
+        // The extra record, made the person's own or ownerless, changes nothing.
+        for owner_did in [Some(PERSON.to_string()), None, Some(String::new())] {
+            let mut longer = history.clone();
+            longer.push(SettlementRecord { owner_did, ..extra.clone() });
+            prop_assert_eq!(credit_limit(&longer, &bonds, &p).unwrap(), limit);
+        }
     }
 
     #[test]

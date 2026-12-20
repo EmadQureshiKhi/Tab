@@ -2,7 +2,16 @@
 //!
 //! `golden/vectors.json` is tracked. This test rebuilds it from the case list
 //! below and fails if the file differs, so the Rust code and the vectors cannot
-//! drift apart. To regenerate after an intended change:
+//! drift apart. Its records name each service's owner and its parameters the
+//! person, because credit counts owners (tab-book 0.6.0 on).
+//!
+//! `golden/vectors-by-service.json` is the file as tab-book before 0.6.0
+//! computed it, counting services. It is frozen: nothing regenerates it, and
+//! implementations that still read an older book check that rule against it.
+//! The test below holds this crate to it with every service given its own
+//! owner, the one case where the two rules agree.
+//!
+//! To regenerate `vectors.json` after an intended change:
 //!
 //! ```text
 //! TAB_LIMIT_WRITE_GOLDEN=1 cargo +1.81.0 test -p tab-limit --test golden
@@ -28,6 +37,13 @@ const DENOM: &str = "umec";
 const OTHER: &str = "uusdt";
 const BASELINE: u128 = 5_000_000;
 const HIGH: u128 = 1_000_000_000_000_000;
+/// The person whose limit every case computes.
+const PERSON: &str = "2612000000001";
+
+/// Every service has its own owner unless a case says otherwise.
+fn owner_of(service: &str) -> String {
+    format!("owner of {service}")
+}
 
 /// One change to a record, named for the filter it should trip.
 type Change = fn(&mut SettlementRecord);
@@ -42,6 +58,7 @@ struct Case {
 fn params(baseline: u128, ceiling: u128) -> LimitParams {
     LimitParams {
         denom: DENOM.into(),
+        person_did: PERSON.into(),
         terms: CreditTerms {
             baseline: Uint128::new(baseline),
             ceiling: Uint128::new(ceiling),
@@ -57,6 +74,7 @@ fn rec_at(service: &str, amount: u128, seconds_ago: u64) -> SettlementRecord {
     let settled_at = T - seconds_ago;
     SettlementRecord {
         service_id: service.into(),
+        owner_did: Some(owner_of(service)),
         denom: DENOM.into(),
         amount: Uint128::new(amount),
         settled_at,
@@ -69,6 +87,14 @@ fn rec_at(service: &str, amount: u128, seconds_ago: u64) -> SettlementRecord {
 
 fn rec(service: &str, amount: u128, days: u64) -> SettlementRecord {
     rec_at(service, amount, days * DAY)
+}
+
+/// `rec`, for a service owned by `owner` (`None`: unknown).
+fn owned(service: &str, owner: Option<&str>, amount: u128, days: u64) -> SettlementRecord {
+    SettlementRecord {
+        owner_did: owner.map(String::from),
+        ..rec(service, amount, days)
+    }
 }
 
 fn bond(service: &str, amount: u128) -> BondEntry {
@@ -148,6 +174,16 @@ fn generated(rng: &mut Rng, index: usize) -> Case {
     let ramp_secs = [DEFAULT_RAMP_SECS, 1_800, 30, 600][rng.below(4) as usize];
     let step = ramp_secs / RAMP_STEPS;
     let services = 1 + rng.below(8);
+    // Each service's owner: mostly its own, sometimes one shared with other
+    // services, the person, or unknown.
+    let owners: Vec<Option<String>> = (0..services)
+        .map(|i| match rng.below(10) {
+            0 => Some(PERSON.to_string()),
+            1 => None,
+            2..=3 => Some(format!("shared {}", rng.below(2))),
+            _ => Some(format!("owner of s{i}")),
+        })
+        .collect();
     let history = (0..rng.below(32))
         .map(|_| {
             let age = rng.below(40 * step + 1);
@@ -158,8 +194,10 @@ fn generated(rng: &mut Rng, index: usize) -> Case {
                 2 => settled_at + 1,
                 _ => settled_at - 1 - rng.below(DAY),
             };
+            let service = rng.below(services);
             SettlementRecord {
-                service_id: format!("s{}", rng.below(services)),
+                service_id: format!("s{service}"),
+                owner_did: owners[service as usize].clone(),
                 denom: if rng.chance(10) {
                     OTHER.into()
                 } else {
@@ -200,6 +238,7 @@ fn generated(rng: &mut Rng, index: usize) -> Case {
         name: format!("generated {index:02}"),
         params: LimitParams {
             denom: DENOM.into(),
+            person_did: PERSON.into(),
             terms: CreditTerms {
                 baseline: Uint128::new(baseline),
                 ceiling: Uint128::new(ceiling),
@@ -561,6 +600,83 @@ fn cases() -> Vec<Case> {
         &p,
     ));
 
+    // Counterparties are owners, never the person, never unknown.
+    let one_owner: Vec<SettlementRecord> = (1..=4)
+        .map(|i| owned(&format!("s{i}"), Some("ring owner"), 100_000_000, 30))
+        .collect();
+    out.push(case(
+        "four services of one owner: baseline only",
+        one_owner,
+        deep_bonds(),
+        &p,
+    ));
+    let three = vec![
+        owned("s1", Some("owner a"), 100_000_000, 30),
+        owned("s2", Some("owner a"), 100_000_000, 30),
+        owned("s3", Some("owner b"), 100_000_000, 30),
+        owned("s4", Some("owner c"), 100_000_000, 30),
+    ];
+    out.push(case(
+        "four services of three owners grow",
+        three.clone(),
+        deep_bonds(),
+        &p,
+    ));
+    let mut tight = deep_bonds();
+    tight[0].amount = Uint128::new(1_000_000);
+    tight[1].amount = Uint128::new(2_000_000);
+    out.push(case(
+        "an owner's Bonds together cap its growth",
+        three.clone(),
+        tight,
+        &p,
+    ));
+    let mut own = three.clone();
+    own[2].owner_did = Some(PERSON.into());
+    out.push(case(
+        "a service the person owns never counts",
+        own,
+        deep_bonds(),
+        &p,
+    ));
+    let mut unknown = three.clone();
+    unknown[3].owner_did = None;
+    out.push(case(
+        "a service whose owner is unknown never counts",
+        unknown,
+        deep_bonds(),
+        &p,
+    ));
+    let mut empty = three.clone();
+    empty[3].owner_did = Some(String::new());
+    out.push(case("an empty owner never counts", empty, deep_bonds(), &p));
+    let mut moved = three;
+    moved.push(owned("s3", Some("owner a"), 100_000_000, 30));
+    out.push(case(
+        "a service counts under the owner its first record names",
+        moved,
+        deep_bonds(),
+        &p,
+    ));
+    let mut own_many: Vec<SettlementRecord> = (1..=33)
+        .map(|i| owned(&format!("own{i}"), Some(PERSON), 1_000_000, 30))
+        .collect();
+    own_many.extend(balanced([40_000_000; 4]));
+    out.push(case(
+        "33 of the person's own services take no service slot",
+        own_many,
+        deep_bonds(),
+        &p,
+    ));
+    out.push(case(
+        "33 services of one owner refused",
+        (1..=33)
+            .map(|i| owned(&format!("s{i}"), Some("one owner"), 1_000_000, 30))
+            .collect(),
+        deep_bonds_for(33),
+        &p,
+    ));
+
     let mut rng = Rng(0x7ab0_11e7_0000_0001);
     for i in 0..40 {
         out.push(generated(&mut rng, i));
@@ -571,6 +687,7 @@ fn cases() -> Vec<Case> {
 fn record_json(r: &SettlementRecord) -> Value {
     json!({
         "service_id": r.service_id,
+        "owner_did": r.owner_did,
         "denom": r.denom,
         "amount": r.amount.to_string(),
         "settled_at": r.settled_at.to_string(),
@@ -588,6 +705,7 @@ fn bond_json(b: &BondEntry) -> Value {
 fn params_json(p: &LimitParams) -> Value {
     json!({
         "denom": p.denom,
+        "person_did": p.person_did,
         "baseline": p.terms.baseline.to_string(),
         "ceiling": p.terms.ceiling.to_string(),
         "growth_factor_bps": p.growth_factor_bps.to_string(),
@@ -644,7 +762,7 @@ fn render() -> String {
 
     let mut out = String::new();
     out.push_str("{\n");
-    out.push_str("  \"schema\": \"tab-limit golden vectors v1\",\n");
+    out.push_str("  \"schema\": \"tab-limit golden vectors v2\",\n");
     out.push_str("  \"generated_by\": \"TAB_LIMIT_WRITE_GOLDEN=1 cargo +1.81.0 test -p tab-limit --test golden\",\n");
     out.push_str("  \"integers\": \"every integer is a decimal string\",\n");
     out.push_str(&format!("  \"constants\": {},\n", line(&constants)));
@@ -755,4 +873,69 @@ fn vectors_cover_every_outcome() {
         generated_growth >= 10,
         "only {generated_growth} generated cases grow"
     );
+}
+
+/// The frozen by-service file, read back through this crate with every
+/// service given its own owner: the owner rule then counts exactly what the
+/// service rule counted, so every answer must match.
+#[test]
+fn one_owner_per_service_gives_the_frozen_by_service_answers() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("golden")
+        .join("vectors-by-service.json");
+    let frozen: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(frozen["schema"], "tab-limit golden vectors v1");
+    let text = |v: &Value| v.as_str().unwrap().to_string();
+    let int = |v: &Value| v.as_str().unwrap().parse::<u128>().unwrap();
+    let vectors = frozen["vectors"].as_array().unwrap();
+    assert!(vectors.len() >= 100);
+    for v in vectors {
+        let p = &v["params"];
+        let params = LimitParams {
+            denom: text(&p["denom"]),
+            person_did: PERSON.into(),
+            terms: CreditTerms {
+                baseline: Uint128::new(int(&p["baseline"])),
+                ceiling: Uint128::new(int(&p["ceiling"])),
+            },
+            growth_factor_bps: int(&p["growth_factor_bps"]) as u32,
+            ramp_secs: int(&p["ramp_secs"]) as u64,
+            evaluated_at: int(&p["evaluated_at"]) as u64,
+            min_counterparty_contribution: Uint128::new(int(&p["min_counterparty_contribution"])),
+        };
+        let history: Vec<SettlementRecord> = v["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| SettlementRecord {
+                service_id: text(&r["service_id"]),
+                owner_did: Some(owner_of(&text(&r["service_id"]))),
+                denom: text(&r["denom"]),
+                amount: Uint128::new(int(&r["amount"])),
+                settled_at: int(&r["settled_at"]) as u64,
+                first_delivery_at: int(&r["first_delivery_at"]) as u64,
+                curated: r["curated"].as_bool().unwrap(),
+                bonded: r["bonded"].as_bool().unwrap(),
+                on_time: r["on_time"].as_bool().unwrap(),
+            })
+            .collect();
+        let bonds: Vec<BondEntry> = v["bonds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| BondEntry {
+                service_id: text(&b["service_id"]),
+                denom: text(&b["denom"]),
+                amount: Uint128::new(int(&b["amount"])),
+            })
+            .collect();
+        let got = match credit_limit(&history, &bonds, &params) {
+            Ok(limit) => json!({
+                "limit": limit.to_string(),
+                "bond_cap": bond_cap(&bonds, &params.denom).unwrap().to_string(),
+            }),
+            Err(e) => json!({"error": e.code()}),
+        };
+        assert_eq!(got, v["expected"], "{}", v["name"]);
+    }
 }

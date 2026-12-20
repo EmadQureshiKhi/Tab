@@ -336,7 +336,7 @@ fn book_from_0_4_0_and_bond_from_0_2_0_migrate_with_their_layouts() {
     let next_bond = world.chain.app.store_code(bond_contract());
     world.migrate_through_registry(&book, next_book);
     world.migrate_through_registry(&bond, next_bond);
-    for (contract, version) in [(&book, "0.5.0"), (&bond, "0.3.0")] {
+    for (contract, version) in [(&book, "0.6.0"), (&bond, "0.3.0")] {
         let info = cw2::query_contract_info(&world.chain.app.wrap(), contract.to_string()).unwrap();
         assert_eq!(info.version, version);
     }

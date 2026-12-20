@@ -79,6 +79,12 @@ pub const AGENT_SEED: &str = "tab-on-me golden claim key v1";
 pub const DELEGATE_SEED: &str = "tab-on-me golden delegate key v1";
 /// DIDs of the people in `tab_testing::MeChain`.
 pub const DID_TWO: &str = "2612120000001";
+
+/// The ME ID of the owner `put_service` gives a service: each service its
+/// own, so every service is a distinct counterparty unless a test says otherwise.
+pub fn service_owner_did(service_id: &str) -> String {
+    format!("owner of {service_id}")
+}
 pub const DID_TWO_B: &str = "2612120000002";
 pub const DID_ONE: &str = "2612120000003";
 
@@ -375,7 +381,7 @@ impl Book {
         let service = ServiceInfo {
             service_id: service_id.to_string(),
             owner: owner.clone(),
-            owner_did: "2612129999999".to_string(),
+            owner_did: service_owner_did(service_id),
             operator: operator.clone(),
             collections: vec![CollectionInfo {
                 denom: UMEC.to_string(),
@@ -388,6 +394,26 @@ impl Book {
             registered_at: self.now(),
         };
         self.control_registry(RegistryControl::Put { service });
+    }
+
+    /// Gives a service added by `add_service` another owner ME ID in the registry.
+    pub fn set_service_owner_did(&mut self, service_id: &str, tier: ServiceTier, owner_did: &str) {
+        let service = ServiceInfo {
+            service_id: service_id.to_string(),
+            owner: self.chain.account(&format!("owner {service_id}")),
+            owner_did: owner_did.to_string(),
+            operator: self.chain.account(&format!("operator {service_id}")),
+            collections: vec![CollectionInfo {
+                denom: UMEC.to_string(),
+                address: self.chain.account(&format!("collection {service_id}")),
+            }],
+            settlement_window_secs: SETTLEMENT_WINDOW,
+            dispute_window_secs: DISPUTE_WINDOW,
+            tier,
+            paused: false,
+            registered_at: self.now(),
+        };
+        self.put_service_info(service);
     }
 
     pub fn put_service_info(&mut self, service: ServiceInfo) {

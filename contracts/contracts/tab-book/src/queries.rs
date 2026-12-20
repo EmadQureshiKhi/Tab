@@ -409,8 +409,17 @@ fn credit_limit(
     let tier = live_tier(deps, &did)?;
     let now = env.block.time.seconds();
     let free = counterparty_bonds(deps, &config, &did, &denom)?;
-    let computed = credit::compute(deps.storage, &config, &did, &denom, tier, &free, now)?
-        .map_or(Uint128::zero(), |detail| detail.limit);
+    let computed = credit::compute(
+        deps.storage,
+        &deps.querier,
+        &config,
+        &did,
+        &denom,
+        tier,
+        &free,
+        now,
+    )?
+    .map_or(Uint128::zero(), |detail| detail.limit);
     let delinquent = OWNERS.load(deps.storage, &did)?.delinquent_tabs > 0;
     let effective = if delinquent {
         Uint128::zero()
@@ -450,6 +459,7 @@ fn headroom(
             Some(cache) if credit::cache_holds(&cache, tier, &free) => cache.value,
             _ => credit::compute(
                 deps.storage,
+                &deps.querier,
                 &config,
                 &did,
                 &denom,

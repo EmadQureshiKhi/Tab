@@ -774,6 +774,37 @@ impl World {
     /// deposits `bond` umec as its Bond when above zero.
     pub fn register_service(&mut self, service_id: &str, tool: &str, price: u128, bond: u128) {
         let owner = self.service_owner.clone();
+        self.register_service_as(&owner, service_id, tool, price, bond);
+    }
+
+    /// [`World::register_service`], owned by the service owner with ME ID
+    /// `owner_did` (level 2, funded for Bonds), a person of their own: each
+    /// distinct `owner_did` is a distinct counterparty for credit.
+    pub fn register_service_owned_by(
+        &mut self,
+        owner_did: &str,
+        service_id: &str,
+        tool: &str,
+        price: u128,
+        bond: u128,
+    ) {
+        let owner = self.account(&format!("service owner {owner_did}"));
+        self.chain
+            .dids
+            .found(&owner, DidRecord::active(owner_did, 2, HOME_REGION));
+        self.chain.fund(&owner, bond + MEC, UMEC);
+        self.register_service_as(&owner, service_id, tool, price, bond);
+    }
+
+    fn register_service_as(
+        &mut self,
+        owner: &Addr,
+        service_id: &str,
+        tool: &str,
+        price: u128,
+        bond: u128,
+    ) {
+        let owner = owner.clone();
         let operator = self.account(&format!("operator {service_id}"));
         let collection = self.account(&format!("collection {service_id}"));
         let res = self
@@ -1427,6 +1458,7 @@ impl World {
         let bonds = self.free_bonds(&self.counterparties(did));
         let params = LimitParams {
             denom: UMEC.to_string(),
+            person_did: did.to_string(),
             terms: CreditTerms {
                 baseline: Uint128::new(BASELINE),
                 ceiling: Uint128::new(CEILING),

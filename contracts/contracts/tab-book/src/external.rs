@@ -23,6 +23,9 @@ use tab_types::MeMsg;
 #[derive(Clone, Debug, Deserialize)]
 pub struct Service {
     pub owner: Addr,
+    /// The owner's ME ID; absent or empty reads as unknown.
+    #[serde(default)]
+    pub owner_did: String,
     pub operator: Addr,
     pub settlement_window_secs: u64,
     pub dispute_window_secs: u64,
@@ -33,6 +36,11 @@ pub struct Service {
 impl Service {
     pub fn curated(&self) -> bool {
         self.tier == "curated"
+    }
+
+    /// The owner's ME ID, `None` when the registry gives none.
+    pub fn owner(&self) -> Option<String> {
+        Some(self.owner_did.clone()).filter(|d| !d.is_empty())
     }
 }
 

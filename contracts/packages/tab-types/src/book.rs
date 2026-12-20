@@ -792,6 +792,10 @@ pub struct LimitCache {
     /// before 0.5.0, which is always recomputed.
     #[serde(default)]
     pub bonds_used: Option<Vec<(String, Uint128)>>,
+    /// Computed counting service owners (0.6.0 on). `false` in a cache
+    /// written before, which counted services and is always recomputed.
+    #[serde(default)]
+    pub by_owner: bool,
 }
 
 #[cw_serde]

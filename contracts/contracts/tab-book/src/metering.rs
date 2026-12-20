@@ -478,7 +478,16 @@ fn delivery_limit(
             _ => {
                 let cache = credit::cache_of(
                     tier,
-                    credit::compute(deps.storage, &m.config, did, denom, tier, &free, m.now)?,
+                    credit::compute(
+                        deps.storage,
+                        &deps.querier,
+                        &m.config,
+                        did,
+                        denom,
+                        tier,
+                        &free,
+                        m.now,
+                    )?,
                     m.now,
                 );
                 let value = cache.value;

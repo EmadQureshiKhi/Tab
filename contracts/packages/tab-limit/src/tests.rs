@@ -12,9 +12,18 @@ const GROWTH_BPS: u32 = 5_000;
 /// A ceiling far above every answer here, so it never binds unless a case says so.
 const HIGH_CEILING: u128 = 1_000_000_000_000_000;
 
+/// The person whose limit every case computes.
+const PERSON: &str = "2612000000001";
+
+/// Every service here has its own owner unless a case says otherwise.
+fn owner_of(service: &str) -> String {
+    format!("owner of {service}")
+}
+
 fn params(baseline: u128) -> LimitParams {
     LimitParams {
         denom: DENOM.into(),
+        person_did: PERSON.into(),
         terms: CreditTerms {
             baseline: Uint128::new(baseline),
             ceiling: Uint128::new(HIGH_CEILING),
@@ -35,6 +44,7 @@ fn record_at(service: &str, amount: u128, seconds_ago: u64) -> SettlementRecord 
     let settled_at = EVALUATED_AT - seconds_ago;
     SettlementRecord {
         service_id: service.into(),
+        owner_did: Some(owner_of(service)),
         denom: DENOM.into(),
         amount: Uint128::new(amount),
         settled_at,
@@ -91,6 +101,155 @@ fn balanced(a: [u128; 4]) -> Vec<SettlementRecord> {
 
 fn u256(v: u128) -> Uint256 {
     Uint256::from(v)
+}
+
+/// `record`, for a service owned by `owner`.
+fn owned(service: &str, owner: &str, amount: u128, age_days: u64) -> SettlementRecord {
+    SettlementRecord {
+        owner_did: Some(owner.into()),
+        ..record(service, amount, age_days)
+    }
+}
+
+// ------------------------------------------------------------------ owners
+
+/// Four curated, bonded services under one owner, with plenty of aged
+/// history and deep Bonds: one counterparty, so no growth at all.
+#[test]
+fn four_services_of_one_owner_grow_nothing() {
+    let history: Vec<SettlementRecord> = (1..=4)
+        .map(|i| owned(&format!("s{i}"), "ring owner", 100_000_000, 30))
+        .collect();
+    let detail = credit_limit_detail(&history, &deep_bonds(), &params(BASELINE)).unwrap();
+    assert_eq!(detail.limit.u128(), BASELINE);
+    assert!(detail.bonds_used.is_empty());
+}
+
+/// The same four services under three real owners grow the limit.
+#[test]
+fn three_owners_grow_the_limit() {
+    let history = vec![
+        owned("s1", "owner a", 100_000_000, 30),
+        owned("s2", "owner a", 100_000_000, 30),
+        owned("s3", "owner b", 100_000_000, 30),
+        owned("s4", "owner c", 100_000_000, 30),
+    ];
+    let l = limit(&history, &deep_bonds(), &params(BASELINE));
+    // Contributions 100M (a, two services), 50M (b), 50M (c): all three sit
+    // at the cap, so L = 4 * baseline.
+    assert_eq!(l, 4 * BASELINE);
+    // Two owners are still too few, however many services they run.
+    let two = vec![
+        owned("s1", "owner a", 100_000_000, 30),
+        owned("s2", "owner a", 100_000_000, 30),
+        owned("s3", "owner b", 100_000_000, 30),
+        owned("s4", "owner b", 100_000_000, 30),
+    ];
+    assert_eq!(limit(&two, &deep_bonds(), &params(BASELINE)), BASELINE);
+}
+
+/// Settlements with services the person owns never count, and never take a
+/// service slot.
+#[test]
+fn the_persons_own_services_never_count() {
+    let mut history: Vec<SettlementRecord> = (1..=3)
+        .map(|i| owned(&format!("s{i}"), PERSON, 100_000_000, 30))
+        .collect();
+    history.push(owned("s4", "owner a", 100_000_000, 30));
+    history.push(owned("s5", "owner b", 100_000_000, 30));
+    assert_eq!(limit(&history, &deep_bonds(), &params(BASELINE)), BASELINE);
+    // A third outside owner unlocks growth; the person's own records still add nothing.
+    history.push(owned("s6", "owner c", 100_000_000, 30));
+    let with_own = limit(&history, &deep_bonds(), &params(BASELINE));
+    let without_own = limit(&history[3..], &deep_bonds(), &params(BASELINE));
+    assert!(with_own > BASELINE);
+    assert_eq!(with_own, without_own);
+    // 33 of the person's own services do not trip the service bound.
+    let mut many: Vec<SettlementRecord> = (1..=33)
+        .map(|i| owned(&format!("own{i}"), PERSON, 100_000_000, 30))
+        .collect();
+    many.extend(history[3..].iter().cloned());
+    assert_eq!(limit(&many, &deep_bonds(), &params(BASELINE)), without_own);
+}
+
+/// A record whose owner is unknown (none stored, or empty) never counts.
+#[test]
+fn an_unknown_owner_never_counts() {
+    let mut history = balanced([100_000_000; 4]);
+    let full = limit(&history, &deep_bonds(), &params(BASELINE));
+    assert!(full > BASELINE);
+    history[1].owner_did = None;
+    history[2].owner_did = Some(String::new());
+    // Two known owners are left.
+    assert_eq!(limit(&history, &deep_bonds(), &params(BASELINE)), BASELINE);
+}
+
+/// An owner's growth is capped at the free Bonds of its services together,
+/// and the Bond the limit relies on is laid over those services in order.
+#[test]
+fn an_owners_bond_is_the_sum_of_its_services_bonds() {
+    let history = vec![
+        owned("s1", "owner a", 100_000_000, 30),
+        owned("s2", "owner a", 100_000_000, 30),
+        owned("s3", "owner b", 100_000_000, 30),
+        owned("s4", "owner c", 100_000_000, 30),
+    ];
+    let mut bonds = deep_bonds();
+    // Owner a's services hold 1M and 2M: its 100M of growth is capped at 3M.
+    bonds[0].amount = Uint128::new(1_000_000);
+    bonds[1].amount = Uint128::new(2_000_000);
+    let detail = credit_limit_detail(&history, &bonds, &params(BASELINE)).unwrap();
+    // Contributions 3M, 50M, 50M: b and c sit at the cap, L = 4 * (5M + 3M) / 2,
+    // and a's 3M is under L / 4 = 4M.
+    assert_eq!(detail.limit.u128(), 16_000_000);
+    assert_eq!(
+        detail.bonds_used,
+        vec![
+            ("s1".to_string(), Uint128::new(1_000_000)),
+            ("s2".to_string(), Uint128::new(2_000_000)),
+            ("s3".to_string(), Uint128::new(50_000_000)),
+            ("s4".to_string(), Uint128::new(50_000_000)),
+        ]
+    );
+    // A contribution below the owner's first Bond relies on that one alone.
+    bonds[0].amount = Uint128::new(500_000_000);
+    let detail = credit_limit_detail(&history, &bonds, &params(BASELINE)).unwrap();
+    assert_eq!(
+        detail.bonds_used[0],
+        ("s1".to_string(), Uint128::new(100_000_000))
+    );
+    assert_eq!(detail.bonds_used[1].0, "s3");
+}
+
+/// Each service counts under the owner its first counting record names.
+#[test]
+fn a_service_counts_under_the_owner_its_first_record_names() {
+    let history = vec![
+        owned("s1", "owner a", 100_000_000, 30),
+        owned("s2", "owner b", 100_000_000, 30),
+        owned("s3", "owner c", 100_000_000, 30),
+        // A later record naming another owner for s1 still counts under a.
+        owned("s1", "owner d", 100_000_000, 30),
+    ];
+    let as_recorded = limit(&history, &deep_bonds(), &params(BASELINE));
+    let mut same = history.clone();
+    same[3].owner_did = Some("owner a".into());
+    assert_eq!(as_recorded, limit(&same, &deep_bonds(), &params(BASELINE)));
+}
+
+/// The 33rd contributing service is refused even when few owners run them.
+#[test]
+fn the_service_bound_counts_services_not_owners() {
+    let history: Vec<SettlementRecord> = (1..=33)
+        .map(|i| owned(&format!("s{i}"), "one owner", 1_000_000, 30))
+        .collect();
+    assert_eq!(
+        credit_limit(&history, &deep_bonds(), &params(BASELINE)),
+        Err(LimitError::TooManyCounterparties {
+            count: 33,
+            maximum: 32
+        })
+    );
 }
 
 // ------------------------------------------------------------------ worked example

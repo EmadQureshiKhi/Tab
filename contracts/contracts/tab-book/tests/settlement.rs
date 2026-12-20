@@ -87,6 +87,7 @@ fn settle_pays_the_service_and_the_treasury_and_records_history() {
         record,
         &SettlementRecord {
             service_id: SERVICE.into(),
+            owner_did: Some(service_owner_did(SERVICE)),
             denom: UMEC.into(),
             amount: Uint128::new(due),
             settled_at: t.now(),
@@ -984,6 +985,7 @@ fn settling_never_fails_because_the_limit_refuses_its_input() {
         for i in 0..33u32 {
             let record = SettlementRecord {
                 service_id: format!("ring-{i:02}"),
+                owner_did: Some(format!("ring owner {i:02}")),
                 denom: UMEC.into(),
                 amount: Uint128::new(MEC),
                 settled_at: now,

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use cosmwasm_std::{Order, StdResult, Storage, Uint128, Uint256};
+use cosmwasm_std::{Order, QuerierWrapper, StdResult, Storage, Uint128, Uint256};
 use me_id::Tier;
 use tab_limit::{
     credit_limit_detail, default_min_contribution, terms_for_tier, BondEntry, CreditTerms,
@@ -11,6 +11,7 @@ use tab_limit::{
 };
 use tab_types::book::{LimitCache, HISTORY_RING, MAX_COUNTERPARTIES};
 
+use crate::external;
 use crate::state::{Config, COUNTERPARTIES, HISTORY, HISTORY_COUNT};
 
 /// Baseline and ceiling for `tier` in `denom`; zero for a denom without credit terms.
@@ -32,12 +33,14 @@ pub fn min_bond(config: &Config, denom: &str) -> Uint128 {
         .map_or(Uint128::one(), |c| c.min_bond.max(Uint128::one()))
 }
 
-/// Whether a cached limit still holds: computed at the live tier, and every
-/// counterparty whose growth it counts still has at least the free Bond that
-/// growth relied on. A cache from before 0.5.0 records no Bonds, so it never
-/// holds and is recomputed.
+/// Whether a cached limit still holds: computed by this rule (counting
+/// owners) at the live tier, and every service whose Bond its growth relies on
+/// still has at least that much free Bond. A cache from before 0.6.0 counted
+/// services, and one from before 0.5.0 records no Bonds, so neither holds and
+/// each is recomputed at its next use.
 pub fn cache_holds(cache: &LimitCache, tier: Tier, free: &BTreeMap<String, Uint128>) -> bool {
     cache.tier == tier
+        && cache.by_owner
         && cache.bonds_used.as_ref().is_some_and(|used| {
             used.iter()
                 .all(|(id, amount)| free.get(id).is_some_and(|f| f >= amount))
@@ -55,11 +58,12 @@ pub fn cache_of(tier: Tier, detail: Result<LimitDetail, LimitError>, now: u64) -
         value: detail.limit,
         computed_at: now,
         bonds_used: Some(detail.bonds_used),
+        by_owner: true,
     }
 }
 
-/// The limit parameters for `tier` in `denom`, evaluated at `now`.
-pub fn params(config: &Config, denom: &str, tier: Tier, now: u64) -> LimitParams {
+/// The limit parameters for person `did` at `tier` in `denom`, evaluated at `now`.
+pub fn params(config: &Config, did: &str, denom: &str, tier: Tier, now: u64) -> LimitParams {
     let entry = config.credit.iter().find(|c| c.denom == denom);
     let tier_two = entry
         .map(|c| c.tier_two.clone())
@@ -69,6 +73,7 @@ pub fn params(config: &Config, denom: &str, tier: Tier, now: u64) -> LimitParams
         .unwrap_or_else(|| default_min_contribution(tier_two.baseline));
     LimitParams {
         denom: denom.to_string(),
+        person_did: did.to_string(),
         terms: terms_for_tier(tier.as_u8(), &tier_two),
         growth_factor_bps: config.growth_factor_bps,
         ramp_secs: config.ramp_secs,
@@ -162,10 +167,45 @@ pub fn bond_cap(free: &BTreeMap<String, Uint128>) -> Uint128 {
     Uint128::try_from(cap).unwrap_or(Uint128::MAX)
 }
 
+/// Fills in the service owner of each record written before 0.6.0 (which
+/// stored none) that can count, from the registry's `billing`, once per
+/// service. Bounded: such records' services are among the person's
+/// counterparties (at most 32), and no more than 32 are read; a record whose
+/// owner stays unknown never counts. A service's owner never changes in the
+/// registry, so this is the owner the record would have stored.
+fn fill_owners(
+    querier: &QuerierWrapper,
+    registry: &cosmwasm_std::Addr,
+    records: &mut [SettlementRecord],
+) -> StdResult<()> {
+    let mut known: Vec<(String, Option<String>)> = Vec::new();
+    for record in records
+        .iter_mut()
+        .filter(|r| r.owner_did.is_none() && contributes(r))
+    {
+        let owner = match known.iter().find(|(id, _)| *id == record.service_id) {
+            Some((_, owner)) => owner.clone(),
+            None if known.len() < MAX_COUNTERPARTIES => {
+                let owner =
+                    external::billing(querier, registry, &record.service_id, &record.denom, &[])?
+                        .service
+                        .and_then(|s| s.owner());
+                known.push((record.service_id.clone(), owner.clone()));
+                owner
+            }
+            None => None,
+        };
+        record.owner_did = owner;
+    }
+    Ok(())
+}
+
 /// The full computation from stored history and the given free Bonds, with
 /// the Bonds the limit relies on.
+#[allow(clippy::too_many_arguments)]
 pub fn compute(
     storage: &dyn Storage,
+    querier: &QuerierWrapper,
     config: &Config,
     did: &str,
     denom: &str,
@@ -173,7 +213,7 @@ pub fn compute(
     free: &BTreeMap<String, Uint128>,
     now: u64,
 ) -> StdResult<Result<LimitDetail, LimitError>> {
-    let params = params(config, denom, tier, now);
+    let params = params(config, did, denom, tier, now);
     // Tiers 0 and 1, and denoms without credit terms, get nothing: skip the history read.
     if params.terms.ceiling.is_zero() {
         return Ok(Ok(LimitDetail {
@@ -181,7 +221,8 @@ pub fn compute(
             bonds_used: vec![],
         }));
     }
-    let records = history(storage, did, denom)?;
+    let mut records = history(storage, did, denom)?;
+    fill_owners(querier, &config.registry, &mut records)?;
     Ok(credit_limit_detail(
         &records,
         &bond_entries(free, denom),

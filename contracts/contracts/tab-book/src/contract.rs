@@ -97,6 +97,7 @@ fn validate_config(api: &dyn Api, msg: InstantiateMsg) -> Result<Config, Contrac
     }
     validate_params(&LimitParams {
         denom: String::new(),
+        person_did: String::new(),
         terms: CreditTerms::zero(),
         growth_factor_bps: msg.growth_factor_bps,
         ramp_secs: msg.ramp_secs,
