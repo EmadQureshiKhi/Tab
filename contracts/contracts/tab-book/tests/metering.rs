@@ -247,6 +247,12 @@ fn a_request_hash_the_agent_did_not_sign_is_refused() {
     let mut added = t.item(&a, SERVICE, 1, PRICE, 3);
     added.request_hash = bound.request_hash.clone();
     assert_eq!(t.record_code(added), invalid);
+    // A hash of the wrong length is refused even when the agent signed it.
+    let mut claim = t.claim(&a, SERVICE, 1, PRICE, t.now(), 4);
+    claim.request_hash = Some(HexBinary::from(vec![7u8; 31]));
+    let mut odd = item_from(&claim, sign(&a.key, &claim), None);
+    odd.request_hash = claim.request_hash.clone();
+    assert_eq!(t.record_code(odd), invalid);
     assert_eq!(t.next_nonce(&a, SERVICE), 1);
     assert_eq!(t.record_code(bound), 0);
 }
