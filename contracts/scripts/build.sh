@@ -8,6 +8,8 @@
 #  1. Rust 1.81.0 only: newer compilers emit bulk-memory and reference-types
 #     instructions that wasmvm 1.4.1 rejects.
 #  2. wasm-opt -Oz with --signext-lowering, so no sign-extension ops remain.
+#     tab-book's run also takes --low-memory-unused (see LOW_MEMORY_UNUSED
+#     below).
 #  3. No float instruction may remain: the chain refuses the upload
 #     ("Float operator detected"), so the build fails here instead.
 #  4. cosmwasm-check 1.5.8 against the chain's capability set (up to cosmwasm_1_4).
@@ -116,8 +118,9 @@ check_no_host_paths() {
 # artifact's line in the checksum file is then rewritten.
 built=()
 optimise_and_check() {
-  local raw="$1" out="$2" wat="${2%.wasm}.wat"
-  "$WASM_OPT" "${WASM_OPT_FLAGS[@]}" "$raw" -o "$out"
+  local raw="$1" out="$2" wat="${2%.wasm}.wat" flags=("${WASM_OPT_FLAGS[@]}")
+  [ "${3:-}" = low-memory-unused ] && flags=(--low-memory-unused "${flags[@]}")
+  "$WASM_OPT" "${flags[@]}" "$raw" -o "$out"
 
   "$WASM_OPT" --print "$out" > "$wat"
   if grep -qE '\((f32|f64)\.[a-z]' "$wat"; then
@@ -142,6 +145,18 @@ fi
 
 mkdir -p "$ARTIFACTS"
 
+# Contracts whose wasm-opt run assumes the low 1 KiB of linear memory is never
+# read or written (--low-memory-unused), so it may fold a small constant added
+# to an address into the load's or store's offset. Rust's wasm32 modules hold
+# that: the stack starts at 1 MiB and grows down, the data follows it, and no
+# valid address is below 1024 unless the stack is within 1 KiB of
+# overflowing. A folded access differs from the original only where adding
+# the constant would wrap past 2^32 into that low KiB: the original would
+# touch it, the folded one traps. tab-book needs it to stay under wasmd's
+# 819,200-byte upload limit: contract version 2 is 831,221 bytes without it.
+# Every other contract is built as before and keeps its bytes.
+LOW_MEMORY_UNUSED=(tab-book)
+
 for name in "${names[@]}"; do
   [ -f "$CONTRACTS_DIR/contracts/$name/Cargo.toml" ] || fail "no contract named $name"
   lib="${name//-/_}"
@@ -151,7 +166,11 @@ for name in "${names[@]}"; do
     cargo "+$TOOLCHAIN" build -q --release --locked --lib \
       --target wasm32-unknown-unknown -p "$name" -j "$JOBS"
   )
-  optimise_and_check "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/$lib.wasm" "$ARTIFACTS/$lib.wasm"
+  assumption=""
+  for wanted in "${LOW_MEMORY_UNUSED[@]}"; do
+    [ "$wanted" = "$name" ] && assumption=low-memory-unused
+  done
+  optimise_and_check "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/$lib.wasm" "$ARTIFACTS/$lib.wasm" "$assumption"
 done
 
 # ---------------------------------------------------------------- curation multisig: begin
