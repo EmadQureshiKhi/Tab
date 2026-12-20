@@ -6,6 +6,16 @@
     "round"
   ],
   "properties": {
+    "contributions": {
+      "description": "`pro_rata` rounds: every contribution, ordered by address, with what each got back once the round is closed or cancelled. Absent for a `refund_to` round, and from tab-rounds before 0.4.0.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/definitions/Contribution"
+      }
+    },
     "round": {
       "$ref": "#/definitions/RoundInfo"
     }
@@ -33,9 +43,72 @@
       },
       "additionalProperties": false
     },
+    "Contribution": {
+      "description": "What one address added to a `pro_rata` round, and what it got back.",
+      "type": "object",
+      "required": [
+        "amount",
+        "funder"
+      ],
+      "properties": {
+        "amount": {
+          "description": "Everything this address added: the pool `create_round` attached for the creator, plus every `fund` it sent.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
+        "funder": {
+          "$ref": "#/definitions/Addr"
+        },
+        "returned": {
+          "description": "Set at close or cancel: this contributor's share of what was returned.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "returned_to": {
+          "description": "Set at close or cancel: where that share went (the funder, or `refund_to` for the creator and for a funder the bank refuses to pay).",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Addr"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "HexBinary": {
       "description": "Bytes, hex-encoded.",
       "type": "string"
+    },
+    "ReturnRule": {
+      "description": "Where the unspent pool of a round goes at close or cancel, fixed at creation.",
+      "oneOf": [
+        {
+          "description": "Everything to `refund_to`, including what `fund` added: the rule of every round created before tab-rounds 0.4.0, which a stored round without `return_rule` reads as.",
+          "type": "string",
+          "enum": [
+            "refund_to"
+          ]
+        },
+        {
+          "description": "Each contributor's share to that contributor, the creator's share and every rounding remainder to `refund_to`: every round created from 0.4.0 on.",
+          "type": "string",
+          "enum": [
+            "pro_rata"
+          ]
+        }
+      ]
     },
     "RoundInfo": {
       "type": "object",
@@ -114,6 +187,13 @@
               "type": "null"
             }
           ]
+        },
+        "funders": {
+          "description": "`pro_rata` rounds: how many addresses have contributed, the creator included (1 to `MAX_FUNDERS`); 0 for `refund_to` rounds.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
         },
         "id": {
           "type": "integer",
@@ -199,6 +279,15 @@
         "region": {
           "type": "string"
         },
+        "return_rule": {
+          "description": "Who gets the unspent pool. A round stored before 0.4.0 has none and reads as `refund_to`; every round created from 0.4.0 on is `pro_rata`.",
+          "default": "refund_to",
+          "allOf": [
+            {
+              "$ref": "#/definitions/ReturnRule"
+            }
+          ]
+        },
         "root": {
           "description": "Merkle mode: the root `seal_tree` set, cleared by the next `propose_split`.",
           "anyOf": [
@@ -248,6 +337,15 @@
               "$ref": "#/definitions/Uint128"
             }
           ]
+        },
+        "tree_version": {
+          "description": "Merkle mode: the version of the tree `seal_tree` sealed (1 or 2), cleared by the next `propose_split`. Absent from a round sealed before 0.4.0, whose tree is version 1.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
         }
       },
       "additionalProperties": false

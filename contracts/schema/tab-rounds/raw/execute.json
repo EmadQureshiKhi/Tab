@@ -84,7 +84,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Adds the one attached coin (in the round's denom) to the pool. Anyone, before the round is approved and before `approve_by`; no ME ID read. Added funds join the pool on the creator's terms: whatever is not paid out goes to the creator's `refund_to`, including when the creator cancels, never back to the funder.",
+      "description": "Adds the one attached coin (in the round's denom) to the pool. Anyone, before the round is approved and before `approve_by`; no ME ID read. In a `pro_rata` round (every round created from 0.4.0 on) the sender's contribution is recorded and its share of whatever is not paid out comes back to the sender at close or cancel. The sender may not be a blocked module account, and a sender that has not contributed yet is refused once the round has `MAX_FUNDERS` contributors (the creator included); a contributor may always add more. In a `refund_to` round (created before 0.4.0) added funds join the pool on the creator's terms: whatever is not paid out goes to the creator's `refund_to`, never back to the funder.",
       "type": "object",
       "required": [
         "fund"
@@ -205,7 +205,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Fixes a Merkle-mode split: the root of the tree of `line_count` leaves (1 to 65,536) whose amounts add up to `total` (above zero, at most the pool), and sets `split_hash` to the tree split hash of the three (`tab_merkle::tree_split_hash`). The creator, while drafting (after `propose_split`), before `approve_by`. Reads no ME ID: payees are read when they claim. The contract cannot add up the leaves; approvers' devices rebuild the tree from the published lines and check all three before approving, and claims never pay out more than `total`.",
+      "description": "Fixes a Merkle-mode split: the root of the tree of `line_count` leaves (1 to 65,536) whose amounts add up to `total` (above zero, at most the pool), and sets `split_hash` to the tree split hash of the three for the tree's version (`tab_merkle::tree_split_hash` or `tab_merkle::v2::tree_split_hash`). The creator, while drafting (after `propose_split`), before `approve_by`. Reads no ME ID: payees are read when they claim. Claims never pay out more than `total`.\n\n`tree_version` 1 (the default when absent) takes no `top_hash`: the contract cannot add up its leaves, so approvers' devices rebuild the tree from the published lines and check all three before approving. `tree_version` 2 needs `top_hash`, the hash of the tree's top value, and refuses the seal unless `root` is the version 2 root over that hash and `total` (`tab_merkle::v2::root_of`): the root then fixes the total, every node commits to the sum below it, and every claim checks the sums along its proof, so the leaves that can be claimed never add up to more than `total`. Any other version is refused.",
       "type": "object",
       "required": [
         "seal_tree"
@@ -233,8 +233,26 @@
               "format": "uint64",
               "minimum": 0.0
             },
+            "top_hash": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "total": {
               "$ref": "#/definitions/Uint128"
+            },
+            "tree_version": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
             }
           },
           "additionalProperties": false
@@ -360,7 +378,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Pays Merkle-mode leaves, 1 to 50 per call, each index once, after quorum and before `pay_by`. Anyone. Each claim must prove its leaf against the sealed root (index below `line_count`, exactly `depth(line_count)` proof hashes). A bad proof, a malformed field, a blocked module account, a DID already paid in this round at another leaf, or `paid + skipped` passing the sealed total fails the message. A leaf already paid is passed over, as is an eligible leaf whose address was already paid at another leaf of this round (so each address, like each DID, is paid at most once per round); the call fails only if every claim is passed over. Each payee's ME ID is read as `pay_lines` reads it: active, the round's region, at least `min_kyc`, and still the DID in the leaf; an eligible leaf is paid in `multi_send` messages, another is marked skipped with a reason and may be claimed again until `pay_by`. Sets the response data to a `ClaimResult`.",
+      "description": "Pays Merkle-mode leaves, 1 to 50 per call, each index once, after quorum and before `pay_by`. Anyone. Each claim must prove its leaf against the sealed root (index below `line_count`, exactly `depth(line_count)` proof elements: 32-byte sibling hashes for a version 1 tree, 48-byte sibling values for version 2, whose sums must add up to the sealed total at the top). A bad proof, a malformed field, a blocked module account, a DID already paid in this round at another leaf, or `paid + skipped` passing the sealed total fails the message. A leaf already paid is passed over, as is an eligible leaf whose address was already paid at another leaf of this round (so each address, like each DID, is paid at most once per round); the call fails only if every claim is passed over. Each payee's ME ID is read as `pay_lines` reads it: active, the round's region, at least `min_kyc`, and still the DID in the leaf; an eligible leaf is paid in `multi_send` messages, another is marked skipped with a reason and may be claimed again until `pay_by`. Sets the response data to a `ClaimResult`.",
       "type": "object",
       "required": [
         "claim"
@@ -391,7 +409,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Returns the remainder (skipped lines and anything unallocated) to `refund_to` and closes the round. Anyone: before `pay_by` once every line is paid (none pending, none skipped), from `approve_by` without quorum, or from `pay_by` in any case. Skips become final and lines still pending stay pending; their amounts are returned.",
+      "description": "Returns the remainder (skipped lines and anything unallocated) and closes the round: to the contributors pro rata in a `pro_rata` round, all to `refund_to` in a `refund_to` round. Anyone: before `pay_by` once every line is paid (none pending, none skipped), from `approve_by` without quorum, or from `pay_by` in any case. Skips become final and lines still pending stay pending; their amounts are returned. Reads no ME ID and sends at most `MAX_FUNDERS` outputs.",
       "type": "object",
       "required": [
         "close_round"
@@ -415,7 +433,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Returns the whole pool, the creator's and any funder's, to `refund_to`. The creator, before quorum.",
+      "description": "Returns the whole pool: each contributor's own amount to it in a `pro_rata` round, all of it to `refund_to` in a `refund_to` round. The creator, before quorum.",
       "type": "object",
       "required": [
         "cancel_round"
@@ -478,7 +496,7 @@
           ]
         },
         "proof": {
-          "description": "Sibling hashes from the leaf up, `depth(line_count)` of them.",
+          "description": "Siblings from the leaf up, `depth(line_count)` of them: 32-byte hashes for a version 1 tree; for version 2, 48-byte values, each the sibling's hash followed by the sum of the amounts below it (u128 big-endian).",
           "type": "array",
           "items": {
             "$ref": "#/definitions/HexBinary"

@@ -3,13 +3,30 @@
   "title": "ConfigResponse",
   "type": "object",
   "required": [
-    "max_chunk"
+    "max_chunk",
+    "max_funders",
+    "tree_versions"
   ],
   "properties": {
     "max_chunk": {
       "type": "integer",
       "format": "uint32",
       "minimum": 0.0
+    },
+    "max_funders": {
+      "description": "Most contributors a `pro_rata` round holds, the creator included.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "tree_versions": {
+      "description": "The tree versions `seal_tree` takes, oldest first. Absent from tab-rounds before 0.4.0, which takes only version 1.",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0.0
+      }
     }
   },
   "additionalProperties": false
