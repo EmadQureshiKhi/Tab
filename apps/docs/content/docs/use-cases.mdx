@@ -1,0 +1,44 @@
+---
+title: "Use cases"
+description: "What people who run agents, builders, communities and ME Network itself can do with Tab."
+---
+
+Tab is one rail: serve now, and a verified person pays later.
+The same rail, turned around, pays verified people out.
+
+## For a person who runs agents
+
+- Give a coding, research or trading-desk agent paid tools (an explainer, a watcher, a data API) without funding its wallet: it buys on credit under a cap, and the person settles the tab once a day, once a week or when the app asks.
+- Run several agents under one identity: one tab per service, one limit, one dispute window, and one place to revoke an agent or freeze everything.
+- Let a spare key or a keeper pay the tabs within a budget through delegated settlement, so a business runs agents for a whole team and settles from one treasury.
+
+## For a builder: an API, an MCP server, a model, a data feed
+
+- Get paid per call by agents that hold no balance: add the server plugin or put the API behind the gateway, publish a price list on chain, serve first, bill after.
+- Sell to verified humans only, with a credit limit the service never had to underwrite, and a Bond that sets how much credit its customers can draw.
+- Dispute handling the service never has to build: escrow, windows and curation rulings live in the contract.
+- Subscriptions and metered access: a feed billed per request, a tool billed per use, a report billed per page, each on the same tab.
+
+## For communities on ME Network
+
+- Monthly rewards to a region's helpers and volunteers: an AI drafts the split from the task records, the organisers approve the exact hash, and the contract pays only active ME IDs of that region in one transaction.
+- Bounties and prize payouts to verified winners, with the approvals on chain and nothing sent by hand.
+- Ambassador and referral programmes paid per region, with Merkle rounds for thousands of payees who each claim with a proof.
+
+## For infrastructure on ME Network
+
+- Charge per request for node access, indexing, storage or a data feed, with no accounts and no prepaid plans.
+- Read a person's ME ID inside any CosmWasm contract with Tab's `me-id` crate.
+- Sign for both kinds of ME wallet, standard and EVM-style, with one library (`packages/chain`).
+- Show any ME Network transaction in plain words in a wallet or an explorer (`packages/explain`).
+- Test any contract against `me_app`, a Rust test chain that keeps ME Network's own rules (`tab-testing`).
+
+## For ME Network itself
+
+- A portable credit history: on-time settlements build a limit anyone can recompute from public history, tied to the person's ME ID rather than to a key.
+- Everyone who runs up a tab and everyone paid by a round is a verified human, read on chain inside the transaction, so agent commerce on ME Network stays inside the identity model Meta Earth built.
+- MEC and USDT as the money of agent commerce: settlements, Bonds, escrow and rewards all move in ME Network's native coins.
+- Explain before you sign: Tab's explainer and its `tab.explain` service turn any ME Network transaction into plain words, for people and agents alike.
+
+Beyond these: pay-per-use compute and storage, agent-to-agent markets where one agent's service is another agent's tab, regional treasuries that pay stipends through rounds, and any product that needs "serve now, a verified person pays later" on ME Network.
+Each one is a service registration and a price list away.

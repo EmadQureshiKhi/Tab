@@ -7,11 +7,12 @@ The README's short version is in [README.md](../README.md#judges-guide).
 
 Open https://tab-on-me-app.vercel.app/home.
 With no wallet connected, Home, Charges, Agents and Identity show Tab's own testnet account, read from the chain as you watch, and a banner says so.
-Owners on mainnet are real people, so mainnet shows no one's account: it points to this example and to the [run records](https://tab-on-me-app.vercel.app/records).
+Owners on mainnet are real people, so mainnet shows no one's account: its Home shows what Tab has done there so far in totals (calls billed, MEC and USDT settled, disputes, rounds), and points to this example and to the [run records](https://tab-on-me-app.vercel.app/records).
 
 1. **Home**: the credit limit, what is owed and the agents, for a verified test ME ID.
-   Press *Try signing* (it is on every one of these pages): the sheet shows a real message's amount in words, who receives it, a warning and the fee, and with no wallet nothing can be sent.
+   Press *Try paying a bill*: the sheet shows a real bill this account has already paid, as it stood before, with its amount in words and the verified person who receives it; with no wallet nothing can be sent.
 2. **Charges**: every call the agents were billed for, with the disputed and refunded ones.
+   Press *Try a dispute* to read what disputing a charge puts in escrow, and what happens if the service stays silent.
 3. **Agents**: open one to see its spending against each cap, and press *Freeze all my agents*.
    The sheet is built from the live chain for this account, as its owner would read it.
 4. **Identity**: the ME ID card the contracts read: KYC level, region and Tab's tier.

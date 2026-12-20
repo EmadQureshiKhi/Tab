@@ -327,6 +327,11 @@ Two fixes in tab-book 0.5.0 (testnet code 167, mainnet code 13) and `tab-limit`,
   The cached limit records the Bond its growth relied on and is recomputed at delivery once any of it is withdrawn, so a ring cannot grow on real Bonds, ask for them back and spend the stale limit.
   Tests: `tests-integration/tests/collusion.rs` (`a_ring_with_dust_bonds_never_grows_on_an_honest_services_bond`, `a_ring_grows_at_most_by_its_own_bonds_and_loses_it_when_they_leave`), `tab-book/tests/settlement.rs` (`a_settlement_is_bonded_only_at_the_minimum_bond`), and `tab-limit` unit and property tests (`each_counterparty_adds_at_most_its_own_bond`, `the_bonds_used_keep_the_limit`).
   The bound: a ring that posts real Bonds takes, per ID, at most its own Bonds plus the baseline, and curation, which decides whose Bonds count, is the defence against rings with many IDs.
+- **What curation still has to stop.**
+  The contract does not compare the person who settles with the people who own the services they settle with.
+  So a person who owns, or agrees with the owners of, several curated and bonded services can raise their own limit by buying from them and paying on time, at the cost of the 0.5% protocol fee and the Bonds locked, up to the tier's ceiling (1 MEC or 10 USDT on mainnet).
+  What they then leave unpaid is the loss of whichever service served them last: a Bond caps credit, and on mainnet it pays nobody back.
+  Today the gate is curation, which lists every service that counts; the next contract version counts different owners and leaves out services the person owns ([roadmap](README.md#the-next-contract-version)), and `apps/sim` measures what rings take under each Bond size ([Parameters](https://tab-on-me-docs.vercel.app/operations/parameters)).
 - **A settlement grant pays only the granter's own tabs.**
   Before, a delegate holding an authz grant for `settle` could spend the granter's budget on anyone's tab, because anyone may settle any tab.
   Now Tab grants only `settle_own` and `settle_batch_own`, which tab-book refuses for any DID that is not the sender's own registered owner DID; plain `settle` stays open to anyone paying with their own money.

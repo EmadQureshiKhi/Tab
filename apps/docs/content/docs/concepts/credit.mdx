@@ -19,7 +19,8 @@ limit = min(ceiling, baseline + growth, concentration-capped value, 95% of count
 - **Three counterparties.** Growth starts only once at least three services each reach a minimum weighted volume (by default 10% of the baseline), so a two-party ring plus a dust third cannot grow a limit.
 - **Own Bond.** Each counterparty adds at most its own free Bond to growth, so growth earned with a thinly bonded service is worth at most that Bond, whatever the person's other services hold.
 - **Concentration.** No single counterparty may contribute more than 25% of the limit.
-- **Bond cap.** The limit stays strictly below the Bonds at risk: 95% of the free Bonds of the person's counterparties.
+- **Bond cap.** The limit never passes 95% of the free Bonds of the person's counterparties.
+  It is counted for each person alone, and it is a cap, not cover: on mainnet a Bond pays nobody back when a tab is left unpaid (see [below](#if-someone-never-pays)).
 
 Every division rounds down, and the result never exceeds the exact rational answer.
 The Rust crate and its TypeScript port share golden vectors, so the indexer can show the same figure the contract computes.

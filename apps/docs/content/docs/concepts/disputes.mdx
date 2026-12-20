@@ -19,6 +19,12 @@ Inside a dispute window, the owner can flag one specific delivery, and its amoun
 - The disputed amount may be at most `dispute_cap_bps` of the person's unsettled charges in that denom over all their tabs (30% on mainnet, 20% on testnet); a tab with no open dispute may always open one.
 - At most 16 disputes are open per tab.
 
+## What to know before relying on it
+
+- Opening a dispute costs only the escrow, which is the price of the charge itself, and losing one costs nothing more.
+  Because a tab with no open dispute may always open one, a service should keep its receipts and answer within its window.
+- Escalated disputes are ruled by the curation multisig, whose stewards are the team today; if they do not rule in time, the person gets the money back.
+
 ## Answering, escalating and ruling
 
 | Step | Who | Window (mainnet, testnet) | Effect |

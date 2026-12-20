@@ -37,7 +37,7 @@
 Services bill agents per call after they deliver, at a price fixed on chain.
 The verified person behind the agents settles later, in MEC or USDT, and their credit grows only with on-time payment.
 
-> Agents buy now and their person pays later, on the one chain where every payer is a verified human and every payout reaches only verified humans.
+> Agents buy now and their person pays later, on the one chain where every tab belongs to a verified human and every payout reaches only verified humans.
 
 **HARBOR 2026 track: AI and Trust** (verifiable identity and AI agents).
 Tab also fits On-chain Finance (an on-chain credit application) and Consumer Apps and Payments (payments and splitting); every track is judged on the same criteria.
@@ -48,12 +48,12 @@ It signs each metering claim with a capped, revocable key of its own, needs no b
 ### Live on mainnet
 
 Tab's five contracts run on ME Network mainnet as codes 9 to 13, each equal to the reproducible build of this repository.
-On mainnet, 21 transactions were signed by a person in ME Pass on a phone, with real MEC and USDT: registering, adding an agent, settling, disputing a charge, and creating and approving a payout round ([each step](docs/on-chain.md)).
+On mainnet, the two of us signed 21 transactions with our own ME ID keys, in ME Pass on our phones, with real MEC and USDT: registering, adding an agent, settling, disputing a charge, and creating and approving a payout round ([each step](docs/on-chain.md)).
 Tab's own tooling made the rest, 427 on both networks in all: deployment, the end-to-end run and the tests that were meant to be refused ([run records](RUN_RECORDS.md)).
 
 ### Try it in two minutes
 
-1. Open https://tab-on-me-app.vercel.app/home with no wallet: Home, Charges, Agents and Identity show Tab's own testnet account, read live from the chain, and *Try signing* opens the sheet a person reads before they sign.
+1. Open https://tab-on-me-app.vercel.app/home with no wallet: Home, Charges, Agents and Identity show Tab's own testnet account, read live from the chain, and *Try paying a bill* and *Try a dispute* open the sheet a person reads before they sign.
    Inside ME Pass Tab runs as a mini program (ask the team for experience access).
 2. Want to sign, with no ME ID of your own?
    Two testnet judge wallets with verified test ME IDs and test MEC ship in the submission folder ([how to use them](docs/judges-guide.md#judge-wallets-sign-without-your-own-me-id)).
@@ -82,7 +82,7 @@ Tab's own tooling made the rest, 427 on both networks in all: deployment, the en
 | Today | With Tab |
 |---|---|
 | An agent must hold a funded wallet, or pay every call up front | The agent buys on credit with a capped key; it holds nothing |
-| A service either trusts an anonymous key or refuses it | Every payer is a verified human, read from their ME ID on chain in the same transaction |
+| A service either trusts an anonymous key or refuses it | Every tab belongs to a verified human, whose ME ID is read on chain when the call is recorded |
 | Many small payments, each with its own fee and signature | One tab per service, person and coin, settled in one message |
 | A wrong charge is lost | Inside the window the person disputes it; silence favours the payer |
 | Community rewards are sent by hand | Payout rounds pay only active ME IDs of the right region, in one `multi_send` per chunk |
@@ -110,47 +110,7 @@ It cannot say who is behind the agent, carry what they owe to their next key, or
 | A community on ME Network | Pays its helpers each month: an AI drafts the split, organisers approve it, the contract pays verified members of the region |
 | Infrastructure on ME Network | Charges per request for node access, indexing or data, and reuses Tab's ME ID, signing and explaining libraries |
 
-<details>
-<summary><b>More use cases</b>, group by group</summary>
-
-**For a person who runs agents**
-
-- Give a coding, research or trading-desk agent paid tools (an explainer, a watcher, a data API) without funding its wallet: it buys on credit under a cap, and the person settles the tab once a day, once a week or when the app asks.
-- Run several agents under one identity: one tab per service, one limit, one dispute window, and one place to revoke an agent or freeze everything.
-- Let a spare key or a keeper pay the tabs within a budget through delegated settlement, so a business runs agents for a whole team and settles from one treasury.
-
-**For a builder: an API, an MCP server, a model, a data feed**
-
-- Get paid per call by agents that hold no balance: add the server plugin or put the API behind the gateway, publish a price list on chain, serve first, bill after.
-- Sell to verified humans only, with a credit limit the service never had to underwrite, and a Bond that lets its customers draw more credit as they pay on time.
-- Dispute handling the service never has to build: escrow, windows and curation rulings live in the contract.
-- Subscriptions and metered access: a feed billed per request, a tool billed per use, a report billed per page, each on the same tab.
-
-**For communities on ME Network**
-
-- Monthly rewards to a region's helpers and volunteers: an AI drafts the split from the task records, the organisers approve the exact hash, and the contract pays only active ME IDs of that region in one transaction.
-- Bounties and prize payouts to verified winners, with the approvals on chain and nothing sent by hand.
-- Ambassador and referral programmes paid per region, with Merkle rounds for thousands of payees who each claim with a proof.
-
-**For infrastructure on ME Network**
-
-- Charge per request for node access, indexing, storage or a data feed, with no accounts and no prepaid plans.
-- Read a person's ME ID inside any CosmWasm contract with Tab's `me-id` crate.
-- Sign for both kinds of ME wallet, standard and EVM-style, with one library (`packages/chain`).
-- Show any ME Network transaction in plain words in a wallet or an explorer (`packages/explain`).
-- Test any contract against `me_app`, a Rust test chain that keeps ME Network's own rules (`tab-testing`).
-
-**For ME Network itself**
-
-- A portable credit history: on-time settlements build a limit anyone can recompute from public history, tied to the person's ME ID rather than to a key.
-- Every payer and every payee is a verified human, read on chain inside the transaction, so agent commerce on ME Network stays inside the identity model Meta Earth built.
-- MEC and USDT as the money of agent commerce: settlements, Bonds, escrow and rewards all move in ME Network's native coins.
-- Explain before you sign: Tab's explainer and its `tab.explain` service turn any ME Network transaction into plain words, for people and agents alike.
-
-Beyond these: pay-per-use compute and storage, agent-to-agent markets where one agent's service is another agent's tab, cover pools backed by service Bonds, regional treasuries that pay stipends through rounds, and any product that needs "serve now, a verified person pays later" on ME Network.
-Each one is a service registration and a price list away.
-
-</details>
+[More use cases](https://tab-on-me-docs.vercel.app/use-cases), group by group, are in the docs, and every word Tab uses is in the [glossary](https://tab-on-me-docs.vercel.app/glossary).
 
 ## How it works
 
@@ -162,13 +122,14 @@ Each one is a service registration and a price list away.
   They name the agents they run (each agent signs its consent), give each agent a spending cap per coin and an expiry, and can revoke an agent or freeze everything at once.
 - **Agents.** An agent authorises the services it will use, each up to a maximum, then calls them.
   Every call carries a claim the agent signed over the exact service, tool, units, price, time and nonce; the contract verifies that signature on chain before it records the charge.
-- **Services.** A service registers with a price list, collection addresses and its settlement and dispute windows, and posts a Bond so the people who use it can draw on credit.
+- **Services.** A service registers with a price list, collection addresses and its settlement and dispute windows, and posts a Bond, which sets how much credit its users can draw.
+  The Bond is a limit, not an insurance: it does not pay a service that was not paid (the [roadmap](#the-next-contract-version) says what will).
   Its gateway serves the call first, then records the deliveries in batches with `record_deliveries`.
 - **Settle.** Anyone may settle a person's tab at any time, in one message that pays the service, the protocol fee and any financed part at once.
   A settlement inside the window counts toward credit; a delivery left past its window can be marked delinquent by anyone, which blocks that person's credit for every agent they run until it is paid.
 - **Disputes.** Inside the dispute window the owner flags one specific charge and its amount goes to escrow.
   The service accepts (refund) or contests; the owner may escalate to the curation multisig; whoever stays silent past a deadline loses, and silence favours the payer.
-- **Rounds.** The same rails run community payout rounds.
+- **Rounds, the second use of the same rail.** Reading a verified person inside a contract works for paying people out as well as for billing them, so a community can pay its helpers with it.
   An AI suggests a split from task records, code checks every address, ME ID and the total, the creator compares each amount with the records beside it, a quorum of verified approvers approves that exact split by its hash, and the contract pays only active ME IDs of the round's region.
   Merkle mode lets a round pay thousands of payees, each claiming with a proof.
   The AI never decides who is paid, and the contract never judges whether the work was real.
@@ -493,7 +454,7 @@ Changing a contract on mainnet takes 35 days by design, longer than every exit, 
 
 | In the beta today | What changes |
 |---|---|
-| One verified person, Arham Khan of the team, owns all three mainnet services, so each can be run, tested and exited with real money while the beta lasts | Services pass to separate verified owners and outside builders, and credit growth counts three different owners, not three different services |
+| One verified person, Arham Khan of the team, owns all three mainnet services, so each can be run, tested and exited with real money while the beta lasts | Services pass to separate verified owners and outside builders, and credit growth counts three different owners, not three different services, and never a service the person owns |
 | The three stewards of the 2 of 3 curation multisig are the team's keys | Stewards from outside the team join, by a curation handover through the registry's timelock, which needs no upgrade |
 | The protocol fee is paid to a team member's address, fixed when the contract was created | The fee goes to the curation multisig, and its address changes through the timelock instead of an upgrade |
 | A refunded charge still counts toward the agent's cap; the app shows the owner how much and raises the cap by exactly that in one signature | A refund gives the cap back in the same transaction |
