@@ -48,6 +48,7 @@ fn signed(
         unit_price: Uint128::new(price),
         issued_at,
         nonce,
+        request_hash: None,
     };
     item_from(&claim, sign(&a.key, &claim), None)
 }
@@ -117,6 +118,7 @@ fn records_a_signed_delivery() {
 #[derive(serde::Deserialize)]
 struct Golden {
     claims: Vec<GoldenClaim>,
+    request_claims: Vec<GoldenClaim>,
 }
 
 #[derive(serde::Deserialize)]
@@ -139,14 +141,19 @@ struct GoldenFields {
     tool: String,
     unit_price: String,
     units: String,
+    #[serde(default)]
+    request_hash: Option<String>,
+}
+
+fn golden_file() -> Golden {
+    cosmwasm_std::from_json(include_str!(
+        "../../../packages/tab-types/golden/claims.json"
+    ))
+    .unwrap()
 }
 
 fn golden() -> Vec<GoldenClaim> {
-    let file: Golden = cosmwasm_std::from_json(include_str!(
-        "../../../packages/tab-types/golden/claims.json"
-    ))
-    .unwrap();
-    file.claims
+    golden_file().claims
 }
 
 fn golden_item(g: &GoldenClaim, delegate: Option<Binary>) -> DeliveryItem {
@@ -162,7 +169,86 @@ fn golden_item(g: &GoldenClaim, delegate: Option<Binary>) -> DeliveryItem {
         nonce: c.nonce.parse().unwrap(),
         delegate_pubkey: delegate,
         signature: Binary::from_base64(&g.signature_base64).unwrap(),
+        request_hash: c
+            .request_hash
+            .as_ref()
+            .map(|h| HexBinary::from_hex(h).unwrap()),
     }
+}
+
+/// A claim bound to its request verifies over the v2 digest; the book stores
+/// the hash with the delivery and reports it in `tab_delivery_request`.
+#[test]
+fn golden_request_bound_claims_verify_on_chain_and_keep_their_hash() {
+    let claims = golden_file().request_claims;
+    let (mut t, a) = Book::ready();
+    let first = &claims[0];
+    assert_eq!(first.claim.agent, a.addr.as_str());
+    let item = golden_item(first, None);
+    let hash = item.request_hash.clone().unwrap();
+    let (res, result) = t.record(vec![item.clone()]);
+    assert_eq!(result.recorded.len(), 1, "{:?}", result.rejected);
+    assert_eq!(
+        attr(one(&res, kind::DELIVERY_RECORDED), k::CLAIM_HASH),
+        first.digest_hex
+    );
+    let bound = one(&res, kind::DELIVERY_REQUEST);
+    assert_eq!(attr(bound, k::DID), DID_TWO);
+    assert_eq!(attr(bound, k::SERVICE_ID), SERVICE);
+    assert_eq!(attr(bound, k::DENOM), UMEC);
+    assert_eq!(attr(bound, k::SEQ), "1");
+    assert_eq!(attr(bound, k::REQUEST_HASH), hash.to_hex());
+    let d = &t.deliveries(DID_TWO, SERVICE)[0];
+    assert_eq!(d.request_hash, Some(hash));
+    assert_eq!(d.claim_hash.to_hex(), first.digest_hex);
+    // The delegate vector, once the golden delegate key is registered.
+    let d = agent(DELEGATE_SEED);
+    let expiry = t.now() + 600;
+    t.ok(
+        &a.addr,
+        ExecuteMsg::SetDelegate {
+            pubkey: d.pubkey.clone(),
+            expiry,
+        },
+    );
+    let by_delegate = golden_item(&claims[2], Some(d.pubkey.clone()));
+    let (res, result) = t.record(vec![by_delegate]);
+    assert_eq!(result.recorded.len(), 1, "{:?}", result.rejected);
+    assert_eq!(
+        attr(one(&res, kind::DELIVERY_REQUEST), k::REQUEST_HASH),
+        claims[2].claim.request_hash.clone().unwrap()
+    );
+    // A claim without one records no request event and no hash.
+    let plain = t.item(&a, SERVICE, 1, PRICE, 10);
+    let (res, _) = t.record(vec![plain]);
+    assert!(events_of(&res, kind::DELIVERY_REQUEST).is_empty());
+    assert_eq!(t.deliveries(DID_TWO, SERVICE)[2].request_hash, None);
+    t.check_invariants();
+}
+
+/// The signature covers the request hash: a v1 signature with a hash added,
+/// a v2 signature with the hash dropped or swapped, and a hash that is not
+/// 32 bytes are each refused, and the nonce stays unused.
+#[test]
+fn a_request_hash_the_agent_did_not_sign_is_refused() {
+    let claims = golden_file().request_claims;
+    let (mut t, a) = Book::ready();
+    let bound = golden_item(&claims[0], None);
+    let invalid = code(RejectCode::SignatureInvalid);
+    let mut dropped = bound.clone();
+    dropped.request_hash = None;
+    assert_eq!(t.record_code(dropped), invalid);
+    let mut swapped = bound.clone();
+    swapped.request_hash = Some(HexBinary::from(vec![7u8; 32]));
+    assert_eq!(t.record_code(swapped), invalid);
+    let mut short = bound.clone();
+    short.request_hash = Some(HexBinary::from(vec![7u8; 31]));
+    assert_eq!(t.record_code(short), invalid);
+    let mut added = t.item(&a, SERVICE, 1, PRICE, 3);
+    added.request_hash = bound.request_hash.clone();
+    assert_eq!(t.record_code(added), invalid);
+    assert_eq!(t.next_nonce(&a, SERVICE), 1);
+    assert_eq!(t.record_code(bound), 0);
 }
 
 #[test]

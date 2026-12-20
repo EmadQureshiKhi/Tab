@@ -396,6 +396,7 @@ fn deliveries(
                 cum_prepaid: d.cum_prepaid,
                 state: d.state,
                 settled: seq <= tab.settled_seq,
+                request_hash: d.request_hash,
             })
         })
         .collect::<StdResult<_>>()?;

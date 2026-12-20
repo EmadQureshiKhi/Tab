@@ -148,6 +148,11 @@ pub struct DeliveryItem {
     pub delegate_pubkey: Option<Binary>,
     /// 64-byte compact secp256k1 signature over the claim digest (see `claim`).
     pub signature: Binary,
+    /// The 32-byte request hash the agent signed (0.6.0; see `claim`): the
+    /// signature is then over the v2 claim digest, and the book stores the
+    /// hash with the delivery. Leave it out for a claim without one, and
+    /// always toward a book before 0.6.0, which refuses the field.
+    pub request_hash: Option<HexBinary>,
 }
 
 /// What to settle: deliveries `settled_seq + 1 ..= through_seq` of one tab.
@@ -793,6 +798,8 @@ pub struct Delivery {
     pub state: DeliveryState,
     /// Derived: `seq <= settled_seq`.
     pub settled: bool,
+    /// The request hash the claim was bound to (0.6.0), if any.
+    pub request_hash: Option<HexBinary>,
 }
 
 #[cw_serde]
@@ -1059,6 +1066,7 @@ mod tests {
             nonce: 7,
             delegate_pubkey: None,
             signature: Binary::from(vec![1u8; 64]),
+            request_hash: None,
         };
         let msg = ExecuteMsg::RecordDeliveries { items: vec![item] };
         let text = to_json_string(&msg).unwrap();

@@ -149,6 +149,9 @@ pub struct DeliveryRecord {
     pub cum_total: Uint128,
     pub cum_prepaid: Uint128,
     pub state: DeliveryState,
+    /// The request hash the claim was bound to (0.6.0); absent before.
+    #[serde(default)]
+    pub request_hash: Option<HexBinary>,
 }
 
 #[cw_serde]

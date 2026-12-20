@@ -50,7 +50,8 @@ pub enum RejectCode {
     NonceNotIncreasing = 13,
     /// The claim names a delegate key that is unknown, revoked or expired for this agent.
     DelegateUnknownOrExpired = 14,
-    /// The signature does not verify against the agent's or the delegate's key.
+    /// The signature does not verify against the agent's or the delegate's
+    /// key, or the item's request hash is not 32 bytes.
     SignatureInvalid = 15,
     /// The owner's cap for this agent and denom has no room for the amount.
     CapExceeded = 16,

@@ -72,6 +72,7 @@ pub mod kind {
     pub const AGENT_ADDED: &str = "tab_agent_added";
     pub const AGENT_UPDATED: &str = "tab_agent_updated";
     pub const AGENT_SERVICES: &str = "tab_agent_services";
+    pub const DELIVERY_REQUEST: &str = "tab_delivery_request";
     pub const AGENT_REVOKED: &str = "tab_agent_revoked";
     pub const FROZEN: &str = "tab_frozen";
     pub const UNFROZEN: &str = "tab_unfrozen";
@@ -213,6 +214,7 @@ pub mod key {
     pub const SEQ: &str = "seq";
     pub const SERVICE_ID: &str = "service_id";
     pub const SERVICES: &str = "services";
+    pub const REQUEST_HASH: &str = "request_hash";
     pub const SETTLEMENT_WINDOW_SECS: &str = "settlement_window_secs";
     pub const SKIPPED: &str = "skipped";
     pub const SKIPPED_AMOUNT: &str = "skipped_amount";
@@ -631,6 +633,21 @@ pub const SPEC: &[EventSpec] = &[
             a(k::FROM_PREPAID, "Part paid at once from prepaid credit."),
             a(k::NONCE, "The claim nonce."),
             a(k::CLAIM_HASH, "SHA-256 of the signed claim bytes, hex."),
+        ],
+    },
+    EventSpec {
+        kind: kind::DELIVERY_REQUEST,
+        contract: BOOK,
+        doc: "The claim of the delivery just recorded was bound to its request (0.6.0): it follows that `tab_delivery_recorded`, only for a claim that carried a request hash.",
+        attrs: &[
+            a(k::DID, "The person."),
+            a(k::SERVICE_ID, "The service."),
+            a(k::DENOM, "The denom."),
+            a(k::SEQ, "The delivery's sequence number in the tab."),
+            a(
+                k::REQUEST_HASH,
+                "SHA-256 of the request, lowercase hex (see `claim` in tab-types).",
+            ),
         ],
     },
     EventSpec {
@@ -1441,6 +1458,7 @@ mod tests {
             kind::DELEGATE_SET,
             kind::DELEGATE_REVOKED,
             kind::DELIVERY_RECORDED,
+            kind::DELIVERY_REQUEST,
             kind::DELIVERY_REJECTED,
             kind::SETTLED,
             kind::HISTORY_RECORDED,

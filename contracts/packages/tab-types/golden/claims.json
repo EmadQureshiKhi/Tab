@@ -167,6 +167,93 @@
       "seed": "tab-on-me golden delegate key v1"
     }
   },
+  "request_claim_format": "a claim bound to its request: the claim lines with the first one `tab-on-me/claim/v2` and a twelfth line, the request hash as 64 lowercase hex digits; request hash = SHA-256 of `tab-on-me/request/v1\\n<METHOD>\\n<path>\\n<body>`, the method in upper case, the path as sent with any query, the body raw and possibly empty; digest and signature as for claims (tab-book 0.6.0 on)",
+  "request_claims": [
+    {
+      "bytes_hex": "7461622d6f6e2d6d652f636c61696d2f76320a6d65636861696e5f3430302d310a6d653174666c726e676e773470373834366e7167726b736d757a6e3538676d6a6a363974386a79797334786e6734376c6a676c786b33716c37773539680a7461622e64656d6f2e610a6d65316e676873337839636d6133736a7567373637787278766c7963617664327639793836726e79390a756d65630a7665726966790a310a3130303030300a313739373132303030300a330a33613631616464323861303330623365326634303033313966336537373565306363323362343937653939346665386266353234666231643536643931343632",
+      "bytes_text": "tab-on-me/claim/v2\nmechain_400-1\nme1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h\ntab.demo.a\nme1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\numec\nverify\n1\n100000\n1797120000\n3\n3a61add28a030b3e2f400319f3e775e0cc23b497e994fe8bf524fb1d56d91462",
+      "claim": {
+        "agent": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+        "book": "me1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h",
+        "chain_id": "mechain_400-1",
+        "denom": "umec",
+        "issued_at": "1797120000",
+        "nonce": "3",
+        "request_hash": "3a61add28a030b3e2f400319f3e775e0cc23b497e994fe8bf524fb1d56d91462",
+        "service_id": "tab.demo.a",
+        "tool": "verify",
+        "unit_price": "100000",
+        "units": "1"
+      },
+      "digest_hex": "78f68d48d05192590121d2f59c14599f39d2cf9c32a0e707fac7f3c4b36ef917",
+      "name": "one call on testnet, bound to its POST request",
+      "request": {
+        "body_hex": "7b2274657874223a2268656c6c6f227d",
+        "hash_hex": "3a61add28a030b3e2f400319f3e775e0cc23b497e994fe8bf524fb1d56d91462",
+        "method": "POST",
+        "path": "/v1/services/tab.demo.a/tools/verify"
+      },
+      "signature_base64": "3RL3SFBd1mJKKBfPdHgw5HkqOl/EcJRpoK1MNAGgRD4fplxVqEB9nyxKkWK+s6lTqhl/jdj5xiHSHfynK0Pmiw==",
+      "signature_hex": "dd12f748505dd6624a2817cf747830e4792a3a5fc4709469a0ad4c3401a0443e1fa65c55a8407d9f2c4a9162beb3a953aa197f8dd8f9c621d21dfca72b43e68b",
+      "signer_seed": "tab-on-me golden claim key v1"
+    },
+    {
+      "bytes_hex": "7461622d6f6e2d6d652f636c61696d2f76320a6d65636861696e5f3430302d310a6d653174666c726e676e773470373834366e7167726b736d757a6e3538676d6a6a363974386a79797334786e6734376c6a676c786b33716c37773539680a7461622e64656d6f2e610a6d65316e676873337839636d6133736a7567373637787278766c7963617664327639793836726e79390a756d65630a7665726966790a310a3130303030300a313739373132303030300a340a39616663656661376531636335623961643166633137356662386137363861306338333661373262616161343566383165633236383433373065336261303466",
+      "bytes_text": "tab-on-me/claim/v2\nmechain_400-1\nme1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h\ntab.demo.a\nme1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\numec\nverify\n1\n100000\n1797120000\n4\n9afcefa7e1cc5b9ad1fc175fb8a768a0c836a72baaa45f81ec2684370e3ba04f",
+      "claim": {
+        "agent": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+        "book": "me1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h",
+        "chain_id": "mechain_400-1",
+        "denom": "umec",
+        "issued_at": "1797120000",
+        "nonce": "4",
+        "request_hash": "9afcefa7e1cc5b9ad1fc175fb8a768a0c836a72baaa45f81ec2684370e3ba04f",
+        "service_id": "tab.demo.a",
+        "tool": "verify",
+        "unit_price": "100000",
+        "units": "1"
+      },
+      "digest_hex": "61c12b3c1da05a1bd8b5dc9f05b116f351ee8f9fbdbc38d8e2bb10960164fee2",
+      "name": "a GET with a query string and no body",
+      "request": {
+        "body_hex": "",
+        "hash_hex": "9afcefa7e1cc5b9ad1fc175fb8a768a0c836a72baaa45f81ec2684370e3ba04f",
+        "method": "GET",
+        "path": "/v1/services/tab.demo.a/tools/verify?q=a%20b&n=2"
+      },
+      "signature_base64": "bwjQLbHKvPs23uka2DwiVZ3dI1RbwZpXAI+Z/ftndsIP8PMjIGFXA/ssAa/KH0YaEX3b88t//knkOVA1U9+wSA==",
+      "signature_hex": "6f08d02db1cabcfb36dee91ad83c22559ddd23545bc19a57008f99fdfb6776c20ff0f32320615703fb2c01afca1f461a117ddbf3cb7ffe49e439503553dfb048",
+      "signer_seed": "tab-on-me golden claim key v1"
+    },
+    {
+      "bytes_hex": "7461622d6f6e2d6d652f636c61696d2f76320a6d65636861696e5f3430302d310a6d653174666c726e676e773470373834366e7167726b736d757a6e3538676d6a6a363974386a79797334786e6734376c6a676c786b33716c37773539680a7461622e64656d6f2e610a6d65316e676873337839636d6133736a7567373637787278766c7963617664327639793836726e79390a756d65630a7665726966790a310a3130303030300a313739373132303030300a350a65656233356431376332376464623233653438303566646533633562373738333633393461383435663431396135663133316461653965653032353937653362",
+      "bytes_text": "tab-on-me/claim/v2\nmechain_400-1\nme1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h\ntab.demo.a\nme1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\numec\nverify\n1\n100000\n1797120000\n5\neeb35d17c27ddb23e4805fde3c5b77836394a845f419a5f131dae9ee02597e3b",
+      "claim": {
+        "agent": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+        "book": "me1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h",
+        "chain_id": "mechain_400-1",
+        "denom": "umec",
+        "issued_at": "1797120000",
+        "nonce": "5",
+        "request_hash": "eeb35d17c27ddb23e4805fde3c5b77836394a845f419a5f131dae9ee02597e3b",
+        "service_id": "tab.demo.a",
+        "tool": "verify",
+        "unit_price": "100000",
+        "units": "1"
+      },
+      "digest_hex": "3072c288a309dd4bae0eecf64e1c11fb5b4f347ef335eadb93e526fc0821689e",
+      "name": "signed by a delegate key, a body with line breaks",
+      "request": {
+        "body_hex": "6c696e65206f6e650a6c696e652074776f0a",
+        "hash_hex": "eeb35d17c27ddb23e4805fde3c5b77836394a845f419a5f131dae9ee02597e3b",
+        "method": "POST",
+        "path": "/v1/services/tab.demo.a/tools/verify"
+      },
+      "signature_base64": "rOp5657huhj8Vg8rGkW08FY1IwYFkScLYfqzm4ftbo8mrSxA+geNTtUqD8p9HbWk0kjfY165+Tedj8Glp/M8Lg==",
+      "signature_hex": "acea79eb9ee1ba18fc560f2b1a45b4f0563523060591270b61fab39b87ed6e8f26ad2c40fa078d4ed52a0fca7d1db5a4d248df635eb9f9379d8fc1a5a7f33c2e",
+      "signer_seed": "tab-on-me golden delegate key v1"
+    }
+  ],
   "schema": "tab-types claim vectors v1",
   "split_format": "lines `tab-on-me/split/v1`, round id, split version, then `<address> <amount> <note hash hex>` per line, joined by \\n with no trailing newline; hash = SHA-256 of the bytes",
   "splits": [

@@ -366,6 +366,19 @@ One delivery was recorded on a tab.
 | `nonce` | The claim nonce. |
 | `claim_hash` | SHA-256 of the signed claim bytes, hex. |
 
+## `tab_delivery_request`
+
+Emitted by tab-book.
+The claim of the delivery just recorded was bound to its request (0.6.0): it follows that `tab_delivery_recorded`, only for a claim that carried a request hash.
+
+| Attribute | Meaning |
+|---|---|
+| `did` | The person. |
+| `service_id` | The service. |
+| `denom` | The denom. |
+| `seq` | The delivery's sequence number in the tab. |
+| `request_hash` | SHA-256 of the request, lowercase hex (see `claim` in tab-types). |
+
 ## `tab_delivery_rejected`
 
 Emitted by tab-book.

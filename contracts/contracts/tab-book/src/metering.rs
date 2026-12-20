@@ -28,7 +28,7 @@ use tab_types::book::{
     DeliveryItem, DeliveryState, LimitCache, RecordDeliveriesResult, RecordedDelivery,
     RejectedDelivery, MAX_DELIVERIES_PER_BATCH,
 };
-use tab_types::claim::{claim_digest, Claim, CLAIM_MAX_FUTURE_SECS};
+use tab_types::claim::{claim_digest, Claim, CLAIM_MAX_FUTURE_SECS, REQUEST_HASH_LEN};
 use tab_types::codes::RejectCode;
 use tab_types::common::{is_valid_denom, is_valid_service_id, is_valid_tool};
 use tab_types::events::{key as k, kind};
@@ -289,6 +289,14 @@ fn meter_one(
             _ => return Ok(Err(DelegateUnknownOrExpired)),
         },
     };
+    // A request hash, when the claim carries one, is a 32-byte SHA-256.
+    if item
+        .request_hash
+        .as_ref()
+        .is_some_and(|h| h.len() != REQUEST_HASH_LEN)
+    {
+        return Ok(Err(SignatureInvalid));
+    }
     let claim = Claim {
         chain_id: m.chain_id.clone(),
         book: m.book.clone(),
@@ -300,6 +308,7 @@ fn meter_one(
         unit_price: price,
         issued_at: item.issued_at,
         nonce: item.nonce,
+        request_hash: item.request_hash.clone(),
     };
     let digest = claim_digest(&claim);
     if !matches!(
@@ -420,6 +429,7 @@ fn meter_one(
         cum_total,
         cum_prepaid,
         state: DeliveryState::Open,
+        request_hash: item.request_hash.clone(),
     };
     DELIVERIES.save(deps.storage, (tab.id, seq), &delivery)?;
     tab.last_seq = seq;
@@ -471,6 +481,17 @@ fn meter_one(
             .a(k::CLAIM_HASH, hex(&digest))
             .done(),
     );
+    if let Some(hash) = &item.request_hash {
+        m.events.push(
+            Ev::new(kind::DELIVERY_REQUEST)
+                .a(k::DID, did)
+                .a(k::SERVICE_ID, &item.service_id)
+                .a(k::DENOM, &item.denom)
+                .a(k::SEQ, seq.to_string())
+                .a(k::REQUEST_HASH, hash.to_hex())
+                .done(),
+        );
+    }
     Ok(Ok(RecordedDelivery {
         index,
         did: did.to_string(),

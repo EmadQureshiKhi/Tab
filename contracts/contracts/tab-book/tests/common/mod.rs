@@ -665,6 +665,7 @@ impl Book {
             unit_price: Uint128::new(price),
             issued_at,
             nonce,
+            request_hash: None,
         }
     }
 
@@ -1055,6 +1056,7 @@ pub fn item_from(claim: &Claim, signature: Binary, delegate: Option<Binary>) -> 
         nonce: claim.nonce,
         delegate_pubkey: delegate,
         signature,
+        request_hash: None,
     }
 }
 

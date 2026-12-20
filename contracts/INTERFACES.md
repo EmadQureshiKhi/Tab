@@ -432,6 +432,27 @@ tab-on-me/claim/v1
 - A claim is refused when `issued_at` is more than `claim_max_age_secs` (300) behind block time or more than 60 s ahead of it, or when its nonce is not above the last nonce of that agent with that service.
 - `tab_types::claim::claim_bytes`, `claim_digest` and `verify_claim` implement this; `packages/tab-types/golden/claims.json` holds vectors (bytes, digests and RFC 6979 signatures from fixed test keys, plus key-to-address cases) for the TypeScript signer to match.
 
+### Claims bound to the request (tab-book 0.6.0 on)
+
+A claim may carry the hash of the exact HTTP request it pays for, so a claim taken from one request cannot be spent on another.
+The request hash is SHA-256 of these bytes, the first three lines each followed by `\n` and the body last, raw and possibly empty:
+
+```text
+tab-on-me/request/v1
+<METHOD>
+<path>
+<body>
+```
+
+- `<METHOD>` is the HTTP method in upper case; `<path>` is the request target exactly as sent, starting with `/` and keeping any `?query`; neither can hold a line break, so the body needs no framing.
+- The claim bytes are then twelve lines: the first is `tab-on-me/claim/v2` instead of `tab-on-me/claim/v1`, the next ten are as above, and the twelfth is the request hash as 64 lowercase hex digits; the signature is over SHA-256 of those bytes.
+- A claim without a request hash keeps the v1 bytes and digest, so every client and signature from before stays valid.
+- `record_deliveries` takes the hash as the item's optional `request_hash` (32 bytes, hex); it verifies the signature over the v2 digest, stores the hash with the delivery (`deliveries` shows it) and emits `tab_delivery_request` after `tab_delivery_recorded`.
+  An item whose hash is not 32 bytes, or that the agent signed without it or with another, is refused as `signature_invalid`.
+- The book cannot see the request: the service checks the hash against the request it answered before serving, and Tab's gateway refuses a mismatch.
+  A book before 0.6.0 refuses an item carrying the field, so clients send it only once the book's cw2 version is 0.6.0 or later.
+- `tab_types::claim::request_hash` builds the hash; `claims.json` holds `request_claims` vectors (the request, its hash, the v2 bytes, digest and signature).
+
 ## Reject codes (`record_deliveries`)
 
 Checked in this order (24 after 4 and before 5, where the owner's ME ID is read); the first failure is reported as `code` and `reason` on `tab_delivery_rejected`.

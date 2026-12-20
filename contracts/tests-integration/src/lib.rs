@@ -930,6 +930,7 @@ impl World {
             unit_price: Uint128::new(keys.price),
             issued_at: self.now(),
             nonce: self.nonce(a, service_id) + 1,
+            request_hash: None,
         };
         DeliveryItem {
             agent: claim.agent.clone(),
@@ -942,6 +943,7 @@ impl World {
             nonce: claim.nonce,
             delegate_pubkey: None,
             signature: sign_digest(&a.key, &claim_digest(&claim)),
+            request_hash: None,
         }
     }
 
