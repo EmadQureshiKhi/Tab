@@ -148,7 +148,7 @@ node upgrade.mjs --network testnet --set rehearsal --reason "<why>"      # queue
 
 The main set (`deploy/records/testnet-contracts.json`) includes the vault when its bytes changed, and one run goes from the stores to the read-back.
 The rehearsal set (`deploy/records/testnet-rehearsal-launch.json`) mirrors mainnet: no vault and a 35-day migrate delay, so a run there queues the migrations and stops, saying when they may apply; run it again inside that window.
-`node mainnet.mjs run --rehearse --batch upgrade` queues on the same rehearsal registry through the mainnet batches; use one or the other, since each refuses a contract that already has a migrate queued.
+`node mainnet.mjs run --rehearse --batch upgrade` queues on the same rehearsal registry through the mainnet batches; each refuses a contract that already has a migrate queued, so only one queues at a time, and after the batches' `upgrade-cancel` `upgrade.mjs` may queue again.
 
 ### On mainnet
 

@@ -30,7 +30,9 @@
 //              that window (from the eta for 7 days) to apply them. Its stewards
 //              are keys/testnet/rehearsal/steward-1 and -2. `node mainnet.mjs run
 //              --rehearse --batch upgrade` queues on the same registry through the
-//              mainnet batches; use one or the other, step 1 refuses the second.
+//              mainnet batches; step 1 refuses a contract with a migrate queued
+//              already, so only one of the two queues at a time (after that
+//              batch's upgrade-cancel, this one may queue again).
 //
 // --plan does step 1, simulates each store together with its migration as one
 // transaction (reads only, before anything is stored) and sends nothing.
@@ -112,8 +114,10 @@ if (!planOnly) {
 }
 const record = new Record(recordFile, {});
 const { data } = record;
-if (setName === "rehearsal" && Object.keys(data.batches ?? {}).some((b) => b.startsWith("upgrade"))) {
-  console.error(`error: ${set.file} runs its upgrade through mainnet.mjs --rehearse (batch ${Object.keys(data.batches).find((b) => b.startsWith("upgrade"))}); go on there`);
+// An upgrade batch of mainnet.mjs --rehearse still under way on this set goes on there.
+const running = Object.entries(data.batches ?? {}).find(([b, e]) => b.startsWith("upgrade") && !e.finished_at)?.[0];
+if (setName === "rehearsal" && running) {
+  console.error(`error: ${set.file} has batch ${running} of mainnet.mjs --rehearse under way; finish it there first`);
   process.exit(1);
 }
 
