@@ -74,7 +74,7 @@ shasum -a 256 contracts/artifacts/tab_probe.wasm                                
 Compare the one artifact you rebuilt, not the whole file: an older commit's `deploy/checksums.txt` can hold lines that a later build of other contracts replaced.
 On 2026-12-14 exactly this rebuild of `571203e` on macOS arm64 (with an installed `cosmwasm-check` 1.5.8 on `PATH`) gave `1cd9535f8f8e9bbf3b92d6f8343623ac486409ef44a4297d6b8553a15dd54fa9`, the hash of testnet code 136 and mainnet code 8.
 The other build commits are checked against their committed `deploy/checksums.txt`, and the probe was rebuilt from its older commit as shown.
-A commit's build needs the tools its `build.sh` names (Rust 1.81.0, `cosmwasm-check` 1.5.8, binaryen from npm), which it installs or explains on first run; commits from `f46f572` on also have `build-in-docker.sh` for the same build in a pinned Linux image.
+A commit's build needs the tools its `build.sh` names (Rust 1.81.0, `cosmwasm-check` 1.5.8, binaryen from npm), which it installs or explains on first run; commits from `4eea82c` on also have `build-in-docker.sh` for the same build in a pinned Linux image.
 
 ### Result on 2026-12-16
 
