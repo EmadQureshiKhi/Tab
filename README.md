@@ -51,6 +51,13 @@ Tab's five contracts run on ME Network mainnet as codes 9 to 13, each equal to t
 On mainnet, the two of us signed 21 transactions with our own ME ID keys, in ME Pass on our phones, with real MEC and USDT: registering, adding an agent, settling, disputing a charge, and creating and approving a payout round ([each step](docs/on-chain.md)).
 Tab's own tooling made the rest, 427 on both networks in all: deployment, the end-to-end run and the tests that were meant to be refused ([run records](RUN_RECORDS.md)).
 
+It is a beta, and these are its limits today:
+
+- **The people are us.** The launch was a live test by the two founders: one owner, one service owner, a round that paid the two of us 0.001 MEC each, and six calls billed by the launch script.
+- **The limits are small.** A person can owe at most 0.05 MEC or 0.5 USDT at the start.
+- **A Bond caps credit, it does not insure it.** If a person never pays, the service carries that tab; a cover pool comes with the [next contract version](#the-next-contract-version), and the team covers the first outside services until then.
+- **The services, the stewards and the fee address are the team's.** The [roadmap](#roadmap) says how each is handed over.
+
 ### Try it in two minutes
 
 1. Open https://tab-on-me-app.vercel.app/home with no wallet: Home, Charges, Agents and Identity show Tab's own testnet account, read live from the chain, and *Try paying a bill* and *Try a dispute* open the sheet a person reads before they sign.
@@ -81,7 +88,7 @@ Tab's own tooling made the rest, 427 on both networks in all: deployment, the en
 
 | Today | With Tab |
 |---|---|
-| An agent must hold a funded wallet, or pay every call up front | The agent buys on credit with a capped key; it holds nothing |
+| An agent must hold a funded wallet, or pay every call up front | The agent buys on credit with a capped key; it holds no spending money, only a little gas of its own, or none if its owner sponsors it |
 | A service either trusts an anonymous key or refuses it | Every tab belongs to a verified human, whose ME ID is read on chain when the call is recorded |
 | Many small payments, each with its own fee and signature | One tab per service, person and coin, settled in one message |
 | A wrong charge is lost | Inside the window the person disputes it; silence favours the payer |
@@ -93,7 +100,7 @@ A verified ME ID proves a real person, not that they will pay: only KYC level 2 
 
 | Another way to pay for agents | What it leaves open | What Tab does |
 |---|---|---|
-| Give the agent a funded wallet with a spending cap | Money sits with the agent before any work is done, and a wrong charge is gone | The agent holds nothing; the person pays after delivery, and can dispute a charge first |
+| Give the agent a funded wallet with a spending cap | Money sits with the agent before any work is done, and a wrong charge is gone | The agent holds no spending money; the person pays after delivery, and can dispute a charge first |
 | Pay for each call as it happens | One payment, fee and signature per call, and the agent still needs a balance | Calls go on one tab per service, and one message settles them all |
 | Borrow from a lending pool and repay | Someone must fund the pool, and a loan says nothing about what was bought | No lender and no interest: the credit is the service's own, one signed claim per call, with the price fixed on chain |
 | An invoice between companies | Contracts, accounts and credit checks before the first call | A verified ME ID is enough to start, with a small limit that grows by paying on time |
@@ -246,9 +253,10 @@ The full record, with every finding and its fix, is [SECURITY.md](SECURITY.md).
 
 - **Reviewed and fixed.** An internal audit with a funds-exit matrix over every state, four reviews of Tab Vault, a review of Merkle rounds and a hardening round; every finding was reproduced by a failing test first, then fixed.
 - **No locked funds.** Settling, refunds, Bond withdrawals and round refunds never read ME ID or depend on an off-chain party, so money can always leave the way it should.
-- **Proofs and tests.** 712 contract tests with randomised runs on tab-book, line coverage measured by CI on every push (98.3% of the core crates), 10 Kani proofs on the arithmetic under the credit formula, and mutation testing run by hand with the commands in [SECURITY.md](SECURITY.md#mutation-testing).
+- **Proofs and tests.** 712 contract tests with randomised runs on tab-book, 98.3% line coverage of the contracts and their crates (CI measures it and fails under 95% for the whole workspace), 10 Kani proofs on the arithmetic under the credit formula, and mutation testing run by hand with the commands in [SECURITY.md](SECURITY.md#mutation-testing).
 - **Reproducible bytes.** `scripts/build.sh` gives the same wasm on macOS and Linux, `scripts/verify-onchain-code.mjs` checks every stored code against its recorded hash, and `scripts/rebuild-code.sh <code id>` rebuilds any earlier code from its source.
-- **Slow, visible upgrades.** Upgrades pass curation (2 of 3) and the registry's timelock, then wait a fixed migrate delay longer than every exit; `renounce_upgrades` ends upgrades for good.
+- **Slow, visible upgrades.** Upgrades pass curation (2 of 3) and the registry's timelock, then wait a fixed migrate delay of 35 days, longer than every exit; `renounce_upgrades` ends upgrades for good.
+  One change is quicker: curation can give the Bonds a vault after 23 days, twice the withdrawal notice, so an owner who sees the proposal has time to take their Bond out first ([Bond](https://tab-on-me-docs.vercel.app/services/bond)).
 - **Private by default.** Tab reads only whether an ME ID is active, its KYC level and its region, never a name or a document, and the app carries no analytics or trackers ([Privacy](https://tab-on-me-docs.vercel.app/privacy)).
 - **Supply chain.** cargo-audit and cargo-deny, `forbid(unsafe_code)` in every Tab crate, and CI rebuilds and checks the contracts on every push.
 
@@ -302,7 +310,7 @@ Every ME feature Tab touches has a job.
 
 - **ME ID, read on chain.** The contracts send a Stargate query to `/metaearth.did.Query/Did` through `deps.querier.raw_query`, with the protobuf request `QueryDid { string address = 1; }` written by hand.
   `codespace: did, code: 111` means no ME ID, and any other error aborts the transaction instead of guessing.
-  Tiers come from that live read: no ID, inactive or level 0 is tier 0 (refused); KYC level 1 is tier 1 (prepaid calls and payouts, no credit); level 2 and above is tier 2 (credit).
+  Tiers come from that live read: no ID, inactive or level 0 is tier 0 (refused); KYC level 1 is tier 1 (payouts, and prepaid calls paid through `prepay` and checked by the gateway; no credit); level 2 and above is tier 2 (credit).
   It is never read in `settle`, `settle_batch`, `prepay`, revoking, freezing, disputes or any refund, so paying and getting money back always work.
   A suspended or restricted ME ID stops new spending at once, because the next charge and the next limit refresh read it again, but it never traps anyone in a debt or a dispute.
   `DidInfo.pubkey` is never used, and a sub-account address is refused: identity is the main address only.
@@ -421,7 +429,7 @@ What the mainnet ones did is in [Tab on chain](docs/on-chain.md).
 
 ## Roadmap
 
-Tab runs on mainnet as a beta: small limits, three services of its own and a team-run curation, so every part is watched with real money before it opens wider.
+Tab runs on mainnet as a beta, so every part is watched with real money before it opens wider.
 
 **Next**
 

@@ -25,6 +25,9 @@ Off chain, the app, the AI drafter, the MCP server's `tab_status` and the ME ID 
 | KYC level 1 | 1 | A verified human: register, add agents, prepaid calls, receive payouts, approve rounds; no credit |
 | KYC level 2 to 5 | 2 | Everything in tier 1, plus a credit line |
 
+A prepaid call is paid on chain with `prepay` and checked by the service's gateway, which serves each payment once to the agent that made it.
+The contract keeps no record of the call itself, so caps and disputes apply to calls on credit, not to prepaid ones.
+
 Levels rise as well as fall, so a tier always comes from a live read, never from a stored value.
 
 ## Where it is read, and where it never is

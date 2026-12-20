@@ -32,7 +32,7 @@ Owners on mainnet are real people, so mainnet shows no one's account: its Home s
 
 ## Where to try it
 
-- Hosted app (testnet and mainnet, network switch in the footer): https://tab-on-me-app.vercel.app
+- Hosted app (testnet and mainnet; the network switch is at the top on a desktop and in the footer on a phone): https://tab-on-me-app.vercel.app
 - Hosted docs: https://tab-on-me-docs.vercel.app
 - Hosted gateways with Tab's paid services: testnet https://tab-gateway-636748575515.asia-southeast1.run.app and mainnet https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app (each `/services` is the directory an agent uses)
 - Every hosted URL, the indexer, keeper and AI service included, is in the README's [Hosted](../README.md#hosted) table.
