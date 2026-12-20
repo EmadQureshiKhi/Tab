@@ -25,7 +25,7 @@ function scripted(answers) {
 test("a read that fails twice on the network and then answers succeeds", async () => {
   const waits = [];
   const { fetch, calls } = scripted([new Error("fetch failed"), [502, "bad gateway"], [200, '{"ok":true}']]);
-  const answer = await rest("mainnet", "/cosmos/base/node/v1beta1/config", { fetch, wait: async (ms) => waits.push(ms) });
+  const answer = await rest("mainnet", "/cosmos/base/node/v1beta1/config", { fetch, wait: async (ms) => waits.push(ms), unanswered: new Set() });
   assert.deepEqual(answer, { status: 200, body: { ok: true } });
   assert.equal(calls.length, 3);
   assert.deepEqual(waits, [2_000, 4_000]);
@@ -35,17 +35,26 @@ test("the waits grow and are capped, and a node gone for good is reported after 
   assert.deepEqual(Array.from({ length: REST_ATTEMPTS - 1 }, (_, i) => restBackoffMs(i + 1)), [2_000, 4_000, 8_000, 16_000, 30_000]);
   const waits = [];
   const { fetch, calls } = scripted([new Error("fetch failed")]);
-  const answer = await rest("testnet", "/x", { fetch, wait: async (ms) => waits.push(ms) });
+  const unanswered = new Set();
+  const answer = await rest("testnet", "/x", { fetch, wait: async (ms) => waits.push(ms), unanswered });
   assert.deepEqual(answer, { status: 0, body: "fetch failed" });
   assert.equal(calls.length, REST_ATTEMPTS);
   assert.ok(waits.reduce((a, b) => a + b, 0) >= 60_000, "a minute-long outage is ridden out");
+  // The next read on that network tries once, the other network still gets every attempt, and an answer restores the retries.
+  assert.equal((await rest("testnet", "/y", { fetch, wait: async () => assert.fail("no wait"), unanswered })).status, 0);
+  assert.equal(calls.length, REST_ATTEMPTS + 1);
+  const other = scripted([new Error("fetch failed"), [200, "{}"]]);
+  assert.equal((await rest("mainnet", "/y", { fetch: other.fetch, wait: async () => undefined, unanswered })).status, 200);
+  const back = scripted([[200, "{}"]]);
+  assert.equal((await rest("testnet", "/z", { fetch: back.fetch, wait: async () => undefined, unanswered })).status, 200);
+  assert.deepEqual([...unanswered], []);
 });
 
 test("a not-found or a refusal is final at once", async () => {
   const notFound = scripted([[500, '{"code":2,"message":"codespace did code 111"}']]);
-  assert.equal((await rest("mainnet", "/x", { fetch: notFound.fetch, wait: async () => assert.fail("no wait") })).status, 500);
+  assert.equal((await rest("mainnet", "/x", { fetch: notFound.fetch, wait: async () => assert.fail("no wait"), unanswered: new Set() })).status, 500);
   assert.equal(notFound.calls.length, 1);
   const refused = scripted([[400, "bad request"]]);
-  assert.equal((await rest("mainnet", "/x", { fetch: refused.fetch, wait: async () => assert.fail("no wait") })).status, 400);
+  assert.equal((await rest("mainnet", "/x", { fetch: refused.fetch, wait: async () => assert.fail("no wait"), unanswered: new Set() })).status, 400);
   assert.equal(refused.calls.length, 1);
 });

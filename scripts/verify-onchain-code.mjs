@@ -62,16 +62,23 @@ export const REST_ATTEMPTS = 6;
 /** The wait before try `attempt + 1`: 2, 4, 8, 16 and 30 s, so a node that drops out for up to a minute does not fail a run. */
 export const restBackoffMs = (attempt) => Math.min(30_000, 2_000 * 2 ** (attempt - 1));
 
+/** Networks whose last read used up every attempt: later reads there try once, so a node that is down for good fails a run in minutes, not hours. */
+const UNANSWERED = new Set();
+
 /**
  * GET a REST path on a network; reads only, so a server error, a timeout or a
  * connection that does not answer is retried with a growing wait. A "not
- * found" answer is final at once. `options.fetch` and `options.wait` stand in
- * for the network and the clock in tests.
+ * found" answer is final at once. Once a read on a network has used up every
+ * attempt, later reads there try once until one is answered again.
+ * `options.fetch`, `options.wait` and `options.unanswered` stand in for the
+ * network, the clock and that memory in tests.
  */
 export async function rest(network, path, options = {}) {
   const url = `${ENDPOINTS[network].rest}${path}`;
   const get = options.fetch ?? fetch;
   const wait = options.wait ?? ((ms) => new Promise((done) => setTimeout(done, ms)));
+  const unanswered = options.unanswered ?? UNANSWERED;
+  const attempts = unanswered.has(network) ? 1 : REST_ATTEMPTS;
   for (let attempt = 1; ; attempt += 1) {
     try {
       const response = await get(url, { signal: AbortSignal.timeout(30_000) });
@@ -82,10 +89,14 @@ export async function rest(network, path, options = {}) {
       } catch {
         body = text;
       }
-      if (response.status >= 500 && attempt < REST_ATTEMPTS && !/code 111|not found/i.test(text)) throw new Error(`HTTP ${response.status}`);
+      if (response.status >= 500 && attempt < attempts && !/code 111|not found/i.test(text)) throw new Error(`HTTP ${response.status}`);
+      unanswered.delete(network);
       return { status: response.status, body };
     } catch (err) {
-      if (attempt >= REST_ATTEMPTS) return { status: 0, body: String(err.message) };
+      if (attempt >= attempts) {
+        unanswered.add(network);
+        return { status: 0, body: String(err.message) };
+      }
       await wait(restBackoffMs(attempt));
     }
   }
