@@ -28,9 +28,9 @@ The check below ties those bytes to this source, the same way the [cosmwasm-veri
    `contracts/scripts/build-in-docker.sh --check` runs the same build in a pinned Linux image and fails unless every artifact matches `deploy/checksums.txt` byte for byte.
    CI rebuilds and checks them on every push to `main` and every pull request (the `contracts-reproducible` job).
    On 2026-12-14 `build-in-docker.sh --check` reproduced every hash in `deploy/checksums.txt` from this source in both `linux/arm64` and `linux/amd64` ("every artifact matches deploy/checksums.txt").
-2. **On-chain hash, by build commit.**
+2. **On-chain hash, by recorded sum.**
    wasmd stores the SHA-256 of every uploaded code as `data_hash`, readable at `/cosmwasm/wasm/v1/code/{code_id}` on any REST endpoint.
-   Every code that `deploy/records/` names (the live codes, the codes a migration superseded and every probe code) records `built_from`, the commit it was built from.
+   Every code that `deploy/records/` names (the live codes, the codes a migration superseded and every probe code) records `built_from`, the commit whose `deploy/checksums.txt` lists its hash.
    `scripts/verify-onchain-code.mjs` reads each code back and checks that its `data_hash` equals the hash its record keeps, that `deploy/checksums.txt` at its `built_from` commit lists that hash for its artifact, and that the commit is in the clone and an ancestor of `HEAD`.
    A live code of a Tab contract or of curation (`codes` in `deploy/records/<network>-contracts.json`) must also equal today's `deploy/checksums.txt`, so the deployment runs the code of this commit.
 3. **Deployed contracts.**
@@ -49,55 +49,49 @@ The verifier reads old commits with `git show`, so it needs the full history: a 
 
 ### Reproducible per commit
 
-The build is reproducible per commit, not across commits.
+The build is reproducible: the same source gives the same bytes on every host.
 The contracts share crates (`tab-types`, `me-id`, `tab-limit` and others), so a change to a shared crate changes the bytes of every contract built with it, even one whose own source did not change.
-A code stored earlier therefore matches the `deploy/checksums.txt` of the commit it was built from and not today's: the probe on testnet (code 136) and on mainnet (code 8) holds `1cd9535f...`, while today's `deploy/checksums.txt` lists `ce63d8f5...` for `tab_probe.wasm`.
+The contracts that run today are built from this checkout, and the codes they replaced, with the probe, from earlier source: the probe on testnet (code 136) and on mainnet (code 8) holds `1cd9535f...`, while today's `deploy/checksums.txt` lists `ce63d8f5...` for `tab_probe.wasm`.
 
-The rule:
+To rebuild what runs today, use this checkout (`contracts/scripts/build.sh`, or `contracts/scripts/build-in-docker.sh --check` as above).
+To rebuild an earlier code, name its code id:
+
+```sh
+bash contracts/scripts/rebuild-code.sh 8        # the probe on mainnet
+bash contracts/scripts/rebuild-code.sh --list   # every earlier code, its network, contract and SHA-256
+```
+
+The script takes that build's complete source from the git tag `contract-sources` (one folder per build), builds it with the build script it carries, and compares the result with the recorded hash and with the code stored on chain.
+On 2026-12-20 it gave the on-chain bytes for all 15 earlier codes: the probe (mainnet 8, testnet 136) and testnet codes 138 to 144, 156, 158, 161 and 164 to 166.
+A build needs the tools `build.sh` names (Rust 1.81.0, `cosmwasm-check` 1.5.8, binaryen from npm), which it installs or explains on first run.
+
+How the records name a build:
 
 - `built_from` is the earliest commit whose `deploy/checksums.txt` lists the code's hash for its artifact; `node scripts/verify-onchain-code.mjs --built-from <artifact> <sha256>` prints it.
 - `deploy.mjs`, `upgrade.mjs` and `probe.mjs` record it when they store a code and refuse an artifact whose checksum is not committed yet, and a superseded code keeps its `built_from`.
-- Probe code 134 on testnet was stored before the reproducible build and never listed in `deploy/checksums.txt`; its record says so (`built_from: null`, `reproducible: false`) and it is compared with the hash its record kept.
-  Probe code 135 is listed at `1759ff4`, which predates the reproducible build, so its record also says `reproducible: false`.
+- Probe codes 134 and 135 on testnet were stored before the reproducible build, so their records say `reproducible: false`; each is compared with the hash its record kept.
 
-To rebuild a given commit and compare one code:
+### Result on 2026-12-20
 
-```sh
-mkdir ../tab-at-571203e
-git archive -o ../tab-at-571203e.tar 571203e2ece4fa426306c3affa8cc847a3ff4f48   # the probe's built_from
-tar -xf ../tab-at-571203e.tar -C ../tab-at-571203e
-cd ../tab-at-571203e
-bash contracts/scripts/build.sh tab-probe                                       # that commit's own build script
-shasum -a 256 contracts/artifacts/tab_probe.wasm                                # 1cd9535f...4fa9
-```
+`node scripts/verify-onchain-code.mjs` matched 28 of 28 codes, 22 on testnet and 6 on mainnet (the probe and the five launch codes), each against its recorded `deploy/checksums.txt`, and every live code also against today's:
 
-Compare the one artifact you rebuilt, not the whole file: an older commit's `deploy/checksums.txt` can hold lines that a later build of other contracts replaced.
-On 2026-12-14 exactly this rebuild of `571203e` on macOS arm64 (with an installed `cosmwasm-check` 1.5.8 on `PATH`) gave `1cd9535f8f8e9bbf3b92d6f8343623ac486409ef44a4297d6b8553a15dd54fa9`, the hash of testnet code 136 and mainnet code 8.
-The other build commits are checked against their committed `deploy/checksums.txt`, and the probe was rebuilt from its older commit as shown.
-A commit's build needs the tools its `build.sh` names (Rust 1.81.0, `cosmwasm-check` 1.5.8, binaryen from npm), which it installs or explains on first run; commits from `4eea82c` on also have `build-in-docker.sh` for the same build in a pinned Linux image.
+| Code | Contract | SHA-256 (first 16) | Rebuild it from |
+| ---: | --- | --- | --- |
+| 137 (testnet), 9 (mainnet) | curation (cw3-fixed-multisig 1.1.2) | `1d6ca40f2918cb1e` | this checkout |
+| 170 (testnet), 10 (mainnet) | tab-rounds 0.3.0 | `a866a256b133867c` | this checkout |
+| 162 (testnet), 11 (mainnet) | tab-registry | `53db594d63f81e98` | this checkout |
+| 168 (testnet), 12 (mainnet) | tab-bond | `378f41d72bc7ea90` | this checkout |
+| 167 (testnet), 13 (mainnet) | tab-book | `964d413c362a9a71` | this checkout |
+| 169 | tab-vault | `b2b106554983d1d3` | this checkout |
+| 136 (testnet), 8 (mainnet) | tab-probe | `1cd9535f8f8e9bbf` | `rebuild-code.sh 136` or `8` |
+| 139, 142, 143 | tab-registry, superseded | `1a5d5fde...`, `29c1f6d7...`, `f67d8ddc...` | `rebuild-code.sh` with the code id |
+| 141, 144, 156, 164 | tab-book, superseded | `1a9907f7...`, `042e5e80...`, `057034f1...`, `a37a2b50...` | `rebuild-code.sh` with the code id |
+| 140, 158, 165 | tab-bond, superseded | `20c8b625...`, `d2800e58...`, `4c138c09...` | `rebuild-code.sh` with the code id |
+| 138, 161 | tab-rounds, superseded | `9ea3a5b2...`, `130eff72...` | `rebuild-code.sh` with the code id |
+| 166 | tab-vault, superseded | `9b013b2b...` | `rebuild-code.sh` with the code id |
+| 134, 135 | tab-probe, superseded | `fbd46514...`, `b81af09f...` | stored before the reproducible build: checked against the hash each record kept |
 
-### Result on 2026-12-16
-
-`node scripts/verify-onchain-code.mjs` matched 28 of 28 codes, 22 on testnet and 6 on mainnet (the probe and the five launch codes), each against `deploy/checksums.txt` at its build commit, and every live code also against today's:
-
-| Code | Contract | SHA-256 (first 16) | Built from | Also today's `deploy/checksums.txt` |
-| ---: | --- | --- | --- | --- |
-| 137 (testnet), 9 (mainnet) | curation (cw3-fixed-multisig 1.1.2) | `1d6ca40f2918cb1e` | `75e2505` | yes |
-| 170 (testnet), 10 (mainnet) | tab-rounds 0.3.0 | `a866a256b133867c` | `e69b752` | yes |
-| 162 (testnet), 11 (mainnet) | tab-registry | `53db594d63f81e98` | `a09de14` | yes |
-| 168 (testnet), 12 (mainnet) | tab-bond | `378f41d72bc7ea90` | `00c51b7` | yes |
-| 167 (testnet), 13 (mainnet) | tab-book | `964d413c362a9a71` | `00c51b7` | yes |
-| 169 | tab-vault | `b2b106554983d1d3` | `00c51b7` | yes |
-| 136 (testnet), 8 (mainnet) | tab-probe | `1cd9535f8f8e9bbf` | `571203e` | no: shared-crate changes since give `ce63d8f5...` |
-| 139, 142, 143 | tab-registry, superseded | `1a5d5fde...`, `29c1f6d7...`, `f67d8ddc...` | `b640e62`, `da82bb4`, `2c0dd17` | no |
-| 141, 144, 156, 164 | tab-book, superseded | `1a9907f7...`, `042e5e80...`, `057034f1...`, `a37a2b50...` | `e49b9c1`, `14dbeee`, `2b30776`, `5571f8d` | no |
-| 140, 158, 165 | tab-bond, superseded | `20c8b625...`, `d2800e58...`, `4c138c09...` | `b640e62`, `a09de14`, `38f5b7a` | no |
-| 138, 161 | tab-rounds, superseded | `9ea3a5b2...`, `130eff72...` | `f82cefe`, `a09de14` | no |
-| 166 | tab-vault, superseded | `9b013b2b...` | `38f5b7a` | no |
-| 135 | tab-probe, superseded | `b81af09f...` | `1759ff4` (built before the reproducible build) | no |
-| 134 | tab-probe, superseded | `fbd46514...` | none: the hash its record kept | no |
-
-`pnpm verify:chain` passed every check on 2026-12-16, after the mainnet deploy, round 1's payout, the services' listing, the owner's MEC and USDT runs, a Bond exit and the 48-hour timelock, including all 425 recorded transactions (367 on testnet, 58 on mainnet) and every mainnet contract's code, admin and configuration.
+`pnpm verify:chain` passed every check on 2026-12-20, including all 427 recorded transactions (367 on testnet, 60 on mainnet) and every mainnet contract's code, admin and configuration.
 
 ## Automated analysis of the contracts
 

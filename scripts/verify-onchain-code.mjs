@@ -3,12 +3,12 @@
 // deploy/records names is read back from its chain, and its on-chain SHA-256
 // (`code_info.data_hash`) must equal the hash this repository says it is.
 //
-// Each stored code records the commit it was built from (`built_from`): the
-// earliest commit whose deploy/checksums.txt lists that hash for that
-// artifact. The build is reproducible per commit, so rebuilding that commit
-// gives those bytes; a later change to a shared crate changes the bytes of
-// every contract built with it, so an older code only ever matches the
-// checksums of its own commit. The checks, per code:
+// Each stored code records `built_from`: the earliest commit whose
+// deploy/checksums.txt lists that hash for that artifact. A later change to a
+// shared crate changes the bytes of every contract built with it, so an older
+// code matches the checksums listed at its own commit and not today's. Its
+// source is under the git tag `contract-sources`, and
+// contracts/scripts/rebuild-code.sh rebuilds it from there. The checks, per code:
 //   1. `git show <built_from>:deploy/checksums.txt` lists the recorded hash
 //      for the artifact (and the commit is in this clone and an ancestor of
 //      HEAD);
