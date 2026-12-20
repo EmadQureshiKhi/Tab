@@ -193,13 +193,13 @@ export interface FeeAllowanceInfo {
 /** The fee allowance `granter` gave `grantee`, or `null`. */
 export async function feeAllowance(config: MeChainConfig, granter: string, grantee: string): Promise<Result<FeeAllowanceInfo | null>> {
   try {
-    const answer = await restGet(config, `/cosmos/feegrant/v1beta1/allowance/${granter}/${grantee}`);
-    const body = answer.body as { allowance?: { allowance?: Record<string, unknown> }; message?: string } | null;
-    if (answer.status !== 200) {
-      if (typeof body?.message === "string" && /not found|no allowance|fee-grant not found/i.test(body.message)) return ok(null);
-      return failure(CHAIN_ERROR.readFailed, `the fee allowance answered HTTP ${answer.status}`);
-    }
-    const outer = body?.allowance?.allowance ?? {};
+    // The list of the agent's allowances, which is empty when there is none; asking for the one by name answers that with an error.
+    const answer = await restGet(config, `/cosmos/feegrant/v1beta1/allowances/${grantee}`);
+    const body = answer.body as { allowances?: { granter?: string; allowance?: Record<string, unknown> }[] } | null;
+    if (answer.status !== 200 || !Array.isArray(body?.allowances)) return failure(CHAIN_ERROR.readFailed, `the fee allowances answered HTTP ${answer.status}`);
+    const given = body.allowances.find((entry) => entry.granter === granter);
+    if (given === undefined) return ok(null);
+    const outer = given.allowance ?? {};
     const inner = (outer["allowance"] as Record<string, unknown> | undefined) ?? outer;
     const limit = (inner["spend_limit"] as { denom: string; amount: string }[] | undefined)?.[0];
     return ok({ spendLimit: limit === undefined ? null : { denom: limit.denom, amount: limit.amount }, expiration: (inner["expiration"] as string | null | undefined) ?? null });

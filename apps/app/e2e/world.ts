@@ -869,7 +869,7 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
         tx: { auth_info: { fee: { granter: "" } } },
       });
     }
-    if (path.startsWith("/cosmos/feegrant/")) return json(404, { code: 5, message: "fee-grant not found" });
+    if (path.startsWith("/cosmos/feegrant/v1beta1/allowances/")) return json(200, { allowances: [], pagination: { next_key: null, total: "0" } });
     // Delegated settlement: the owner has let the approver's address settle on tab-book, as testnet answers it.
     const granterOf = /^\/cosmos\/authz\/v1beta1\/grants\/granter\/(me1[0-9a-z]+)$/.exec(path);
     if (granterOf !== null) {

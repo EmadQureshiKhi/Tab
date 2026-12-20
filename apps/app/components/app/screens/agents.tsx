@@ -532,15 +532,16 @@ export async function loadAgentDetail(query: Query, book: string, agent: string,
   if (!info.ok) return info;
   if (!auths.ok) return auths;
   if (!delegates.ok) return delegates;
-  const allowance = await readAllowance(ownerAddress, agent);
-  const paused: string[] = [];
-  if (registry !== undefined) {
-    for (const serviceId of new Set(auths.value.authorisations.map((auth) => auth.service_id))) {
-      const service = await query<Registry.ServiceResponse>(registry, { service: { service_id: serviceId } });
-      if (service.ok && service.value.service.paused) paused.push(serviceId);
-    }
-  }
-  const refunded = await refundedCharges(query, book, info.value.agent);
+  const services = [...new Set(auths.value.authorisations.map((auth) => auth.service_id))];
+  const [allowance, refunded, states] = await Promise.all([
+    readAllowance(ownerAddress, agent),
+    refundedCharges(query, book, info.value.agent),
+    registry === undefined ? [] : Promise.all(services.map((serviceId) => query<Registry.ServiceResponse>(registry, { service: { service_id: serviceId } }))),
+  ]);
+  const paused = services.filter((_, index) => {
+    const state = states[index];
+    return state?.ok === true && state.value.service.paused;
+  });
   return ok<AgentDetail>({ agent: info.value.agent, authorisations: auths.value.authorisations, delegates: delegates.value.delegates, allowance, paused, refunded });
 }
 
