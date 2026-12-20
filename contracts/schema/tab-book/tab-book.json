@@ -15,6 +15,7 @@
       "dispute_cap_bps",
       "escalation_window_secs",
       "growth_factor_bps",
+      "lost_dispute_cooldown_secs",
       "max_open_disputes",
       "min_dispute_window_secs",
       "min_settlement_window_secs",
@@ -68,6 +69,12 @@
         "description": "Share of weighted history that becomes growth: 5000, at most 10000 (checked at instantiation with `tab_limit::validate_params`). The bond cap (9500) and concentration cap (2500) are fixed in `tab-limit`.",
         "type": "integer",
         "format": "uint32",
+        "minimum": 0.0
+      },
+      "lost_dispute_cooldown_secs": {
+        "description": "For this long after a person loses a dispute (one upheld for the service by curation's ruling or by the owner's silence after a contest), a tab of theirs with no open dispute no longer opens one past the dispute cap; the cap itself applies as always. 1 to `MAX_LOST_DISPUTE_COOLDOWN_SECS`: 30 days (600 s on testnet).",
+        "type": "integer",
+        "format": "uint64",
         "minimum": 0.0
       },
       "max_open_disputes": {
@@ -769,7 +776,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Flags one delivery. The owner's main address only, with funds equal to the delivery's amount, held in escrow. A refund returns the escrow to the owner; a release pays it to the service. Allowed while the delivery is `Open`, unsettled and within its `dispute_by`; at most `max_open_disputes` may be open per tab, and the person's disputed value in the denom, this one included, may not exceed `dispute_cap_bps` of their unsettled charges in it over all their tabs. A tab with no open dispute may always open one. No ME ID read.",
+        "description": "Flags one delivery. The owner's main address only, with funds equal to the delivery's amount, held in escrow. A refund returns the escrow to the owner; a release pays it to the service. Allowed while the delivery is `Open`, unsettled and within its `dispute_by`; at most `max_open_disputes` may be open per tab, and the person's disputed value in the denom, this one included, may not exceed `dispute_cap_bps` of their unsettled charges in it over all their tabs. A tab with no open dispute may always open one, unless the person lost a dispute within the last `lost_dispute_cooldown_secs` (the owner's `lost_dispute_at`). No ME ID read.",
         "type": "object",
         "required": [
           "open_dispute"
@@ -1952,6 +1959,15 @@
         ],
         "format": "uint16",
         "minimum": 0.0
+      },
+      "lost_dispute_cooldown_secs": {
+        "description": "Sets `lost_dispute_cooldown_secs` (1 to `MAX_LOST_DISPUTE_COOLDOWN_SECS`). Left out: `DEFAULT_LOST_DISPUTE_COOLDOWN_SECS` (the mainnet value) when migrating from before 0.6.0, unchanged otherwise; testnet passes 600.",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "format": "uint64",
+        "minimum": 0.0
       }
     },
     "additionalProperties": false
@@ -2237,6 +2253,7 @@
         "dispute_cap_bps",
         "escalation_window_secs",
         "growth_factor_bps",
+        "lost_dispute_cooldown_secs",
         "max_open_disputes",
         "min_dispute_window_secs",
         "min_settlement_window_secs",
@@ -2288,6 +2305,11 @@
         "growth_factor_bps": {
           "type": "integer",
           "format": "uint32",
+          "minimum": 0.0
+        },
+        "lost_dispute_cooldown_secs": {
+          "type": "integer",
+          "format": "uint64",
           "minimum": 0.0
         },
         "max_open_disputes": {
@@ -3598,6 +3620,15 @@
                 }
               ]
             },
+            "lost_dispute_at": {
+              "description": "When the person last lost a dispute (since tab-book 0.6.0): until `lost_dispute_cooldown_secs` after it, a tab of theirs with no open dispute no longer opens one past the dispute cap.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
             "main": {
               "description": "The ME ID main address that registered; the only address that acts as owner.",
               "allOf": [
@@ -3666,6 +3697,15 @@
                   "type": "null"
                 }
               ]
+            },
+            "lost_dispute_at": {
+              "description": "When the person last lost a dispute (since tab-book 0.6.0): until `lost_dispute_cooldown_secs` after it, a tab of theirs with no open dispute no longer opens one past the dispute cap.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
             },
             "main": {
               "description": "The ME ID main address that registered; the only address that acts as owner.",

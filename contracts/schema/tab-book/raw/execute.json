@@ -575,7 +575,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Flags one delivery. The owner's main address only, with funds equal to the delivery's amount, held in escrow. A refund returns the escrow to the owner; a release pays it to the service. Allowed while the delivery is `Open`, unsettled and within its `dispute_by`; at most `max_open_disputes` may be open per tab, and the person's disputed value in the denom, this one included, may not exceed `dispute_cap_bps` of their unsettled charges in it over all their tabs. A tab with no open dispute may always open one. No ME ID read.",
+      "description": "Flags one delivery. The owner's main address only, with funds equal to the delivery's amount, held in escrow. A refund returns the escrow to the owner; a release pays it to the service. Allowed while the delivery is `Open`, unsettled and within its `dispute_by`; at most `max_open_disputes` may be open per tab, and the person's disputed value in the denom, this one included, may not exceed `dispute_cap_bps` of their unsettled charges in it over all their tabs. A tab with no open dispute may always open one, unless the person lost a dispute within the last `lost_dispute_cooldown_secs` (the owner's `lost_dispute_at`). No ME ID read.",
       "type": "object",
       "required": [
         "open_dispute"

@@ -31,6 +31,10 @@ pub struct Config {
     pub ruling_window_secs: u64,
     pub dispute_cap_bps: u16,
     pub max_open_disputes: u32,
+    /// How long a lost dispute takes away the dispute-cap exemption (0.6.0;
+    /// `migrate` sets it, so the zero an older config reads as is never used).
+    #[serde(default)]
+    pub lost_dispute_cooldown_secs: u64,
     pub credit: Vec<DenomCredit>,
     pub growth_factor_bps: u32,
     pub ramp_secs: u64,
@@ -47,6 +51,9 @@ pub struct OwnerRecord {
     pub registered_at: u64,
     /// Tabs currently marked delinquent; above zero blocks every agent.
     pub delinquent_tabs: u32,
+    /// When the person last lost a dispute (0.6.0; absent before).
+    #[serde(default)]
+    pub lost_dispute_at: Option<u64>,
 }
 
 #[cw_serde]

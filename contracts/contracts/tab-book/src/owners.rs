@@ -167,6 +167,7 @@ pub fn register_owner(deps: DepsMut, env: Env, info: MessageInfo, guardian: Opti
         frozen: false,
         registered_at: env.block.time.seconds(),
         delinquent_tabs: 0,
+        lost_dispute_at: None,
     };
     OWNERS.save(deps.storage, &id.did, &owner)?;
     OWNER_BY_ADDR.save(deps.storage, &sender, &id.did)?;

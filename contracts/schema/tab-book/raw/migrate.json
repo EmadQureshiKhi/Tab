@@ -12,6 +12,15 @@
       ],
       "format": "uint16",
       "minimum": 0.0
+    },
+    "lost_dispute_cooldown_secs": {
+      "description": "Sets `lost_dispute_cooldown_secs` (1 to `MAX_LOST_DISPUTE_COOLDOWN_SECS`). Left out: `DEFAULT_LOST_DISPUTE_COOLDOWN_SECS` (the mainnet value) when migrating from before 0.6.0, unchanged otherwise; testnet passes 600.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
     }
   },
   "additionalProperties": false
