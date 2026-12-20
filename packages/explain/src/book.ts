@@ -264,6 +264,12 @@ async function requireServiceSide(d: Draft, serviceId: string, denom: string, ac
   }
 }
 
+/** `delivery 4`, or `deliveries 2 to 4`. */
+const spanText = (from: number, through: number, capital = false): string => {
+  const word = from === through ? `delivery ${through}` : `deliveries ${from} to ${through}`;
+  return capital ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+};
+
 /** `settle`, or `settle_own` when `own`: the same payment, refused for anyone else's tab. */
 async function settleTab(d: Draft, m: BookMessages["settle"], own: boolean): Promise<void> {
   checkServiceId(d, m.service_id);
@@ -285,7 +291,7 @@ async function settleTab(d: Draft, m: BookMessages["settle"], own: boolean): Pro
     if (m.through_seq >= from) {
       const listed = await d.read("the deliveries", d.queries.deliveries(m.did, m.service_id, m.denom, from, m.through_seq));
       if (listed !== undefined) {
-        d.fact(`Deliveries ${from} to ${m.through_seq}`, deliveriesText(m.denom, listed.deliveries) + (listed.partial ? " (first part only)" : ""));
+        d.fact(spanText(from, m.through_seq, true), deliveriesText(m.denom, listed.deliveries) + (listed.partial ? " (first part only)" : ""));
       }
     }
   }
@@ -324,7 +330,7 @@ async function settleTab(d: Draft, m: BookMessages["settle"], own: boolean): Pro
     await d.addRecipients(lines);
     d.sentence =
       due.from_seq <= m.through_seq
-        ? `You pay ${coin?.shown.display ?? "nothing"} to settle deliveries ${due.from_seq} to ${m.through_seq} of the tab of ${didText(m.did)} with ${m.service_id}; ${dueAmount.display} is due.`
+        ? `You pay ${coin?.shown.display ?? "nothing"} to settle ${spanText(due.from_seq, m.through_seq)} of the tab of ${didText(m.did)} with ${m.service_id}; ${dueAmount.display} is due.`
         : `You pay ${coin?.shown.display ?? "nothing"} into the tab of ${didText(m.did)} with ${m.service_id}; nothing is due through delivery ${m.through_seq}.`;
     return;
   }
@@ -372,7 +378,7 @@ async function settleBatch(d: Draft, m: BookMessages["settle_batch"], own: boole
       continue;
     }
     totals.set(item.denom, (totals.get(item.denom) ?? 0n) + big(due.due));
-    d.fact(`${item.service_id}, ${didText(item.did)}`, `deliveries ${due.from_seq} to ${item.through_seq}: ${amountOf(item.denom, big(due.due)).display} due`);
+    d.fact(`${item.service_id}, ${didText(item.did)}`, `${spanText(due.from_seq, item.through_seq)}: ${amountOf(item.denom, big(due.due)).display} due`);
     const financed = big(due.financed);
     const share = await serviceShareLine(d, item.service_id, item.denom, billing, config, tabSet, amountOf(item.denom, big(due.due) - financed));
     if (share !== undefined) lines.push(share);
