@@ -79,6 +79,7 @@ export const PROJECTION_TABLES = [
   "payment",
   "round",
   "round_line",
+  "round_contribution",
   "approval",
   "payout",
 ] as const;

@@ -451,11 +451,88 @@ export function playStory(chain: FakeChain): Record<string, number> {
     ],
   ]);
   mark("merkleClaimed");
+
+  // A round created by tab-rounds 0.4.0: its pool is tracked per contributor
+  // (the creator's 5000 and a funder's 3000), it seals a version 2 tree
+  // (tab_tree_version follows tab_tree_sealed), pays all three leaves, and
+  // its close returns the 1000 left pro rata: the funder floor(3000 * 1000 /
+  // 8000) = 375, the creator's refund address the rest, 625.
+  const v2 = MERKLE_V2_ROUND;
+  const v2Tree = merkleV2StoryTree();
+  chain.roundInfos.set(v2, { id: v2, refund_to: ACTORS.refundTo, title: "Sums in every node", purpose_hash: hash(8) });
+  const v2Leaf = (index: number) => ({ round_id: v2, index, address: v2Tree.lines[index]?.address as string, amount: v2Tree.lines[index]?.amount as string });
+  chain.block([
+    [
+      call(
+        rounds,
+        created(v2),
+        ["round_mode", { round_id: v2, mode: "merkle" }],
+        ["round_contribution", { round_id: v2, funder: ACTORS.creator, amount: 5000, contribution: 5000, funders: 1 }],
+      ),
+    ],
+    [
+      call(
+        rounds,
+        ["round_funded", { round_id: v2, from: ACTORS.payer, amount: 3000, pool: 8000 }],
+        ["round_contribution", { round_id: v2, funder: ACTORS.payer, amount: 3000, contribution: 3000, funders: 2 }],
+      ),
+    ],
+    [call(rounds, ["split_proposed", { round_id: v2, split_version: 1, records_hash: hash(15), draft_hash: hash(16) }])],
+    [
+      call(
+        rounds,
+        [
+          "tree_sealed",
+          { round_id: v2, split_version: 1, root: v2Tree.rootHex, split_hash: v2Tree.splitHashHex, line_count: v2Tree.lineCount, total: v2Tree.total.toString() },
+        ],
+        ["tree_version", { round_id: v2, split_version: 1, tree_version: 2, top_hash: v2Tree.topHex as string }],
+      ),
+    ],
+    [call(rounds, ["split_approved", { round_id: v2, split_version: 1, approver: ACTORS.approver1, did: "did:me:ap1", approvals: 1, quorum_reached: false }])],
+    [call(rounds, ["split_approved", { round_id: v2, split_version: 1, approver: ACTORS.approver2, did: "did:me:ap2", approvals: 2, quorum_reached: true }])],
+  ]);
+  mark("merkleV2Approved");
+  chain.block([
+    [
+      call(
+        rounds,
+        ["round_claimed", { round_id: v2, paid_count: 3, skipped_count: 0, paid_amount: 7000, skipped_amount: 0, processed: 3, done: true }],
+        ["line_paid", v2Leaf(0)],
+        ["line_paid", v2Leaf(1)],
+        ["line_paid", v2Leaf(2)],
+      ),
+    ],
+    [
+      call(
+        rounds,
+        ["round_closed", { round_id: v2, returned: 1000, skipped: 0, refund_to: ACTORS.refundTo }],
+        ["contribution_returned", { round_id: v2, funder: ACTORS.creator, contribution: 5000, amount: 625, to: ACTORS.refundTo }],
+        ["contribution_returned", { round_id: v2, funder: ACTORS.payer, contribution: 3000, amount: 375, to: ACTORS.payer }],
+      ),
+    ],
+  ]);
+  mark("merkleV2Closed");
   return at;
 }
 
 /** The Merkle round of the story. */
 export const MERKLE_ROUND = 3;
+/** The story's round created by tab-rounds 0.4.0: a version 2 tree and pro rata returns. */
+export const MERKLE_V2_ROUND = 4;
+
+/** Round 4's version 2 tree: three payees, 1000, 2000 and 4000 umec. */
+export function merkleV2StoryTree(): MerkleTree {
+  // Payees of their own, so the receipts of the other rounds' payees stay as they are.
+  const payees = [address(29), address(30), address(31)];
+  const built = buildMerkleTree({
+    version: 2,
+    roundId: MERKLE_V2_ROUND,
+    splitVersion: 1,
+    lines: payees.map((payee, index) => ({ address: payee, did: `did:me:v2payee${index}`, amount: String(1000 * 2 ** index), note_hash: hash(90 + index) })),
+  });
+  if (!built.ok) throw new Error(built.error.message);
+  return built.value;
+}
 
 /** The story's Merkle tree for a split version: four payees, 100 to 400 umec. */
 export function merkleStoryTree(splitVersion: number): MerkleTree {

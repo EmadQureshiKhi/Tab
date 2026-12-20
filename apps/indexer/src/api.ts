@@ -58,6 +58,7 @@ import {
   isServiceId,
   readTreeDocument,
   TREE_DOCUMENT_VERSION,
+  TREE_DOCUMENT_VERSION_V2,
   treeMatchesRound,
   type MeNetwork,
   type Result,
@@ -155,7 +156,9 @@ async function readLimited(request: Request, max: number): Promise<string | null
 function statedTree(body: unknown): { round_id: unknown; split_version: unknown; root: unknown; line_count: unknown; total: unknown } | string {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return "the tree document is not a JSON object";
   const doc = body as Record<string, unknown>;
-  if (doc["v"] !== TREE_DOCUMENT_VERSION) return `the tree document is not ${TREE_DOCUMENT_VERSION}`;
+  if (doc["v"] !== TREE_DOCUMENT_VERSION && doc["v"] !== TREE_DOCUMENT_VERSION_V2) {
+    return `the tree document is neither ${TREE_DOCUMENT_VERSION} nor ${TREE_DOCUMENT_VERSION_V2}`;
+  }
   const lines = doc["lines"];
   if (!Array.isArray(lines)) return "the tree document has no lines";
   if (lines.length !== doc["line_count"]) return `the tree document lists ${lines.length} lines and states ${String(doc["line_count"])}`;
@@ -760,7 +763,7 @@ export function createApi(deps: ApiDeps): Hono {
 
   const ROUND_COLUMNS = () => sql`round_id, creator, creator_did, region, min_kyc, denom, pool::text, approvers, quorum, approve_by, pay_by, refund_to, title,
     purpose_hash, mode, split_version, records_hash, draft_hash, split_hash, root, line_count, total::text, cursor, processed, done, paid::text, skipped::text,
-    refunded::text, returned::text, approvals, status, created_at, created_height, updated_height`;
+    refunded::text, returned::text, approvals, status, created_at, created_height, updated_height, tree_version, top_hash, return_rule, funders`;
   const roundView = (r: Record<string, unknown>) => ({
     roundId: r["round_id"],
     creator: r["creator"],
@@ -796,6 +799,10 @@ export function createApi(deps: ApiDeps): Hono {
     createdAt: r["created_at"],
     createdHeight: r["created_height"],
     updatedHeight: r["updated_height"],
+    treeVersion: r["tree_version"],
+    topHash: r["top_hash"],
+    returnRule: r["return_rule"],
+    funders: r["funders"],
   });
 
   app.get("/rounds", async (c) => {
@@ -819,11 +826,15 @@ export function createApi(deps: ApiDeps): Hono {
     if (row === undefined) return fail(c, notFound("ROUND_NOT_FOUND", `there is no round ${id}`));
     const approvals = await sql`SELECT approver, did, approved_at, revoked, dropped_reason, height FROM indexer.approval
       WHERE round_id = ${id} AND split_version = ${Number(row["split_version"])} ORDER BY approved_at, approver`;
+    // A pro rata round has at most 50 contributors, the creator included.
+    const contributions = await sql`SELECT funder, amount::text, returned::text, returned_to, height FROM indexer.round_contribution
+      WHERE round_id = ${id} ORDER BY funder LIMIT 50`;
     return c.json({
       index: await index(),
       round: {
         ...roundView(row),
         approvalsList: approvals.map((a) => ({ approver: a["approver"], did: a["did"], approvedAt: a["approved_at"], revoked: a["revoked"], droppedReason: a["dropped_reason"], height: a["height"] })),
+        contributions: contributions.map((k) => ({ funder: k["funder"], amount: k["amount"], returned: k["returned"], returnedTo: k["returned_to"], height: k["height"] })),
       },
     });
   });
@@ -917,6 +928,11 @@ export function createApi(deps: ApiDeps): Hono {
     // 4. What the document states, against the sealed round, before any hashing.
     const stated = statedTree(body);
     if (typeof stated === "string") return badTree(c, stated);
+    // The version the document names must be the one the round sealed.
+    const sealedDocument = round.tree_version === 2 ? TREE_DOCUMENT_VERSION_V2 : TREE_DOCUMENT_VERSION;
+    if ((body as Record<string, unknown>)["v"] !== sealedDocument) {
+      return treeConflict(c, "TREE_MISMATCH", `the tree document is not ${sealedDocument}, the version round ${id} sealed`);
+    }
     const sealed = { round_id: id, split_version: round.split_version, root: round.root, line_count: round.line_count, total: round.total };
     for (const field of ["round_id", "split_version", "root", "line_count", "total"] as const) {
       if (stated[field] !== sealed[field]) {
@@ -937,7 +953,15 @@ export function createApi(deps: ApiDeps): Hono {
     // 6. Rebuild from the lines; the rebuilt tree must be the sealed one.
     const tree = readTreeDocument(body);
     if (!tree.ok) return badTree(c, tree.error.message);
-    if (!treeMatchesRound(tree.value, { id, split_version: round.split_version, root: round.root, line_count: round.line_count, total: round.total })) {
+    const sealedRound = {
+      id,
+      split_version: round.split_version,
+      root: round.root,
+      line_count: round.line_count,
+      total: round.total,
+      tree_version: round.tree_version,
+    };
+    if (!treeMatchesRound(tree.value, sealedRound)) {
       return treeConflict(c, "TREE_MISMATCH", `the tree does not rebuild to round ${id}'s sealed root, line count, total and split version`);
     }
     return answer(await storeTree(sql, tree.value));
