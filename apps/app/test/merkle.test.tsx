@@ -338,6 +338,36 @@ test("a version 2 draft is offered only where the request asked for it, and seal
   });
 });
 
+test("a Merkle draft request names tree_version only for version 2, and the app's AI route forwards it untouched", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const answerWith = (body: unknown): typeof fetch =>
+    (async (_url: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+  const two = treeV2Of(4);
+  const v2Answer = { ...merkleAnswer(4), tree: treeDocument(two), split_hash: two.splitHashHex };
+  assert.ok((await requestMerkleDraft({ ...REQUEST, tree_version: 2 }, answerWith(v2Answer))).ok);
+  assert.ok((await requestMerkleDraft(REQUEST, answerWith(merkleAnswer(4)))).ok);
+  assert.equal(bodies[0]?.["tree_version"], 2);
+  assert.equal("tree_version" in (bodies[1] ?? {}), false, "a version 1 request is what it always was");
+  // The proxy passes the body through as it came.
+  let forwarded = "";
+  const response = await forwardDraft(new Request("http://app/api/ai/draft", { method: "POST", body: JSON.stringify(bodies[0]) }), {
+    aiUrl: "http://ai",
+    token: "t".repeat(40),
+    origin: undefined,
+    limiter: new RateLimiter(10, 60_000),
+    now: () => 0,
+    fetch: (async (_url: string | URL | Request, init?: RequestInit) => {
+      forwarded = String(init?.body);
+      return new Response(JSON.stringify(v2Answer), { status: 200 });
+    }) as typeof fetch,
+  });
+  assert.equal(response.status, 200);
+  assert.equal((JSON.parse(forwarded) as Record<string, unknown>)["tree_version"], 2);
+});
+
 /* ---------------------------------------------------------------- the indexer, through the app */
 
 const respond = (status: number, body: unknown): Awaited<ReturnType<TreeFetch>> => ({ status, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
