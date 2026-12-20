@@ -13,7 +13,7 @@ import type { TabBookContractTypes as Book, TabRegistryContractTypes as Registry
 
 import { SignSheetBody } from "../components/app/sign-sheet";
 import { StatusBarView } from "../components/app/status-bar";
-import { ExampleBannerView, type ExampleAccount } from "../components/app/example-owner";
+import { ExampleBannerView, ExampleElsewhereView, type ExampleAccount } from "../components/app/example-owner";
 import { exampleGate, GateView, gateOf } from "../components/app/owner-gate";
 import { ConnectView } from "../components/app/screens/connect";
 import { IdentityView } from "../components/app/screens/identity";
@@ -31,7 +31,7 @@ import { deliveryWords, disputeEligibility, disputeEscrow, foldResolved, foldSet
 import { sheetFromExplanation } from "../src/sheet/model";
 import { amountText } from "../components/app/kit";
 import { isMeAddress, MEC, ok, USDT } from "@tabai/shared";
-import { EXAMPLE_OWNERS } from "../src/config/example-owner";
+import { exampleOwner } from "../src/config/example-owner";
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node).replace(/<!-- -->/g, "");
 const noop = () => undefined;
@@ -565,12 +565,15 @@ test("with no wallet a screen waits, then shows the example account, and falls b
   assert.equal(exampleGate(none, account({ state: "error", message: "down" }), "book").kind, "no-wallet");
   assert.equal(exampleGate(none, account({ state: "ready", value: null }), "book").kind, "no-wallet");
   assert.deepEqual(exampleGate(none, read, "book"), { kind: "ready", did: "7", book: "book", address: ADDR, frozen: false, example: read });
-  for (const { address } of Object.values(EXAMPLE_OWNERS)) assert.ok(isMeAddress(address));
-  const banner = html(<ExampleBannerView whose="the owner" address={ADDR} explorerUrl="https://x" other="Mainnet" switching={false} onSwitch={noop} />);
+  assert.ok(isMeAddress(exampleOwner("testnet")?.address ?? ""));
+  // An owner on Mainnet is a real person: no account of theirs is shown as an example.
+  assert.equal(exampleOwner("mainnet"), undefined);
+  const banner = html(<ExampleBannerView whose="the owner" address={ADDR} explorerUrl="https://x" />);
   assert.match(banner, /Live example: the owner/);
   assert.match(banner, /href="\/connect"/);
-  assert.match(banner, /See it on Mainnet/);
-  assert.doesNotMatch(html(<ExampleBannerView whose="the owner" address={ADDR} explorerUrl="x" other={undefined} switching={false} onSwitch={noop} />), /See it on/);
+  const elsewhere = html(<ExampleElsewhereView switching={false} onSwitch={noop} />);
+  assert.match(elsewhere, /See a live example/);
+  assert.match(elsewhere, /href="\/records"/);
 });
 
 test("the example account's screens offer nothing that needs an account, and its settle links name it", () => {

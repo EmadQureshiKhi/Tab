@@ -5,9 +5,9 @@
  * wallet, the tab book on this network, and an owner record for the address.
  * Each missing piece gets its own sentence and the one step that fixes it.
  *
- * With no wallet, a screen that asks for it (`example`) shows the example
- * account instead, read live and labelled, so the product can be looked at
- * before anything is connected.
+ * With no wallet, a screen that asks for it (`example`) shows Testnet's
+ * example account instead, read live and labelled, so the product can be
+ * looked at before anything is connected; on Mainnet it points there.
  */
 
 import { useCallback, type ReactNode } from "react";
@@ -16,7 +16,7 @@ import { smartQuery } from "../../src/chain/reads";
 import type { Query } from "../../src/screens/owner";
 import { Button } from "../ui/button";
 import { useApp, type AppState } from "./app-state";
-import { ExampleBanner, useExampleAccount, type ExampleAccount } from "./example-owner";
+import { ExampleBanner, ExampleElsewhere, useExampleAccount, type ExampleAccount } from "./example-owner";
 import { Loading, NotDeployed, Notice, ReadError, ScreenHeader } from "./kit";
 
 export type Gate =
@@ -117,7 +117,7 @@ export function OwnerGate({ title, example = false, children }: { title: string;
   const book = app.contracts["tab-book"];
   const noWallet = example && gate.kind === "no-wallet" && book !== undefined;
   const account = useExampleAccount(noWallet && app.walletSettled);
-  const shown = noWallet ? exampleGate(app, account, book) : gate;
+  const shown = noWallet && account !== undefined ? exampleGate(app, account, book) : gate;
   if (shown.kind === "ready") {
     return shown.example !== undefined ? (
       <div className="flex flex-col gap-6">
@@ -132,6 +132,7 @@ export function OwnerGate({ title, example = false, children }: { title: string;
     <section className="flex flex-col gap-6">
       <ScreenHeader eyebrow={app.networkName} title={title} />
       {noWallet && shown.kind === "loading" ? <Loading what="a live example" /> : <GateView gate={shown} onRetry={app.refreshIdentity} />}
+      {noWallet && shown.kind === "no-wallet" ? <ExampleElsewhere /> : null}
     </section>
   );
 }

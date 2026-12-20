@@ -16,7 +16,7 @@ import { cn } from "../../ui/cn";
 import { useApp, type Loadable, type OwnerRecord } from "../app-state";
 import { ActionButton, Address, FactRow, Field, Loading, NotDeployed, Notice, Panel, ReadError, ScreenHeader, StateBadge } from "../kit";
 import { useNetworkChoice } from "../../shell/network-switch";
-import { ExampleBanner, useExampleAccount } from "../example-owner";
+import { ExampleBanner, ExampleElsewhere, useExampleAccount } from "../example-owner";
 import { exampleGate } from "../owner-gate";
 import { DelegationPanel } from "./delegation";
 
@@ -253,7 +253,7 @@ export function IdentityScreen() {
   const bookDeployed = app.contracts["tab-book"] !== undefined;
   const account = useExampleAccount(!connected && app.walletSettled && bookDeployed);
   // As on the other screens: the example once it is read, "no wallet" when it cannot be.
-  const gate = connected || !bookDeployed ? undefined : exampleGate(app, account, app.contracts["tab-book"] ?? "");
+  const gate = connected || !bookDeployed || account === undefined ? undefined : exampleGate(app, account, app.contracts["tab-book"] ?? "");
   const viaMePass = app.wallet.status === "connected" && app.wallet.signer?.kind === "mepass" && app.network === "testnet";
   const [guardian, setGuardian] = useState("");
   const [guardDid, setGuardDid] = useState("");
@@ -266,7 +266,7 @@ export function IdentityScreen() {
       </section>
     );
   }
-  if (gate?.kind === "ready") {
+  if (gate?.kind === "ready" && account !== undefined) {
     return (
       <div className="flex flex-col gap-6">
         <ExampleBanner />
@@ -285,7 +285,7 @@ export function IdentityScreen() {
       </div>
     );
   }
-  return (
+  const view = (
     <IdentityView
       networkName={app.networkName}
       address={app.wallet.status === "connected" ? app.wallet.address : undefined}
@@ -309,5 +309,12 @@ export function IdentityScreen() {
         void app.sign({ type: "execute", kind: "tab-book", contract: book, msg: { register_owner: g === "" ? {} : { guardian: g } }, funds: [], title: "Register as an owner" });
       }}
     />
+  );
+  if (connected) return view;
+  return (
+    <div className="flex flex-col gap-6">
+      {view}
+      <ExampleElsewhere />
+    </div>
   );
 }

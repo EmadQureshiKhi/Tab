@@ -1,12 +1,14 @@
 /**
- * The account each network shows to a visitor with no wallet connected.
+ * The account Testnet shows to a visitor with no wallet connected.
  *
  * Home, Charges, Agents and Identity belong to one person, so without a wallet
- * there would be nothing to show. Instead they show the owner of Tab's own runs,
- * read live from the chain like any other: the numbers are real, nothing is
- * stored here but a public address, and nothing can be signed for it.
+ * there would be nothing to show. On Testnet they show Tab's own test account
+ * instead, read live from the chain like any other: the numbers are real,
+ * nothing is stored here but a public address, and nothing can be signed for it.
  *
- * Both addresses are public in `deploy/records`.
+ * Mainnet has no example on purpose. An owner there is a real person, and their
+ * ME ID, region and credit are not ours to put on a page. A visitor on Mainnet
+ * is offered the Testnet example and the public run records.
  */
 
 import type { NetworkKey } from "./contracts";
@@ -17,9 +19,8 @@ export interface ExampleOwner {
   readonly whose: string;
 }
 
-export const EXAMPLE_OWNERS: Readonly<Record<NetworkKey, ExampleOwner>> = {
-  /** The owner of Tab's end-to-end run on Testnet (`testnet-e2e.json`). */
-  testnet: { address: "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame", whose: "the owner in Tab's Testnet run" },
-  /** The owner of Tab's launch on Mainnet (`mainnet-launch.json`). */
-  mainnet: { address: "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa", whose: "the owner in Tab's Mainnet launch" },
-};
+/** The owner of Tab's end-to-end run on Testnet (`deploy/records/testnet-e2e.json`), with a test ME ID from the faucet. */
+const TESTNET_EXAMPLE: ExampleOwner = { address: "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame", whose: "Tab's Testnet account" };
+
+/** The example account on `network`, or `undefined` where there is none. */
+export const exampleOwner = (network: NetworkKey): ExampleOwner | undefined => (network === "testnet" ? TESTNET_EXAMPLE : undefined);
