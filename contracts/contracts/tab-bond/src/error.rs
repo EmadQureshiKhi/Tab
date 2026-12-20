@@ -20,6 +20,12 @@ pub enum ContractError {
     #[error("the notice must be {min} to {max} seconds, got {got}")]
     InvalidNotice { got: u64, min: u64, max: u64 },
 
+    #[error("the credit grace must be shorter than the notice ({notice} seconds), got {got}")]
+    InvalidCreditGrace { got: u64, notice: u64 },
+
+    #[error("migrating from {stored} {reason}")]
+    MigrateMsgMismatch { stored: String, reason: String },
+
     #[error("unknown service {service_id}")]
     ServiceUnknown { service_id: String },
 

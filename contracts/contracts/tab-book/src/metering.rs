@@ -41,6 +41,7 @@ use crate::state::{
     Config, DeliveryRecord, TabRecord, AGENTS, AGENT_SPENT, AUTHS, CONFIG, DELEGATES, DELIVERIES,
     LIMIT_CACHE, NEXT_TAB_ID, NONCES, OWNERS, PERSON_DISPUTES, PERSON_OPEN, TABS,
 };
+use crate::terms;
 
 /// A denom the registry accepts in a query, used only to learn whether a
 /// service exists when every item naming it carries an invalid denom.
@@ -472,7 +473,10 @@ fn delivery_limit(
         } else {
             external::free_bonds(&deps.querier, &m.config.bond, &counterparties, denom)?
         };
-        let cached = LIMIT_CACHE.may_load(deps.storage, (did, denom))?;
+        let cached = terms::current_cache(
+            deps.storage,
+            LIMIT_CACHE.may_load(deps.storage, (did, denom))?,
+        )?;
         let value = match cached {
             Some(cache) if credit::cache_holds(&cache, tier, &free) => cache.value,
             _ => {

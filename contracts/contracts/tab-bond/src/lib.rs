@@ -28,8 +28,12 @@
 //!   pending withdrawal, so requesting a withdrawal never escapes first loss.
 //! - The vault is set, and may be replaced, in two steps: the registry's current curation
 //!   proposes a contract that answers `required_bond`, and anyone accepts it
-//!   twice the notice plus one second later if curation has not changed. The bond keeps no
+//!   the longer of twice the notice plus one second and the registry's
+//!   migrate delay later, if curation has not changed. The bond keeps no
 //!   curation of its own; it reads the registry's live.
+//! - A requested withdrawal keeps counting toward credit (`credit` in `free`
+//!   and `free_sum`, what tab-book reads) for `credit_grace_secs` after the
+//!   request, shorter than the notice; the vault's cover reads `free`.
 //! - Answers from the registry and the vault are read with local shapes that
 //!   ignore fields added later (`peers`).
 //! - Per (service, denom): `free = staked - withdrawn - taken - pending`, and

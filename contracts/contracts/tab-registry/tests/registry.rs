@@ -83,11 +83,18 @@ fn instantiate_records_config_and_version() {
         ConfigResponse {
             curation: suite.curation.clone(),
             timelock_secs: TIMELOCK,
+            min_timelock_secs: MIN_TIMELOCK,
             max_settlement_window_secs: MAX_WINDOW,
             tab_contracts: vec![],
             migrate_delay_secs: MIGRATE_DELAY,
             upgrades_renounced: false,
         }
+    );
+    let floored = Suite::with_min_timelock(TESTNET_MIN_TIMELOCK);
+    let config: ConfigResponse = floored.query(&QueryMsg::Config {}).unwrap();
+    assert_eq!(
+        (config.timelock_secs, config.min_timelock_secs),
+        (TIMELOCK, TESTNET_MIN_TIMELOCK)
     );
     let info = cw2::query_contract_info(&suite.chain.app.wrap(), &suite.registry).unwrap();
     assert_eq!(info.contract, CONTRACT_NAME);
@@ -100,6 +107,7 @@ fn instantiate_refuses_bad_config_and_funds() {
     let good = InstantiateMsg {
         curation: suite.curation.to_string(),
         timelock_secs: TIMELOCK,
+        min_timelock_secs: MIN_TIMELOCK,
         max_settlement_window_secs: MAX_WINDOW,
         tab_contracts: vec![],
         migrate_delay_secs: MIGRATE_DELAY,
@@ -133,6 +141,26 @@ fn instantiate_refuses_bad_config_and_funds() {
             ContractError::InvalidTimelock {
                 got: MAX_TIMELOCK_SECS + 1,
                 max: MAX_TIMELOCK_SECS,
+            },
+        ),
+        (
+            InstantiateMsg {
+                min_timelock_secs: 0,
+                ..good.clone()
+            },
+            ContractError::InvalidMinTimelock {
+                got: 0,
+                timelock: TIMELOCK,
+            },
+        ),
+        (
+            InstantiateMsg {
+                min_timelock_secs: TIMELOCK + 1,
+                ..good.clone()
+            },
+            ContractError::InvalidMinTimelock {
+                got: TIMELOCK + 1,
+                timelock: TIMELOCK,
             },
         ),
         (
@@ -202,6 +230,7 @@ fn instantiate_refuses_bad_config_and_funds() {
         &mut suite,
         &InstantiateMsg {
             timelock_secs: MAX_TIMELOCK_SECS,
+            min_timelock_secs: MAX_TIMELOCK_SECS,
             max_settlement_window_secs: SETTLEMENT_WINDOW_CEILING_SECS,
             migrate_delay_secs: MAX_MIGRATE_DELAY_SECS,
             ..good.clone()

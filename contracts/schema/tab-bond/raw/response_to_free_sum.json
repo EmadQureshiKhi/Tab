@@ -19,7 +19,12 @@
       }
     },
     "total": {
-      "$ref": "#/definitions/Uint128"
+      "description": "The sum of the entries' `free`.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
     }
   },
   "additionalProperties": false,
@@ -27,10 +32,19 @@
     "FreeEntry": {
       "type": "object",
       "required": [
+        "credit",
         "free",
         "service_id"
       ],
       "properties": {
+        "credit": {
+          "description": "What counts toward credit, as in `FreeResponse`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
         "free": {
           "$ref": "#/definitions/Uint128"
         },

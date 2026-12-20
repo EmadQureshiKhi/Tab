@@ -2,7 +2,10 @@
 //!
 //! The book sends only queries declared in `tab-types`: the registry's
 //! `billing` (which never fails for an unknown service) and `config`, and the
-//! bond's `free_sum` and `free`. It reads the answers into the local types
+//! bond's `free_sum` and `free`. Of a Bond the book reads what counts toward
+//! credit: the bond's `credit` (the free Bond, plus a requested withdrawal
+//! during the bond's credit grace), or `free` from a bond before 0.4.0,
+//! which has no `credit`. It reads the answers into the local types
 //! below rather than the `tab-types` responses: those deny unknown fields, and
 //! a field added to a sibling contract's answer must never stop metering or
 //! settlement. Each local type keeps only the fields the book uses, and a
@@ -67,6 +70,8 @@ struct RegistryConfigAnswer {
 struct FreeEntryAnswer {
     service_id: String,
     free: Uint128,
+    #[serde(default)]
+    credit: Option<Uint128>,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +82,8 @@ struct FreeSumAnswer {
 #[derive(Deserialize)]
 struct FreeAnswer {
     free: Uint128,
+    #[serde(default)]
+    credit: Option<Uint128>,
 }
 
 /// One service and denom as the registry answers it, prices by tool.
@@ -147,7 +154,8 @@ pub fn registry_config(querier: &QuerierWrapper, registry: &Addr) -> StdResult<R
     })
 }
 
-/// Free Bond of each service in `denom` (absent services are zero).
+/// The Bond of each service in `denom` that counts toward credit (absent
+/// services are zero).
 pub fn free_bonds(
     querier: &QuerierWrapper,
     bond_contract: &Addr,
@@ -164,13 +172,13 @@ pub fn free_bonds(
             },
         )?;
         for entry in answer.entries {
-            out.insert(entry.service_id, entry.free);
+            out.insert(entry.service_id, entry.credit.unwrap_or(entry.free));
         }
     }
     Ok(out)
 }
 
-/// Free Bond of one service in `denom`.
+/// The Bond of one service in `denom` that counts toward credit.
 pub fn free_bond(
     querier: &QuerierWrapper,
     bond_contract: &Addr,
@@ -184,7 +192,7 @@ pub fn free_bond(
             denom: denom.to_string(),
         },
     )?;
-    Ok(answer.free)
+    Ok(answer.credit.unwrap_or(answer.free))
 }
 
 #[derive(Deserialize)]

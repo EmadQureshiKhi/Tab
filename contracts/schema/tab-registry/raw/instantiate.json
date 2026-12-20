@@ -6,6 +6,7 @@
     "curation",
     "max_settlement_window_secs",
     "migrate_delay_secs",
+    "min_timelock_secs",
     "tab_contracts",
     "timelock_secs"
   ],
@@ -26,6 +27,12 @@
       "format": "uint64",
       "minimum": 0.0
     },
+    "min_timelock_secs": {
+      "description": "Lowest timelock `set_timelock` may set, fixed here for good: no change lowers it, so even a curation that sets the timelock as low as it can still gives everyone this much warning of every later change. From 1 to `timelock_secs`: 24 h on mainnet, 60 s on testnet.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
     "tab_contracts": {
       "description": "The Tab contracts from genesis, validated as `set_tab_contracts` is except that an entry need not hold a contract yet: bond and book read the registry's config when they are instantiated, so the deploy lists their predicted instantiate2 addresses here. May be empty. Every entry guards collections from the first block.",
       "type": "array",
@@ -34,7 +41,7 @@
       }
     },
     "timelock_secs": {
-      "description": "Delay between queueing and applying a change: 48 h in production (1 h at mainnet launch), 120 s on testnet. From 1 to `MAX_TIMELOCK_SECS`.",
+      "description": "Delay between queueing and applying a change: 48 h in production (1 h at mainnet launch), 120 s on testnet. From `min_timelock_secs` to `MAX_TIMELOCK_SECS`.",
       "type": "integer",
       "format": "uint64",
       "minimum": 0.0

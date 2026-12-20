@@ -10,7 +10,7 @@
 //! - `queue_change`: the service owner for price, collection, window and
 //!   operator changes, with a fresh live read of the owner's ME ID (a lapsed
 //!   or missing ID cannot queue); curation only for `set_tier`, `set_paused`
-//!   and every config change, `migrate` included.
+//!   and every config change, `migrate` and `set_book_terms` included.
 //! - `apply_change`: anyone, from `eta` until `eta + APPLY_GRACE_SECS`; a change
 //!   of curation's applies only while its proposer is still curation.
 //! - `cancel_change`: the proposer or curation for the owner's changes; only
@@ -27,7 +27,10 @@
 //! pairs, so the owner cancels the old one first.
 //!
 //! Every change waits the full timelock, `set_paused` and `set_curation`
-//! included: there is no emergency path. A `migrate` waits at least
+//! included: there is no emergency path. The timelock itself never goes
+//! below `min_timelock_secs`, a floor fixed at instantiation (or by the
+//! migration to 0.3.0) that no change can lower, so every later change keeps
+//! at least that much warning. A `migrate` waits at least
 //! `migrate_delay_secs` as well, which is fixed at instantiation and which no
 //! change can lower, so a migration (which runs with a contract's whole
 //! balance) can never land before an exit started when it was queued has
@@ -47,6 +50,8 @@
 
 use cosmwasm_schema::{cw_serde, QueryResponses};
 use cosmwasm_std::{Addr, Binary, Uint128};
+
+use crate::book_terms::BookTerms;
 
 /// Most price entries in one `register_service` or `set_prices`.
 pub const MAX_PRICES_PER_MESSAGE: usize = 64;
@@ -81,9 +86,14 @@ pub struct InstantiateMsg {
     /// The curation multisig (cw3-fixed-multisig, 2 of 3); must be a contract.
     pub curation: String,
     /// Delay between queueing and applying a change: 48 h in production (1 h at
-    /// mainnet launch), 120 s on testnet. From 1 to
+    /// mainnet launch), 120 s on testnet. From `min_timelock_secs` to
     /// `MAX_TIMELOCK_SECS`.
     pub timelock_secs: u64,
+    /// Lowest timelock `set_timelock` may set, fixed here for good: no change
+    /// lowers it, so even a curation that sets the timelock as low as it can
+    /// still gives everyone this much warning of every later change. From 1
+    /// to `timelock_secs`: 24 h on mainnet, 60 s on testnet.
+    pub min_timelock_secs: u64,
     /// Longest settlement window a service may choose: 24 h in production.
     /// From 1 to `SETTLEMENT_WINDOW_CEILING_SECS`.
     pub max_settlement_window_secs: u64,
@@ -108,14 +118,17 @@ pub struct InstantiateMsg {
     pub migrate_delay_secs: u64,
 }
 
-/// The registry's migrate message. Migrating from 0.1.x, which had no
-/// migrate delay, must set `migrate_delay_secs` (same rules as at
-/// instantiation); from 0.2.0 on it must be `None`, since the delay never
-/// changes.
+/// The registry's migrate message. Each field sets a value that is fixed for
+/// good once set, so it is given exactly when migrating from a version that
+/// had none, and must be `None` from then on:
+/// - `migrate_delay_secs`: from 0.1.x (same rules as at instantiation);
+/// - `min_timelock_secs`: from 0.1.x and 0.2.x, from 1 to the stored
+///   timelock (a floor above the timelock in force is refused).
 #[cw_serde]
 #[derive(Default)]
 pub struct MigrateMsg {
     pub migrate_delay_secs: Option<u64>,
+    pub min_timelock_secs: Option<u64>,
 }
 
 /// Where a service is paid in one denom. Having one means the denom is accepted.
@@ -241,8 +254,10 @@ pub enum Change {
     /// settlement and Bond withdrawals keep working. It waits the full
     /// timelock like every change: there is no emergency pause.
     SetPaused { paused: bool },
-    /// New timelock (config target); curation only; 1 to `MAX_TIMELOCK_SECS`.
-    /// Changes already queued keep their `eta`.
+    /// New timelock (config target); curation only; from `min_timelock_secs`
+    /// to `MAX_TIMELOCK_SECS`, checked when queued and again when applied (so
+    /// a change queued before the floor existed cannot go under it). Changes
+    /// already queued keep their `eta`.
     SetTimelock { timelock_secs: u64 },
     /// New maximum settlement window (config target); curation only; 1 to
     /// `SETTLEMENT_WINDOW_CEILING_SECS`. Services keep the windows they have;
@@ -277,8 +292,24 @@ pub enum Change {
         new_code_id: u64,
         msg: Binary,
     },
-    /// Makes every Tab contract immutable, for good (config target); curation
-    /// only; waits the timelock. When applied, the registry clears the wasm
+    /// Changes tab-book's terms (config target); curation only; waits the
+    /// timelock like every change. `book` is a listed Tab contract whose cw2
+    /// name is `tab-book`, and `terms` sets at least one term, each meeting
+    /// its own rule (`BookTerms::check`), checked when queued and again when
+    /// applied. When applied, the registry reads the book's `config` and
+    /// sends it `book::ExecuteMsg::SetTerms` with every term, the change's in
+    /// place of the book's current ones; the book accepts it only from its
+    /// registry, checks it as at instantiation and against the terms it
+    /// replaces, and refuses it otherwise (failing the apply, so the change
+    /// stays queued).
+    /// Applying drops every earlier queued `set_book_terms` for the same
+    /// book, even one setting other terms: queue every term a change needs
+    /// in one change. Unaffected by `renounce_upgrades`: terms are not code.
+    SetBookTerms { book: String, terms: BookTerms },
+    /// Makes every Tab contract's code immutable, for good (config target);
+    /// curation only; waits the timelock. The book's terms stay changeable
+    /// through `set_book_terms`, and every other config change keeps
+    /// working. When applied, the registry clears the wasm
     /// admin of every listed Tab contract and its own (it is the admin of
     /// each), so nothing can migrate any of them again, and from then on
     /// every `migrate` is refused, when queued and when applied (one queued
@@ -346,6 +377,8 @@ pub enum QueryMsg {
 pub struct ConfigResponse {
     pub curation: Addr,
     pub timelock_secs: u64,
+    /// Lowest timelock `set_timelock` may set; fixed for good.
+    pub min_timelock_secs: u64,
     pub max_settlement_window_secs: u64,
     /// The Tab contracts the registry may migrate; the registry itself is
     /// always migratable and not listed.
@@ -471,6 +504,7 @@ impl Change {
             Change::SetCuration { .. } => "set_curation",
             Change::SetTabContracts { .. } => "set_tab_contracts",
             Change::Migrate { .. } => "migrate",
+            Change::SetBookTerms { .. } => "set_book_terms",
             Change::RenounceUpgrades {} => "renounce_upgrades",
         }
     }
@@ -495,6 +529,7 @@ impl Change {
                 | Change::SetCuration { .. }
                 | Change::SetTabContracts { .. }
                 | Change::Migrate { .. }
+                | Change::SetBookTerms { .. }
                 | Change::RenounceUpgrades {}
         )
     }
@@ -506,11 +541,12 @@ impl Change {
     }
 
     /// What a change supersedes on its target when it applies: changes with the
-    /// same key. The kind, except `migrate`, which is per contract. It also
-    /// keys the cap of `MAX_QUEUED_PER_KIND`.
+    /// same key. The kind, except `migrate` and `set_book_terms`, which are
+    /// per contract. It also keys the cap of `MAX_QUEUED_PER_KIND`.
     pub fn supersede_key(&self) -> String {
         match self {
             Change::Migrate { contract, .. } => format!("migrate {contract}"),
+            Change::SetBookTerms { book, .. } => format!("set_book_terms {book}"),
             other => other.kind().to_string(),
         }
     }
@@ -614,5 +650,36 @@ mod tests {
         assert!(!Change::SetPrices { prices: vec![] }.supersedes());
         assert!(migrate("me1bond").supersedes());
         assert!(Change::SetPaused { paused: true }.supersedes());
+    }
+
+    #[test]
+    fn book_terms_are_a_curation_config_change_per_book() {
+        let terms = |book: &str| Change::SetBookTerms {
+            book: book.into(),
+            terms: BookTerms {
+                protocol_fee_bps: Some(60),
+                ..Default::default()
+            },
+        };
+        let change = terms("me1book");
+        assert!(change.curation_only() && change.targets_config() && change.supersedes());
+        assert_eq!(change.kind(), "set_book_terms");
+        assert_eq!(change.supersede_key(), "set_book_terms me1book");
+        assert_ne!(change.supersede_key(), terms("me1other").supersede_key());
+        let msg = ExecuteMsg::QueueChange {
+            target: ChangeTarget::Config {},
+            change: Change::SetBookTerms {
+                book: "me1book".into(),
+                terms: BookTerms {
+                    ramp_secs: Some(60),
+                    ..Default::default()
+                },
+            },
+        };
+        let text = to_json_string(&msg).unwrap();
+        assert!(
+            text.starts_with(r#"{"queue_change":{"target":{"config":{}},"change":{"set_book_terms":{"book":"me1book","terms":{"treasury":null,"#),
+            "{text}"
+        );
     }
 }

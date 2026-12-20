@@ -1279,7 +1279,7 @@
   "migrate": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "MigrateMsg",
-    "description": "Every Tab contract takes this empty message on migration.",
+    "description": "The empty migrate message of tab-rounds, tab-vault and tab-probe. The registry, the bond and the book have their own, whose fields are optional when nothing is due, so `{}` migrates them too.",
     "type": "object",
     "additionalProperties": false
   },

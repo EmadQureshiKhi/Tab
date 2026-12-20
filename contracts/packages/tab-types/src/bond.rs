@@ -24,13 +24,21 @@
 //!   pending withdrawal: as with unbonding, a requested withdrawal stays first
 //!   loss until it is paid out.
 //! - The vault is set, and may be replaced, in two steps: the registry's current curation
-//!   proposes it and anyone accepts it from twice the notice plus one second
-//!   after the proposal, so an owner who requests a withdrawal within one
-//!   notice of the proposal can withdraw strictly before a vault can take.
+//!   proposes it and anyone accepts it from the longer of twice the notice
+//!   plus one second and the registry's migrate delay after the proposal, so
+//!   an owner who requests a withdrawal within one notice of the proposal can
+//!   withdraw strictly before a vault can take, and a vault (which can take
+//!   from Bonds) never arrives sooner than a code upgrade could.
+//! - A requested withdrawal keeps counting toward the credit of the service's
+//!   counterparties for `credit_grace_secs` after the request (the `credit`
+//!   that `free` and `free_sum` answer), so a request never cuts every
+//!   person's credit at once; the withdrawal itself still waits the notice.
 //! - Curation is always the registry's current curation, read live; the bond
 //!   keeps none of its own. None of this reads ME ID.
 //!
-//! Amounts per (service, denom): `free = staked - withdrawn - taken - pending`.
+//! Amounts per (service, denom): `free = staked - withdrawn - taken - pending`,
+//! and `credit = free + pending` until `credit_grace_secs` after the latest
+//! request, `free` after it.
 
 use cosmwasm_schema::{cw_serde, QueryResponses};
 use cosmwasm_std::{Addr, Uint128};
@@ -57,6 +65,23 @@ pub struct InstantiateMsg {
     /// registry's config and refuses a notice shorter than its
     /// `max_settlement_window_secs` or longer than `MAX_NOTICE_SECS`.
     pub notice_secs: u64,
+    /// How long a requested withdrawal keeps counting toward credit after the
+    /// request (`credit` in `free` and `free_sum`, what tab-book reads for a
+    /// limit): 72 h on mainnet, the longest settlement window, so tabs open
+    /// at the request can be settled before the counterparties' credit falls;
+    /// 300 s on testnet. Below `notice_secs`, so the amount stops counting
+    /// before it can be withdrawn; zero counts nothing pending. Fixed for the
+    /// life of the contract.
+    pub credit_grace_secs: u64,
+}
+
+/// The bond's migrate message. `credit_grace_secs` is fixed for good once
+/// set: migrating from before 0.4.0 must give it (same rules as at
+/// instantiation), and from 0.4.0 on it must be `None`.
+#[cw_serde]
+#[derive(Default)]
+pub struct MigrateMsg {
+    pub credit_grace_secs: Option<u64>,
 }
 
 #[cw_serde]
@@ -65,7 +90,9 @@ pub enum ExecuteMsg {
     /// must exist and accept the denom.
     Deposit { service_id: String },
     /// Moves `amount` from free to pending and (re)starts the notice period.
-    /// A second request adds to the pending amount and restarts the clock.
+    /// A second request adds to the pending amount and restarts the clock,
+    /// the notice and the credit grace both. The whole pending amount counts
+    /// toward credit until `credit_grace_secs` after the request.
     RequestWithdraw {
         service_id: String,
         denom: String,
@@ -90,12 +117,14 @@ pub enum ExecuteMsg {
     /// The registry's current curation only. `vault` must be a contract whose
     /// admin is the registry (so curation can always migrate it) and that
     /// answers `required_bond` for `VAULT_PROBE_SERVICE_ID` in `VAULT_PROBE_DENOM`. Replaces an earlier
-    /// proposal and restarts its delay.
+    /// proposal and restarts its delay: the longer of twice the notice plus
+    /// one second and the registry's `migrate_delay_secs`, read now. A vault
+    /// can take from Bonds, so it waits at least as long as a code upgrade
+    /// would.
     ProposeVault { vault: String },
-    /// Sets the proposed vault in place of any earlier one. Anyone, from `accept_after` (twice the
-    /// notice plus one second after the proposal), while the registry's
-    /// curation is still the one that proposed it and the vault still answers
-    /// the probe.
+    /// Sets the proposed vault in place of any earlier one. Anyone, from
+    /// `accept_after` (see `propose_vault`), while the registry's curation is
+    /// still the one that proposed it and the vault still answers the probe.
     AcceptVault {},
     /// Drops the proposal. The registry's current curation only.
     CancelVault {},
@@ -129,11 +158,13 @@ pub enum ExecuteMsg {
 pub enum QueryMsg {
     #[returns(ConfigResponse)]
     Config {},
-    /// Zero for an unknown service, or an unknown or malformed denom.
+    /// The free Bond and what counts toward credit; zero for an unknown
+    /// service, or an unknown or malformed denom.
     #[returns(FreeResponse)]
     Free { service_id: String, denom: String },
-    /// Free Bonds of up to 32 services in one denom, and their sum. Fails for
-    /// more than 32 ids or an id listed twice, so a Bond is never counted twice.
+    /// Free Bonds of up to 32 services in one denom, what of each counts
+    /// toward credit, and the sum of the free Bonds. Fails for more than 32
+    /// ids or an id listed twice, so a Bond is never counted twice.
     #[returns(FreeSumResponse)]
     FreeSum {
         service_ids: Vec<String>,
@@ -152,6 +183,8 @@ pub struct ConfigResponse {
     /// A vault proposed and not yet accepted.
     pub proposed_vault: Option<VaultProposal>,
     pub notice_secs: u64,
+    /// How long a requested withdrawal keeps counting toward credit.
+    pub credit_grace_secs: u64,
     /// Replaced vaults still held to their requirement and allowed to take,
     /// until `release_vaults` finds them empty or `remove_vault` removes them.
     pub retiring: Vec<Addr>,
@@ -189,12 +222,17 @@ pub struct FreeResponse {
     pub service_id: String,
     pub denom: String,
     pub free: Uint128,
+    /// What counts toward credit: `free`, plus the amount pending withdrawal
+    /// until `credit_grace_secs` after its request. What tab-book reads.
+    pub credit: Uint128,
 }
 
 #[cw_serde]
 pub struct FreeEntry {
     pub service_id: String,
     pub free: Uint128,
+    /// What counts toward credit, as in `FreeResponse`.
+    pub credit: Uint128,
 }
 
 #[cw_serde]
@@ -202,6 +240,7 @@ pub struct FreeSumResponse {
     pub denom: String,
     /// One entry per requested service, in request order.
     pub entries: Vec<FreeEntry>,
+    /// The sum of the entries' `free`.
     pub total: Uint128,
 }
 
@@ -215,6 +254,9 @@ pub struct BondPosition {
     pub pending: Uint128,
     /// When the pending amount may be withdrawn; `None` when nothing is pending.
     pub notice_ends: Option<u64>,
+    /// When the pending amount stops counting toward credit, before
+    /// `notice_ends`; `None` when nothing is pending.
+    pub credit_ends: Option<u64>,
     pub free: Uint128,
 }
 

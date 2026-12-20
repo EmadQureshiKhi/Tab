@@ -298,6 +298,7 @@ pub fn registry_contract() -> Box<dyn Contract<MeMsg, Empty>> {
 // ------------------------------------------------------------------ bond
 
 const FREE: Map<(&str, &str), Uint128> = Map::new("free");
+const CREDIT: Map<(&str, &str), Uint128> = Map::new("credit");
 const BOND_EXTRA: Item<bool> = Item::new("extra");
 
 #[cw_serde]
@@ -306,6 +307,13 @@ pub enum BondControl {
         service_id: String,
         denom: String,
         amount: Uint128,
+    },
+    /// What counts toward credit, as tab-bond 0.4.0 answers it beside the
+    /// free Bond; `None` leaves the field out, as a bond before 0.4.0 does.
+    SetCredit {
+        service_id: String,
+        denom: String,
+        amount: Option<Uint128>,
     },
     /// Adds an unknown field to every answer.
     ExtraFields { on: bool },
@@ -324,6 +332,8 @@ struct FreeOut {
     denom: String,
     free: Uint128,
     #[serde(skip_serializing_if = "Option::is_none")]
+    credit: Option<Uint128>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     added_later: Option<String>,
 }
 
@@ -331,6 +341,8 @@ struct FreeOut {
 struct FreeEntryOut {
     service_id: String,
     free: Uint128,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    credit: Option<Uint128>,
     #[serde(skip_serializing_if = "Option::is_none")]
     added_later: Option<String>,
 }
@@ -356,6 +368,14 @@ fn bond_execute(
             denom,
             amount,
         } => FREE.save(deps.storage, (&service_id, &denom), &amount)?,
+        BondControl::SetCredit {
+            service_id,
+            denom,
+            amount,
+        } => match amount {
+            Some(amount) => CREDIT.save(deps.storage, (&service_id, &denom), &amount)?,
+            None => CREDIT.remove(deps.storage, (&service_id, &denom)),
+        },
         BondControl::ExtraFields { on } => BOND_EXTRA.save(deps.storage, &on)?,
     }
     Ok(Response::new())
@@ -368,10 +388,12 @@ fn bond_query(deps: Deps, _env: Env, msg: bond::QueryMsg) -> StdResult<Binary> {
             let free = FREE
                 .may_load(deps.storage, (&service_id, &denom))?
                 .unwrap_or_default();
+            let credit = CREDIT.may_load(deps.storage, (&service_id, &denom))?;
             to_json_binary(&FreeOut {
                 service_id,
                 denom,
                 free,
+                credit,
                 added_later: extra(more),
             })
         }
@@ -387,9 +409,11 @@ fn bond_query(deps: Deps, _env: Env, msg: bond::QueryMsg) -> StdResult<Binary> {
                         .may_load(deps.storage, (&service_id, &denom))?
                         .unwrap_or_default();
                     total += free;
+                    let credit = CREDIT.may_load(deps.storage, (&service_id, &denom))?;
                     Ok(FreeEntryOut {
                         service_id,
                         free,
+                        credit,
                         added_later: extra(more),
                     })
                 })

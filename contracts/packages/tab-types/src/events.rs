@@ -67,6 +67,7 @@ pub mod kind {
     pub const VAULT_PROPOSED: &str = "tab_vault_proposed";
     pub const VAULT_PROPOSAL_CANCELLED: &str = "tab_vault_proposal_cancelled";
     pub const COUNTERPARTY_REMOVED: &str = "tab_counterparty_removed";
+    pub const BOOK_TERMS_SET: &str = "tab_book_terms_set";
     pub const OWNER_REGISTERED: &str = "tab_owner_registered";
     pub const GUARDIAN_SET: &str = "tab_guardian_set";
     pub const AGENT_ADDED: &str = "tab_agent_added";
@@ -225,6 +226,7 @@ pub mod key {
     pub const SPLIT_VERSION: &str = "split_version";
     pub const SUPERSEDED_BY: &str = "superseded_by";
     pub const TARGET: &str = "target";
+    pub const TERMS: &str = "terms";
     pub const THROUGH_SEQ: &str = "through_seq";
     pub const TIER: &str = "tier";
     pub const TO: &str = "to";
@@ -463,7 +465,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::VAULT_PROPOSED,
         contract: "tab-bond, tab-book",
-        doc: "The registry's curation proposed the vault address; anyone may accept it from `accept_after` (tab-bond: proposal plus twice the notice plus one second; tab-book: proposal plus the registry's timelock).",
+        doc: "The registry's curation proposed the vault address; anyone may accept it from `accept_after`: the proposal plus the longer of twice the bond's notice plus one second and the registry's migrate delay (tab-book: or the registry's timelock, if longer still).",
         attrs: &[
             a(k::VAULT, "The proposed vault."),
             a(k::PROPOSED_BY, "The curation that proposed it."),
@@ -897,6 +899,15 @@ pub const SPEC: &[EventSpec] = &[
             a(k::AMOUNT, "Amount moved."),
             a(k::TO, "Who received it."),
         ],
+    },
+    EventSpec {
+        kind: kind::BOOK_TERMS_SET,
+        contract: BOOK,
+        doc: "The book's terms changed: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values.",
+        attrs: &[a(
+            k::TERMS,
+            "The terms whose value changed, comma-separated in `BookTerms` field order, such as `treasury,protocol_fee_bps`, or `none` when none did.",
+        )],
     },
     // ------------------------------------------------------------- rounds
     EventSpec {
@@ -1517,6 +1528,7 @@ mod tests {
             kind::CONTRIBUTION_RETURNED,
             kind::TREE_VERSION,
             kind::FINANCED,
+            kind::BOOK_TERMS_SET,
             kind::VAULT_HOOK_HELD,
             kind::VAULT_HOOK_DELIVERED,
             kind::VAULT_RELEASED,

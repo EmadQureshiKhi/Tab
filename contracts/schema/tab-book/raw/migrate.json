@@ -1,7 +1,16 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "MigrateMsg",
-  "description": "Every Tab contract takes this empty message on migration.",
+  "description": "tab-book's migrate message. Every field is optional, so `{}` migrates with nothing to set.",
   "type": "object",
+  "properties": {
+    "treasury": {
+      "description": "A new treasury, checked as a terms change checks it (a valid address, not a blocked module account, not a Tab contract). Any migration may set it; the migration to 0.6.0 makes the curation multisig the treasury on both networks.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
   "additionalProperties": false
 }

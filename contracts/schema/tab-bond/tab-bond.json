@@ -7,10 +7,17 @@
     "title": "InstantiateMsg",
     "type": "object",
     "required": [
+      "credit_grace_secs",
       "notice_secs",
       "registry"
     ],
     "properties": {
+      "credit_grace_secs": {
+        "description": "How long a requested withdrawal keeps counting toward credit after the request (`credit` in `free` and `free_sum`, what tab-book reads for a limit): 72 h on mainnet, the longest settlement window, so tabs open at the request can be settled before the counterparties' credit falls; 300 s on testnet. Below `notice_secs`, so the amount stops counting before it can be withdrawn; zero counts nothing pending. Fixed for the life of the contract.",
+        "type": "integer",
+        "format": "uint64",
+        "minimum": 0.0
+      },
       "notice_secs": {
         "description": "Withdrawal notice. At least the longest settlement window plus the response, escalation and ruling windows (24 h + 24 h + 24 h + 72 h in production); fixed for the life of the contract. Instantiation reads the registry's config and refuses a notice shorter than its `max_settlement_window_secs` or longer than `MAX_NOTICE_SECS`.",
         "type": "integer",
@@ -50,7 +57,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Moves `amount` from free to pending and (re)starts the notice period. A second request adds to the pending amount and restarts the clock.",
+        "description": "Moves `amount` from free to pending and (re)starts the notice period. A second request adds to the pending amount and restarts the clock, the notice and the credit grace both. The whole pending amount counts toward credit until `credit_grace_secs` after the request.",
         "type": "object",
         "required": [
           "request_withdraw"
@@ -166,7 +173,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Proposes the vault, or a replacement for it (not the vault in force). The registry's current curation only. `vault` must be a contract whose admin is the registry (so curation can always migrate it) and that answers `required_bond` for `VAULT_PROBE_SERVICE_ID` in `VAULT_PROBE_DENOM`. Replaces an earlier proposal and restarts its delay.",
+        "description": "Proposes the vault, or a replacement for it (not the vault in force). The registry's current curation only. `vault` must be a contract whose admin is the registry (so curation can always migrate it) and that answers `required_bond` for `VAULT_PROBE_SERVICE_ID` in `VAULT_PROBE_DENOM`. Replaces an earlier proposal and restarts its delay: the longer of twice the notice plus one second and the registry's `migrate_delay_secs`, read now. A vault can take from Bonds, so it waits at least as long as a code upgrade would.",
         "type": "object",
         "required": [
           "propose_vault"
@@ -188,7 +195,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Sets the proposed vault in place of any earlier one. Anyone, from `accept_after` (twice the notice plus one second after the proposal), while the registry's curation is still the one that proposed it and the vault still answers the probe.",
+        "description": "Sets the proposed vault in place of any earlier one. Anyone, from `accept_after` (see `propose_vault`), while the registry's curation is still the one that proposed it and the vault still answers the probe.",
         "type": "object",
         "required": [
           "accept_vault"
@@ -299,7 +306,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Zero for an unknown service, or an unknown or malformed denom.",
+        "description": "The free Bond and what counts toward credit; zero for an unknown service, or an unknown or malformed denom.",
         "type": "object",
         "required": [
           "free"
@@ -325,7 +332,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Free Bonds of up to 32 services in one denom, and their sum. Fails for more than 32 ids or an id listed twice, so a Bond is never counted twice.",
+        "description": "Free Bonds of up to 32 services in one denom, what of each counts toward credit, and the sum of the free Bonds. Fails for more than 32 ids or an id listed twice, so a Bond is never counted twice.",
         "type": "object",
         "required": [
           "free_sum"
@@ -380,8 +387,18 @@
   "migrate": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "MigrateMsg",
-    "description": "Every Tab contract takes this empty message on migration.",
+    "description": "The bond's migrate message. `credit_grace_secs` is fixed for good once set: migrating from before 0.4.0 must give it (same rules as at instantiation), and from 0.4.0 on it must be `None`.",
     "type": "object",
+    "properties": {
+      "credit_grace_secs": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "format": "uint64",
+        "minimum": 0.0
+      }
+    },
     "additionalProperties": false
   },
   "sudo": null,
@@ -391,11 +408,18 @@
       "title": "ConfigResponse",
       "type": "object",
       "required": [
+        "credit_grace_secs",
         "notice_secs",
         "registry",
         "retiring"
       ],
       "properties": {
+        "credit_grace_secs": {
+          "description": "How long a requested withdrawal keeps counting toward credit.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
         "notice_secs": {
           "type": "integer",
           "format": "uint64",
@@ -528,11 +552,20 @@
       "title": "FreeResponse",
       "type": "object",
       "required": [
+        "credit",
         "denom",
         "free",
         "service_id"
       ],
       "properties": {
+        "credit": {
+          "description": "What counts toward credit: `free`, plus the amount pending withdrawal until `credit_grace_secs` after its request. What tab-book reads.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
+        },
         "denom": {
           "type": "string"
         },
@@ -572,7 +605,12 @@
           }
         },
         "total": {
-          "$ref": "#/definitions/Uint128"
+          "description": "The sum of the entries' `free`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Uint128"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -580,10 +618,19 @@
         "FreeEntry": {
           "type": "object",
           "required": [
+            "credit",
             "free",
             "service_id"
           ],
           "properties": {
+            "credit": {
+              "description": "What counts toward credit, as in `FreeResponse`.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
             "free": {
               "$ref": "#/definitions/Uint128"
             },
@@ -632,6 +679,15 @@
             "withdrawn"
           ],
           "properties": {
+            "credit_ends": {
+              "description": "When the pending amount stops counting toward credit, before `notice_ends`; `None` when nothing is pending.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
             "denom": {
               "type": "string"
             },

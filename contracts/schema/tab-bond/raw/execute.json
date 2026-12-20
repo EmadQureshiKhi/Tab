@@ -25,7 +25,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Moves `amount` from free to pending and (re)starts the notice period. A second request adds to the pending amount and restarts the clock.",
+      "description": "Moves `amount` from free to pending and (re)starts the notice period. A second request adds to the pending amount and restarts the clock, the notice and the credit grace both. The whole pending amount counts toward credit until `credit_grace_secs` after the request.",
       "type": "object",
       "required": [
         "request_withdraw"
@@ -141,7 +141,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Proposes the vault, or a replacement for it (not the vault in force). The registry's current curation only. `vault` must be a contract whose admin is the registry (so curation can always migrate it) and that answers `required_bond` for `VAULT_PROBE_SERVICE_ID` in `VAULT_PROBE_DENOM`. Replaces an earlier proposal and restarts its delay.",
+      "description": "Proposes the vault, or a replacement for it (not the vault in force). The registry's current curation only. `vault` must be a contract whose admin is the registry (so curation can always migrate it) and that answers `required_bond` for `VAULT_PROBE_SERVICE_ID` in `VAULT_PROBE_DENOM`. Replaces an earlier proposal and restarts its delay: the longer of twice the notice plus one second and the registry's `migrate_delay_secs`, read now. A vault can take from Bonds, so it waits at least as long as a code upgrade would.",
       "type": "object",
       "required": [
         "propose_vault"
@@ -163,7 +163,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Sets the proposed vault in place of any earlier one. Anyone, from `accept_after` (twice the notice plus one second after the proposal), while the registry's curation is still the one that proposed it and the vault still answers the probe.",
+      "description": "Sets the proposed vault in place of any earlier one. Anyone, from `accept_after` (see `propose_vault`), while the registry's curation is still the one that proposed it and the vault still answers the probe.",
       "type": "object",
       "required": [
         "accept_vault"

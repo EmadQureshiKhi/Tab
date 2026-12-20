@@ -51,6 +51,7 @@ fn config(deps: Deps) -> StdResult<ConfigResponse> {
     Ok(ConfigResponse {
         curation: config.curation,
         timelock_secs: config.timelock_secs,
+        min_timelock_secs: config.min_timelock_secs,
         max_settlement_window_secs: config.max_settlement_window_secs,
         tab_contracts: config.tab_contracts,
         migrate_delay_secs: config.migrate_delay_secs,

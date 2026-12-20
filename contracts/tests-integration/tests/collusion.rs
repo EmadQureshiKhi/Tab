@@ -149,7 +149,8 @@ fn the_bond_cap_binds_below_the_baseline_and_above_it() {
     }
     ring.age_fully();
     assert_eq!(ring.limit(), BASELINE + 12_000_000);
-    // A withdrawal request takes its amount out of the free Bond at once.
+    // A withdrawal request keeps counting toward credit for the bond's credit
+    // grace, then its amount leaves the limit.
     let bond = ring.world.bond.clone();
     for service in ring.services.clone() {
         ring.world.ok(
@@ -163,6 +164,10 @@ fn the_bond_cap_binds_below_the_baseline_and_above_it() {
             &[],
         );
     }
+    assert_eq!(ring.limit(), BASELINE + 12_000_000);
+    ring.world.advance(CREDIT_GRACE - 1);
+    assert_eq!(ring.limit(), BASELINE + 12_000_000);
+    ring.world.advance(1);
     assert_eq!(ring.limit(), cap);
 }
 
@@ -300,7 +305,8 @@ fn a_ring_grows_at_most_by_its_own_bonds_and_loses_it_when_they_leave() {
         "settled at the minimum Bond, so bonded"
     );
     // Cache the grown limit, then the ring asks for all but one base unit of
-    // each Bond back: the free Bond falls at once, and with it the growth.
+    // each Bond back: the Bond still counts during the bond's credit grace,
+    // and when the grace ends the growth falls with it.
     ring.world.refresh_limit(DID_A);
     let owner = ring.world.service_owner.clone();
     let bond = ring.world.bond.clone();
@@ -316,6 +322,9 @@ fn a_ring_grows_at_most_by_its_own_bonds_and_loses_it_when_they_leave() {
             &[],
         );
     }
+    assert_eq!(ring.limit(), grown);
+    assert_eq!(ring.world.headroom(DID_A).limit.u128(), grown);
+    ring.world.advance(CREDIT_GRACE);
     // With no refresh, the cached limit no longer holds: metering and the
     // headroom query recompute it, and each ring service now adds one unit.
     assert_eq!(ring.limit(), BASELINE + 4);

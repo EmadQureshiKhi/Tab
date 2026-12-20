@@ -30,7 +30,9 @@ pub fn page_limit(limit: Option<u32>) -> usize {
     limit.unwrap_or(DEFAULT_PAGE_LIMIT).clamp(1, MAX_PAGE_LIMIT) as usize
 }
 
-/// Every Tab contract takes this empty message on migration.
+/// The empty migrate message of tab-rounds, tab-vault and tab-probe. The
+/// registry, the bond and the book have their own, whose fields are optional
+/// when nothing is due, so `{}` migrates them too.
 #[cw_serde]
 pub struct MigrateMsg {}
 

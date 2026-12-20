@@ -7,10 +7,10 @@ use cosmwasm_std::{
 use tab_types::accounts::is_blocked_module_account;
 use tab_types::bond::{
     ConfigResponse, ExecuteMsg, FreeEntry, FreeResponse, FreeSumResponse, InstantiateMsg,
-    LedgerResponse, QueryMsg, VaultProposal, VaultRemoval, MAX_FREE_SUM_SERVICES, MAX_NOTICE_SECS,
-    MAX_RETIRING, VAULT_PROBE_DENOM, VAULT_PROBE_SERVICE_ID,
+    LedgerResponse, MigrateMsg, QueryMsg, VaultProposal, VaultRemoval, MAX_FREE_SUM_SERVICES,
+    MAX_NOTICE_SECS, MAX_RETIRING, VAULT_PROBE_DENOM, VAULT_PROBE_SERVICE_ID,
 };
-use tab_types::common::{is_valid_denom, is_valid_service_id, MigrateMsg};
+use tab_types::common::{is_valid_denom, is_valid_service_id};
 use tab_types::events::{self, key, kind};
 use tab_types::registry;
 use tab_types::vault::VaultQueryMsg;
@@ -33,6 +33,15 @@ fn addr(deps: Deps, field: &str, address: &str) -> Result<Addr, ContractError> {
 
 fn overflow(a: u64, b: u64) -> OverflowError {
     OverflowError::new(OverflowOperation::Add, a, b)
+}
+
+/// A credit grace shorter than the notice, so a pending amount always stops
+/// counting toward credit before it can be withdrawn.
+fn credit_grace(grace: u64, notice: u64) -> Result<(), ContractError> {
+    if grace >= notice {
+        return Err(ContractError::InvalidCreditGrace { got: grace, notice });
+    }
+    Ok(())
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -64,6 +73,7 @@ pub fn instantiate(
             max,
         });
     }
+    credit_grace(msg.credit_grace_secs, msg.notice_secs)?;
     CONFIG.save(
         deps.storage,
         &Config {
@@ -73,6 +83,7 @@ pub fn instantiate(
             notice_secs: msg.notice_secs,
             retiring: vec![],
             proposed_removal: None,
+            credit_grace_secs: msg.credit_grace_secs,
         },
     )?;
     cw2::set_contract_version(deps.storage, CONTRACT_NAME, CONTRACT_VERSION)?;
@@ -81,9 +92,12 @@ pub fn instantiate(
         .add_attribute("version", CONTRACT_VERSION))
 }
 
-/// Accepts only state written by this contract, at the same or an older version.
+/// Accepts only state written by this contract, at the same or an older
+/// version. From before 0.4.0 it sets the credit grace `msg` must give and
+/// drops a vault proposal still waiting, which curation proposes again under
+/// the longer wait; from 0.4.0 on the grace is fixed and `msg` must not give it.
 #[cfg_attr(not(feature = "library"), entry_point)]
-pub fn migrate(deps: DepsMut, _env: Env, _msg: MigrateMsg) -> Result<Response, ContractError> {
+pub fn migrate(deps: DepsMut, _env: Env, msg: MigrateMsg) -> Result<Response, ContractError> {
     let stored = cw2::get_contract_version(deps.storage)?;
     if stored.contract != CONTRACT_NAME {
         return Err(ContractError::WrongContract {
@@ -93,16 +107,38 @@ pub fn migrate(deps: DepsMut, _env: Env, _msg: MigrateMsg) -> Result<Response, C
     }
     // The layout never changes without a version bump, so at the same version
     // the config must still read with this code's layout. (0.3.0 adds
-    // `retiring` to the config, read as empty from before.)
+    // `retiring` to the config, read as empty from before; 0.4.0 adds
+    // `credit_grace_secs`, set here.)
     if stored.version == CONTRACT_VERSION && CONFIG.load(deps.storage).is_err() {
         return Err(ContractError::MigrateLayout {
             version: stored.version,
         });
     }
-    cw2::ensure_from_older_version(deps.storage, CONTRACT_NAME, CONTRACT_VERSION)?;
-    Ok(Response::new()
+    let old = cw2::ensure_from_older_version(deps.storage, CONTRACT_NAME, CONTRACT_VERSION)?;
+    let mismatch = |reason: &str| ContractError::MigrateMsgMismatch {
+        stored: stored.version.clone(),
+        reason: reason.to_string(),
+    };
+    let mut response = Response::new()
         .add_attribute("action", "migrate")
-        .add_attribute("version", CONTRACT_VERSION))
+        .add_attribute("version", CONTRACT_VERSION);
+    if (old.major, old.minor, old.patch) < (0, 4, 0) {
+        let grace = msg
+            .credit_grace_secs
+            .ok_or_else(|| mismatch("needs credit_grace_secs"))?;
+        let mut config = CONFIG.load(deps.storage)?;
+        credit_grace(grace, config.notice_secs)?;
+        config.credit_grace_secs = grace;
+        // A proposal made under the shorter wait would otherwise be accepted
+        // before the registry's migrate delay has passed.
+        if let Some(dropped) = config.proposed_vault.take() {
+            response = response.add_attribute("dropped_vault_proposal", dropped.vault.as_str());
+        }
+        CONFIG.save(deps.storage, &config)?;
+    } else if msg.credit_grace_secs.is_some() {
+        return Err(mismatch("cannot change credit_grace_secs"));
+    }
+    Ok(response)
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -633,7 +669,8 @@ fn propose_vault(
 ) -> Result<Response, ContractError> {
     cw_utils::nonpayable(&info)?;
     let mut config = CONFIG.load(deps.storage)?;
-    if info.sender != current_curation(deps.as_ref(), &config)? {
+    let registry = registry_config(deps.as_ref(), &config.registry)?;
+    if info.sender != registry.curation {
         return Err(ContractError::NotCuration);
     }
     let vault = addr(deps.as_ref(), "vault", &vault)?;
@@ -645,13 +682,18 @@ fn propose_vault(
     probe_vault(deps.as_ref(), &config, &vault)?;
     // Twice the notice plus one second: an owner who requests a withdrawal
     // within one notice of the proposal can withdraw strictly before the vault
-    // can be accepted, so never in the same block as a take.
+    // can be accepted, so never in the same block as a take. And at least the
+    // registry's migrate delay: a vault can take from Bonds, so it never
+    // arrives sooner than a code upgrade could (a registry before 0.2.0 has
+    // no migrate delay).
     let now = env.block.time.seconds();
+    let migrate_delay = registry.migrate_delay_secs.unwrap_or(0);
     let delay = config
         .notice_secs
         .checked_mul(2)
         .and_then(|d| d.checked_add(1))
-        .ok_or_else(|| overflow(config.notice_secs, config.notice_secs))?;
+        .ok_or_else(|| overflow(config.notice_secs, config.notice_secs))?
+        .max(migrate_delay);
     let accept_after = now.checked_add(delay).ok_or_else(|| overflow(now, delay))?;
     let proposal = VaultProposal {
         vault,
@@ -885,27 +927,55 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> Result<Binary, ContractErro
                 vault: config.vault,
                 proposed_vault: config.proposed_vault,
                 notice_secs: config.notice_secs,
+                credit_grace_secs: config.credit_grace_secs,
                 retiring,
                 proposed_removal: config.proposed_removal,
             })?
         }
         QueryMsg::Free { service_id, denom } => {
-            let free = load_position(deps.storage, &service_id, &denom)?.free()?;
+            let position = load_position(deps.storage, &service_id, &denom)?;
             to_json_binary(&FreeResponse {
+                free: position.free()?,
+                credit: credit_of(deps, &mut None, &position, &env)?,
                 service_id,
                 denom,
-                free,
             })?
         }
         QueryMsg::FreeSum { service_ids, denom } => {
-            to_json_binary(&free_sum(deps, service_ids, denom)?)?
+            to_json_binary(&free_sum(deps, &env, service_ids, denom)?)?
         }
         QueryMsg::Ledger { service_id } => to_json_binary(&ledger(deps, service_id)?)?,
     })
 }
 
+/// What a position counts toward credit now (see `Position::credit`). The
+/// config is read, once into `config`, only for a position with an amount
+/// pending.
+fn credit_of(
+    deps: Deps,
+    config: &mut Option<Config>,
+    position: &Position,
+    env: &Env,
+) -> Result<Uint128, ContractError> {
+    if position.notice_ends.is_none() {
+        return Ok(position.free()?);
+    }
+    if config.is_none() {
+        *config = Some(CONFIG.load(deps.storage)?);
+    }
+    let Some(config) = config.as_ref() else {
+        return Ok(position.free()?);
+    };
+    Ok(position.credit(
+        env.block.time.seconds(),
+        config.notice_secs,
+        config.credit_grace_secs,
+    )?)
+}
+
 fn free_sum(
     deps: Deps,
+    env: &Env,
     service_ids: Vec<String>,
     denom: String,
 ) -> Result<FreeSumResponse, ContractError> {
@@ -915,15 +985,21 @@ fn free_sum(
             max: MAX_FREE_SUM_SERVICES,
         });
     }
+    let mut config = None;
     let mut entries: Vec<FreeEntry> = Vec::with_capacity(service_ids.len());
     let mut total = Uint128::zero();
     for service_id in service_ids {
         if entries.iter().any(|e| e.service_id == service_id) {
             return Err(ContractError::DuplicateService { service_id });
         }
-        let free = load_position(deps.storage, &service_id, &denom)?.free()?;
+        let position = load_position(deps.storage, &service_id, &denom)?;
+        let free = position.free()?;
         total = total.checked_add(free)?;
-        entries.push(FreeEntry { service_id, free });
+        entries.push(FreeEntry {
+            service_id,
+            free,
+            credit: credit_of(deps, &mut config, &position, env)?,
+        });
     }
     Ok(FreeSumResponse {
         denom,
@@ -933,6 +1009,7 @@ fn free_sum(
 }
 
 fn ledger(deps: Deps, service_id: String) -> Result<LedgerResponse, ContractError> {
+    let config = CONFIG.load(deps.storage)?;
     let mut positions = vec![];
     if is_valid_service_id(&service_id) {
         for item in BONDS
@@ -940,7 +1017,11 @@ fn ledger(deps: Deps, service_id: String) -> Result<LedgerResponse, ContractErro
             .range(deps.storage, None, None, Order::Ascending)
         {
             let (denom, position) = item?;
-            positions.push(position.to_response(&denom)?);
+            positions.push(position.to_response(
+                &denom,
+                config.notice_secs,
+                config.credit_grace_secs,
+            )?);
         }
     }
     Ok(LedgerResponse {
@@ -954,27 +1035,199 @@ mod tests {
     use cosmwasm_std::testing::{mock_dependencies, mock_env};
 
     use super::*;
+    use crate::state::BONDS;
 
     #[test]
     fn migrate_refuses_another_contract_and_an_older_version() {
         let mut deps = mock_dependencies();
         cw2::set_contract_version(&mut deps.storage, "other", CONTRACT_VERSION).unwrap();
         assert!(matches!(
-            migrate(deps.as_mut(), mock_env(), MigrateMsg {}),
+            migrate(deps.as_mut(), mock_env(), MigrateMsg::default()),
             Err(ContractError::WrongContract { .. })
         ));
         cw2::set_contract_version(&mut deps.storage, CONTRACT_NAME, "99.0.0").unwrap();
-        let err = migrate(deps.as_mut(), mock_env(), MigrateMsg {}).unwrap_err();
+        let err = migrate(deps.as_mut(), mock_env(), MigrateMsg::default()).unwrap_err();
         assert!(
             err.to_string()
                 .contains("Cannot migrate from newer version"),
             "{err}"
         );
         cw2::set_contract_version(&mut deps.storage, CONTRACT_NAME, "0.0.1").unwrap();
-        migrate(deps.as_mut(), mock_env(), MigrateMsg {}).unwrap();
+        CONFIG
+            .save(
+                &mut deps.storage,
+                &Config {
+                    registry: cosmwasm_std::Addr::unchecked("registry"),
+                    vault: None,
+                    proposed_vault: None,
+                    notice_secs: 840,
+                    retiring: vec![],
+                    proposed_removal: None,
+                    credit_grace_secs: 0,
+                },
+            )
+            .unwrap();
+        migrate(
+            deps.as_mut(),
+            mock_env(),
+            MigrateMsg {
+                credit_grace_secs: Some(300),
+            },
+        )
+        .unwrap();
         assert_eq!(
             cw2::get_contract_version(&deps.storage).unwrap().version,
             CONTRACT_VERSION
+        );
+    }
+
+    /// The live 0.3.0 configs, as `config` answers them on each network.
+    const TESTNET_0_3_0: &str = r#"{"registry":"me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0","vault":"me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd","proposed_vault":null,"notice_secs":840,"retiring":[],"proposed_removal":null}"#;
+    const MAINNET_0_3_0: &str = r#"{"registry":"me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4","vault":null,"proposed_vault":null,"notice_secs":993600,"retiring":[],"proposed_removal":null}"#;
+
+    /// A 0.3.0 store: `config`, and one position of 1,000 with 400 pending
+    /// from a request `requested_secs_ago` before `mock_env`'s time.
+    fn stored_0_3_0(
+        config: &str,
+        notice_secs: u64,
+        requested_secs_ago: u64,
+    ) -> cosmwasm_std::OwnedDeps<
+        cosmwasm_std::MemoryStorage,
+        cosmwasm_std::testing::MockApi,
+        cosmwasm_std::testing::MockQuerier,
+    > {
+        let mut deps = mock_dependencies();
+        cw2::set_contract_version(&mut deps.storage, CONTRACT_NAME, "0.3.0").unwrap();
+        deps.storage.set(CONFIG.as_slice(), config.as_bytes());
+        let notice_ends = mock_env().block.time.seconds() - requested_secs_ago + notice_secs;
+        let position = format!(
+            r#"{{"staked":"1000","withdrawn":"0","taken":"0","pending":"400","notice_ends":{notice_ends}}}"#
+        );
+        deps.storage
+            .set(&BONDS.key(("tab.demo.a", "umec")), position.as_bytes());
+        deps
+    }
+
+    fn credit_now(deps: Deps) -> (Uint128, Uint128) {
+        let answer: FreeSumResponse = cosmwasm_std::from_json(
+            query(
+                deps,
+                mock_env(),
+                QueryMsg::FreeSum {
+                    service_ids: vec!["tab.demo.a".into()],
+                    denom: "umec".into(),
+                },
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        (answer.entries[0].free, answer.entries[0].credit)
+    }
+
+    /// Each network's 0.3.0 store gains the credit grace the migrate message
+    /// must give, shorter than its notice. A withdrawal pending from before
+    /// counts toward credit until the grace after its own request.
+    #[test]
+    fn migrate_from_0_3_0_sets_the_credit_grace() {
+        for (config, notice, grace) in
+            [(TESTNET_0_3_0, 840, 300), (MAINNET_0_3_0, 993_600, 259_200)]
+        {
+            let refused = |msg: MigrateMsg| -> ContractError {
+                let mut deps = stored_0_3_0(config, notice, 10);
+                migrate(deps.as_mut(), mock_env(), msg).unwrap_err()
+            };
+            assert!(matches!(
+                refused(MigrateMsg::default()),
+                ContractError::MigrateMsgMismatch { .. }
+            ));
+            assert_eq!(
+                refused(MigrateMsg {
+                    credit_grace_secs: Some(notice)
+                }),
+                ContractError::InvalidCreditGrace {
+                    got: notice,
+                    notice
+                }
+            );
+            let mut deps = stored_0_3_0(config, notice, 10);
+            migrate(
+                deps.as_mut(),
+                mock_env(),
+                MigrateMsg {
+                    credit_grace_secs: Some(grace),
+                },
+            )
+            .unwrap();
+            let after = CONFIG.load(&deps.storage).unwrap();
+            assert_eq!(
+                (after.notice_secs, after.credit_grace_secs),
+                (notice, grace)
+            );
+            assert_eq!(
+                cw2::get_contract_version(&deps.storage).unwrap().version,
+                CONTRACT_VERSION
+            );
+            // Requested 10 s ago, so still inside the grace.
+            assert_eq!(
+                credit_now(deps.as_ref()),
+                (Uint128::new(600), Uint128::new(1_000))
+            );
+            // Requested a grace ago: no longer counts.
+            let mut late = stored_0_3_0(config, notice, grace);
+            migrate(
+                late.as_mut(),
+                mock_env(),
+                MigrateMsg {
+                    credit_grace_secs: Some(grace),
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                credit_now(late.as_ref()),
+                (Uint128::new(600), Uint128::new(600))
+            );
+            // Fixed for good: a later migration cannot give it again.
+            assert!(matches!(
+                migrate(
+                    deps.as_mut(),
+                    mock_env(),
+                    MigrateMsg {
+                        credit_grace_secs: Some(grace)
+                    }
+                ),
+                Err(ContractError::MigrateMsgMismatch { .. })
+            ));
+            migrate(deps.as_mut(), mock_env(), MigrateMsg::default()).unwrap();
+        }
+    }
+
+    /// A vault proposal made under the old, shorter wait is dropped, so no
+    /// vault arrives before the registry's migrate delay; curation proposes it
+    /// again.
+    #[test]
+    fn migrate_from_0_3_0_drops_a_waiting_vault_proposal() {
+        let config = TESTNET_0_3_0.replace(
+            r#""proposed_vault":null"#,
+            r#""proposed_vault":{"vault":"me1newvault","proposed_by":"me1curation","accept_after":1}"#,
+        );
+        let mut deps = stored_0_3_0(&config, 840, 10);
+        let res = migrate(
+            deps.as_mut(),
+            mock_env(),
+            MigrateMsg {
+                credit_grace_secs: Some(300),
+            },
+        )
+        .unwrap();
+        assert!(res
+            .attributes
+            .iter()
+            .any(|a| a.key == "dropped_vault_proposal" && a.value == "me1newvault"));
+        let after = CONFIG.load(&deps.storage).unwrap();
+        assert_eq!(after.proposed_vault, None);
+        assert_eq!(
+            after.vault.map(Addr::into_string).as_deref(),
+            Some("me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd")
         );
     }
 }

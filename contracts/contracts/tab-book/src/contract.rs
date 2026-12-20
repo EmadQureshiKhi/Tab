@@ -5,8 +5,9 @@ use cosmwasm_std::entry_point;
 use cosmwasm_std::{Api, Binary, Deps, DepsMut, Env, MessageInfo, Reply, Response, StdResult};
 use tab_limit::{validate_params, CreditTerms, LimitParams};
 use tab_types::accounts::is_blocked_module_account;
-use tab_types::book::{ExecuteMsg, InstantiateMsg, QueryMsg};
-use tab_types::common::{is_valid_denom, MigrateMsg};
+use tab_types::book::{DenomCredit, ExecuteMsg, InstantiateMsg, MigrateMsg, QueryMsg};
+use tab_types::book_terms::{MAX_CREDIT_DENOMS, MAX_PROTOCOL_FEE_BPS};
+use tab_types::common::is_valid_denom;
 use tab_types::MeMsg;
 
 use crate::disputes::{self, Target};
@@ -19,13 +20,14 @@ use crate::settlement;
 use crate::state::{
     Config, AGENTS, AGENTS_BY_DID, CONFIG, LIVE_AGENTS, NEXT_TAB_ID, PENDING_VAULT,
 };
+use crate::terms;
 use crate::vault;
 
 pub const CONTRACT_NAME: &str = env!("CARGO_PKG_NAME");
 pub const CONTRACT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Largest `max_open_disputes` accepted: each tab keeps its open disputes in one list.
-pub const MAX_OPEN_DISPUTES_LIMIT: u32 = 64;
+pub use tab_types::book_terms::MAX_OPEN_DISPUTES_LIMIT;
 
 fn invalid(reason: impl Into<String>) -> ContractError {
     ContractError::InvalidConfig {
@@ -33,7 +35,16 @@ fn invalid(reason: impl Into<String>) -> ContractError {
     }
 }
 
-fn validate_config(api: &dyn Api, msg: InstantiateMsg) -> Result<Config, ContractError> {
+/// The config of an instantiate message, or of the terms the registry sends
+/// in `set_terms`: the same rules for both. `legacy` is the credit the book
+/// stores already (empty at instantiation): a denom it stores with a
+/// `min_bond` of zero, which only a book migrated from before 0.5.0 holds,
+/// may keep that zero.
+pub(crate) fn validate_config(
+    api: &dyn Api,
+    msg: InstantiateMsg,
+    legacy: &[DenomCredit],
+) -> Result<Config, ContractError> {
     let registry = api.addr_validate(&msg.registry)?;
     let bond = api.addr_validate(&msg.bond)?;
     let treasury = api.addr_validate(&msg.treasury)?;
@@ -42,8 +53,8 @@ fn validate_config(api: &dyn Api, msg: InstantiateMsg) -> Result<Config, Contrac
             address: treasury.to_string(),
         });
     }
-    if msg.protocol_fee_bps > 10_000 {
-        return Err(invalid("protocol_fee_bps must be at most 10000"));
+    if msg.protocol_fee_bps > MAX_PROTOCOL_FEE_BPS {
+        return Err(invalid("protocol_fee_bps must be at most 500"));
     }
     if msg.dispute_cap_bps > 10_000 {
         return Err(invalid("dispute_cap_bps must be at most 10000"));
@@ -70,6 +81,9 @@ fn validate_config(api: &dyn Api, msg: InstantiateMsg) -> Result<Config, Contrac
             "max_open_disputes must be in 1..={MAX_OPEN_DISPUTES_LIMIT}"
         )));
     }
+    if msg.credit.len() > MAX_CREDIT_DENOMS {
+        return Err(invalid("at most 16 denoms with credit terms"));
+    }
     for (i, entry) in msg.credit.iter().enumerate() {
         if !is_valid_denom(&entry.denom) {
             return Err(ContractError::InvalidDenom {
@@ -88,7 +102,10 @@ fn validate_config(api: &dyn Api, msg: InstantiateMsg) -> Result<Config, Contrac
                 entry.denom
             )));
         }
-        if entry.min_bond.is_zero() {
+        let kept_zero = legacy
+            .iter()
+            .any(|l| l.denom == entry.denom && l.min_bond.is_zero());
+        if entry.min_bond.is_zero() && !kept_zero {
             return Err(invalid(format!(
                 "the min_bond of {} must be above zero",
                 entry.denom
@@ -133,7 +150,7 @@ pub fn instantiate(
 ) -> Result<Response<MeMsg>, ContractError> {
     cw_utils::nonpayable(&info)?;
     let curation = deps.api.addr_validate(&msg.curation)?;
-    let config = validate_config(deps.api, msg)?;
+    let config = validate_config(deps.api, msg, &[])?;
     // The book keeps no copy of curation; it must agree with the registry now.
     let live = external::registry_config(&deps.querier, &config.registry)?;
     if live.curation != curation {
@@ -142,30 +159,9 @@ pub fn instantiate(
             live.curation
         )));
     }
-    // A dispute's escrow must be out before a migration queued when it opened
-    // can land: its windows together stay under the registry's migrate delay.
-    if let Some(delay) = live.migrate_delay_secs {
-        let windows = config
-            .response_window_secs
-            .saturating_add(config.escalation_window_secs)
-            .saturating_add(config.ruling_window_secs);
-        if windows >= delay {
-            return Err(invalid(format!(
-                "the dispute windows ({windows} s together) must be shorter than the registry's migrate delay ({delay} s)"
-            )));
-        }
-    }
-    // A Tab contract as treasury would keep every fee it is paid.
-    if settlement::is_tab_contract(
-        &config,
-        &env.contract.address,
-        &live.tab_contracts,
-        &config.treasury,
-    ) {
-        return Err(ContractError::TabContractDestination {
-            address: config.treasury.to_string(),
-        });
-    }
+    // Dispute windows under the migrate delay and a treasury that is not a
+    // Tab contract, as every terms change checks them (`terms`).
+    terms::check_config(&config, &config, &env.contract.address, &live)?;
     CONFIG.save(deps.storage, &config)?;
     NEXT_TAB_ID.save(deps.storage, &1)?;
     cw2::set_contract_version(deps.storage, CONTRACT_NAME, CONTRACT_VERSION)?;
@@ -197,13 +193,16 @@ pub const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 2, 0);
 /// credit part. 0.5.0 adds storage for held vault hooks (empty after
 /// migrating), each denom's `min_bond` (read as zero, which means one base
 /// unit, the earlier rule) and the Bonds a cached limit relies on (absent, so
-/// every older cache is recomputed at its next use). At the same version (the layout never changes without a
-/// version bump) the config must still read with this code's layout.
+/// every older cache is recomputed at its next use). 0.6.0 adds the time the
+/// credit terms last changed (absent, meaning never). At the same version
+/// (the layout never changes without a version bump) the config must still
+/// read with this code's layout. Any migration may set the treasury
+/// (`msg.treasury`), checked as a terms change checks it.
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(
-    deps: DepsMut,
-    _env: Env,
-    _msg: MigrateMsg,
+    mut deps: DepsMut,
+    env: Env,
+    msg: MigrateMsg,
 ) -> Result<Response<MeMsg>, ContractError> {
     let stored = cw2::get_contract_version(deps.storage)?;
     if stored.contract != CONTRACT_NAME {
@@ -248,8 +247,12 @@ pub fn migrate(
             version: stored.version,
         });
     }
+    let mut response = Response::new();
+    if let Some(treasury) = msg.treasury {
+        response = response.add_event(terms::set_treasury(deps.branch(), &env, &treasury)?);
+    }
     cw2::set_contract_version(deps.storage, CONTRACT_NAME, CONTRACT_VERSION)?;
-    Ok(Response::new())
+    Ok(response)
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -460,6 +463,7 @@ pub fn execute(
         ExecuteMsg::AcceptVault {} => vault::accept_vault(deps, env, info),
         ExecuteMsg::CancelVault {} => vault::cancel_vault(deps, info),
         ExecuteMsg::RetryVaultHook { id } => vault::retry_hook(deps, info, id),
+        ExecuteMsg::SetTerms { terms } => terms::set_terms(deps, env, info, terms),
     }
 }
 

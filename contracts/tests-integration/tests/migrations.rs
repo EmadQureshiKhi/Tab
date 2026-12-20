@@ -21,6 +21,11 @@ fn refused(err: anyhow::Error) -> ContractError {
     err_as(err)
 }
 
+/// The bond's own error from a migration the registry sent.
+fn refused_bond(err: anyhow::Error) -> tab_bond::ContractError {
+    err_as(err)
+}
+
 #[test]
 fn the_registry_migrates_itself_and_every_listed_contract_after_the_timelock() {
     let mut world = World::deploy();
@@ -324,7 +329,9 @@ fn book_from_0_4_0_and_bond_from_0_2_0_migrate_with_their_layouts() {
         let mut storage = world.chain.app.contract_storage_mut(&bond);
         let config = tab_bond::state::CONFIG.load(storage.as_ref()).unwrap();
         let json = String::from_utf8(to_json_vec(&config).unwrap()).unwrap();
-        let old = json.replace(",\"retiring\":[]", "");
+        let old = json
+            .replace(",\"retiring\":[]", "")
+            .replace(&format!(",\"credit_grace_secs\":{CREDIT_GRACE}"), "");
         assert_ne!(old, json);
         storage
             .as_mut()
@@ -335,8 +342,19 @@ fn book_from_0_4_0_and_bond_from_0_2_0_migrate_with_their_layouts() {
     let next_book = world.chain.app.store_code(book_contract());
     let next_bond = world.chain.app.store_code(bond_contract());
     world.migrate_through_registry(&book, next_book);
-    world.migrate_through_registry(&bond, next_bond);
-    for (contract, version) in [(&book, "0.5.0"), (&bond, "0.3.0")] {
+    // A bond from before 0.4.0 needs its credit grace.
+    let id = world.curate_queue(ChangeTarget::Config {}, migrate(bond.as_str(), next_bond));
+    world.advance(MIGRATE_DELAY);
+    assert!(matches!(
+        refused_bond(world.apply(id).unwrap_err()),
+        tab_bond::ContractError::MigrateMsgMismatch { .. }
+    ));
+    let grace = format!("{{\"credit_grace_secs\":{CREDIT_GRACE}}}");
+    world.migrate_through_registry_with(&bond, next_bond, grace.as_bytes());
+    for (contract, version) in [
+        (&book, tab_book::contract::CONTRACT_VERSION),
+        (&bond, tab_bond::contract::CONTRACT_VERSION),
+    ] {
         let info = cw2::query_contract_info(&world.chain.app.wrap(), contract.to_string()).unwrap();
         assert_eq!(info.version, version);
     }

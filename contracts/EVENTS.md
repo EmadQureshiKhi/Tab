@@ -180,7 +180,7 @@ The vault address was set, once per contract (in tab-bond by `accept_vault` afte
 ## `tab_vault_proposed`
 
 Emitted by tab-bond, tab-book.
-The registry's curation proposed the vault address; anyone may accept it from `accept_after` (tab-bond: proposal plus twice the notice plus one second; tab-book: proposal plus the registry's timelock).
+The registry's curation proposed the vault address; anyone may accept it from `accept_after`: the proposal plus the longer of twice the bond's notice plus one second and the registry's migrate delay (tab-book: or the registry's timelock, if longer still).
 
 | Attribute | Meaning |
 |---|---|
@@ -626,6 +626,15 @@ A dispute deadline passed and its default outcome applied; a refund also returns
 | `outcome` | `refunded` or `upheld`. |
 | `amount` | Amount moved. |
 | `to` | Who received it. |
+
+## `tab_book_terms_set`
+
+Emitted by tab-book.
+The book's terms changed: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values.
+
+| Attribute | Meaning |
+|---|---|
+| `terms` | The terms whose value changed, comma-separated in `BookTerms` field order, such as `treasury,protocol_fee_bps`, or `none` when none did. |
 
 ## `tab_round_created`
 

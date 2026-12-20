@@ -23,6 +23,7 @@ use crate::state::{
     DELEGATES, DELIVERIES, DISPUTES, HISTORY, HISTORY_COUNT, LIMIT_CACHE, NONCES, OWNERS,
     OWNER_BY_ADDR, PENDING_VAULT, PERSON_OPEN, SERVICE_STATS, TABS,
 };
+use crate::terms;
 
 fn std_err(err: ContractError) -> StdError {
     match err {
@@ -446,7 +447,10 @@ fn headroom(
         // As `record_deliveries` sees it: the cache, recomputed only when it
         // no longer holds (another tier, or a Bond it relied on has fallen).
         let free = counterparty_bonds(deps, &config, &did, &denom)?;
-        let cached = match LIMIT_CACHE.may_load(deps.storage, (&did, &denom))? {
+        let cached = match terms::current_cache(
+            deps.storage,
+            LIMIT_CACHE.may_load(deps.storage, (&did, &denom))?,
+        )? {
             Some(cache) if credit::cache_holds(&cache, tier, &free) => cache.value,
             _ => credit::compute(
                 deps.storage,

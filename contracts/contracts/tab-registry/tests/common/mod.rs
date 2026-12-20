@@ -19,6 +19,12 @@ use tab_types::MeMsg;
 
 /// The testnet timelock.
 pub const TIMELOCK: u64 = 120;
+/// The registry's timelock floor in most tests: 1 s, the lowest, so the tests
+/// of other rules may set any timelock. The floor's own tests use
+/// [`TESTNET_MIN_TIMELOCK`] through [`Suite::with_min_timelock`].
+pub const MIN_TIMELOCK: u64 = 1;
+/// The timelock floor on testnet.
+pub const TESTNET_MIN_TIMELOCK: u64 = 60;
 /// Least delay of a migration, as on testnet.
 pub const MIGRATE_DELAY: u64 = 1_800;
 /// The production maximum settlement window.
@@ -207,6 +213,11 @@ pub struct Suite {
 impl Suite {
     /// The registry with the testnet timelock and production maximum window.
     pub fn new() -> Self {
+        Self::with_min_timelock(MIN_TIMELOCK)
+    }
+
+    /// As [`Suite::new`], with the timelock floor `min_timelock_secs`.
+    pub fn with_min_timelock(min_timelock_secs: u64) -> Self {
         let mut chain = MeChain::new();
         let registry_code = chain.app.store_code(registry_contract());
         let multisig_code = chain.app.store_code(multisig_contract());
@@ -225,6 +236,7 @@ impl Suite {
                 &InstantiateMsg {
                     curation: curation.to_string(),
                     timelock_secs: TIMELOCK,
+                    min_timelock_secs,
                     max_settlement_window_secs: MAX_WINDOW,
                     tab_contracts: vec![],
                     migrate_delay_secs: MIGRATE_DELAY,

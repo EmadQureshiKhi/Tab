@@ -103,6 +103,29 @@ pub fn timelock(secs: u64) -> Result<(), ContractError> {
     Ok(())
 }
 
+/// A timelock floor from 1 to the timelock it is set with.
+pub fn min_timelock(floor: u64, timelock: u64) -> Result<(), ContractError> {
+    if floor == 0 || floor > timelock {
+        return Err(ContractError::InvalidMinTimelock {
+            got: floor,
+            timelock,
+        });
+    }
+    Ok(())
+}
+
+/// A new timelock: 1 to `MAX_TIMELOCK_SECS`, and never below the floor.
+pub fn timelock_change(secs: u64, floor: u64) -> Result<(), ContractError> {
+    timelock(secs)?;
+    if secs < floor {
+        return Err(ContractError::TimelockBelowFloor {
+            got: secs,
+            min: floor,
+        });
+    }
+    Ok(())
+}
+
 /// 1 to `MAX_MIGRATE_DELAY_SECS`.
 pub fn migrate_delay(secs: u64) -> Result<(), ContractError> {
     if secs == 0 || secs > MAX_MIGRATE_DELAY_SECS {
@@ -242,6 +265,35 @@ mod tests {
         assert!(windows(300, 0, 300).is_err());
         assert!(windows(300, 301, 400).is_err());
         assert!(windows(301, 240, 300).is_err());
+    }
+
+    #[test]
+    fn timelock_floor_bounds() {
+        assert!(min_timelock(1, 1).is_ok() && min_timelock(60, 120).is_ok());
+        assert!(min_timelock(120, 120).is_ok());
+        assert_eq!(
+            min_timelock(0, 120),
+            Err(ContractError::InvalidMinTimelock {
+                got: 0,
+                timelock: 120
+            })
+        );
+        assert_eq!(
+            min_timelock(121, 120),
+            Err(ContractError::InvalidMinTimelock {
+                got: 121,
+                timelock: 120
+            })
+        );
+        assert!(timelock_change(60, 60).is_ok() && timelock_change(MAX_TIMELOCK_SECS, 60).is_ok());
+        assert_eq!(
+            timelock_change(59, 60),
+            Err(ContractError::TimelockBelowFloor { got: 59, min: 60 })
+        );
+        assert!(matches!(
+            timelock_change(MAX_TIMELOCK_SECS + 1, 60),
+            Err(ContractError::InvalidTimelock { .. })
+        ));
     }
 
     #[test]

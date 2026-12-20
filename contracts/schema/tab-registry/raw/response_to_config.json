@@ -6,6 +6,7 @@
     "curation",
     "max_settlement_window_secs",
     "migrate_delay_secs",
+    "min_timelock_secs",
     "tab_contracts",
     "timelock_secs",
     "upgrades_renounced"
@@ -21,6 +22,12 @@
     },
     "migrate_delay_secs": {
       "description": "Least delay of a `migrate`, fixed at instantiation.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "min_timelock_secs": {
+      "description": "Lowest timelock `set_timelock` may set; fixed for good.",
       "type": "integer",
       "format": "uint64",
       "minimum": 0.0

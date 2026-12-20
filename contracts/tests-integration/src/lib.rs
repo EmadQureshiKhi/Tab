@@ -46,6 +46,8 @@ use tab_types::{bond, book, events, registry, rounds, vault, MeMsg};
 
 /// Registry timelock on testnet.
 pub const TIMELOCK: u64 = 120;
+/// The registry's timelock floor, as on testnet.
+pub const MIN_TIMELOCK: u64 = 60;
 /// The registry's least delay of a migration on testnet:
 /// above the Bond notice and the dispute windows together.
 pub const MIGRATE_DELAY: u64 = 1_800;
@@ -59,6 +61,16 @@ pub const ESCALATION_WINDOW: u64 = 120;
 pub const RULING_WINDOW: u64 = 300;
 /// Bond withdrawal notice: settlement plus response, escalation and ruling.
 pub const NOTICE: u64 = SETTLEMENT_WINDOW + RESPONSE_WINDOW + ESCALATION_WINDOW + RULING_WINDOW;
+/// How long a requested Bond withdrawal keeps counting toward credit, as on testnet.
+pub const CREDIT_GRACE: u64 = 300;
+/// From a vault proposal to its acceptance in the book and the bond: the
+/// longer of twice the Bond notice plus one second and the registry's migrate
+/// delay (here the delay).
+pub const VAULT_WAIT: u64 = if 2 * NOTICE + 1 > MIGRATE_DELAY {
+    2 * NOTICE + 1
+} else {
+    MIGRATE_DELAY
+};
 /// Age ramp: 30 minutes on testnet.
 pub const RAMP_SECS: u64 = 1_800;
 /// One ramp step: 60 s.
@@ -196,6 +208,7 @@ pub fn registry_instantiate(
     registry::InstantiateMsg {
         curation: curation.to_string(),
         timelock_secs: TIMELOCK,
+        min_timelock_secs: MIN_TIMELOCK,
         max_settlement_window_secs: MAX_SETTLEMENT_WINDOW,
         tab_contracts,
         migrate_delay_secs: MIGRATE_DELAY,
@@ -206,6 +219,7 @@ pub fn bond_instantiate(registry: &str) -> bond::InstantiateMsg {
     bond::InstantiateMsg {
         registry: registry.to_string(),
         notice_secs: NOTICE,
+        credit_grace_secs: CREDIT_GRACE,
     }
 }
 
@@ -750,12 +764,22 @@ impl World {
     /// delay (longer than the timelock), applied by anyone after it. Returns
     /// the apply response.
     pub fn migrate_through_registry(&mut self, contract: &Addr, new_code_id: u64) -> AppResponse {
+        self.migrate_through_registry_with(contract, new_code_id, b"{}")
+    }
+
+    /// As [`World::migrate_through_registry`], with `msg` as the migrate message.
+    pub fn migrate_through_registry_with(
+        &mut self,
+        contract: &Addr,
+        new_code_id: u64,
+        msg: &[u8],
+    ) -> AppResponse {
         let id = self.curate_queue(
             ChangeTarget::Config {},
             Change::Migrate {
                 contract: contract.to_string(),
                 new_code_id,
-                msg: Binary::from(b"{}".to_vec()),
+                msg: Binary::from(msg.to_vec()),
             },
         );
         self.advance(TIMELOCK);
@@ -1069,9 +1093,8 @@ impl World {
 
     /// Deploys the vault as the testnet deploy does: instantiated by the
     /// deployer with the registry as wasm admin; curation proposes it to the
-    /// book and the bond; anyone accepts both after twice the Bond notice
-    /// plus one second; and only then curation lists it in the registry's
-    /// `tab_contracts`.
+    /// book and the bond; anyone accepts both after [`VAULT_WAIT`]; and only
+    /// then curation lists it in the registry's `tab_contracts`.
     pub fn deploy_vault(&mut self, params: vault::VaultParams) -> Addr {
         let vault = self
             .chain
@@ -1111,7 +1134,7 @@ impl World {
             },
         )
         .unwrap();
-        self.advance(2 * NOTICE + 1);
+        self.advance(VAULT_WAIT);
         let anyone = self.account("anyone");
         self.ok(&anyone, &book, &book::ExecuteMsg::AcceptVault {}, &[]);
         self.ok(&anyone, &bond, &bond::ExecuteMsg::AcceptVault {}, &[]);
@@ -1387,7 +1410,8 @@ impl World {
         res.dispute
     }
 
-    /// Free Bond of each service, from the bond contract.
+    /// The Bond of each service that counts toward credit (the bond's
+    /// `credit`, what the book reads), from the bond contract.
     pub fn free_bonds(&self, service_ids: &[String]) -> Vec<BondEntry> {
         if service_ids.is_empty() {
             return vec![];
@@ -1401,11 +1425,11 @@ impl World {
         );
         res.entries
             .into_iter()
-            .filter(|e| !e.free.is_zero())
+            .filter(|e| !e.credit.is_zero())
             .map(|e| BondEntry {
                 service_id: e.service_id,
                 denom: UMEC.to_string(),
-                amount: e.free,
+                amount: e.credit,
             })
             .collect()
     }

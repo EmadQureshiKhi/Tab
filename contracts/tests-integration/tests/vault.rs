@@ -995,7 +995,7 @@ fn a_vault_can_be_replaced_after_the_bonds_wait() {
     )
     .unwrap();
     let who = anyone(&mut v.w);
-    v.w.advance(2 * NOTICE);
+    v.w.advance(VAULT_WAIT - 1);
     assert!(v.w.book_exec(&who, &BookMsg::AcceptVault {}, &[]).is_err());
     v.w.advance(1);
     v.w.book_ok(&who, BookMsg::AcceptVault {}, &[]);
@@ -1085,7 +1085,7 @@ fn a_replaced_vault_with_cash_out_still_lets_its_lenders_leave() {
         },
     )
     .unwrap();
-    v.w.advance(2 * NOTICE + 1);
+    v.w.advance(VAULT_WAIT);
     let who = anyone(&mut v.w);
     v.w.ok(
         &who,

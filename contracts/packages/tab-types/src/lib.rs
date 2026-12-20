@@ -97,6 +97,7 @@ mod tests {
 pub mod accounts;
 pub mod bond;
 pub mod book;
+pub mod book_terms;
 pub mod claim;
 pub mod codes;
 pub mod common;

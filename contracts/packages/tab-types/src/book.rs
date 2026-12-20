@@ -63,6 +63,7 @@ pub struct InstantiateMsg {
     pub treasury: String,
     /// Fee on the service's share of settled, released and prepaid volume: 50.
     /// Financed volume pays no fee here: the vault receives its face value.
+    /// At most `book_terms::MAX_PROTOCOL_FEE_BPS` (500).
     pub protocol_fee_bps: u16,
     /// Oldest a claim may be when recorded: 300.
     pub claim_max_age_secs: u64,
@@ -93,6 +94,18 @@ pub struct InstantiateMsg {
     /// Shortest dispute window a delivery gets: 6 h in production, 240 s on
     /// testnet. Above zero.
     pub min_dispute_window_secs: u64,
+}
+
+/// tab-book's migrate message. Every field is optional, so `{}` migrates
+/// with nothing to set.
+#[cw_serde]
+#[derive(Default)]
+pub struct MigrateMsg {
+    /// A new treasury, checked as a terms change checks it (a valid address,
+    /// not a blocked module account, not a Tab contract). Any migration may
+    /// set it; the migration to 0.6.0 makes the curation multisig the
+    /// treasury on both networks.
+    pub treasury: Option<String>,
 }
 
 /// Credit terms for tier 2 in one denom.
@@ -393,9 +406,10 @@ pub enum ExecuteMsg {
     /// name is another Tab contract's (tab-book, tab-registry, tab-bond,
     /// tab-rounds). It may already be in the registry's `tab_contracts`,
     /// where a vault belongs. A new proposal replaces a pending one. It takes
-    /// effect only through `accept_vault`, after the longer of the registry's
-    /// timelock and twice the bond's withdrawal notice plus one second, both
-    /// read when proposed (the same wait as the bond's).
+    /// effect only through `accept_vault`, after the longest of the registry's
+    /// timelock, the registry's migrate delay and twice the bond's withdrawal
+    /// notice plus one second, all read when proposed (the bond's own wait, or
+    /// the timelock if longer).
     SetVault { vault: String },
     /// Makes the proposed vault the vault, in place of any earlier one.
     /// Anyone, once its `eta` has passed, and only while the registry still
@@ -408,6 +422,22 @@ pub enum ExecuteMsg {
     /// failed: sends the same hook again, with the money, to the vault in
     /// force now. Anyone. If the vault refuses again, nothing changes.
     RetryVaultHook { id: u64 },
+    /// Sets every term at once, in the shape of the instantiate message: the
+    /// registry only, which sends it when curation's `set_book_terms` change
+    /// applies after the registry's timelock, with the book's current terms
+    /// and the change's terms in their place. `registry`, `bond` and
+    /// `curation` must be the book's own (curation read live). The terms are
+    /// checked exactly as at instantiation, except that a denom the book
+    /// stores with a `min_bond` of zero (a book migrated from before 0.5.0)
+    /// may keep it; and together with the terms they replace: the response,
+    /// escalation and ruling windows, each the longer of its old and new
+    /// value, must add up to less than the registry's migrate delay, so a
+    /// dispute open across the change is still out before a migration
+    /// queued when it opened can land, and a second change of those windows
+    /// waits until every dispute opened before the first may have run out;
+    /// the treasury must not be a Tab contract. Otherwise the whole message fails and the change stays
+    /// queued. Takes no funds, reads no ME ID. Emits `tab_book_terms_set`.
+    SetTerms { terms: InstantiateMsg },
 }
 
 #[cw_serde]

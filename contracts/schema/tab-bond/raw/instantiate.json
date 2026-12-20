@@ -3,10 +3,17 @@
   "title": "InstantiateMsg",
   "type": "object",
   "required": [
+    "credit_grace_secs",
     "notice_secs",
     "registry"
   ],
   "properties": {
+    "credit_grace_secs": {
+      "description": "How long a requested withdrawal keeps counting toward credit after the request (`credit` in `free` and `free_sum`, what tab-book reads for a limit): 72 h on mainnet, the longest settlement window, so tabs open at the request can be settled before the counterparties' credit falls; 300 s on testnet. Below `notice_secs`, so the amount stops counting before it can be withdrawn; zero counts nothing pending. Fixed for the life of the contract.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
     "notice_secs": {
       "description": "Withdrawal notice. At least the longest settlement window plus the response, escalation and ruling windows (24 h + 24 h + 24 h + 72 h in production); fixed for the life of the contract. Instantiation reads the registry's config and refuses a notice shorter than its `max_settlement_window_secs` or longer than `MAX_NOTICE_SECS`.",
       "type": "integer",
