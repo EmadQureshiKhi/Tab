@@ -126,6 +126,12 @@ export const bookHandlers = {
     await tx`UPDATE indexer.agent SET label = ${v.opt("label")}, expiry = ${v.num("expiry")},
       caps = ${tx.json(parseCaps(v.list("caps")))}, updated_height = ${e.height} WHERE agent = ${v.text("agent")}`;
   },
+  agent_services: async (tx, e) => {
+    // `*` is any service, as for an agent that never named any.
+    const services = e.v.list("services");
+    const any = services.length === 1 && services[0] === "*";
+    await tx`UPDATE indexer.agent SET services = ${any ? null : [...services]}, updated_height = ${e.height} WHERE agent = ${e.v.text("agent")}`;
+  },
   agent_revoked: async (tx, e) => {
     await tx`UPDATE indexer.agent SET revoked = true, updated_height = ${e.height} WHERE agent = ${e.v.text("agent")}`;
   },
@@ -171,6 +177,11 @@ export const bookHandlers = {
   },
 
   // ----------------------------------------------------------- metering
+  delivery_request: async (tx, e) => {
+    const v = e.v;
+    await tx`UPDATE indexer.delivery SET request_hash = ${v.text("request_hash")}
+      WHERE did = ${v.text("did")} AND service_id = ${v.text("service_id")} AND denom = ${v.text("denom")} AND seq = ${v.num("seq")}`;
+  },
   delivery_recorded: async (tx, e) => {
     const v = e.v;
     const did = v.text("did");

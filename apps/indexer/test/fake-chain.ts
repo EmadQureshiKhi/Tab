@@ -83,6 +83,8 @@ export class FakeChain implements ChainSource, StateReader, CreditChain {
     free?: Map<string, string>;
     headAfter?: BlockStamp;
     fail?: string;
+    /** The book's cw2 version; a book before 0.6.0 unless set. */
+    bookVersion?: string;
   } = {};
 
   constructor(startHeight = 100, genesisTime = 1_800_000_000) {
@@ -189,6 +191,10 @@ export class FakeChain implements ChainSource, StateReader, CreditChain {
 
   async history() {
     return this.#creditRead((this.credit.history ?? []) as never, "history");
+  }
+
+  async bookVersion() {
+    return this.#creditRead(this.credit.bookVersion ?? "0.5.0", "version");
   }
 
   async freeSum(serviceIds: readonly string[], denom: string) {

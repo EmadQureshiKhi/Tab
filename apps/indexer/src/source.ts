@@ -15,9 +15,11 @@
 
 import {
   blockTimes,
+  contractVersion,
   errorOfThrown,
   latestBlock,
   queryClientAtHeight,
+  rawReaderAtHeight,
   searchContractTxs,
   TabBondContractQueryClient,
   TabBookContractQueryClient,
@@ -61,6 +63,12 @@ export interface CreditChain {
   /** Every stored record, oldest ring index first. */
   history(did: string, denom: string, height: number): Promise<Result<readonly TabBookContractTypes.HistoryEntry[]>>;
   freeSum(serviceIds: readonly string[], denom: string, height: number): Promise<Result<TabBondContractTypes.FreeSumResponse>>;
+  /**
+   * The book's cw2 version at `height`, which decides the credit rule (owners
+   * from tab-book 0.6.0, services before). A reader without it is taken as a
+   * book before 0.6.0.
+   */
+  bookVersion?(height: number): Promise<Result<string>>;
 }
 
 /** A refusal from the contract (an unknown id) read as "none". */
@@ -197,6 +205,15 @@ export class CometChain implements ChainSource, StateReader, CreditChain {
       if (page.value.records.length < PAGE || last === undefined) return ok(all);
       startAfter = last.index;
     }
+  }
+
+  async bookVersion(height: number): Promise<Result<string>> {
+    const address = this.#contracts.book;
+    if (address === undefined) return { ok: false, error: { category: "VALIDATION", code: "BOOK_UNCONFIGURED", message: "TAB_BOOK_ADDRESS is not set", retryable: false } };
+    const found = await contractVersion(rawReaderAtHeight(this.#comet, height), address);
+    if (!found.ok) return found;
+    if (found.value === null) return { ok: false, error: { category: "CHAIN", code: "MALFORMED_RESPONSE", message: `${address} stores no cw2 version`, retryable: false } };
+    return ok(found.value.version);
   }
 
   async freeSum(serviceIds: readonly string[], denom: string, height: number) {
