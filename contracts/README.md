@@ -6,7 +6,7 @@ CosmWasm contracts and shared crates for Tab on ME Network.
 |---|---|
 | `packages/tab-types` | Every contract interface (messages, responses, claim format, events, reject codes, blocked accounts) and ME Network's `multi_send` custom message |
 | `packages/me-id` | Reads a person's ME ID on chain through the `/metaearth.did.Query/Did` Stargate query, with a tier and a per-execute cache |
-| `packages/tab-merkle` | Merkle payout trees of tab-rounds' Merkle mode (leaf, node and padding hashes, proofs, the tree split hash) with golden vectors; a crate of its own so that only tab-rounds links it |
+| `packages/tab-merkle` | Merkle payout trees of tab-rounds' Merkle mode (leaf, node and padding hashes, proofs, the tree split hash; version 2 adds a sum to every node and binds the total into the root) with golden vectors; a crate of its own so that only tab-rounds links it |
 | `packages/tab-limit` | The pure, integer-only credit limit, with property tests and golden vectors for other implementations |
 | `packages/tab-testing` | Test-only cw-multi-test harness that behaves like ME Network for ME ID reads, `multi_send`, blocked accounts and event rules |
 | `contracts/tab-probe` | Live ME ID reads and gas measurements |
@@ -14,7 +14,7 @@ CosmWasm contracts and shared crates for Tab on ME Network.
 | `contracts/tab-bond` | Service Bonds: deposits, notice-period withdrawals, vault takes and the two-step (replaceable) vault |
 | `contracts/tab-book` | Owners, agents with signed consent, authorisations, metered deliveries with agent-signed claims, settlement, prepay, the credit limit, delinquency and disputes |
 | `contracts/tab-vault` | Phase two, on testnet: lenders' shares (cw20), advances paid through tab-book, repayment through tab-book's hooks, losses covered from holdback and the Bond, a pro rata redemption queue |
-| `contracts/tab-rounds` | Community payout rounds: drafted splits approved by a quorum of verified approvers, paid to active ME IDs of the round's region in `multi_send`, or (Merkle mode, 0.3.0) up to 65,536 payees claiming with proofs |
+| `contracts/tab-rounds` | Community payout rounds: drafted splits approved by a quorum of verified approvers, paid to active ME IDs of the round's region in `multi_send`, or (Merkle mode, 0.3.0) up to 65,536 payees claiming with proofs; from 0.4.0 version 2 trees fix their total, and the unspent pool returns to its contributors pro rata |
 | `curation/` | A workspace of its own that builds the stock cw3-fixed-multisig 1.1.2 (curation) from crates.io |
 | `tools/schema` | One small bin per interface that writes its JSON schema |
 | `schema/<contract>/` | Generated JSON schemas (tracked), the input for TypeScript clients |
