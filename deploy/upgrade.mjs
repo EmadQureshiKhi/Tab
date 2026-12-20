@@ -258,6 +258,8 @@ for (const t of targets) {
   }
   t.upgrade = data.upgrades[t.key];
   t.upgrade.proposal_key = proposalKey;
+  // Until curation queues it, the message is the table's as it is now.
+  if (!t.upgrade.queued_at) t.upgrade.migrate_msg = t.msg;
 }
 record.save();
 
