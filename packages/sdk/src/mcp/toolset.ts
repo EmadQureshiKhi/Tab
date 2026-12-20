@@ -32,7 +32,7 @@
 
 import type { Result, TabError } from "@tabai/shared";
 import { ok } from "@tabai/shared";
-import { createMeClaimSigner, registryClaimTerms, timeNonces } from "../me/claims.js";
+import { bookTakesRequestHashes, createMeClaimSigner, registryClaimTerms, timeNonces } from "../me/claims.js";
 import { createMePrepayPayer } from "../me/prepay.js";
 import { createMeStrategy } from "../me/strategy.js";
 import { isNotFound, readMeId, TabBook, tierOf, type MeChainClient, type MeSigningClient, type TabBookContractTypes, type TabRegistryContractTypes, type TabBondContractTypes } from "@tabai/chain";
@@ -337,6 +337,8 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
           book: book.value,
           terms: registryClaimTerms({ chain: chain.value, registry: registry.value, defaultDenom, ttlMs: 15_000 }),
           nonces: timeNonces({ book: new TabBook(chain.value as MeChainClient, book.value), now }),
+          // Bound to the request only once the book's version takes it (0.6.0 on).
+          bindRequests: bookTakesRequestHashes(chain.value as MeChainClient, book.value),
           now,
         }),
       );
@@ -580,6 +582,8 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     if (!signer.ok) return { ok: false, error: errorOf(signer.error) };
     const prepayPayer = await prepayPayerOf();
     const url = `${entry.endpoint.replace(/\/+$/, "")}/meter/${encodeURIComponent(input.value.tool)}`;
+    // The body is fixed before signing: a claim bound to its request hashes these exact bytes.
+    const requestBody = JSON.stringify(input.value.arguments ?? {});
     const signClaim = () =>
       claimHeaders(signer.value, {
         agent,
@@ -589,6 +593,7 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
         ...(asset === undefined ? {} : { denom: asset.denom }),
         method: "POST",
         url,
+        body: requestBody,
       });
     const client = createTab402Client({
       baseUrl: entry.endpoint,
@@ -614,7 +619,7 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     const response = await client.fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", ...supplied.value, ...claim.value },
-      body: JSON.stringify(input.value.arguments ?? {}),
+      body: requestBody,
       signal: timeoutSignal(input.value.timeoutMs),
     });
 

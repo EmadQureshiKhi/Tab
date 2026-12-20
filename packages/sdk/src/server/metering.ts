@@ -76,6 +76,8 @@ export interface MeteringClaim {
   readonly signature: string;
   /** The delegate public key that signed, when it was not the Agent's own key. */
   readonly delegatePubkey?: string;
+  /** The request hash the claim is bound to (64 lowercase hex digits), when it is (tab-book 0.6.0 on). */
+  readonly requestHash?: string;
 }
 
 /** The one delivery a Service is charging for: one item of `record_deliveries`. */
@@ -265,6 +267,17 @@ export const DELIVERY_REJECTIONS: Readonly<Record<string, RejectionMapping>> = {
   service_unknown: serviceFix("NOT_FOUND", "SERVICE_UNKNOWN", "register the service before metering into it"),
   denom_not_accepted: serviceFix("VALIDATION", "DENOM_NOT_ACCEPTED", "meter in a denom the service's price list accepts"),
   service_paused: serviceFix("UNAVAILABLE", "SERVICE_PAUSED", "wait until curation resumes the service in the registry"),
+  /**
+   * tab-book 0.6.0 on: the chain could not read the owner's ME ID for this
+   * item, so the book recorded nothing and left the nonce unused. The work
+   * was delivered; record it again while the claim is fresh.
+   */
+  owner_me_id_unreadable: serviceFix(
+    "UNAVAILABLE",
+    "ME_ID_UNREADABLE",
+    "record the delivery again while its claim is fresh; the chain could not read the owner's ME ID this time",
+    true,
+  ),
   zero_units: serviceFix(
     "VALIDATION",
     "ZERO_UNITS",

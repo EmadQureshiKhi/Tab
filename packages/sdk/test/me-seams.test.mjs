@@ -17,6 +17,8 @@ import {
   createMePrepayVerifier,
   createMeStrategy,
   createMeTabBookClient,
+  bookTakesRequestHashes,
+  claimFromHeaders,
   decodeRejection,
   DELIVERY_REJECTIONS,
   dispositionOf,
@@ -26,6 +28,7 @@ import {
   newPrepayRef,
   PREPAY_REF_PATTERN,
   registryClaimTerms,
+  requestHashOf,
   rejectionNameOf,
   REJECT_CODE_NUMBERS,
   timeNonces,
@@ -46,14 +49,20 @@ const key = async (index = 0, kind = "secp256k1") => value(await MeKey.fromMnemo
 
 // ---------------------------------------------------------------- the rejection table
 
-test("the rejection table names exactly the book's 23 reject codes", () => {
+test("the rejection table names exactly the book's 24 reject codes", () => {
   assert.deepEqual(Object.keys(DELIVERY_REJECTIONS).sort(), REJECT_CODES.map((row) => row.reason).sort());
   for (const row of REJECT_CODES) {
     assert.equal(REJECT_CODE_NUMBERS[row.reason], row.code);
     assert.equal(rejectionNameOf(row.code), row.reason);
   }
   assert.equal(rejectionNameOf(23), "service_paused");
-  assert.equal(rejectionNameOf(24), undefined);
+  assert.equal(rejectionNameOf(24), "owner_me_id_unreadable");
+  assert.equal(rejectionNameOf(25), undefined);
+  // An unreadable ME ID is the chain's problem this time: delivered, and recorded again later.
+  const unreadable = classifyDeliveryRejection({ code: 24 });
+  assert.equal(unreadable.code, "ME_ID_UNREADABLE");
+  assert.equal(unreadable.retryable, true);
+  assert.equal(dispositionOf(unreadable), "deliver-anyway");
   assert.equal(DELIVERY_REJECTIONS["not_service_operator"], undefined);
   assert.equal(DELIVERY_REJECTIONS["amount_out_of_range"], undefined);
 });
@@ -177,6 +186,58 @@ test("nonces seed from the book once and never pass 2^53 - 1", async () => {
   const exhausted = timeNonces({ now: () => Number.MAX_SAFE_INTEGER });
   assert.ok((await exhausted.next("me1a", SERVICE)).ok);
   assert.equal((await exhausted.next("me1a", SERVICE)).error.code, "NONCE_EXHAUSTED");
+});
+
+test("a signer that binds claims signs the v2 claim over the request and sends its hash", async () => {
+  const agent = await key();
+  const now = () => 1_797_120_000_000;
+  const body = '{"text":"hello"}';
+  const bound = request(agent.address, { url: "https://svc.example/v1/meter/verify?x=1", body });
+  const headers = value(await createMeClaimSigner({ key: agent, chainId: "mechain_400-1", book: BOOK, now, bindRequests: true })(bound));
+  const hash = value(requestHashOf("POST", "https://svc.example/v1/meter/verify?x=1", body));
+  assert.equal(headers["Tab-Claim-Request-Hash"], Buffer.from(hash).toString("hex"));
+  // The hash covers the path and query, not the host, and the exact body bytes.
+  assert.deepEqual(value(requestHashOf("post", "http://other.host/v1/meter/verify?x=1", new TextEncoder().encode(body))), hash);
+  assert.notDeepEqual(value(requestHashOf("POST", "https://svc.example/v1/meter/verify?x=2", body)), hash);
+  assert.notDeepEqual(value(requestHashOf("POST", "https://svc.example/v1/meter/verify?x=1", "{}")), hash);
+  assert.equal(requestHashOf("POST", "/relative", body).ok, false);
+
+  const info = { address: agent.address, did: "7", pubkey: Buffer.from(agent.pubkey).toString("base64"), revoked: false, expiry: 1_900_000_000 };
+  const verifier = createMeClaimVerifier({ book: verifierBook(info), chainId: "mechain_400-1", nowSeconds: () => 1_797_120_000 });
+  const read = claimFromHeaders(new Headers(headers));
+  assert.equal(read.requestHash, headers["Tab-Claim-Request-Hash"]);
+  const claim = { ...read, agent: agent.address, serviceId: SERVICE, denom: "umec", tool: "verify", units: 3, unitPrice: 100_000n };
+  assert.deepEqual(value(await verifier.verify(claim)), { signer: "agent" });
+  // Dropped or swapped, the hash no longer matches what was signed.
+  const { requestHash: _dropped, ...unbound } = claim;
+  assert.equal((await verifier.verify(unbound)).error.code, "CLAIM_SIGNATURE_INVALID");
+  assert.equal((await verifier.verify({ ...claim, requestHash: "00".repeat(32) })).error.code, "CLAIM_SIGNATURE_INVALID");
+  assert.equal((await verifier.verify({ ...claim, requestHash: "XY" })).error.code, "CLAIM_ENCODING_INVALID");
+  assert.equal(claimFromHeaders(new Headers({ ...headers, "Tab-Claim-Request-Hash": "abc" })), undefined);
+
+  // Without binding there is no hash header, and a check that says no binds nothing.
+  const plain = value(await createMeClaimSigner({ key: agent, chainId: "mechain_400-1", book: BOOK, now })(bound));
+  assert.equal(plain["Tab-Claim-Request-Hash"], undefined);
+  const declined = value(await createMeClaimSigner({ key: agent, chainId: "mechain_400-1", book: BOOK, now, bindRequests: async () => ({ ok: true, value: false }) })(bound));
+  assert.equal(declined["Tab-Claim-Request-Hash"], undefined);
+});
+
+test("bookTakesRequestHashes reads the book's version once and says yes only from 0.6.0", async () => {
+  let reads = 0;
+  const chainAt = (version) => ({
+    rawQuery: async () => {
+      reads += 1;
+      return { ok: true, value: new TextEncoder().encode(JSON.stringify({ contract: "tab-book", version })) };
+    },
+  });
+  const next = bookTakesRequestHashes(chainAt("0.6.0"), BOOK);
+  assert.equal(value(await next()), true);
+  assert.equal(value(await next()), true);
+  assert.equal(reads, 1);
+  assert.equal(value(await bookTakesRequestHashes(chainAt("0.5.0"), BOOK)()), false);
+  assert.equal(value(await bookTakesRequestHashes({}, BOOK)()), false);
+  const down = bookTakesRequestHashes({ rawQuery: async () => ({ ok: false, error: { category: "UPSTREAM", code: "QUERY_FAILED", message: "down", retryable: true } }) }, BOOK);
+  assert.equal((await down()).ok, false);
 });
 
 /** A book stand-in for the claim verifier. */
