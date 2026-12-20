@@ -17,7 +17,7 @@ import { buildMerkleTree, claimInput, MEC, toBech32, treeDocument, type MerkleTr
 import { ClaimPanel, MerkleDraftReview, TreePanel, treeApprovalBlock, type ClaimView, type TreeView } from "../components/app/screens/merkle";
 import { publishView } from "../components/app/screens/merkle-state";
 import { ApproveView, CreateRoundView, RoundView, checkRoundForm, type MerkleRoundProps } from "../components/app/screens/rounds";
-import { forwardDraft, forwardExplain, MAX_DRAFT_BODY_BYTES } from "../src/proxy/ai";
+import { forwardDraft, forwardExplain, MAX_DRAFT_BODY_BYTES, sizeWords } from "../src/proxy/ai";
 import { handleIndexer, handleIndexerPost, indexerAllowed, MAX_TREE_BYTES } from "../src/proxy/indexer";
 import { RateLimiter } from "../src/proxy/mainnet";
 import { checkDraft, checkMerkleDraft, merkleSteps, planWords, requestDraft, requestMerkleDraft, type DraftRequestBody, type MerkleDraftAnswer } from "../src/rounds/draft";
@@ -389,10 +389,16 @@ test("the AI route carries a 5,000-row Merkle draft both ways, and keeps the exp
   assert.equal(ok.status, 200);
   assert.equal(forwarded, csv.length);
   assert.equal((await ok.text()).length, answer.length);
-  assert.equal((await forwardDraft(request("a".repeat(MAX_DRAFT_BODY_BYTES + 1)), deps(() => new Response("{}")))).status, 413);
+  const tooLarge = await forwardDraft(request("a".repeat(MAX_DRAFT_BODY_BYTES + 1)), deps(() => new Response("{}")));
+  assert.equal(tooLarge.status, 413);
+  assert.match(await tooLarge.text(), /larger than 3 MB\./);
   const huge = await forwardDraft(request("{}"), deps(() => new Response("x".repeat(9 * 1024 * 1024))));
   assert.equal(huge.status, 502);
-  assert.match(await huge.text(), /ANSWER_TOO_LARGE/);
+  assert.match(await huge.text(), /ANSWER_TOO_LARGE.*larger than the 8 MB this app forwards/);
+  assert.deepEqual([sizeWords(3 * 1024 * 1024), sizeWords(512 * 1024), sizeWords(1024 * 1024), sizeWords(1000)], ["3 MB", "512 KB", "1 MB", "1000 bytes"]);
+  const refused = await forwardDraft(request("{}"), deps(() => new Response("{}", { status: 401 })));
+  assert.equal(refused.status, 503);
+  assert.doesNotMatch(await refused.text(), /AI_API_TOKEN/);
   assert.equal((await forwardExplain(request("a".repeat(600 * 1024), "explain"), deps(() => new Response("{}")))).status, 413);
 });
 

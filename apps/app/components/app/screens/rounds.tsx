@@ -951,7 +951,7 @@ export function ApproveView({
         <p className="text-base font-semibold">{round.title}</p>
         <dl>
           <FactRow label="Pays">
-            {round.line_count.toLocaleString("en-US")} people in {regionName(round.region)}
+            {round.line_count.toLocaleString("en-US")} {round.line_count === 1 ? "person" : "people"} in {regionName(round.region)}
           </FactRow>
           <FactRow label="Total">
             <Amount base={round.total} denom={round.denom} strong />

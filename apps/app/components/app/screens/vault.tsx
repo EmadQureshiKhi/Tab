@@ -237,7 +237,7 @@ export function VaultView(props: VaultViewProps) {
               </ActionButton>
             }
           >
-            {groupDigits(pool.queued_shares)} shares are queued. Every cash arrival fills them first, and no advance is made while any wait.
+            {groupDigits(pool.queued_shares)} {pool.queued_shares === "1" ? "share is" : "shares are"} queued. Every cash arrival fills them first, and no advance is made while any wait.
           </Notice>
         ) : null}
       </Panel>

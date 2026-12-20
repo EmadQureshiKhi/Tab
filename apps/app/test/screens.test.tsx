@@ -370,6 +370,7 @@ test("services: browse, not deployed, register errors, and a service with a queu
   assert.match(page, /Accept and refund/);
   assert.match(page, /Free.*5 .*MEC/s);
   assert.equal(windowWords(86400), "1 day");
+  assert.deepEqual([windowWords(1), windowWords(45), windowWords(60), windowWords(7_200)], ["1 second", "45 seconds", "1 minute", "2 hours"]);
   assert.equal(changeWords({ set_operator: { operator: ADDR } }, amountText), `New operator ${ADDR}`);
 });
 
@@ -431,6 +432,8 @@ test("rounds: list, create form, a sealed round to approve, payout with a skip, 
   const off = html(<RoundView {...props} aiConfigured={false} me={ADDR} data={{ state: "ready", value: { round: round({ status: "open", line_count: 0, split_hash: null }), lines: [], approvals: [] } }} />);
   assert.match(off, /Drafting is off on this deployment/);
   const phone = html(<ApproveView data={{ state: "ready", value: { round: round(), lines, approvals: [] } }} me={OTHER} onApprove={noop} onRetry={noop} />);
+  assert.match(phone, /2 people in/);
+  assert.match(html(<ApproveView data={{ state: "ready", value: { round: round({ line_count: 1 }), lines: lines.slice(0, 1), approvals: [] } }} me={OTHER} onApprove={noop} onRetry={noop} />), /1 person in/);
   assert.match(phone, /You approve exactly this split/);
   assert.match(html(<ApproveView data={{ state: "ready", value: { round: round(), lines, approvals: [] } }} me="me1x" onApprove={noop} onRetry={noop} />), /not an approver of this round/);
   const receipt = { roundId: 1, title: "R", mode: "lines" as const, roundStatus: "approved" as const, denom: "umec", payBy: NOW + 60, index: 0, amount: "100000000", state: "paid" as const, txHash: "AB".repeat(32) };

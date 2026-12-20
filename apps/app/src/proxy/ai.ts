@@ -52,6 +52,13 @@ export interface DraftForwarding {
 /** Summaries per client per ten minutes: each is one model call. */
 export const SUMMARIES_PER_WINDOW = 30;
 
+/** A byte cap in the words a person reads: 3 MB, 512 KB. */
+export function sizeWords(bytes: number): string {
+  if (bytes % (1024 * 1024) === 0) return `${bytes / (1024 * 1024)} MB`;
+  if (bytes % 1024 === 0) return `${bytes / 1024} KB`;
+  return `${bytes} bytes`;
+}
+
 /**
  * `POST /api/ai/explain`: the same forwarding for the AI service's `/explain`,
  * which returns the deterministic explanation and, when asked, a one-paragraph
@@ -73,14 +80,15 @@ async function forward(request: Request, deps: DraftForwarding, path: "/draft" |
   }
   const wait = deps.limiter.take(clientKey(request), deps.now());
   if (wait > 0) {
-    const response = answer(429, limitCode, `${limitWords} Try again in ${Math.ceil(wait / 60_000)} minutes.`);
+    const minutes = Math.ceil(wait / 60_000);
+    const response = answer(429, limitCode, `${limitWords} Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`);
     response.headers.set("retry-after", String(Math.ceil(wait / 1000)));
     return response;
   }
   const limits = path === "/draft" ? { body: MAX_DRAFT_BODY_BYTES, answer: MAX_DRAFT_ANSWER_BYTES } : { body: MAX_EXPLAIN_BODY_BYTES, answer: MAX_EXPLAIN_ANSWER_BYTES };
   const text = await readCapped(request.body, limits.body, request.headers.get("content-length"));
   if (text === null) {
-    return answer(413, "BODY_TOO_LARGE", `The request is larger than ${limits.body} bytes.`);
+    return answer(413, "BODY_TOO_LARGE", `The request is larger than ${sizeWords(limits.body)}.`);
   }
   let upstream: Response;
   try {
@@ -99,7 +107,7 @@ async function forward(request: Request, deps: DraftForwarding, path: "/draft" |
     return answer(503, "AI_UNREACHABLE", "The AI service did not answer. Try again in a moment.");
   }
   if (upstream.status === 401 || upstream.status === 403) {
-    return answer(503, "AI_REFUSED_APP", "The AI service did not accept this app's credentials. The operator needs to check AI_API_TOKEN.");
+    return answer(503, "AI_REFUSED_APP", "The AI service is unavailable on this deployment for now.");
   }
   let body: string | null;
   try {
@@ -107,7 +115,7 @@ async function forward(request: Request, deps: DraftForwarding, path: "/draft" |
   } catch {
     return answer(503, "AI_UNREACHABLE", "The AI service stopped answering part way. Try again in a moment.");
   }
-  if (body === null) return answer(502, "ANSWER_TOO_LARGE", `The AI service's answer is larger than the ${limits.answer} bytes this app forwards.`);
+  if (body === null) return answer(502, "ANSWER_TOO_LARGE", `The AI service's answer is larger than the ${sizeWords(limits.answer)} this app forwards.`);
   return new Response(body, {
     status: upstream.status,
     headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },

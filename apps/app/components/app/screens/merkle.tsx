@@ -275,7 +275,7 @@ export function MerkleDraftReview({
         </ul>
         <p className="text-xs text-muted-foreground">
           Code applied the plan to every record, read each payee's ME ID ({regionName(answer.region)}, KYC level {answer.min_kyc} or more) and kept out
-          what failed a check.{answer.unmatched_records > 0 ? ` ${groupDigits(answer.unmatched_records)} record(s) matched no group.` : ""}
+          what failed a check.{answer.unmatched_records > 0 ? ` ${groupDigits(answer.unmatched_records)} ${answer.unmatched_records === 1 ? "record" : "records"} matched no group.` : ""}
         </p>
       </div>
       {answer.flagged.length === 0 ? null : <FlaggedList draft={answer} />}
@@ -431,7 +431,7 @@ export function TreePanel({ round, tree, publish, onFetch, onLoadFile, onPublish
         <>
           <Notice tone="settled" title="The tree matches the round on chain">
             <span data-testid="tree-checked">
-              Rebuilt on this device from {SOURCE_WORDS[tree.source]}: {groupDigits(tree.tree.lineCount)} lines, each address and each ME ID once,
+              Rebuilt on this device from {SOURCE_WORDS[tree.source]}: {groupDigits(tree.tree.lineCount)} {tree.tree.lineCount === 1 ? "line" : "lines"}, each address and each ME ID once,
               adding up to the sealed total, under the sealed root and split hash.
             </span>
           </Notice>

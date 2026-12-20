@@ -37,7 +37,7 @@ export function windowWords(seconds: number): string {
   if (seconds % 86_400 === 0) return `${seconds / 86_400} day${seconds === 86_400 ? "" : "s"}`;
   if (seconds % 3_600 === 0) return `${seconds / 3_600} hour${seconds === 3_600 ? "" : "s"}`;
   if (seconds % 60 === 0) return `${seconds / 60} minute${seconds === 60 ? "" : "s"}`;
-  return `${seconds} seconds`;
+  return `${seconds} second${seconds === 1 ? "" : "s"}`;
 }
 
 /* ------------------------------------------------------------------ browse */
