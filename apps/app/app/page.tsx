@@ -83,7 +83,7 @@ export default async function OverviewPage() {
             Every payer is a verified human
           </h2>
           <p className="mt-4 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-            ME Network gives every account holder an on-chain ME ID. Tab&apos;s contracts read it
+            Anyone on ME Network can hold an on-chain ME ID. Tab&apos;s contracts read it
             directly, so credit, caps and delinquency attach to a person rather than to a key that
             can be thrown away.
           </p>
