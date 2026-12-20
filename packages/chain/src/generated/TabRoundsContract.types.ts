@@ -45,7 +45,9 @@ export type ExecuteMsg = {
     line_count: number;
     root: HexBinary;
     round_id: number;
+    top_hash?: HexBinary | null;
     total: Uint128;
+    tree_version?: number | null;
   };
 } | {
   approve_split: {
@@ -164,6 +166,8 @@ export interface ClaimStatus {
 }
 export interface ConfigResponse {
   max_chunk: number;
+  max_funders: number;
+  tree_versions: number[];
 }
 export interface LinesResponse {
   lines: Line[];
@@ -178,9 +182,17 @@ export interface Line {
   note_hash: HexBinary;
   state: LineState;
 }
+export type ReturnRule = "refund_to" | "pro_rata";
 export type RoundStatus = "open" | "drafting" | "sealed" | "approved" | "closed" | "cancelled";
 export interface RoundResponse {
+  contributions?: Contribution[] | null;
   round: RoundInfo;
+}
+export interface Contribution {
+  amount: Uint128;
+  funder: Addr;
+  returned?: Uint128 | null;
+  returned_to?: Addr | null;
 }
 export interface RoundInfo {
   approvals: number;
@@ -192,6 +204,7 @@ export interface RoundInfo {
   cursor: number;
   denom: string;
   draft_hash?: HexBinary | null;
+  funders?: number;
   id: number;
   line_count: number;
   min_kyc: number;
@@ -206,6 +219,7 @@ export interface RoundInfo {
   refund_to: Addr;
   refunded: Uint128;
   region: string;
+  return_rule?: ReturnRule & string;
   root?: HexBinary | null;
   skipped: Uint128;
   split_hash?: HexBinary | null;
@@ -213,6 +227,7 @@ export interface RoundInfo {
   status: RoundStatus;
   title: string;
   total: Uint128;
+  tree_version?: number | null;
 }
 export interface Approver {
   address: Addr;
