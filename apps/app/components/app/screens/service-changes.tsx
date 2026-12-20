@@ -19,6 +19,7 @@ import {
   type ChangeCheck,
   type PriceRow,
 } from "../../../src/screens/service-changes";
+import { durationWords } from "../../../src/screens/service-rules";
 import { assetUnitFor } from "../../custom-ui/format";
 import { Button } from "../../ui/button";
 import { cn } from "../../ui/cn";
@@ -82,8 +83,8 @@ export function ServiceChangesPanel(props: ServiceChangesProps) {
   return (
     <Panel title="Change this service">
       <p className="text-sm text-muted-foreground">
-        Changes wait in public for {props.timelockSecs === undefined ? "the registry's timelock" : `${Math.round(props.timelockSecs / 60)} minutes`} before anyone may
-        apply them, and then for seven days at most. Deliveries already recorded keep the terms they were made under.
+        Changes wait in public for {props.timelockSecs === undefined ? "the registry's timelock" : durationWords(props.timelockSecs)} before anyone may
+        apply them, and expire if nobody applies them within seven days after that. Deliveries already recorded keep the terms they were made under.
       </p>
       <div role="tablist" aria-label="What to change" className="flex flex-wrap gap-1">
         {TABS.map((t) => (

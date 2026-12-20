@@ -70,7 +70,10 @@ test("collections, windows and the operator", () => {
   assert.deepEqual(checkWindowsChange("svc", service, "10", "5", {}, undefined).msg?.queue_change.change, { set_windows: { settlement_window_secs: 600, dispute_window_secs: 300 } });
   assert.match(checkWindowsChange("svc", service, "1", "1", { settlement: 120 }, undefined).errors["settlement"] ?? "", /At least 2 minutes/);
   assert.match(checkWindowsChange("svc", service, "5", "6", {}, undefined).errors["dispute"] ?? "", /cannot be longer/);
-  assert.match(checkWindowsChange("svc", service, "100", "5", {}, 3600).errors["settlement"] ?? "", /At most 60 minutes/);
+  assert.match(checkWindowsChange("svc", service, "100", "5", {}, 3600).errors["settlement"] ?? "", /At most 1 hour\./);
+  // The mainnet bounds read in hours and days, as the book and registry hold them.
+  assert.equal(checkWindowsChange("svc", service, "60", "60", { settlement: 21_600, dispute: 21_600 }, 259_200).errors["settlement"], "At least 6 hours.");
+  assert.equal(checkWindowsChange("svc", service, "4400", "360", { settlement: 21_600, dispute: 21_600 }, 259_200).errors["settlement"], "At most 3 days.");
   assert.equal(checkWindowsChange("svc", service, "5", "4", {}, undefined).errors["windows"], "Nothing changed.");
   assert.deepEqual(checkOperatorChange("svc", A, B).msg?.queue_change.change, { set_operator: { operator: B } });
   assert.match(checkOperatorChange("svc", A, A).errors["operator"] ?? "", /already/);

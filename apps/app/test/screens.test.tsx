@@ -21,7 +21,7 @@ import { HomeView } from "../components/app/screens/home";
 import { AgentDetailView, AgentFormView, AgentsListView, refundedCharges, restoredCaps, type AgentDetail } from "../components/app/screens/agents";
 import { ChargesView, resolvedWords } from "../components/app/screens/charges";
 import { SettleView } from "../components/app/screens/settle";
-import { ServiceDetailView, type ServiceDetail, ServicesView, RegisterServiceView, changeWords, checkServiceForm, serviceFormFromPaste, windowWords } from "../components/app/screens/services";
+import { ServiceDetailView, type ServiceDetail, ServicesView, RegisterServiceView, changeWords, checkServiceForm, newServiceForm, serviceFormFromPaste, windowWords } from "../components/app/screens/services";
 import { directoryUrl, parseDirectory } from "../src/screens/service-directory";
 import { ApproveView, CreateRoundView, DraftReview, ReceiptsView, RoundView, RoundsListView, checkRoundForm, lineStateWords } from "../components/app/screens/rounds";
 import { recordRuns, RecordsView, runTitle, sourceWords } from "../components/app/screens/records";
@@ -335,6 +335,19 @@ test("services: browse, not deployed, register errors, and a service with a queu
   const tooLong = checkServiceForm({ serviceId: "my.svc", operator: ADDR, collections: { umec: OTHER }, prices: [{ tool: "verify", denom: "umec", price: "0.001" }], settlementMinutes: "10", disputeMinutes: "4" }, [MEC], { maxSettlement: 300 });
   assert.equal(tooLong.msg, undefined);
   assert.equal(tooLong.errors["settlement"], "At most 5 minutes.");
+  // A new mainnet service starts inside the mainnet bounds (book floor 6 hours, registry ceiling 3 days), so it passes as it opens.
+  const mainnetFloors = { settlement: 21_600, dispute: 21_600, maxSettlement: 259_200 };
+  const fresh = newServiceForm("mainnet", ADDR);
+  assert.equal(fresh.settlementMinutes, "2880");
+  assert.equal(fresh.disputeMinutes, "2880");
+  const filled = { ...fresh, serviceId: "my.svc", prices: [{ tool: "verify", denom: "umec", price: "0.001" }] };
+  assert.deepEqual(checkServiceForm(filled, [MEC], mainnetFloors).errors, {});
+  assert.equal(checkServiceForm(filled, [MEC], mainnetFloors).msg?.register_service.settlement_window_secs, 172_800);
+  assert.equal(checkServiceForm({ ...filled, settlementMinutes: "5", disputeMinutes: "4" }, [MEC], mainnetFloors).errors["settlement"], "At least 6 hours.");
+  assert.equal(checkServiceForm({ ...filled, settlementMinutes: "4400" }, [MEC], mainnetFloors).errors["settlement"], "At most 3 days.");
+  const testnetForm = newServiceForm("testnet", ADDR);
+  assert.equal(testnetForm.settlementMinutes, "5");
+  assert.equal(testnetForm.disputeMinutes, "4");
   const detail = {
     service,
     prices: [{ tool: "verify", denom: "umec", unit_price: "100000" }],

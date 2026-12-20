@@ -10,6 +10,8 @@
 import type { TabRegistryContractTypes as Registry } from "@tabai/chain";
 import { isMeAddress, isToolName, parseDisplayAmount, type MeAsset } from "@tabai/shared";
 
+import { durationWords } from "./service-rules";
+
 export interface PriceRow {
   readonly tool: string;
   readonly denom: string;
@@ -96,10 +98,10 @@ export function checkWindowsChange(serviceId: string, service: Pick<Registry.Ser
   const settlement = Number(settlementMinutes) * 60;
   const dispute = Number(disputeMinutes) * 60;
   if (!Number.isSafeInteger(settlement) || settlement <= 0) errors["settlement"] = "Whole minutes above zero.";
-  else if (floors.settlement !== undefined && settlement < floors.settlement) errors["settlement"] = `At least ${floors.settlement / 60} minutes.`;
-  else if (maxSettlement !== undefined && settlement > maxSettlement) errors["settlement"] = `At most ${maxSettlement / 60} minutes.`;
+  else if (floors.settlement !== undefined && settlement < floors.settlement) errors["settlement"] = `At least ${durationWords(floors.settlement)}.`;
+  else if (maxSettlement !== undefined && settlement > maxSettlement) errors["settlement"] = `At most ${durationWords(maxSettlement)}.`;
   if (!Number.isSafeInteger(dispute) || dispute <= 0) errors["dispute"] = "Whole minutes above zero.";
-  else if (floors.dispute !== undefined && dispute < floors.dispute) errors["dispute"] = `At least ${floors.dispute / 60} minutes.`;
+  else if (floors.dispute !== undefined && dispute < floors.dispute) errors["dispute"] = `At least ${durationWords(floors.dispute)}.`;
   else if (errors["settlement"] === undefined && dispute > settlement) errors["dispute"] = "The dispute window cannot be longer than the settlement window.";
   if (Object.keys(errors).length > 0) return { errors, msg: undefined };
   if (settlement === service.settlement_window_secs && dispute === service.dispute_window_secs) return { errors: { windows: "Nothing changed." }, msg: undefined };

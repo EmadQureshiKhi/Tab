@@ -13,6 +13,7 @@ import { sha256Hex } from "@tabai/explain";
 import { formatBaseUnits, isMeAddress, isServiceId, isToolName, ok, parseDisplayAmount, type MeAsset, type Result } from "@tabai/shared";
 
 import type { MeChainConfig } from "@tabai/chain";
+import type { NetworkKey } from "../../../src/config/contracts";
 
 import { searchTxs } from "../../../src/chain/reads";
 import { readWithFallback, type ReadSource } from "../../../src/indexer/client";
@@ -400,13 +401,38 @@ export function RegisterServiceView(props: {
   );
 }
 
+/**
+ * The windows a new service starts with, in minutes, inside each network's
+ * bounds: on mainnet the windows Tab's own services register
+ * (`service_settlement_window_secs` and `service_dispute_window_secs` in
+ * deploy/lib/params.mjs, 48 hours each, between the book's 6-hour floor and the
+ * registry's 3-day ceiling); on testnet its longest settlement window (300 s)
+ * and shortest dispute window (240 s).
+ */
+const DEFAULT_WINDOW_MINUTES: Readonly<Record<NetworkKey, { settlement: number; dispute: number }>> = {
+  mainnet: { settlement: (48 * 3_600) / 60, dispute: (48 * 3_600) / 60 },
+  testnet: { settlement: 300 / 60, dispute: 240 / 60 },
+};
+
+/** An empty registration for `network`, operated and collected by `me`, with windows the network accepts. */
+export function newServiceForm(network: NetworkKey, me: string): ServiceForm {
+  const windows = DEFAULT_WINDOW_MINUTES[network];
+  return { serviceId: "", operator: me, collections: { umec: me }, prices: [{ tool: "", denom: "umec", price: "" }], settlementMinutes: String(windows.settlement), disputeMinutes: String(windows.dispute) };
+}
+
 export function RegisterServiceScreen() {
+  const app = useApp();
+  // A network switch starts the form again with that network's windows.
+  return <RegisterServiceForm key={app.network} />;
+}
+
+function RegisterServiceForm() {
   const app = useApp();
   const query = useQuery();
   const registry = app.contracts["tab-registry"];
   const assets = app.endpoints.network.assets;
   const me = app.wallet.address ?? "";
-  const [form, setForm] = useState<ServiceForm>({ serviceId: "", operator: me, collections: { umec: me }, prices: [{ tool: "", denom: "umec", price: "" }], settlementMinutes: "5", disputeMinutes: "4" });
+  const [form, setForm] = useState<ServiceForm>(() => newServiceForm(app.network, me));
   const [showErrors, setShowErrors] = useState(false);
   const [done, setDone] = useState(false);
   const [config] = useRead(registry !== undefined, () => query<Registry.ConfigResponse>(registry ?? "", { config: {} }), [registry]);
