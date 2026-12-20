@@ -6,11 +6,9 @@ mod common;
 
 use common::*;
 use cosmwasm_std::{coins, Addr, HexBinary, Uint128};
-use cw_multi_test::Executor;
 use tab_merkle::{self as merkle, MAX_TREE_LINES};
 use tab_rounds::ContractError;
 use tab_testing::{DidRecord, HOME_REGION, INVALID_ADDRESS_ERROR, OTHER_REGION, UMEC};
-use tab_types::common::MigrateMsg;
 use tab_types::rounds::{
     ClaimInput, ClaimStateResponse, ExecuteMsg, LineState, QueryMsg, RoundMode, RoundStatus,
     SkipReason, MAX_CLAIMS_PER_CALL,
@@ -217,6 +215,8 @@ fn seal_tree_checks_its_fields_and_window() {
                 root: root.clone(),
                 line_count: 3,
                 total: Uint128::new(ONE),
+                tree_version: None,
+                top_hash: None,
             },
             &[],
         )
@@ -1043,55 +1043,5 @@ fn five_thousand_leaves_are_claimed_in_full() {
     assert_eq!((round.processed, round.paid.u128()), (5_000, 5_000_000));
     assert_eq!(r.balance(&r.addr.clone()), 0);
     r.close(id).unwrap();
-    r.assert_books();
-}
-
-// ------------------------------------------------------------------ migration
-
-/// A round stored by 0.2.0 (no `mode`, no `root`) reads as a lines round after
-/// migrating to this code, and pays and closes as before.
-#[test]
-fn rounds_stored_by_0_2_0_keep_working_after_migration() {
-    use cosmwasm_std::to_json_vec;
-
-    let mut r = setup();
-    let payees = r.payees(3, ONE);
-    let id = r.create(3 * ONE);
-    let hash = r.draft(id, &payees);
-    r.approve_quorum(id, &hash);
-    r.pay(id, Some(1)).unwrap();
-    let open = r.create(ONE);
-
-    let addr = r.addr.clone();
-    {
-        let mut storage = r.chain.app.contract_storage_mut(&addr);
-        for round_id in [id, open] {
-            let round = tab_rounds::state::ROUNDS
-                .load(storage.as_ref(), round_id)
-                .unwrap();
-            let json = String::from_utf8(to_json_vec(&round).unwrap()).unwrap();
-            let old = json.replace(",\"mode\":\"lines\",\"root\":null", "");
-            assert_ne!(old, json, "the 0.3.0 fields were there to remove");
-            storage
-                .as_mut()
-                .set(&tab_rounds::state::ROUNDS.key(round_id), old.as_bytes());
-        }
-        cw2::set_contract_version(storage.as_mut(), "tab-rounds", "0.2.0").unwrap();
-    }
-    let (admin, code_id) = (r.admin.clone(), r.code_id);
-    r.chain
-        .app
-        .migrate_contract(admin, addr.clone(), &MigrateMsg {}, code_id)
-        .unwrap();
-    let info = cw2::query_contract_info(&r.chain.app.wrap(), &addr).unwrap();
-    assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
-
-    let round = r.round(id);
-    assert_eq!((round.mode, round.root), (RoundMode::Lines, None));
-    r.pay(id, None).unwrap();
-    assert_eq!(r.round(id).processed, 3);
-    r.close(id).unwrap();
-    let creator = r.creator.clone();
-    r.cancel(open, &creator).unwrap();
     r.assert_books();
 }

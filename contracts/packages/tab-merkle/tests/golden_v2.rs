@@ -252,7 +252,8 @@ fn the_version_1_file_is_untouched() {
         .join("golden")
         .join("merkle.json");
     let tracked = std::fs::read_to_string(path).unwrap();
-    let digest = HexBinary::from(Sha256::digest(tracked.as_bytes()).as_slice()).to_hex();
+    let digest: [u8; 32] = Sha256::digest(tracked.as_bytes()).into();
+    let digest = HexBinary::from(digest).to_hex();
     assert_eq!(digest, V1_GOLDEN_SHA256, "golden/merkle.json changed");
 }
 

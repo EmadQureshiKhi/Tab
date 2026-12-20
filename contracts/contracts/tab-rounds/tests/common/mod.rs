@@ -8,15 +8,15 @@
 use cosmwasm_std::{coins, from_json, Addr, Coin, Event, HexBinary, Uint128};
 use cw_multi_test::{AppResponse, ContractWrapper, Executor};
 use sha2::{Digest, Sha256};
-use tab_merkle::{self as merkle, Hash, LeafLine};
+use tab_merkle::{self as merkle, v2, Hash, LeafLine};
 use tab_rounds::{contract, query, ContractError};
 use tab_testing::DidFixture;
 use tab_testing::{DidRecord, MeChain, HOME_REGION, MEC, OTHER_REGION, UMEC};
 use tab_types::events;
 use tab_types::rounds::{
-    ApprovalsResponse, ClaimInput, ClaimResult, ClaimStatus, ClaimsResponse, ExecuteMsg,
-    InstantiateMsg, Line, LineInput, LineState, LinesResponse, PayResult, QueryMsg, RoundInfo,
-    RoundMode, RoundResponse, RoundStatus, RoundsResponse,
+    ApprovalsResponse, ClaimInput, ClaimResult, ClaimStatus, ClaimsResponse, Contribution,
+    ExecuteMsg, InstantiateMsg, Line, LineInput, LineState, LinesResponse, PayResult, QueryMsg,
+    ReturnRule, RoundInfo, RoundMode, RoundResponse, RoundStatus, RoundsResponse,
 };
 
 pub const DAY: u64 = 86_400;
@@ -51,14 +51,21 @@ pub struct Leaf {
     pub note_hash: HexBinary,
 }
 
-/// A Merkle payout tree over `leaves` for one round and split version.
+/// A Merkle payout tree over `leaves` for one round and split version, of
+/// tree version 1 ([`Tree::new`]) or 2 ([`Tree::new_v2`]).
 #[derive(Clone, Debug)]
 pub struct Tree {
     pub round_id: u64,
     pub split_version: u32,
     pub leaves: Vec<Leaf>,
+    pub version: u32,
+    /// Version 1: every level of leaf and node hashes.
     pub levels: Vec<Vec<Hash>>,
+    /// Version 2: every level of values (hash and sum).
+    pub values: Vec<Vec<v2::Value>>,
     pub root: Hash,
+    /// Version 2: the top value's hash, which the root commits to with the total.
+    pub top: Option<Hash>,
     pub total: u128,
 }
 
@@ -76,8 +83,35 @@ impl Tree {
             round_id,
             split_version,
             leaves,
+            version: 1,
             levels,
+            values: vec![],
             root,
+            top: None,
+            total,
+        }
+    }
+
+    /// A version 2 tree: every node commits to its sum, the root to the total.
+    pub fn new_v2(round_id: u64, split_version: u32, leaves: Vec<Leaf>) -> Tree {
+        let values: Vec<v2::Value> = leaves
+            .iter()
+            .enumerate()
+            .map(|(index, leaf)| leaf_value_of(round_id, split_version, index as u32, leaf))
+            .collect();
+        let levels = v2::levels(&values).expect("the leaves fit a u128");
+        let top = v2::top(&levels).expect("a tree has a leaf");
+        let total = leaves.iter().map(|l| l.amount).sum();
+        assert_eq!(top.sum, total);
+        Tree {
+            round_id,
+            split_version,
+            leaves,
+            version: 2,
+            levels: vec![],
+            values: levels,
+            root: v2::root_of(&top.hash, Uint128::new(total)),
+            top: Some(top.hash),
             total,
         }
     }
@@ -90,33 +124,68 @@ impl Tree {
         HexBinary::from(self.root)
     }
 
+    pub fn top_hex(&self) -> Option<HexBinary> {
+        self.top.map(HexBinary::from)
+    }
+
     /// The tree split hash approvers approve.
     pub fn split_hash(&self) -> HexBinary {
-        HexBinary::from(merkle::tree_split_hash(
-            self.round_id,
-            self.split_version,
-            &self.root,
-            self.count(),
-            Uint128::new(self.total),
-        ))
+        let total = Uint128::new(self.total);
+        HexBinary::from(match self.version {
+            1 => merkle::tree_split_hash(
+                self.round_id,
+                self.split_version,
+                &self.root,
+                self.count(),
+                total,
+            ),
+            _ => v2::tree_split_hash(
+                self.round_id,
+                self.split_version,
+                &self.root,
+                self.count(),
+                total,
+            ),
+        })
     }
 
     /// The claim of leaf `index` with its proof.
     pub fn claim(&self, index: u32) -> ClaimInput {
         let leaf = &self.leaves[index as usize];
+        let proof = match self.version {
+            1 => merkle::proof(&self.levels, index)
+                .expect("index in the tree")
+                .into_iter()
+                .map(HexBinary::from)
+                .collect(),
+            _ => v2::proof(&self.values, index)
+                .expect("index in the tree")
+                .into_iter()
+                .map(|value| HexBinary::from(value.to_bytes().as_slice()))
+                .collect(),
+        };
         ClaimInput {
             index,
             address: leaf.address.clone(),
             did: leaf.did.clone(),
             amount: Uint128::new(leaf.amount),
             note_hash: leaf.note_hash.clone(),
-            proof: merkle::proof(&self.levels, index)
-                .expect("index in the tree")
-                .into_iter()
-                .map(HexBinary::from)
-                .collect(),
+            proof,
         }
     }
+}
+
+pub fn leaf_value_of(round_id: u64, split_version: u32, index: u32, leaf: &Leaf) -> v2::Value {
+    let note: Hash = leaf.note_hash.as_slice().try_into().unwrap();
+    v2::leaf(&LeafLine {
+        round_id,
+        split_version,
+        index,
+        address: &leaf.address,
+        did: &leaf.did,
+        amount: Uint128::new(leaf.amount),
+        note_hash: &note,
+    })
 }
 
 pub fn leaf_hash_of(round_id: u64, split_version: u32, index: u32, leaf: &Leaf) -> Hash {
@@ -509,12 +578,25 @@ impl Rounds {
             .collect()
     }
 
+    /// Seals a version 1 tree (no version given, as a client before 0.4.0 sends it).
     pub fn seal_tree(
         &mut self,
         round_id: u64,
         root: HexBinary,
         line_count: u32,
         total: u128,
+    ) -> anyhow::Result<AppResponse> {
+        self.seal_tree_as(round_id, root, line_count, total, None, None)
+    }
+
+    pub fn seal_tree_as(
+        &mut self,
+        round_id: u64,
+        root: HexBinary,
+        line_count: u32,
+        total: u128,
+        tree_version: Option<u32>,
+        top_hash: Option<HexBinary>,
     ) -> anyhow::Result<AppResponse> {
         let creator = self.creator.clone();
         self.exec(
@@ -524,19 +606,48 @@ impl Rounds {
                 root,
                 line_count,
                 total: Uint128::new(total),
+                tree_version,
+                top_hash,
             },
             &[],
         )
     }
 
-    /// Proposes and seals a tree over `leaves` at the round's next split
-    /// version, with the leaves' true count and total; returns the split hash.
+    /// Seals `tree` as its own version says.
+    pub fn seal_built(&mut self, tree: &Tree) -> anyhow::Result<AppResponse> {
+        match tree.version {
+            1 => self.seal_tree(tree.round_id, tree.root_hex(), tree.count(), tree.total),
+            v => self.seal_tree_as(
+                tree.round_id,
+                tree.root_hex(),
+                tree.count(),
+                tree.total,
+                Some(v),
+                tree.top_hex(),
+            ),
+        }
+    }
+
+    /// Proposes and seals a version 1 tree over `leaves` at the round's next
+    /// split version, with the leaves' true count and total; returns the split hash.
     pub fn draft_tree(&mut self, round_id: u64, leaves: Vec<Leaf>) -> HexBinary {
+        self.draft_tree_version(round_id, leaves, 1)
+    }
+
+    /// As [`Rounds::draft_tree`], with a tree of `version`.
+    pub fn draft_tree_version(
+        &mut self,
+        round_id: u64,
+        leaves: Vec<Leaf>,
+        version: u32,
+    ) -> HexBinary {
         self.propose(round_id).unwrap();
-        let tree = Tree::new(round_id, self.round(round_id).split_version, leaves);
-        let res = self
-            .seal_tree(round_id, tree.root_hex(), tree.count(), tree.total)
-            .unwrap();
+        let split_version = self.round(round_id).split_version;
+        let tree = match version {
+            1 => Tree::new(round_id, split_version, leaves),
+            _ => Tree::new_v2(round_id, split_version, leaves),
+        };
+        let res = self.seal_built(&tree).unwrap();
         let split_hash =
             HexBinary::from_hex(&only_attr(&res, "tab_tree_sealed", "split_hash")).unwrap();
         assert_eq!(
@@ -548,11 +659,21 @@ impl Rounds {
         split_hash
     }
 
-    /// A Merkle-mode round over `payees`, sealed and approved by quorum.
+    /// A Merkle-mode round over `payees`, sealed with a version 1 tree and approved by quorum.
     pub fn approved_tree(&mut self, pool: u128, payees: &[(Addr, u128)]) -> u64 {
+        self.approved_tree_version(pool, payees, 1)
+    }
+
+    /// As [`Rounds::approved_tree`], with a tree of `version`.
+    pub fn approved_tree_version(
+        &mut self,
+        pool: u128,
+        payees: &[(Addr, u128)],
+        version: u32,
+    ) -> u64 {
         let id = self.create_merkle(pool);
         let leaves = self.leaves(payees);
-        let hash = self.draft_tree(id, leaves);
+        let hash = self.draft_tree_version(id, leaves, version);
         self.approve_quorum(id, &hash);
         id
     }
@@ -607,12 +728,22 @@ impl Rounds {
     // ------------------------------------------------------------------ queries
 
     pub fn round(&self, round_id: u64) -> RoundInfo {
+        self.round_response(round_id).round
+    }
+
+    pub fn round_response(&self, round_id: u64) -> RoundResponse {
         self.chain
             .app
             .wrap()
             .query_wasm_smart::<RoundResponse>(&self.addr, &QueryMsg::Round { round_id })
             .unwrap()
-            .round
+    }
+
+    /// The contributions of a `pro_rata` round, ordered by address.
+    pub fn contributions(&self, round_id: u64) -> Vec<Contribution> {
+        self.round_response(round_id)
+            .contributions
+            .expect("a pro_rata round lists its contributions")
     }
 
     pub fn rounds(&self) -> Vec<RoundInfo> {
@@ -685,6 +816,7 @@ impl Rounds {
     pub fn assert_books(&self) {
         let mut held = 0u128;
         for round in self.rounds() {
+            self.assert_contributions(&round);
             if round.mode == RoundMode::Merkle {
                 held += self.assert_tree_books(&round);
                 continue;
@@ -744,6 +876,66 @@ impl Rounds {
         );
     }
 
+    /// The contribution checks of one round: a `pro_rata` round lists one
+    /// contribution per funder (at most 50, the creator's among them) adding
+    /// up to the pool, none returned while it runs, and once closed or
+    /// cancelled every one returned and the returns adding up to `pool - paid`;
+    /// a `refund_to` round lists none.
+    pub fn assert_contributions(&self, round: &RoundInfo) {
+        let response = self.round_response(round.id);
+        match round.return_rule {
+            ReturnRule::RefundTo => {
+                assert_eq!(response.contributions, None, "round {}", round.id);
+                assert_eq!(round.funders, 0, "round {}", round.id);
+            }
+            ReturnRule::ProRata => {
+                let all = response
+                    .contributions
+                    .expect("pro_rata lists contributions");
+                assert_eq!(
+                    all.len() as u32,
+                    round.funders,
+                    "round {} funders",
+                    round.id
+                );
+                assert!(round.funders >= 1 && round.funders <= tab_types::rounds::MAX_FUNDERS);
+                assert!(
+                    all.iter().any(|c| c.funder == round.creator),
+                    "round {}",
+                    round.id
+                );
+                let added: u128 = all.iter().map(|c| c.amount.u128()).sum();
+                assert_eq!(
+                    added,
+                    round.pool.u128(),
+                    "round {}: contributions make the pool",
+                    round.id
+                );
+                match round.status {
+                    RoundStatus::Closed | RoundStatus::Cancelled => {
+                        let back: u128 = all
+                            .iter()
+                            .map(|c| c.returned.expect("returned at the end").u128())
+                            .sum();
+                        assert_eq!(
+                            back,
+                            round.pool.u128() - round.paid.u128(),
+                            "round {}: returns make pool - paid",
+                            round.id
+                        );
+                        assert!(all.iter().all(|c| c.returned_to.is_some()));
+                    }
+                    _ => assert!(
+                        all.iter()
+                            .all(|c| c.returned.is_none() && c.returned_to.is_none()),
+                        "round {}",
+                        round.id
+                    ),
+                }
+            }
+        }
+    }
+
     /// The money checks of one Merkle-mode round against the tree it was
     /// sealed with (an unsealed round has no claims and no money out); returns
     /// what the contract must still hold for it.
@@ -798,6 +990,13 @@ impl Rounds {
             if round.root.is_some() {
                 assert_eq!(round.root, Some(tree.root_hex()), "round {}", round.id);
                 assert_eq!(round.line_count, tree.count(), "round {}", round.id);
+                // A round sealed before 0.4.0 has no version: its tree is version 1.
+                assert_eq!(
+                    round.tree_version.unwrap_or(1),
+                    tree.version,
+                    "round {}",
+                    round.id
+                );
             }
         }
         match round.status {
@@ -820,3 +1019,111 @@ impl Rounds {
 
 /// One MEC in base units.
 pub const ONE: u128 = MEC;
+
+/// A round exactly as tab-rounds 0.3.0 stored it: a frozen copy of that
+/// layout, so a store written by 0.3.0 can be rebuilt from today's rounds.
+#[cosmwasm_schema::cw_serde]
+pub struct RoundInfoV030 {
+    pub id: u64,
+    pub creator: Addr,
+    pub creator_did: String,
+    pub region: String,
+    pub min_kyc: u8,
+    pub denom: String,
+    pub pool: Uint128,
+    pub approvers: Vec<tab_types::rounds::Approver>,
+    pub quorum: u32,
+    pub approve_by: u64,
+    pub pay_by: u64,
+    pub refund_to: Addr,
+    pub title: String,
+    pub purpose_hash: HexBinary,
+    pub split_version: u32,
+    pub records_hash: Option<HexBinary>,
+    pub draft_hash: Option<HexBinary>,
+    pub split_hash: Option<HexBinary>,
+    pub line_count: u32,
+    pub total: Uint128,
+    pub cursor: u32,
+    pub processed: u32,
+    pub paid: Uint128,
+    pub skipped: Uint128,
+    pub refunded: Uint128,
+    pub approvals: u32,
+    pub status: RoundStatus,
+    pub created_at: u64,
+    #[serde(default)]
+    pub mode: RoundMode,
+    pub root: Option<HexBinary>,
+}
+
+impl From<&RoundInfo> for RoundInfoV030 {
+    fn from(r: &RoundInfo) -> Self {
+        RoundInfoV030 {
+            id: r.id,
+            creator: r.creator.clone(),
+            creator_did: r.creator_did.clone(),
+            region: r.region.clone(),
+            min_kyc: r.min_kyc,
+            denom: r.denom.clone(),
+            pool: r.pool,
+            approvers: r.approvers.clone(),
+            quorum: r.quorum,
+            approve_by: r.approve_by,
+            pay_by: r.pay_by,
+            refund_to: r.refund_to.clone(),
+            title: r.title.clone(),
+            purpose_hash: r.purpose_hash.clone(),
+            split_version: r.split_version,
+            records_hash: r.records_hash.clone(),
+            draft_hash: r.draft_hash.clone(),
+            split_hash: r.split_hash.clone(),
+            line_count: r.line_count,
+            total: r.total,
+            cursor: r.cursor,
+            processed: r.processed,
+            paid: r.paid,
+            skipped: r.skipped,
+            refunded: r.refunded,
+            approvals: r.approvals,
+            status: r.status.clone(),
+            created_at: r.created_at,
+            mode: r.mode.clone(),
+            root: r.root.clone(),
+        }
+    }
+}
+
+impl Rounds {
+    /// Rewrites the stored rounds `ids` exactly as 0.3.0 wrote them (no
+    /// `tree_version`, `return_rule`, `funders`, and no contributions), so
+    /// they stand for rounds created before the upgrade. A round must not have
+    /// been sealed with a version 2 tree, which 0.3.0 could not seal.
+    pub fn store_as_v030(&mut self, ids: &[u64]) {
+        let addr = self.addr.clone();
+        let mut storage = self.chain.app.contract_storage_mut(&addr);
+        for &id in ids {
+            let round = tab_rounds::state::ROUNDS
+                .load(storage.as_ref(), id)
+                .unwrap();
+            assert_ne!(
+                round.tree_version,
+                Some(2),
+                "0.3.0 never sealed a version 2 tree"
+            );
+            let old = cosmwasm_std::to_json_vec(&RoundInfoV030::from(&round)).unwrap();
+            assert!(!String::from_utf8_lossy(&old).contains("return_rule"));
+            storage
+                .as_mut()
+                .set(&tab_rounds::state::ROUNDS.key(id), &old);
+            let funders: Vec<Addr> = tab_rounds::state::CONTRIBUTIONS
+                .prefix(id)
+                .keys(storage.as_ref(), None, None, cosmwasm_std::Order::Ascending)
+                .collect::<cosmwasm_std::StdResult<_>>()
+                .unwrap();
+            for funder in funders {
+                tab_rounds::state::CONTRIBUTIONS.remove(storage.as_mut(), (id, &funder));
+            }
+        }
+    }
+}

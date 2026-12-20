@@ -492,6 +492,8 @@ fn approve_tree(
             root: HexBinary::from(root),
             line_count: leaves.len() as u32,
             total: Uint128::new(total),
+            tree_version: None,
+            top_hash: None,
         },
         &[],
     );
@@ -1110,8 +1112,9 @@ fn a_passed_curation_proposal_stays_executable_by_anyone_after_its_voting_period
 fn a_round_pool_returns_when_approvers_never_act_and_the_creators_id_read_fails() {
     let mut world = World::deploy();
     let round = create_round(&mut world, 10 * MEC);
-    // A stranger adds to the pool: it joins on the creator's terms.
+    // A stranger adds to the pool: from tab-rounds 0.4.0 its share comes back to it.
     let funder = stranger(&mut world, "funder");
+    let funder_before = world.balance(&funder);
     world.rounds_ok(
         &funder,
         roundsmsg::ExecuteMsg::Fund { round_id: round.id },
@@ -1125,7 +1128,8 @@ fn a_round_pool_returns_when_approvers_never_act_and_the_creators_id_read_fails(
         attr(one(&res, kind::ROUND_CLOSED), key::RETURNED),
         (11 * MEC).to_string()
     );
-    assert_eq!(world.balance(&round.refund_to), round.pool + MEC);
+    assert_eq!(world.balance(&round.refund_to), round.pool);
+    assert_eq!(world.balance(&funder), funder_before);
     assert_eq!(world.balance(&world.rounds), 0);
 }
 
@@ -1229,6 +1233,8 @@ fn a_merkle_round_pool_returns_when_approvers_never_act_and_the_creators_id_read
             root: HexBinary::from([0x55; 32]),
             line_count: 5_000,
             total: Uint128::new(4 * MEC),
+            tree_version: None,
+            top_hash: None,
         },
         &[],
     );
@@ -1572,6 +1578,8 @@ fn every_message_that_takes_no_funds_refuses_attached_coins() {
             root: HexBinary::from([0x44; 32]),
             line_count: 1,
             total: Uint128::new(1),
+            tree_version: None,
+            top_hash: None,
         },
         roundsmsg::ExecuteMsg::Claim {
             round_id: 1,

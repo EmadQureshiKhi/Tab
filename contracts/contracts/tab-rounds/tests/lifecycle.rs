@@ -581,6 +581,7 @@ fn cancel_before_quorum_refunds_in_full() {
         let id = r.create(pool);
         let funder = r.chain.people.level_one.clone();
         r.fund(id, &funder, &coins(5 * ONE, UMEC)).unwrap();
+        let funder_before = r.balance(&funder);
         if stage != "open" {
             let payees = r.payees(2, 10 * ONE);
             r.propose(id).unwrap();
@@ -607,7 +608,9 @@ fn cancel_before_quorum_refunds_in_full() {
             (45 * ONE).to_string(),
             "{stage}"
         );
-        assert_eq!(r.balance(&r.refund_to), 45 * ONE, "{stage}");
+        // The creator's pool goes to refund_to, the funder's own 5 back to it.
+        assert_eq!(r.balance(&r.refund_to), 40 * ONE, "{stage}");
+        assert_eq!(r.balance(&funder) - funder_before, 5 * ONE, "{stage}");
         let round = r.round(id);
         assert_eq!(round.status, RoundStatus::Cancelled, "{stage}");
         assert_eq!(round.refunded.u128(), 45 * ONE, "{stage}");
