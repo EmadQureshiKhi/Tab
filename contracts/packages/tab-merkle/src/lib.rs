@@ -31,8 +31,15 @@
 //! and total, joined by `\n` with no trailing newline.
 //!
 //! `golden/merkle.json` holds vectors that `@tabai/shared` checks byte for byte.
+//!
+//! This is tree version 1, the only version before tab-rounds 0.4.0. Its
+//! root fixes the lines but not their total: approvers check the total by
+//! rebuilding the tree. Version 2 ([`v2`]) adds a sum to every node and binds
+//! the total into the root.
 
 #![forbid(unsafe_code)]
+
+pub mod v2;
 
 use cosmwasm_std::{HexBinary, Uint128};
 use sha2::{Digest, Sha256};
@@ -74,7 +81,7 @@ pub struct LeafLine<'a> {
     pub note_hash: &'a Hash,
 }
 
-fn sha256(parts: &[&[u8]]) -> Hash {
+pub(crate) fn sha256(parts: &[&[u8]]) -> Hash {
     let mut hasher = Sha256::new();
     for part in parts {
         hasher.update(part);
