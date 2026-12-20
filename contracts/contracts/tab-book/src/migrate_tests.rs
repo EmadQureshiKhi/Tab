@@ -1,13 +1,14 @@
 //! The migration from 0.5.0, from each network's stored config as it is on
-//! chain: with nothing to set, and setting the treasury to the curation
-//! multisig, as the migration to 0.6.0 does on both networks.
+//! chain: with nothing to set (the cover share takes its default), setting
+//! the treasury to the curation multisig, and with each network's whole
+//! migrate message, as the migration to 0.6.0 sends it.
 
 use cosmwasm_std::testing::{mock_env, MockApi, MockQuerier, MockStorage};
 use cosmwasm_std::{
     from_json, Binary, ContractResult, Empty, OwnedDeps, Storage, SystemResult, WasmQuery,
 };
 use std::marker::PhantomData;
-use tab_types::book::MigrateMsg;
+use tab_types::book::{MigrateMsg, DEFAULT_COVER_SHARE_BPS};
 use tab_types::events::{key, kind};
 
 use crate::contract::{migrate, CONTRACT_NAME, CONTRACT_VERSION};
@@ -21,6 +22,15 @@ struct Network {
     /// The registry's `config` answer.
     registry_config: &'static str,
     curation: &'static str,
+}
+
+/// What a migration from 0.5.0 that sets nothing stores: the 0.5.0 config
+/// with the cover share at its default.
+fn upgraded(before: Config) -> Config {
+    Config {
+        cover_share_bps: DEFAULT_COVER_SHARE_BPS,
+        ..before
+    }
 }
 
 const TESTNET: Network = Network {
@@ -65,7 +75,7 @@ fn each_networks_book_migrates_from_0_5_0_with_nothing_to_set() {
         let before: Config = from_json(net.stored).unwrap();
         let res = migrate(deps.as_mut(), mock_env(), MigrateMsg::default()).unwrap();
         assert!(res.events.is_empty());
-        assert_eq!(CONFIG.load(&deps.storage).unwrap(), before);
+        assert_eq!(CONFIG.load(&deps.storage).unwrap(), upgraded(before));
         assert_eq!(
             cw2::get_contract_version(&deps.storage).unwrap().version,
             CONTRACT_VERSION
@@ -85,6 +95,7 @@ fn each_networks_book_migrates_from_0_5_0_making_curation_the_treasury() {
             mock_env(),
             MigrateMsg {
                 treasury: Some(net.curation.into()),
+                ..Default::default()
             },
         )
         .unwrap();
@@ -99,7 +110,7 @@ fn each_networks_book_migrates_from_0_5_0_making_curation_the_treasury() {
                 treasury: before.treasury.clone(),
                 ..after
             },
-            before
+            upgraded(before)
         );
         assert_eq!(
             cw2::get_contract_version(&deps.storage).unwrap().version,
@@ -113,7 +124,38 @@ fn each_networks_book_migrates_from_0_5_0_making_curation_the_treasury() {
         mock_env(),
         MigrateMsg {
             treasury: Some(TESTNET.registry.into()),
+            ..Default::default()
         },
     )
     .is_err());
+}
+
+/// Each network's whole migrate message to 0.6.0 (deploy/lib/params.mjs,
+/// `V2_MIGRATE`): curation as the treasury and the cover share; nothing
+/// else changes.
+#[test]
+fn each_networks_book_migrates_from_0_5_0_with_its_whole_message() {
+    for net in [TESTNET, MAINNET] {
+        let mut deps = stored(&net);
+        let before: Config = from_json(net.stored).unwrap();
+        let msg: MigrateMsg = from_json(format!(
+            r#"{{"treasury":"{}","cover_share_bps":5000}}"#,
+            net.curation
+        ))
+        .unwrap();
+        let res = migrate(deps.as_mut(), mock_env(), msg).unwrap();
+        assert_eq!(res.events.len(), 1);
+        assert_eq!(res.events[0].ty, kind::BOOK_TERMS_SET);
+        let after = CONFIG.load(&deps.storage).unwrap();
+        assert_eq!(after.treasury.as_str(), net.curation);
+        assert_eq!(after.cover_share_bps, 5_000);
+        assert_eq!(
+            Config {
+                treasury: before.treasury.clone(),
+                cover_share_bps: before.cover_share_bps,
+                ..after
+            },
+            before
+        );
+    }
 }

@@ -7,7 +7,6 @@ use tab_limit::{validate_params, CreditTerms, LimitParams};
 use tab_types::accounts::is_blocked_module_account;
 use tab_types::book::{
     DenomCredit, ExecuteMsg, InstantiateMsg, MigrateMsg, QueryMsg, DEFAULT_COVER_SHARE_BPS,
-    DEFAULT_LOST_DISPUTE_COOLDOWN_SECS, MAX_LOST_DISPUTE_COOLDOWN_SECS,
 };
 use tab_types::book_terms::{MAX_CREDIT_DENOMS, MAX_PROTOCOL_FEE_BPS};
 use tab_types::common::is_valid_denom;
@@ -59,7 +58,6 @@ pub(crate) fn validate_config(
         return Err(invalid("protocol_fee_bps must be at most 500"));
     }
     validate_cover_share(msg.cover_share_bps)?;
-    validate_cooldown(msg.lost_dispute_cooldown_secs)?;
     if msg.dispute_cap_bps > 10_000 {
         return Err(invalid("dispute_cap_bps must be at most 10000"));
     }
@@ -139,7 +137,6 @@ pub(crate) fn validate_config(
         ruling_window_secs: msg.ruling_window_secs,
         dispute_cap_bps: msg.dispute_cap_bps,
         max_open_disputes: msg.max_open_disputes,
-        lost_dispute_cooldown_secs: msg.lost_dispute_cooldown_secs,
         credit: msg.credit,
         growth_factor_bps: msg.growth_factor_bps,
         ramp_secs: msg.ramp_secs,
@@ -152,16 +149,6 @@ pub(crate) fn validate_config(
 pub(crate) fn validate_cover_share(bps: u16) -> Result<(), ContractError> {
     if bps > 10_000 {
         return Err(invalid("cover_share_bps must be at most 10000"));
-    }
-    Ok(())
-}
-
-/// `lost_dispute_cooldown_secs`: 1 to `MAX_LOST_DISPUTE_COOLDOWN_SECS`.
-pub(crate) fn validate_cooldown(secs: u64) -> Result<(), ContractError> {
-    if secs == 0 || secs > MAX_LOST_DISPUTE_COOLDOWN_SECS {
-        return Err(invalid(
-            "lost_dispute_cooldown_secs must be 1 s to 365 days",
-        ));
     }
     Ok(())
 }
@@ -276,13 +263,6 @@ pub fn migrate(
     {
         validate_cover_share(bps)?;
         config.cover_share_bps = bps;
-    }
-    if let Some(secs) = msg
-        .lost_dispute_cooldown_secs
-        .or(upgrade.then_some(DEFAULT_LOST_DISPUTE_COOLDOWN_SECS))
-    {
-        validate_cooldown(secs)?;
-        config.lost_dispute_cooldown_secs = secs;
     }
     CONFIG.save(deps.storage, &config)?;
     let mut response = Response::new();

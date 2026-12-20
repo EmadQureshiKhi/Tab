@@ -59,6 +59,9 @@ pub struct BookTerms {
     /// At most [`MAX_PROTOCOL_FEE_BPS`]; applies to every payment from then
     /// on, of deliveries recorded before included.
     pub protocol_fee_bps: Option<u16>,
+    /// At most 10000: the share of each protocol fee that fills the cover
+    /// pool, from the next payment on.
+    pub cover_share_bps: Option<u16>,
     /// Above zero.
     pub claim_max_age_secs: Option<u64>,
     /// Above zero; applies to each dispute stage that starts from then on.
@@ -148,6 +151,9 @@ impl BookTerms {
             return Err(invalid(format!(
                 "protocol_fee_bps must be at most {MAX_PROTOCOL_FEE_BPS}"
             )));
+        }
+        if self.cover_share_bps.is_some_and(|c| c > 10_000) {
+            return Err(invalid("cover_share_bps must be at most 10000"));
         }
         if self
             .dispute_cap_bps
@@ -269,7 +275,7 @@ mod tests {
         assert!(!fee.is_empty());
         assert_eq!(
             to_json_string(&fee).unwrap(),
-            r#"{"treasury":null,"protocol_fee_bps":0,"claim_max_age_secs":null,"response_window_secs":null,"escalation_window_secs":null,"ruling_window_secs":null,"min_settlement_window_secs":null,"min_dispute_window_secs":null,"dispute_cap_bps":null,"max_open_disputes":null,"credit":null,"growth_factor_bps":null,"ramp_secs":null}"#
+            r#"{"treasury":null,"protocol_fee_bps":0,"cover_share_bps":null,"claim_max_age_secs":null,"response_window_secs":null,"escalation_window_secs":null,"ruling_window_secs":null,"min_settlement_window_secs":null,"min_dispute_window_secs":null,"dispute_cap_bps":null,"max_open_disputes":null,"credit":null,"growth_factor_bps":null,"ramp_secs":null}"#
         );
         // A client may leave out every term it does not set.
         let parsed: BookTerms = cosmwasm_std::from_json(r#"{"ramp_secs":60}"#).unwrap();
@@ -288,6 +294,7 @@ mod tests {
         let good = BookTerms {
             treasury: Some(api.addr_make("treasury").into_string()),
             protocol_fee_bps: Some(MAX_PROTOCOL_FEE_BPS),
+            cover_share_bps: Some(10_000),
             claim_max_age_secs: Some(1),
             response_window_secs: Some(1),
             escalation_window_secs: Some(1),
@@ -304,6 +311,10 @@ mod tests {
         let cases: Vec<BookTerms> = vec![
             BookTerms {
                 protocol_fee_bps: Some(MAX_PROTOCOL_FEE_BPS + 1),
+                ..Default::default()
+            },
+            BookTerms {
+                cover_share_bps: Some(10_001),
                 ..Default::default()
             },
             BookTerms {

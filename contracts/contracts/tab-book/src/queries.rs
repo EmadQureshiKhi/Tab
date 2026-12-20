@@ -207,7 +207,6 @@ fn config(deps: Deps) -> StdResult<ConfigResponse> {
         ruling_window_secs: c.ruling_window_secs,
         dispute_cap_bps: c.dispute_cap_bps,
         max_open_disputes: c.max_open_disputes,
-        lost_dispute_cooldown_secs: c.lost_dispute_cooldown_secs,
         credit: c.credit,
         growth_factor_bps: c.growth_factor_bps,
         ramp_secs: c.ramp_secs,
@@ -228,7 +227,6 @@ fn owner(deps: Deps, did: &str) -> StdResult<OwnerResponse> {
             frozen: record.frozen,
             registered_at: record.registered_at,
             delinquent_tabs: record.delinquent_tabs,
-            lost_dispute_at: record.lost_dispute_at,
             frozen_at: record.frozen_at,
         },
     })

@@ -85,8 +85,6 @@ pub const GROWTH_BPS: u32 = 5_000;
 pub const FEE_BPS: u16 = 50;
 /// The cover pool's share of each protocol fee, as in production.
 pub const COVER_SHARE_BPS: u16 = 5_000;
-/// How long a lost dispute takes the dispute-cap exemption away: the testnet value.
-pub const LOST_DISPUTE_COOLDOWN: u64 = 600;
 
 /// The part of a protocol fee the treasury receives: the fee less the cover
 /// pool's share, which is rounded down.
@@ -252,7 +250,6 @@ pub fn book_instantiate(
         ruling_window_secs: RULING_WINDOW,
         dispute_cap_bps: DISPUTE_CAP_BPS,
         max_open_disputes: MAX_OPEN_DISPUTES,
-        lost_dispute_cooldown_secs: LOST_DISPUTE_COOLDOWN,
         credit: vec![DenomCredit {
             denom: UMEC.to_string(),
             tier_two: CreditTerms {

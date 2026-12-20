@@ -47,12 +47,6 @@ pub const MIN_FINANCE_BPS: u16 = 5_000;
 /// The share of each protocol fee that fills the cover pool when `migrate`
 /// is not told otherwise: 5000 (half).
 pub const DEFAULT_COVER_SHARE_BPS: u16 = 5_000;
-/// How long a person who lost a dispute loses the dispute-cap exemption,
-/// when `migrate` is not told otherwise: 2,592,000 (30 days), the mainnet
-/// value. Testnet passes 600 (10 minutes).
-pub const DEFAULT_LOST_DISPUTE_COOLDOWN_SECS: u64 = 2_592_000;
-/// Longest `lost_dispute_cooldown_secs`: 365 days.
-pub const MAX_LOST_DISPUTE_COOLDOWN_SECS: u64 = 365 * 86_400;
 
 #[cw_serde]
 pub struct InstantiateMsg {
@@ -92,12 +86,6 @@ pub struct InstantiateMsg {
     pub dispute_cap_bps: u16,
     /// Most open disputes per tab: 16.
     pub max_open_disputes: u32,
-    /// For this long after a person loses a dispute (one upheld for the
-    /// service by curation's ruling or by the owner's silence after a
-    /// contest), a tab of theirs with no open dispute no longer opens one
-    /// past the dispute cap; the cap itself applies as always. 1 to
-    /// `MAX_LOST_DISPUTE_COOLDOWN_SECS`: 30 days (600 s on testnet).
-    pub lost_dispute_cooldown_secs: u64,
     /// Tier-2 baseline and ceiling per denom. A denom without an entry gives no
     /// credit (prepaid only); tiers 0 and 1 never get credit.
     pub credit: Vec<DenomCredit>,
@@ -128,11 +116,6 @@ pub struct MigrateMsg {
     /// Sets `cover_share_bps` (0 to 10000). Left out: `DEFAULT_COVER_SHARE_BPS`
     /// when migrating from before 0.6.0, unchanged otherwise.
     pub cover_share_bps: Option<u16>,
-    /// Sets `lost_dispute_cooldown_secs` (1 to
-    /// `MAX_LOST_DISPUTE_COOLDOWN_SECS`). Left out:
-    /// `DEFAULT_LOST_DISPUTE_COOLDOWN_SECS` (the mainnet value) when
-    /// migrating from before 0.6.0, unchanged otherwise; testnet passes 600.
-    pub lost_dispute_cooldown_secs: Option<u64>,
 }
 
 /// Credit terms for tier 2 in one denom.
@@ -383,9 +366,7 @@ pub enum ExecuteMsg {
     /// `max_open_disputes` may be open per tab, and the person's disputed
     /// value in the denom, this one included, may not exceed `dispute_cap_bps`
     /// of their unsettled charges in it over all their tabs. A tab with no
-    /// open dispute may always open one, unless the person lost a dispute
-    /// within the last `lost_dispute_cooldown_secs` (the owner's
-    /// `lost_dispute_at`). No ME ID read.
+    /// open dispute may always open one. No ME ID read.
     OpenDispute {
         did: String,
         service_id: String,
@@ -685,7 +666,6 @@ pub struct ConfigResponse {
     pub ruling_window_secs: u64,
     pub dispute_cap_bps: u16,
     pub max_open_disputes: u32,
-    pub lost_dispute_cooldown_secs: u64,
     pub credit: Vec<DenomCredit>,
     pub growth_factor_bps: u32,
     pub ramp_secs: u64,
@@ -721,10 +701,6 @@ pub struct Owner {
     pub registered_at: u64,
     /// Tabs currently marked delinquent; any above zero blocks every agent.
     pub delinquent_tabs: u32,
-    /// When the person last lost a dispute (since tab-book 0.6.0): until
-    /// `lost_dispute_cooldown_secs` after it, a tab of theirs with no open
-    /// dispute no longer opens one past the dispute cap.
-    pub lost_dispute_at: Option<u64>,
     /// When the owner was frozen (0.6.0); `None` while not frozen, or for a
     /// freeze from before 0.6.0. Claims issued before it are still recorded
     /// while fresh.
