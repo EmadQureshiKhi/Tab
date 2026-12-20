@@ -6,18 +6,23 @@
  * labelled. On Mainnet there is none, and the visitor is shown the way to it.
  */
 
+import { useState } from "react";
 import { readMeId, type MeIdLookup, type TabBookContractTypes as Book } from "@tabai/chain";
+import { sha256Hex } from "@tabai/explain";
 import { ok } from "@tabai/shared";
 
 import { isNotFoundError, smartQuery } from "../../src/chain/reads";
 import { exampleOwner } from "../../src/config/example-owner";
+import type { Query } from "../../src/screens/owner";
+import type { SignRequest } from "../../src/sheet/model";
+import { findPastBill, type PastBill } from "../../src/sheet/past";
 import { useNetworkChoice } from "../shell/network-switch";
 import { Button } from "../ui/button";
 import { useApp, type Loadable, type OwnerRecord } from "./app-state";
 import { Address } from "./kit";
 import { useRead } from "./use-read";
 
-/** The service the sample sign sheet names. */
+/** The service the sample sheet names when the account has no past bill to show. */
 const SAMPLE_SERVICE = "tab.explain";
 
 export interface ExampleAccount {
@@ -46,7 +51,7 @@ export function useExampleAccount(enabled: boolean): ExampleAccount | undefined 
 }
 
 /** The line above every example screen: whose account this is, and the way to one's own. */
-export function ExampleBannerView({ whose, address, explorerUrl, onTrySheet }: { whose: string; address: string; explorerUrl: string; onTrySheet?: (() => void) | undefined }) {
+export function ExampleBannerView({ whose, address, explorerUrl, trying = false, tryLabel = "Try signing", onTrySheet }: { whose: string; address: string; explorerUrl: string; trying?: boolean; tryLabel?: string; onTrySheet?: (() => void) | undefined }) {
   return (
     <aside aria-label="Live example" className="flex flex-col gap-3 rounded-lg border border-accent/50 bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="example-banner">
       <div className="flex min-w-0 flex-col gap-1">
@@ -58,8 +63,8 @@ export function ExampleBannerView({ whose, address, explorerUrl, onTrySheet }: {
       </div>
       <div className="flex shrink-0 flex-wrap gap-2">
         {onTrySheet === undefined ? null : (
-          <Button variant="outline" size="sm" onClick={onTrySheet} data-testid="try-sheet">
-            Try signing
+          <Button variant="outline" size="sm" onClick={onTrySheet} disabled={trying} aria-busy={trying || undefined} data-testid="try-sheet">
+            {tryLabel}
           </Button>
         )}
         <Button asChild variant="customTallPrimary" size="sm">
@@ -72,25 +77,36 @@ export function ExampleBannerView({ whose, address, explorerUrl, onTrySheet }: {
   );
 }
 
-export function ExampleBanner() {
+/** What "Try signing" opens: the bill a person pays, or the charge they dispute. */
+export type SampleKind = "settle" | "dispute";
+
+/** The message a person signs to pay `bill`, or to dispute it, with exactly the money it carries. */
+export function sampleRequest(kind: SampleKind, book: string, bill: PastBill): SignRequest {
+  const tab = { did: bill.did, service_id: bill.serviceId, denom: bill.denom };
+  const { seq, amount } = bill.delivery;
+  const msg = kind === "settle" ? { settle: { ...tab, through_seq: seq } } : { open_dispute: { ...tab, seq, reason_hash: sha256Hex("The answer was empty") } };
+  return { type: "execute", kind: "tab-book", contract: book, msg, funds: [{ denom: bill.denom, amount }], title: kind === "settle" ? "Settle a tab" : "Dispute a charge", asOf: bill };
+}
+
+export function ExampleBanner({ did, sample = "settle" }: { did: string; sample?: SampleKind }) {
   const app = useApp();
+  const [busy, setBusy] = useState(false);
   const example = exampleOwner(app.network);
   if (example === undefined) return null;
+  const book = app.contracts["tab-book"];
   const bond = app.contracts["tab-bond"];
-  // A real message, explained from the live chain: it has an amount, a recipient and a warning, and no wallet to send it.
-  const trySheet =
-    bond === undefined
-      ? undefined
-      : () =>
-          void app.sign({
-            type: "execute",
-            kind: "tab-bond",
-            contract: bond,
-            msg: { deposit: { service_id: SAMPLE_SERVICE } },
-            funds: [{ denom: "umec", amount: "1000000" }],
-            title: "Add to a service's Bond",
-          });
-  return <ExampleBannerView whose={example.whose} address={example.address} explorerUrl={app.explorerUrl} onTrySheet={trySheet} />;
+  // A real message, explained from the chain, and no wallet to send it.
+  const trySheet = async () => {
+    setBusy(true);
+    const query: Query = (contract, msg) => smartQuery(app.config, contract, msg);
+    const bill = book === undefined ? undefined : await findPastBill(query, book, did);
+    setBusy(false);
+    if (book !== undefined && bill?.ok === true && bill.value !== undefined) await app.sign(sampleRequest(sample, book, bill.value));
+    else if (bond !== undefined) {
+      await app.sign({ type: "execute", kind: "tab-bond", contract: bond, msg: { deposit: { service_id: SAMPLE_SERVICE } }, funds: [{ denom: "umec", amount: "1000000" }], title: "Add to a service's Bond" });
+    }
+  };
+  return <ExampleBannerView whose={example.whose} address={example.address} explorerUrl={app.explorerUrl} trying={busy} onTrySheet={() => void trySheet()} tryLabel={sample === "settle" ? "Try paying a bill" : "Try a dispute"} />;
 }
 
 /** Shown on Mainnet with no wallet: an owner there is a real person, so the live example is on Testnet. */

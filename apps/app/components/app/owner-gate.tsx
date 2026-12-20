@@ -16,7 +16,7 @@ import { smartQuery } from "../../src/chain/reads";
 import type { Query } from "../../src/screens/owner";
 import { Button } from "../ui/button";
 import { useApp, type AppState } from "./app-state";
-import { ExampleBanner, ExampleElsewhere, useExampleAccount, type ExampleAccount } from "./example-owner";
+import { ExampleBanner, ExampleElsewhere, useExampleAccount, type ExampleAccount, type SampleKind } from "./example-owner";
 import { Loading, NotDeployed, Notice, ReadError, ScreenHeader } from "./kit";
 
 export type Gate =
@@ -111,17 +111,22 @@ export function useQuery(): Query {
 }
 
 /** Renders `children` with the owner's DID once every prerequisite holds; until then the screen's title and the one step that is missing. */
-export function OwnerGate({ title, example = false, children }: { title: string; example?: boolean; children: (ready: Extract<Gate, { kind: "ready" }>) => ReactNode }) {
+/**
+ * `example`: with no wallet, show the example account, its banner offering that
+ * kind of sample sheet. `elsewhere`: what stands under the pointer to it on a
+ * network that has none.
+ */
+export function OwnerGate({ title, example, elsewhere, children }: { title: string; example?: SampleKind; elsewhere?: ReactNode; children: (ready: Extract<Gate, { kind: "ready" }>) => ReactNode }) {
   const app = useApp();
   const gate = gateOf(app);
   const book = app.contracts["tab-book"];
-  const noWallet = example && gate.kind === "no-wallet" && book !== undefined;
+  const noWallet = example !== undefined && gate.kind === "no-wallet" && book !== undefined;
   const account = useExampleAccount(noWallet && app.walletSettled);
   const shown = noWallet && account !== undefined ? exampleGate(app, account, book) : gate;
   if (shown.kind === "ready") {
     return shown.example !== undefined ? (
       <div className="flex flex-col gap-6">
-        <ExampleBanner />
+        <ExampleBanner did={shown.did} {...(example === undefined ? {} : { sample: example })} />
         {children(shown)}
       </div>
     ) : (
@@ -132,7 +137,12 @@ export function OwnerGate({ title, example = false, children }: { title: string;
     <section className="flex flex-col gap-6">
       <ScreenHeader eyebrow={app.networkName} title={title} />
       {noWallet && shown.kind === "loading" ? <Loading what="a live example" /> : <GateView gate={shown} onRetry={app.refreshIdentity} />}
-      {noWallet && shown.kind === "no-wallet" ? <ExampleElsewhere /> : null}
+      {noWallet && shown.kind === "no-wallet" ? (
+        <>
+          <ExampleElsewhere />
+          {elsewhere}
+        </>
+      ) : null}
     </section>
   );
 }

@@ -16,6 +16,7 @@ import { Button } from "../../ui/button";
 import { useApp, type Loadable } from "../app-state";
 import { ActionButton, Address, Amount, amountText, EmptyLine, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge } from "../kit";
 import type { ExampleAccount } from "../example-owner";
+import { NetworkTotalsPanel } from "../network-totals";
 import { OwnerGate, useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
 
@@ -189,7 +190,7 @@ export function HomeScreen() {
   const query = useQuery();
   const denoms = app.endpoints.network.assets.map((asset) => asset.denom);
   return (
-    <OwnerGate title="Home" example>
+    <OwnerGate title="Home" example="settle" elsewhere={<NetworkTotalsPanel />}>
       {(gate) => <HomeLoaded did={gate.did} book={gate.book} frozen={gate.frozen} denoms={denoms} query={query} {...(gate.example === undefined ? {} : { example: gate.example })} />}
     </OwnerGate>
   );

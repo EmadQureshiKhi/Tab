@@ -84,7 +84,7 @@ export function AgentsListScreen() {
   const app = useApp();
   const query = useQuery();
   return (
-    <OwnerGate title="Agents" example>
+    <OwnerGate title="Agents" example="settle">
       {(gate) => <AgentsListLoaded example={gate.example !== undefined} did={gate.did} book={gate.book} query={query} networkName={app.networkName} nowSeconds={app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000)} />}
     </OwnerGate>
   );
@@ -587,7 +587,7 @@ export function AgentDetailScreen({ agent }: { agent: string }) {
     );
   }
   return (
-    <OwnerGate title="Agent" example>
+    <OwnerGate title="Agent" example="settle">
       {(gate) => <AgentDetailLoaded example={gate.example !== undefined} agent={agent} book={gate.book} owner={gate.address} did={gate.did} query={query} />}
     </OwnerGate>
   );

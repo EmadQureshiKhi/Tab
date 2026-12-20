@@ -13,7 +13,7 @@ import type { TabBookContractTypes as Book, TabRegistryContractTypes as Registry
 
 import { SignSheetBody } from "../components/app/sign-sheet";
 import { StatusBarView } from "../components/app/status-bar";
-import { ExampleBannerView, ExampleElsewhereView, type ExampleAccount } from "../components/app/example-owner";
+import { ExampleBannerView, ExampleElsewhereView, sampleRequest, type ExampleAccount } from "../components/app/example-owner";
 import { exampleGate, GateView, gateOf } from "../components/app/owner-gate";
 import { ConnectView } from "../components/app/screens/connect";
 import { IdentityView } from "../components/app/screens/identity";
@@ -33,6 +33,9 @@ import { sheetFromExplanation } from "../src/sheet/model";
 import { amountText } from "../components/app/kit";
 import { isMeAddress, MEC, ok, USDT } from "@tabai/shared";
 import { exampleOwner } from "../src/config/example-owner";
+import { findPastBill, pastNow, readerAsOf } from "../src/sheet/past";
+import { readTotals } from "../src/totals";
+import { NetworkTotalsView } from "../components/app/network-totals";
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node).replace(/<!-- -->/g, "");
 const noop = () => undefined;
@@ -648,4 +651,76 @@ test("a tab whose only unsettled delivery was refunded owes nothing, so it is no
   const page = html(<HomeView networkName="T" identity={{ state: "idle" }} frozen={false} home={{ state: "ready", value: home }} did="7" nowSeconds={NOW} onFix={noop} onSettleAll={noop} onUnfreeze={noop} onRetry={noop} />);
   assert.doesNotMatch(page, /tab\.refunded/);
   assert.match(page, /Delivery 2 unpaid/);
+});
+
+/* ---------------------------------------------------------------- a past bill as a sample, and a network's totals */
+
+test("the sample is the account's latest plainly paid bill, and its sheet reads the tab as it stood then", async () => {
+  const bills: Record<string, Book.Delivery[]> = {
+    "tab.a": [delivery(4, { settled: true, at: 100 }), delivery(5, { settled: true, at: 900, state: "refunded" }), delivery(6, { at: 950 })],
+    "tab.b": [delivery(1, { settled: true, at: 700 }), delivery(2, { settled: true, at: 800, from_prepaid: "5" })],
+    "tab.c": [delivery(3, { settled: true, at: 890 })],
+  };
+  const tabs = [{ ...tab, service_id: "tab.a", last_seq: 6, settled_seq: 5 }, { ...tab, service_id: "tab.b", last_seq: 2, settled_seq: 2 }, { ...tab, service_id: "tab.c", last_seq: 3, settled_seq: 3, financed_seq: 3 }];
+  const query: Query = async <T,>(_: string, msg: unknown) => {
+    const m = msg as { deliveries?: { service_id: string } };
+    return ok((m.deliveries === undefined ? { tabs } : { deliveries: bills[m.deliveries.service_id] }) as T);
+  };
+  const found = await findPastBill(query, "book", "7");
+  assert.ok(found.ok && found.value !== undefined);
+  const bill = found.value;
+  // Not the refunded, unpaid, prepaid or financed ones.
+  assert.deepEqual([bill.serviceId, bill.delivery.seq], ["tab.b", 1]);
+  assert.equal(pastNow(bill), 760);
+
+  const asked: unknown[] = [];
+  const chain = { smart: async (contract: string, message: Record<string, unknown>) => (asked.push([contract, message]), ok("tab" in message ? { tab: tabs[1] } : "live")) };
+  const then = readerAsOf(chain, "book", bill);
+  const key = { did: "7", service_id: "tab.b", denom: "umec" };
+  const due = await then.smart("book", { due: { ...key, through_seq: 1 } });
+  assert.ok(due.ok);
+  assert.equal((due.value as Book.DueResponse).due, "300000");
+  const listed = await then.smart("book", { deliveries: { ...key, start_after: 0, limit: 30 } });
+  assert.ok(listed.ok);
+  assert.deepEqual((listed.value as Book.DeliveriesResponse).deliveries.map((d) => [d.seq, d.settled]), [[1, false]]);
+  const was = await then.smart("book", { tab: key });
+  assert.ok(was.ok);
+  assert.deepEqual([(was.value as Book.TabResponse).tab.settled_seq, (was.value as Book.TabResponse).tab.last_seq], [0, 1]);
+  // Anything but this tab is read live: another contract, another tab, the settings.
+  for (const [contract, message] of [["registry", { due: key }], ["book", { due: { ...key, service_id: "tab.a" } }], ["book", { config: {} }]] as const) assert.deepEqual(await then.smart(contract, message), ok("live"));
+  assert.equal(asked.length, 4);
+
+  const settle = sampleRequest("settle", "book", bill);
+  assert.ok(settle.type === "execute");
+  assert.deepEqual([settle.msg, settle.funds], [{ settle: { ...key, through_seq: 1 } }, [{ denom: "umec", amount: "300000" }]]);
+  const dispute = sampleRequest("dispute", "book", bill);
+  assert.ok(dispute.type === "execute");
+  assert.match(JSON.stringify(dispute.msg), /"open_dispute":\{"did":"7","service_id":"tab.b","denom":"umec","seq":1,"reason_hash":"[0-9a-f]{64}"/);
+});
+
+test("a network's totals are added up from public lists, page by page, and carry no person", async () => {
+  const lists: Record<string, unknown> = {
+    "/services?limit=100": { services: [{ serviceId: "b", tier: "curated", paused: false, owner: ADDR }, { serviceId: "a", tier: "curated", paused: false }, { serviceId: "c", tier: "curated", paused: true }, { serviceId: "d", tier: "permissionless", paused: false }] },
+    "/deliveries?limit=100": { deliveries: [{ did: "77777" }, { did: "77777" }], nextCursor: "n" },
+    "/deliveries?limit=100&cursor=n": { deliveries: [{ did: "77777" }], nextCursor: null },
+    "/settlements?limit=100": { settlements: [{ denom: "uusdt", due: "200000", payer: ADDR }, { denom: "umec", due: "1000000" }, { denom: "umec", due: "1500000" }], nextCursor: null },
+    "/disputes?limit=100": { disputes: [{ status: "refunded" }, { status: "upheld" }, { status: "contested" }] },
+    "/rounds?limit=100": { rounds: [{ denom: "umec", paid: "200000" }, { denom: "umec", paid: "0" }], nextCursor: null },
+  };
+  const read = async (url: string) => ({ ok: url.slice("http://ix".length) in lists, json: async () => lists[url.slice("http://ix".length)] });
+  const totals = await readTotals("http://ix", read);
+  assert.deepEqual(totals, {
+    services: ["a", "b"],
+    calls: 3,
+    settled: [{ denom: "umec", amount: "2500000", count: 2 }, { denom: "uusdt", amount: "200000", count: 1 }],
+    disputes: { refunded: 1, released: 1, open: 1 },
+    rounds: { count: 2, paid: [{ denom: "umec", amount: "200000" }] },
+    partial: false,
+  });
+  assert.doesNotMatch(JSON.stringify(totals), /77777|me1/);
+  assert.equal(await readTotals("http://ix", async () => ({ ok: false, json: async () => ({}) })), undefined);
+  const page = html(<NetworkTotalsView networkName="ME Network Mainnet" totals={totals!} />).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(page, /Tab on ME Network Mainnet so far/);
+  assert.match(page, /0\.025 MEC/);
+  assert.match(page, /1 refunded, 1 ruled for the service, 1 open/);
 });

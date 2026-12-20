@@ -124,11 +124,13 @@ export function meIdAnswer(address: string): { status: number; body: unknown } {
   };
 }
 
-function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { address: string; pubkey: string }, refunded: boolean): unknown {
+function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { address: string; pubkey: string }, refunded: boolean, main: string): unknown {
   const now = NOW();
   const [name, args] = Object.entries(msg)[0] ?? ["", {}];
-  const owner = { did: DID, main: OWNER, guardian: null, frozen: false, registered_at: now - 86_400, delinquent_tabs: 0 };
+  const owner = { did: DID, main, guardian: null, frozen: false, registered_at: now - 86_400, delinquent_tabs: 0 };
   const deliveries = [
+    // Paid already: the bill the example's sample sheet shows as it stood.
+    { seq: 1, agent: agent.address, tool: "verify", units: 1, unit_price: "100000", amount: "100000", at: now - 4_000, settle_by: now - 3_700, dispute_by: now - 3_760, from_prepaid: "0", state: "open", settled: true, cum_total: "100000", cum_prepaid: "0", claim_hash: "00".repeat(32) },
     { seq: 2, agent: agent.address, tool: "verify", units: 3, unit_price: "100000", amount: "300000", at: now - 3_000, settle_by: now + 3_000, dispute_by: now - 60, from_prepaid: "0", state: "open", settled: false, cum_total: "400000", cum_prepaid: "0", claim_hash: "00".repeat(32) },
     { seq: 3, agent: agent.address, tool: "summarise", units: 1, unit_price: "300000", amount: "300000", at: now - 900, settle_by: now + 9_000, dispute_by: now + 600, from_prepaid: "0", state: "disputed", settled: false, cum_total: "700000", cum_prepaid: "0", claim_hash: "00".repeat(32) },
     { seq: 4, agent: agent.address, tool: "verify", units: 3, unit_price: "100000", amount: "300000", at: now - 120, settle_by: now + 9_000, dispute_by: now + 3_600, from_prepaid: "0", state: "open", settled: false, cum_total: "1000000", cum_prepaid: "0", claim_hash: "00".repeat(32) },
@@ -839,7 +841,7 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
       const target = smart[1];
       const answer =
         target === BOOK
-          ? bookAnswer(query, agent, options.refunded === true)
+          ? bookAnswer(query, agent, options.refunded === true, options.noWallet === true ? (EXAMPLE ?? OWNER) : OWNER)
           : target === REGISTRY
             ? registryAnswer(query)
             : target === BOND

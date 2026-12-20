@@ -33,6 +33,7 @@ import {
 import { networkFor } from "@tabai/shared";
 
 import type { Coin, FeeGrantTerms, SettlementGrantTerms } from "../signer/types";
+import type { PastBill } from "./past";
 
 /** Something a screen asks the person to sign. */
 export type SignRequest =
@@ -51,6 +52,8 @@ export type SignRequest =
        * the explainer's `RoundTreeReader` so the sheet checks the same lines.
        */
       readonly tree?: { readonly roundId: number; readonly document: unknown };
+      /** A preview of a bill already paid, explained as it stood then (`past.ts`). Never read once a wallet is connected. */
+      readonly asOf?: PastBill;
     }
   | { readonly type: "probe"; readonly contract: string; readonly title: string; readonly network?: "testnet" | "mainnet" }
   | { readonly type: "fee_grant"; readonly grantee: string; readonly granteeLabel: string; readonly terms: FeeGrantTerms; readonly title: string }

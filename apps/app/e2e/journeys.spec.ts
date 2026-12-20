@@ -352,12 +352,20 @@ test("no wallet: Home, Charges, Agents and Identity show the live example, and a
   await expect(page.getByRole("heading", { name: "Spent against its caps" })).toBeVisible();
   await expect(banner).toBeVisible();
 
-  // Every example page has one button that opens a real message's sheet, with its amount and recipient.
+  // Every example page has one button that opens a bill the account paid, or a dispute of it, as it stood then.
   await page.goto("/charges", READY);
-  await page.getByTestId("try-sheet").click();
-  await expect(sheet.getByTestId("sheet-preview")).toBeVisible();
-  await expect(sheet).toContainText("0.01 MEC");
+  await page.getByRole("button", { name: "Try a dispute" }).click();
+  await expect(sheet.getByTestId("sheet-preview")).toContainText("already paid, shown as it stood before");
+  await expect(sheet.getByTestId("sheet-sentence")).toContainText("dispute");
+  await expect(sheet).toContainText("0.001 MEC");
+  await expect(sheet.getByText("The contract will refuse this")).toHaveCount(0);
   await expect(sheet.getByTestId("sheet-sign")).toBeDisabled();
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+  await page.goto("/agents", READY);
+  await page.getByRole("button", { name: "Try paying a bill" }).click();
+  await expect(sheet.getByTestId("sheet-sentence")).toContainText("You pay 0.001 MEC to settle delivery 1 of the tab");
+  await expect(sheet.getByRole("region", { name: "Who receives money" })).toContainText("Collection address");
+  await expect(sheet.getByText("The contract will refuse this")).toHaveCount(0);
   await sheet.getByRole("button", { name: "Cancel" }).click();
 
   await page.goto("/identity", READY);

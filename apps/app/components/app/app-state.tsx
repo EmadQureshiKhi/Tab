@@ -21,6 +21,7 @@ import { browserEndpoints, networkOf, type BrowserEndpoints } from "../../src/co
 import { exampleOwner } from "../../src/config/example-owner";
 import { chainReaderFor, delegationReaderFor, isNotFoundError, latestBlock, meIdReaderFor, paymentHistoryReaderFor, readConfig, smartQuery, type LatestBlock } from "../../src/chain/reads";
 import { buildSheet, type SheetHost, type SheetModel, type SignRequest } from "../../src/sheet/model";
+import { pastNow, readerAsOf } from "../../src/sheet/past";
 import { requestSummary } from "../../src/sheet/summary";
 import { detectSigners, type DetectedSigner } from "../../src/signer/detect";
 import { HOST_ATTRIBUTE } from "../../src/signer/mepass-host";
@@ -502,7 +503,9 @@ export function AppProvider({
         // The tree the screen checked is the one the sheet checks: no second fetch that could answer differently.
         const given = request.type === "execute" ? request.tree : undefined;
         const trees = given === undefined ? base.trees : { tree: async (roundId: number) => ok(roundId === given.roundId ? given.document : null) };
-        const host = { ...base, trees };
+        // A preview may show a bill the example account has paid already, as it stood then.
+        const past = preview && request.type === "execute" ? request.asOf : undefined;
+        const host = past === undefined ? { ...base, trees } : { ...base, trees, now: pastNow(past), chain: readerAsOf(base.chain, contracts["tab-book"] ?? "", past) };
         void buildSheet(request, sender, elsewhere === undefined ? chainId : networkOf(onNetwork).chainId, host).then(
           (explainedModel) => {
             // ME Pass signs on Mainnet only (its wallet's network), so a call for Testnet contracts could only fail there and spend the fee.
@@ -537,7 +540,7 @@ export function AppProvider({
           (error: unknown) => setSheet((open) => (open?.request === request ? { ...open, phase: "ready", buildError: error instanceof Error ? error.message : String(error) } : open)),
         );
       }),
-    [wallet.address, wallet.signer, chainId, explainHost, aiConfigured, sheetNetwork, network, origin],
+    [wallet.address, wallet.signer, chainId, contracts, explainHost, aiConfigured, sheetNetwork, network, origin],
   );
 
   const confirm = useCallback(async () => {
@@ -654,6 +657,7 @@ export function AppProvider({
           walletName={wallet.signer?.kind}
           walletConnected={wallet.status === "connected"}
           preview={sheet.preview}
+          pastBill={sheet.preview && sheet.request.type === "execute" && sheet.request.asOf !== undefined}
           explorerUrl={sheetNetwork(sheet.request) === network ? explorerUrl : networkOf(sheetNetwork(sheet.request)).explorerUrl}
           networkName={sheetNetwork(sheet.request) === network ? networkName : networkOf(sheetNetwork(sheet.request)).name}
           historySource={historySourceRef.current === undefined ? undefined : sourceWords(historySourceRef.current)}

@@ -248,7 +248,7 @@ export async function loadCharges(query: Query, book: string, did: string): Prom
 
 export function ChargesScreen() {
   const query = useQuery();
-  return <OwnerGate title="Charges" example>{(gate) => <ChargesLoaded did={gate.did} book={gate.book} query={query} example={gate.example !== undefined} />}</OwnerGate>;
+  return <OwnerGate title="Charges" example="dispute">{(gate) => <ChargesLoaded did={gate.did} book={gate.book} query={query} example={gate.example !== undefined} />}</OwnerGate>;
 }
 
 function ChargesLoaded({ did, book, query, example }: { did: string; book: string; query: Query; example: boolean }) {

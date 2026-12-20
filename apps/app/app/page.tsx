@@ -35,7 +35,7 @@ const PILLARS = [
 /** The product in a minute, with nothing to install or connect. */
 const TOUR = [
   { href: "/home", heading: "1. Open a live account", body: "A real credit limit, what is owed and the agents behind it, read from the chain as you watch. No wallet needed." },
-  { href: "/agents", heading: "2. See what a person signs", body: "Press Try signing. Every amount, every recipient and any warning come first, in plain words, and nothing can be sent." },
+  { href: "/charges", heading: "2. See what a person signs", body: "Press Try a dispute. The amount, who holds it and any warning come first, in plain words, and nothing can be sent." },
   { href: "/records", heading: "3. Check it on chain", body: "Every transaction Tab has made on mainnet and testnet, each one a click from the ME Network explorer." },
 ];
 
@@ -103,7 +103,7 @@ export default async function OverviewPage() {
             id="pillars"
             className="mt-1 font-host text-2xl font-semibold text-foreground sm:text-3xl"
           >
-            Every payer is a verified human
+            Every tab belongs to a verified human
           </h2>
           <p className="mt-4 max-w-3xl text-sm leading-relaxed text-muted-foreground">
             Anyone on ME Network can hold an on-chain ME ID. Tab&apos;s contracts read it

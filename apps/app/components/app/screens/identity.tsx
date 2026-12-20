@@ -269,7 +269,7 @@ export function IdentityScreen() {
   if (gate?.kind === "ready" && account !== undefined) {
     return (
       <div className="flex flex-col gap-6">
-        <ExampleBanner />
+        <ExampleBanner did={gate.did} />
         <IdentityView
           example
           networkName={app.networkName}
