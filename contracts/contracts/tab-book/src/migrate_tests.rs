@@ -1,0 +1,119 @@
+//! The migration from 0.5.0, from each network's stored config as it is on
+//! chain: with nothing to set, and setting the treasury to the curation
+//! multisig, as the migration to 0.6.0 does on both networks.
+
+use cosmwasm_std::testing::{mock_env, MockApi, MockQuerier, MockStorage};
+use cosmwasm_std::{
+    from_json, Binary, ContractResult, Empty, OwnedDeps, Storage, SystemResult, WasmQuery,
+};
+use std::marker::PhantomData;
+use tab_types::book::MigrateMsg;
+use tab_types::events::{key, kind};
+
+use crate::contract::{migrate, CONTRACT_NAME, CONTRACT_VERSION};
+use crate::state::{Config, CONFIG};
+
+struct Network {
+    /// The book's stored config at 0.5.0: its `config` answer without the
+    /// live `curation` and `pending_vault`.
+    stored: &'static str,
+    registry: &'static str,
+    /// The registry's `config` answer.
+    registry_config: &'static str,
+    curation: &'static str,
+}
+
+const TESTNET: Network = Network {
+    stored: r#"{"registry":"me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0","bond":"me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j","treasury":"me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m","vault":"me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd","protocol_fee_bps":50,"claim_max_age_secs":300,"response_window_secs":120,"escalation_window_secs":120,"ruling_window_secs":300,"dispute_cap_bps":2000,"max_open_disputes":16,"credit":[{"denom":"umec","tier_two":{"baseline":"20000000","ceiling":"200000000"},"min_counterparty_contribution":null,"min_bond":"0"}],"growth_factor_bps":5000,"ramp_secs":1800,"min_settlement_window_secs":300,"min_dispute_window_secs":240}"#,
+    registry: "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+    registry_config: r#"{"curation":"me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6","timelock_secs":120,"max_settlement_window_secs":300,"tab_contracts":["me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw","me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j","me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq","me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd"],"migrate_delay_secs":1800,"upgrades_renounced":false}"#,
+    curation: "me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6",
+};
+
+const MAINNET: Network = Network {
+    stored: r#"{"registry":"me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4","bond":"me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap","treasury":"me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa","vault":null,"protocol_fee_bps":50,"claim_max_age_secs":300,"response_window_secs":129600,"escalation_window_secs":259200,"ruling_window_secs":345600,"dispute_cap_bps":3000,"max_open_disputes":16,"credit":[{"denom":"umec","tier_two":{"baseline":"5000000","ceiling":"100000000"},"min_counterparty_contribution":null,"min_bond":"25000000"},{"denom":"uusdt","tier_two":{"baseline":"500000","ceiling":"10000000"},"min_counterparty_contribution":null,"min_bond":"2500000"}],"growth_factor_bps":5000,"ramp_secs":2592000,"min_settlement_window_secs":21600,"min_dispute_window_secs":21600}"#,
+    registry: "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
+    registry_config: r#"{"curation":"me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x","timelock_secs":172800,"max_settlement_window_secs":259200,"tab_contracts":["me1j2s09ukrw3fvxdqv566dr33gyusqqlrthjmlmmwk657szdkrsgpqvfky72","me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap","me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h"],"migrate_delay_secs":3024000,"upgrades_renounced":false}"#,
+    curation: "me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x",
+};
+
+/// A book stored by 0.5.0 as on `net`, whose querier answers the registry's
+/// `config` as `net`'s registry does.
+fn stored(net: &Network) -> OwnedDeps<MockStorage, MockApi, MockQuerier, Empty> {
+    let mut deps = OwnedDeps {
+        storage: MockStorage::default(),
+        api: MockApi::default().with_prefix("me"),
+        querier: MockQuerier::default(),
+        custom_query_type: PhantomData,
+    };
+    cw2::set_contract_version(&mut deps.storage, CONTRACT_NAME, "0.5.0").unwrap();
+    deps.storage.set(CONFIG.as_slice(), net.stored.as_bytes());
+    let (registry, answer) = (net.registry, net.registry_config);
+    deps.querier.update_wasm(move |query| match query {
+        WasmQuery::Smart { contract_addr, .. } if contract_addr == registry => {
+            SystemResult::Ok(ContractResult::Ok(Binary::from(answer.as_bytes())))
+        }
+        other => panic!("unexpected query {other:?}"),
+    });
+    deps
+}
+
+#[test]
+fn each_networks_book_migrates_from_0_5_0_with_nothing_to_set() {
+    for net in [TESTNET, MAINNET] {
+        let mut deps = stored(&net);
+        let before: Config = from_json(net.stored).unwrap();
+        let res = migrate(deps.as_mut(), mock_env(), MigrateMsg::default()).unwrap();
+        assert!(res.events.is_empty());
+        assert_eq!(CONFIG.load(&deps.storage).unwrap(), before);
+        assert_eq!(
+            cw2::get_contract_version(&deps.storage).unwrap().version,
+            CONTRACT_VERSION
+        );
+    }
+}
+
+/// The migration to 0.6.0 makes curation the treasury; nothing else
+/// changes, testnet's zero `min_bond` and vault included.
+#[test]
+fn each_networks_book_migrates_from_0_5_0_making_curation_the_treasury() {
+    for net in [TESTNET, MAINNET] {
+        let mut deps = stored(&net);
+        let before: Config = from_json(net.stored).unwrap();
+        let res = migrate(
+            deps.as_mut(),
+            mock_env(),
+            MigrateMsg {
+                treasury: Some(net.curation.into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(res.events.len(), 1);
+        assert_eq!(res.events[0].ty, kind::BOOK_TERMS_SET);
+        assert_eq!(res.events[0].attributes[0].key, key::TERMS);
+        assert_eq!(res.events[0].attributes[0].value, "treasury");
+        let after = CONFIG.load(&deps.storage).unwrap();
+        assert_eq!(after.treasury.as_str(), net.curation);
+        assert_eq!(
+            Config {
+                treasury: before.treasury.clone(),
+                ..after
+            },
+            before
+        );
+        assert_eq!(
+            cw2::get_contract_version(&deps.storage).unwrap().version,
+            CONTRACT_VERSION
+        );
+    }
+    // The registry, a listed Tab contract, is refused as the treasury.
+    let mut deps = stored(&TESTNET);
+    assert!(migrate(
+        deps.as_mut(),
+        mock_env(),
+        MigrateMsg {
+            treasury: Some(TESTNET.registry.into()),
+        },
+    )
+    .is_err());
+}

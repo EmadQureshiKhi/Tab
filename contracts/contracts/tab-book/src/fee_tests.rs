@@ -1,4 +1,5 @@
-//! The fee split over many amounts and every fee rate instantiate accepts.
+//! The fee split over many amounts and every fee rate from 0 to 10000
+//! (instantiation and terms changes accept at most 500).
 //!
 //! `fee_of` divides a 256-bit product, which the Kani model checker did not
 //! finish within its time box (see SECURITY.md), so these tests check its

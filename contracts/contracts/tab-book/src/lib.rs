@@ -44,3 +44,5 @@ pub use crate::error::ContractError;
 
 #[cfg(test)]
 mod fee_tests;
+#[cfg(test)]
+mod migrate_tests;

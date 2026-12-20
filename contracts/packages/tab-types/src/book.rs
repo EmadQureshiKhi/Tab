@@ -433,8 +433,9 @@ pub enum ExecuteMsg {
     /// escalation and ruling windows, each the longer of its old and new
     /// value, must add up to less than the registry's migrate delay, so a
     /// dispute open across the change is still out before a migration
-    /// queued when it opened can land; the treasury must not be a Tab
-    /// contract. Otherwise the whole message fails and the change stays
+    /// queued when it opened can land, and a second change of those windows
+    /// waits until every dispute opened before the first may have run out;
+    /// the treasury must not be a Tab contract. Otherwise the whole message fails and the change stays
     /// queued. Takes no funds, reads no ME ID. Emits `tab_book_terms_set`.
     SetTerms { terms: InstantiateMsg },
 }

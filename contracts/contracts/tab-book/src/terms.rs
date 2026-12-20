@@ -26,6 +26,13 @@ use crate::state::{Config, CONFIG};
 /// that is recomputed at its next use.
 const CREDIT_TERMS_SET_AT: Item<u64> = Item::new("ctsa");
 
+/// Until when a dispute opened before the last change of the dispute windows
+/// may still be running (0.6.0 on; absent means no change yet): that change
+/// plus each window at the longer of its two values. No other change of the
+/// windows applies before then, so a dispute never runs windows of more than
+/// two configs, which [`check_config`] bounds together.
+const WINDOWS_SETTLED_AT: Item<u64> = Item::new("wsa");
+
 fn invalid(reason: &str) -> ContractError {
     ContractError::InvalidConfig {
         reason: reason.to_string(),
@@ -57,7 +64,40 @@ pub fn set_terms(
     let mut new = validate_config(deps.api, terms, &old.credit)?;
     new.vault = old.vault.clone();
     check_config(&old, &new, &env.contract.address, &live)?;
+    let windows = |c: &Config| {
+        (
+            c.response_window_secs,
+            c.escalation_window_secs,
+            c.ruling_window_secs,
+        )
+    };
+    if windows(&old) != windows(&new) {
+        let now = env.block.time.seconds();
+        if let Some(until) = WINDOWS_SETTLED_AT.may_load(deps.storage)? {
+            if now < until {
+                return Err(ContractError::InvalidConfig {
+                    reason: format!(
+                        "the dispute windows changed recently: disputes opened before may run until {until}, and the windows change again only after that"
+                    ),
+                });
+            }
+        }
+        WINDOWS_SETTLED_AT.save(
+            deps.storage,
+            &now.saturating_add(longest_windows(&old, &new)),
+        )?;
+    }
     Ok(Response::new().add_event(save(deps.storage, &env, &old, &new)?))
+}
+
+/// The response, escalation and ruling windows together, each at the longer
+/// of its old and new value: the longest a dispute open across the change
+/// can run from it.
+fn longest_windows(old: &Config, new: &Config) -> u64 {
+    old.response_window_secs
+        .max(new.response_window_secs)
+        .saturating_add(old.escalation_window_secs.max(new.escalation_window_secs))
+        .saturating_add(old.ruling_window_secs.max(new.ruling_window_secs))
 }
 
 /// The migration's treasury: a valid address the bank pays, not a Tab
@@ -149,8 +189,10 @@ fn save(storage: &mut dyn Storage, env: &Env, old: &Config, new: &Config) -> Std
 /// longer of its old and new value, add up to less than the registry's
 /// migrate delay, so the escrow of a dispute open across the change (each
 /// stage reads its window when it starts) is out before a migration queued
-/// when it opened can land; and the treasury is not a Tab contract, which
-/// would keep every fee it is paid.
+/// when it opened can land (`set_terms` refuses a second change of the
+/// windows while a dispute from before the first may still run, so no
+/// dispute mixes windows of three configs); and the treasury is not a Tab
+/// contract, which would keep every fee it is paid.
 pub(crate) fn check_config(
     old: &Config,
     new: &Config,
@@ -158,11 +200,7 @@ pub(crate) fn check_config(
     live: &RegistryConfig,
 ) -> Result<(), ContractError> {
     if let Some(delay) = live.migrate_delay_secs {
-        let windows = old
-            .response_window_secs
-            .max(new.response_window_secs)
-            .saturating_add(old.escalation_window_secs.max(new.escalation_window_secs))
-            .saturating_add(old.ruling_window_secs.max(new.ruling_window_secs));
+        let windows = longest_windows(old, new);
         if windows >= delay {
             return Err(ContractError::InvalidConfig {
                 reason: format!(

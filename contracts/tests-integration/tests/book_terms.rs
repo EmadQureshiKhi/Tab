@@ -761,3 +761,126 @@ fn the_registrys_rule_for_each_term_is_the_books() {
         );
     }
 }
+
+/// A second change of the dispute windows waits until every dispute opened
+/// before the first has run out, so no dispute runs windows of three configs:
+/// here a dispute opened just before the first change could otherwise run
+/// the old 1,000 s response, then 100 s, then the second change's 1,500 s
+/// ruling, 2,600 s in all, past the 1,800 s migrate delay, although each
+/// change alone fits.
+#[test]
+fn a_second_windows_change_waits_until_disputes_from_before_the_first_are_out() {
+    let mut world = World::deploy();
+    let book = world.book.clone();
+    let windows = |r: u64, e: u64, u: u64| BookTerms {
+        response_window_secs: Some(r),
+        escalation_window_secs: Some(e),
+        ruling_window_secs: Some(u),
+        ..BookTerms::default()
+    };
+    // From 120/120/300 to 1,000/100/100: one dispute may run 1,000 + 120 + 300.
+    change_terms(&mut world, windows(1_000, 100, 100));
+    world.advance(1_000 + 120 + 300);
+    let first = world.curate_queue(
+        ChangeTarget::Config {},
+        set_book_terms(&book, windows(100, 100, 100)),
+    );
+    let second = world.curate_queue(
+        ChangeTarget::Config {},
+        set_book_terms(&book, windows(100, 100, 1_500)),
+    );
+    world.advance(TIMELOCK);
+    let applied_at = world.now();
+    world.apply(first).unwrap();
+    // Against the first change alone the second fits (100 + 100 + 1,500).
+    let err = book_err(world.apply(second).unwrap_err());
+    assert!(
+        matches!(&err, tab_book::ContractError::InvalidConfig { reason } if reason.contains("changed recently")),
+        "{err:?}"
+    );
+    // Once every dispute from before the first change is out (1,000 + 100 +
+    // 100 after it), the second applies.
+    let until = applied_at + 1_000 + 100 + 100;
+    world.advance(until - world.now() - 1);
+    assert!(world.apply(second).is_err());
+    world.advance(1);
+    world.apply(second).unwrap();
+    let config = book_config(&world);
+    assert_eq!(
+        (
+            config.response_window_secs,
+            config.escalation_window_secs,
+            config.ruling_window_secs
+        ),
+        (100, 100, 1_500)
+    );
+    // Terms other than the windows change at once, lock or not.
+    change_terms(
+        &mut world,
+        BookTerms {
+            protocol_fee_bps: Some(60),
+            ..BookTerms::default()
+        },
+    );
+    assert_eq!(book_config(&world).protocol_fee_bps, 60);
+}
+
+/// `set_terms` keeps the book's registry, bond and curation: the registry's
+/// own address cannot swap them.
+#[test]
+fn set_terms_never_moves_the_books_registry_bond_or_curation() {
+    use cw_multi_test::Executor;
+
+    let mut world = World::deploy();
+    let config = book_config(&world);
+    let other = world.account("someone else").to_string();
+    let base = book_instantiate(
+        config.registry.as_str(),
+        config.bond.as_str(),
+        &config.curation,
+        &config.treasury,
+    );
+    let swapped = [
+        book::InstantiateMsg {
+            registry: other.clone(),
+            ..base.clone()
+        },
+        book::InstantiateMsg {
+            bond: other.clone(),
+            ..base.clone()
+        },
+        book::InstantiateMsg {
+            curation: other.clone(),
+            ..base.clone()
+        },
+    ];
+    let (registry, book) = (world.registry.clone(), world.book.clone());
+    for terms in swapped {
+        let err = world
+            .chain
+            .app
+            .execute_contract(
+                registry.clone(),
+                book.clone(),
+                &book::ExecuteMsg::SetTerms { terms },
+                &[],
+            )
+            .unwrap_err();
+        assert!(matches!(
+            book_err(err),
+            tab_book::ContractError::InvalidConfig { .. }
+        ));
+    }
+    // The same terms with the book's own addresses are accepted.
+    world
+        .chain
+        .app
+        .execute_contract(
+            registry,
+            book,
+            &book::ExecuteMsg::SetTerms { terms: base },
+            &[],
+        )
+        .unwrap();
+    assert_eq!(book_config(&world), config);
+}

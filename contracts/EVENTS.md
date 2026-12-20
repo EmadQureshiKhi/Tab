@@ -634,7 +634,7 @@ The book's terms changed: through curation's `set_book_terms` change, which the 
 
 | Attribute | Meaning |
 |---|---|
-| `terms` | The terms that were set, comma-separated in `BookTerms` field order, such as `treasury,protocol_fee_bps`. |
+| `terms` | The terms whose value changed, comma-separated in `BookTerms` field order, such as `treasury,protocol_fee_bps`, or `none` when none did. |
 
 ## `tab_round_created`
 

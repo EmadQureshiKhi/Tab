@@ -898,7 +898,7 @@ pub const SPEC: &[EventSpec] = &[
         doc: "The book's terms changed: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values.",
         attrs: &[a(
             k::TERMS,
-            "The terms that were set, comma-separated in `BookTerms` field order, such as `treasury,protocol_fee_bps`.",
+            "The terms whose value changed, comma-separated in `BookTerms` field order, such as `treasury,protocol_fee_bps`, or `none` when none did.",
         )],
     },
     // ------------------------------------------------------------- rounds
