@@ -1,0 +1,319 @@
+name: CI
+
+# Every third-party action is pinned to a full commit SHA with its release named
+# alongside, because a mutable tag on a CI action is a supply-chain hole.
+# `ci-gate` needs every job and is the single required status check.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The one place the runtime version is written; it must satisfy engines.node.
+  NODE_VERSION: "22.22.1"
+  TURBO_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm typecheck
+
+  # The dependency-direction rule, the environment-variable contract
+  # (.env.example) and each workspace's own lint task.
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm lint
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm build
+
+  # The workspace suites.
+  # The indexer's tests run against a Postgres service container on the
+  # project's own port; without one they skip.
+  unit-tests:
+    name: unit-tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tab
+          POSTGRES_PASSWORD: tab
+          POSTGRES_DB: tab_test
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+        ports:
+          - "44050:5432"
+        options: >-
+          --health-cmd "pg_isready -U tab -d tab_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TAB_TEST_DATABASE_URL: postgres://tab:tab@127.0.0.1:44050/tab_test
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm test
+
+  # The CosmWasm workspace. The toolchain comes from contracts/rust-toolchain.toml.
+  contracts:
+    name: contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Run the contract tests
+        run: |
+          set -euo pipefail
+          cd contracts
+          rustup toolchain install || rustup show
+          cargo test --locked
+
+  # Rebuilds every contract in the pinned Linux x86_64 image and fails on any
+  # byte difference from deploy/checksums.txt, the sums of what goes on chain.
+  # The build does not depend on the host, so a developer's build on any
+  # machine must match it.
+  contracts-reproducible:
+    name: contracts-reproducible
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Test the build helpers
+        run: bash contracts/scripts/build.test.sh
+      - name: Build in linux/amd64 and compare with deploy/checksums.txt
+        run: DOCKER_CPUS="$(nproc)" bash contracts/scripts/build-in-docker.sh --check --platform linux/amd64
+
+  # RustSec advisories over both contract lockfiles (the workspace and the
+  # curation build). Exceptions, each with its reason, are in
+  # contracts/.cargo/audit.toml and contracts/deny.toml; SECURITY.md lists them.
+  contracts-audit:
+    name: contracts-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-audit@0.22.2
+      - name: Audit the contract lockfiles
+        working-directory: contracts
+        run: |
+          set -euo pipefail
+          rustup toolchain install || rustup show
+          cargo audit -D warnings
+          cargo audit -D warnings --file curation/Cargo.lock
+
+  # Advisories, licences, duplicate and wildcard bans, and sources (crates.io
+  # only) under contracts/deny.toml, for the workspace and the curation build.
+  contracts-deny:
+    name: contracts-deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny@0.20.2
+      - name: Check the contract dependency policy
+        working-directory: contracts
+        run: |
+          set -euo pipefail
+          rustup toolchain install || rustup show
+          cargo deny --locked check
+          cargo deny --locked --manifest-path curation/Cargo.toml check
+
+  # Line coverage of the contract workspace on the pinned Rust 1.81.0, uploaded
+  # as an lcov artifact plus the per-file summary.
+  contracts-coverage:
+    name: contracts-coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-llvm-cov@0.9.1
+      - name: Measure coverage
+        working-directory: contracts
+        run: |
+          set -euo pipefail
+          rustup toolchain install || rustup show
+          rustup component add llvm-tools-preview
+          cargo llvm-cov --workspace --locked --no-report
+          mkdir -p coverage
+          cargo llvm-cov report --lcov --output-path coverage/lcov.info
+          cargo llvm-cov report --summary-only | tee coverage/summary.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: contracts-coverage
+          path: contracts/coverage/
+          if-no-files-found: error
+
+  # Kani model checking of tab-limit's pure arithmetic (contracts/packages/
+  # tab-limit/src/proofs.rs; SECURITY.md lists what is proved). Kani brings
+  # its own toolchain; the harnesses compile only under cfg(kani), so no
+  # contract build sees them.
+  contracts-kani:
+    name: contracts-kani
+    runs-on: ubuntu-latest
+    env:
+      KANI_VERSION: "0.68.0"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install Kani
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          cargo install --locked kani-verifier --version "$KANI_VERSION"
+          cargo kani setup
+      - name: Prove the credit-limit harnesses
+        working-directory: contracts
+        run: |
+          set -euo pipefail
+          rustup toolchain install || rustup show
+          cargo kani -p tab-limit
+
+  # The app's browser suite against a production build.
+  e2e:
+    name: e2e
+    needs: [typecheck, lint]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install the browser
+        run: pnpm --filter @tabai/app exec playwright install --with-deps chromium
+      - name: Build the app and what it depends on
+        run: pnpm exec turbo run build --filter '@tabai/app...'
+      - name: Run the browser suite
+        run: pnpm --filter @tabai/app exec playwright test
+
+  # A pinned scanner over the full history and the working tree, plus the
+  # assertion that no tracked path matches the ignore rules.
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    env:
+      SCANNER_VERSION: "8.30.0"
+      SCANNER_SHA256: "79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Install the pinned scanner
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${SCANNER_VERSION}_linux_x64.tar.gz"
+          url="https://github.com/gitleaks/gitleaks/releases/download/v${SCANNER_VERSION}/${archive}"
+          workdir="$(mktemp -d)"
+          curl --fail --location --silent --show-error --output "${workdir}/${archive}" "$url"
+          echo "${SCANNER_SHA256}  ${workdir}/${archive}" | sha256sum --check --strict
+          tar --extract --gzip --file "${workdir}/${archive}" --directory "$workdir" gitleaks
+          install -m 0755 "${workdir}/gitleaks" /usr/local/bin/gitleaks
+          gitleaks version
+      - name: Scan the full history
+        run: gitleaks git . --config .gitleaks.toml --no-banner --redact --exit-code 1 --log-opts="--all"
+      - name: Scan the working tree
+        run: gitleaks dir . --config .gitleaks.toml --no-banner --redact --exit-code 1
+      - name: Assert no tracked path matches the ignore rules
+        run: node .github/scripts/tracked-ignore-check.mjs
+
+  dep-audit:
+    name: dep-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          install: "false"
+      - name: Audit the advisory feed
+        run: pnpm audit --audit-level=high
+
+  deploy-tests:
+    name: deploy-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          install: "false"
+      - name: Install the deploy tooling
+        run: pnpm install --frozen-lockfile --ignore-workspace
+        working-directory: deploy
+      - name: Deploy tooling tests
+        run: node --test test/*.test.mjs
+        working-directory: deploy
+
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs: [typecheck, lint, build, unit-tests, contracts, contracts-reproducible, contracts-audit, contracts-deny, contracts-coverage, contracts-kani, e2e, secret-scan, dep-audit, deploy-tests]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Assert every required check succeeded
+        env:
+          RESULTS: |
+            typecheck=${{ needs.typecheck.result }}
+            lint=${{ needs.lint.result }}
+            build=${{ needs.build.result }}
+            unit-tests=${{ needs.unit-tests.result }}
+            contracts=${{ needs.contracts.result }}
+            contracts-reproducible=${{ needs.contracts-reproducible.result }}
+            contracts-audit=${{ needs.contracts-audit.result }}
+            contracts-deny=${{ needs.contracts-deny.result }}
+            contracts-coverage=${{ needs.contracts-coverage.result }}
+            contracts-kani=${{ needs.contracts-kani.result }}
+            e2e=${{ needs.e2e.result }}
+            secret-scan=${{ needs.secret-scan.result }}
+            deploy-tests=${{ needs.deploy-tests.result }}
+            dep-audit=${{ needs.dep-audit.result }}
+        run: |
+          set -euo pipefail
+          failed=0
+          while IFS='=' read -r job result; do
+            [ -n "$job" ] || continue
+            if [ "$result" = "success" ]; then
+              echo "  ok   $job"
+            else
+              echo "  FAIL $job ($result)"
+              failed=$((failed + 1))
+            fi
+          done <<< "$RESULTS"
+          if [ "$failed" -gt 0 ]; then
+            echo "ci-gate: ${failed} required check(s) did not succeed."
+            exit 1
+          fi
+          echo "ci-gate: every required check succeeded."
