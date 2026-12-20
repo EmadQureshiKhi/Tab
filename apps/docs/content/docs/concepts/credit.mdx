@@ -37,6 +37,14 @@ A new tier 2 person starts at the baseline, capped by the Bonds of the services 
 A service with no Bond gives zero credit, so every call to it on credit is refused and it can still sell prepaid calls.
 That is why every service that bills on credit posts a Bond (see [Bond](/services/bond)).
 
+## If someone never pays
+
+- The charge stays on the tab as a debt of that person, and their credit drops to zero with every service until it is settled.
+  Anyone may settle it at any time, and a new key does not help: the debt follows the ME ID.
+- Until then the service carries it.
+  The most one person can leave unpaid is their limit across all services, which starts at 0.05 MEC or 0.5 USDT on mainnet, and a service that wants no credit risk can sell prepaid calls.
+- The next contract version adds a cover pool, filled from part of the protocol fee, that repays the service automatically; until it ships the team covers the first outside services by hand ([Roadmap](/roadmap)).
+
 ## What credit is not
 
 - Settlement never fails because of the limit; if a recomputation cannot run, the old cached value stays.

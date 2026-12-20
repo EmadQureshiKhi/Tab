@@ -53,7 +53,7 @@ All 60 mainnet transactions and 367 testnet transactions are in [RUN_RECORDS.md]
 
 ### Try it in two minutes
 
-1. Open https://tab-on-me-app.vercel.app/home with no wallet: Home, Charges, Agents and Identity show a live account read from the chain, on testnet or mainnet, and every button opens the sheet its owner would read before signing.
+1. Open https://tab-on-me-app.vercel.app/home with no wallet: Home, Charges, Agents and Identity show Tab's own testnet account, read live from the chain, and every button opens the sheet its owner would read before signing.
    Inside ME Pass Tab runs as a mini program (ask the team for experience access).
 2. Want to sign, with no ME ID of your own?
    Two testnet judge wallets with verified test ME IDs and test MEC ship in the submission folder ([how to use them](docs/judges-guide.md#judge-wallets-sign-without-your-own-me-id)).
@@ -335,6 +335,7 @@ The full record, with every finding and its fix, is [SECURITY.md](SECURITY.md).
 - **Proofs and tests.** 10 Kani proofs on the credit formula, mutation testing, and about 98% line coverage of the core contract crates, with randomised invariant runs on tab-book.
 - **Reproducible bytes.** `scripts/build.sh` gives the same wasm on macOS and Linux, `scripts/verify-onchain-code.mjs` checks every stored code against its recorded hash, and `scripts/rebuild-code.sh <code id>` rebuilds any earlier code from its source.
 - **Slow, visible upgrades.** Upgrades pass curation (2 of 3) and the registry's timelock, then wait a fixed migrate delay longer than every exit; `renounce_upgrades` ends upgrades for good.
+- **Private by default.** Tab reads only whether an ME ID is active, its KYC level and its region, never a name or a document, and the app carries no analytics or trackers ([Privacy](https://tab-on-me-docs.vercel.app/privacy)).
 - **Supply chain.** cargo-audit and cargo-deny, `forbid(unsafe_code)` in every Tab crate, and CI rebuilds and checks the contracts on every push.
 
 ## Architecture
@@ -505,7 +506,7 @@ The long form, with every screen and transaction to expect, is [docs/judges-guid
 No ME ID of your own?
 The submission folder holds two ready testnet judge wallets with verified test ME IDs and test MEC ([how to use them](docs/judges-guide.md#judge-wallets-sign-without-your-own-me-id)).
 
-1. **Open the app** at https://tab-on-me-app.vercel.app/home with no wallet to look around a live account; then connect a testnet wallet and open *Your ME ID*: your ME ID is read live from chain.
+1. **Open the app** at https://tab-on-me-app.vercel.app/home with no wallet to look around a live testnet account; then connect a testnet wallet and open *Your ME ID*: your ME ID is read live from chain.
 2. **Register and add an agent**: read the sheet before signing, then watch the transaction move from pending to included to final.
 3. **Charges and settlement**: `/home` and `/charges` show the credit limit, headroom per coin, open tabs and every delivery in plain words; *Settle everything due* pays them in one `settle_batch`.
 4. **Run the agent**: `node scripts/demo-agent.mjs` drives the MCP agent through discovery, calls on credit, a 402 with a prepay offer, and settlement.
@@ -560,6 +561,9 @@ Changing a contract on mainnet takes 35 days by design, longer than every exit, 
 | The three stewards of the 2 of 3 curation multisig are the team's keys | Stewards from outside the team join, by a curation handover through the registry's timelock, which needs no upgrade |
 | The protocol fee is paid to a team member's address, fixed when the contract was created | The fee goes to the curation multisig, and its address changes through the timelock instead of an upgrade |
 | A refunded charge still counts toward the agent's cap; the app shows the owner how much and raises the cap by exactly that in one signature | A refund gives the cap back in the same transaction |
+| When a person never pays, the service carries that tab: at most one person's limit, which starts at 0.05 MEC or 0.5 USDT, and that person's credit stops everywhere until they pay | Part of the protocol fee fills a cover pool, and the contract repays the service from it automatically; the person still owes the tab, and stays blocked until it is paid |
+
+Until the cover pool ships, the team does its job by hand for the first outside services: a tab still unpaid after its settlement window is made good from the protocol fees collected, and from the team's own funds where those fall short, up to one person's starting limit (0.05 MEC or 0.5 USDT) per tab.
 
 ## Team
 
