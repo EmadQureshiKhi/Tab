@@ -110,8 +110,10 @@ export function useQuery(): Query {
   return useCallback(<T,>(contract: string, msg: unknown) => smartQuery<T>(config, contract, msg), [config]);
 }
 
-/** Renders `children` with the owner's DID once every prerequisite holds; until then the screen's title and the one step that is missing. */
 /**
+ * Renders `children` with the owner's DID once every prerequisite holds; until
+ * then the screen's title and the one step that is missing.
+ *
  * `example`: with no wallet, show the example account, its banner offering that
  * kind of sample sheet. `elsewhere`: what stands under the pointer to it on a
  * network that has none.

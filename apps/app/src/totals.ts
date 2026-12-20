@@ -3,12 +3,12 @@
  *
  * Read on this app's server from the indexer's public lists and added up
  * there, so no person's address or ME ID reaches a page that is not about
- * them. Each list is followed page by page up to a bound; past it the figures
- * say "at least".
+ * them. Each list is followed page by page up to a bound (10 pages of 100);
+ * past it `partial` is set and the calls figure says "at least".
  */
 
 export interface NetworkTotals {
-  /** Services listed and not paused. */
+  /** Curated services that are not paused. */
   readonly services: readonly string[];
   readonly calls: number;
   readonly settled: readonly { readonly denom: string; readonly amount: string; readonly count: number }[];
