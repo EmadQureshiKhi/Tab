@@ -285,7 +285,7 @@
   "updated_at": "2026-12-14T10:49:57.564Z",
   "code_id": "136",
   "artifact_stored": "1cd9535f8f8e9bbf3b92d6f8343623ac486409ef44a4297d6b8553a15dd54fa9",
-  "built_from": "e3cd23f8b4bdfa426306c3affa8cc847a3ff4f48",
+  "built_from": "571203e2ece486d70dc38575da371b08c9e0e604",
   "deployer_balance_after_umec": "195445802",
   "superseded": [
     {
@@ -464,7 +464,7 @@
       "contract": "me1awf7h3ej4tfuwacta3yl8gduvut7j7kyz05e858mp32kvy7vyyjqfr0746",
       "contract_link": "https://www.explorer-testnet.me/en-US/accountDetails/me1awf7h3ej4tfuwacta3yl8gduvut7j7kyz05e858mp32kvy7vyyjqfr0746",
       "artifact_sha256": "b81af09f68308f70f1ffcd4f38a3a46062f3d6b60c1d72fd4ca26accb723622e",
-      "built_from": "16e7a020466c806c0ce30afaa0d92d6e1d5a219d",
+      "built_from": "1759ff41a075e7bc8f181f30d48eb339e3f38e32",
       "reproducible": false,
       "reproducible_note": "built before the reproducible build, so its bytes depend on the machine that built them and a rebuild elsewhere differs",
       "reason": "Rebuilt with the reproducible recipe (same bytes on macOS and Linux); code 135 was built before it, so its hash cannot be reproduced in CI",

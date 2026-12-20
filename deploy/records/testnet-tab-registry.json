@@ -6,7 +6,7 @@
   "contract_link": "https://www.explorer-testnet.me/en-US/accountDetails/me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
   "code_id": 162,
   "code_sha256": "53db594d63f81e98f4af805281b74b60f2c36bf40d8a5de481d8c501ac1d2ed2",
-  "code_built_from": "6381d519c5ae5ae16acb7640c5592b9ed3d2f2ef",
+  "code_built_from": "a09de148f19faa3478b6eb1f4c55b6d5bf47f0e2",
   "artifact": "tab_registry.wasm",
   "instantiated_code_id": 139,
   "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",

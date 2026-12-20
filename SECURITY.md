@@ -58,21 +58,21 @@ The rule:
 - `built_from` is the earliest commit whose `deploy/checksums.txt` lists the code's hash for its artifact; `node scripts/verify-onchain-code.mjs --built-from <artifact> <sha256>` prints it.
 - `deploy.mjs`, `upgrade.mjs` and `probe.mjs` record it when they store a code and refuse an artifact whose checksum is not committed yet, and a superseded code keeps its `built_from`.
 - Probe code 134 on testnet was stored before the reproducible build and never listed in `deploy/checksums.txt`; its record says so (`built_from: null`, `reproducible: false`) and it is compared with the hash its record kept.
-  Probe code 135 is listed at `16e7a02`, which predates the reproducible build, so its record also says `reproducible: false`.
+  Probe code 135 is listed at `1759ff4`, which predates the reproducible build, so its record also says `reproducible: false`.
 
 To rebuild a given commit and compare one code:
 
 ```sh
-mkdir ../tab-at-e3cd23f
-git archive -o ../tab-at-e3cd23f.tar e3cd23f8b4bdfa426306c3affa8cc847a3ff4f48   # the probe's built_from
-tar -xf ../tab-at-e3cd23f.tar -C ../tab-at-e3cd23f
-cd ../tab-at-e3cd23f
+mkdir ../tab-at-571203e
+git archive -o ../tab-at-571203e.tar 571203e2ece4fa426306c3affa8cc847a3ff4f48   # the probe's built_from
+tar -xf ../tab-at-571203e.tar -C ../tab-at-571203e
+cd ../tab-at-571203e
 bash contracts/scripts/build.sh tab-probe                                       # that commit's own build script
 shasum -a 256 contracts/artifacts/tab_probe.wasm                                # 1cd9535f...4fa9
 ```
 
 Compare the one artifact you rebuilt, not the whole file: an older commit's `deploy/checksums.txt` can hold lines that a later build of other contracts replaced.
-On 2026-12-14 exactly this rebuild of `e3cd23f` on macOS arm64 (with an installed `cosmwasm-check` 1.5.8 on `PATH`) gave `1cd9535f8f8e9bbf3b92d6f8343623ac486409ef44a4297d6b8553a15dd54fa9`, the hash of testnet code 136 and mainnet code 8.
+On 2026-12-14 exactly this rebuild of `571203e` on macOS arm64 (with an installed `cosmwasm-check` 1.5.8 on `PATH`) gave `1cd9535f8f8e9bbf3b92d6f8343623ac486409ef44a4297d6b8553a15dd54fa9`, the hash of testnet code 136 and mainnet code 8.
 The other build commits are checked against their committed `deploy/checksums.txt`, and the probe was rebuilt from its older commit as shown.
 A commit's build needs the tools its `build.sh` names (Rust 1.81.0, `cosmwasm-check` 1.5.8, binaryen from npm), which it installs or explains on first run; commits from `f46f572` on also have `build-in-docker.sh` for the same build in a pinned Linux image.
 
@@ -82,19 +82,19 @@ A commit's build needs the tools its `build.sh` names (Rust 1.81.0, `cosmwasm-ch
 
 | Code | Contract | SHA-256 (first 16) | Built from | Also today's `deploy/checksums.txt` |
 | ---: | --- | --- | --- | --- |
-| 137 (testnet), 9 (mainnet) | curation (cw3-fixed-multisig 1.1.2) | `1d6ca40f2918cb1e` | `9ad3599` | yes |
-| 170 (testnet), 10 (mainnet) | tab-rounds 0.3.0 | `a866a256b133867c` | `92e61ff` | yes |
-| 162 (testnet), 11 (mainnet) | tab-registry | `53db594d63f81e98` | `6381d51` | yes |
-| 168 (testnet), 12 (mainnet) | tab-bond | `378f41d72bc7ea90` | `ddce6cd` | yes |
-| 167 (testnet), 13 (mainnet) | tab-book | `964d413c362a9a71` | `ddce6cd` | yes |
-| 169 | tab-vault | `b2b106554983d1d3` | `ddce6cd` | yes |
-| 136 (testnet), 8 (mainnet) | tab-probe | `1cd9535f8f8e9bbf` | `e3cd23f` | no: shared-crate changes since give `ce63d8f5...` |
-| 139, 142, 143 | tab-registry, superseded | `1a5d5fde...`, `29c1f6d7...`, `f67d8ddc...` | `bdbf655`, `8a99964`, `10c1c70` | no |
-| 141, 144, 156, 164 | tab-book, superseded | `1a9907f7...`, `042e5e80...`, `057034f1...`, `a37a2b50...` | `a035266`, `736bfdc`, `8a83676`, `ca9a914` | no |
-| 140, 158, 165 | tab-bond, superseded | `20c8b625...`, `d2800e58...`, `4c138c09...` | `bdbf655`, `6381d51`, `4e8c2d2` | no |
-| 138, 161 | tab-rounds, superseded | `9ea3a5b2...`, `130eff72...` | `e5efe86`, `6381d51` | no |
-| 166 | tab-vault, superseded | `9b013b2b...` | `4e8c2d2` | no |
-| 135 | tab-probe, superseded | `b81af09f...` | `16e7a02` (built before the reproducible build) | no |
+| 137 (testnet), 9 (mainnet) | curation (cw3-fixed-multisig 1.1.2) | `1d6ca40f2918cb1e` | `75e2505` | yes |
+| 170 (testnet), 10 (mainnet) | tab-rounds 0.3.0 | `a866a256b133867c` | `e69b752` | yes |
+| 162 (testnet), 11 (mainnet) | tab-registry | `53db594d63f81e98` | `a09de14` | yes |
+| 168 (testnet), 12 (mainnet) | tab-bond | `378f41d72bc7ea90` | `00c51b7` | yes |
+| 167 (testnet), 13 (mainnet) | tab-book | `964d413c362a9a71` | `00c51b7` | yes |
+| 169 | tab-vault | `b2b106554983d1d3` | `00c51b7` | yes |
+| 136 (testnet), 8 (mainnet) | tab-probe | `1cd9535f8f8e9bbf` | `571203e` | no: shared-crate changes since give `ce63d8f5...` |
+| 139, 142, 143 | tab-registry, superseded | `1a5d5fde...`, `29c1f6d7...`, `f67d8ddc...` | `b640e62`, `da82bb4`, `2c0dd17` | no |
+| 141, 144, 156, 164 | tab-book, superseded | `1a9907f7...`, `042e5e80...`, `057034f1...`, `a37a2b50...` | `e49b9c1`, `14dbeee`, `2b30776`, `5571f8d` | no |
+| 140, 158, 165 | tab-bond, superseded | `20c8b625...`, `d2800e58...`, `4c138c09...` | `b640e62`, `a09de14`, `38f5b7a` | no |
+| 138, 161 | tab-rounds, superseded | `9ea3a5b2...`, `130eff72...` | `f82cefe`, `a09de14` | no |
+| 166 | tab-vault, superseded | `9b013b2b...` | `38f5b7a` | no |
+| 135 | tab-probe, superseded | `b81af09f...` | `1759ff4` (built before the reproducible build) | no |
 | 134 | tab-probe, superseded | `fbd46514...` | none: the hash its record kept | no |
 
 `pnpm verify:chain` passed every check on 2026-12-16, after the mainnet deploy, round 1's payout, the services' listing, the owner's MEC and USDT runs, a Bond exit and the 48-hour timelock, including all 425 recorded transactions (367 on testnet, 58 on mainnet) and every mainnet contract's code, admin and configuration.
