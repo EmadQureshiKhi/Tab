@@ -5,7 +5,7 @@ description: "Why a service posts a Bond, and how deposits and withdrawals work 
 
 A Bond is money a service locks in tab-bond.
 It does two jobs: it caps the credit a person can run up with services (a limit never exceeds 95% of the person's counterparties' free Bonds), and in phase two it takes the first loss on tabs the vault financed.
-A service with no Bond gives zero credit: agents can still buy from it with prepaid calls, but nothing on credit.
+A service with no Bond adds nothing to its callers' Bond cap: someone whose services hold no Bond at all can only prepay.
 
 ## Deposit
 
@@ -39,5 +39,5 @@ On mainnet Tab's service owner asked for the whole 0.25 MEC Bond of `tab.watch` 
 
 ## Who may take from it
 
-Only the vault (phase two), set once in two steps by curation with a waiting period of twice the notice, so an owner who requests a withdrawal within one notice of a proposal withdraws before the vault can take.
+Only the vault (phase two), which curation sets in two steps with a waiting period of twice the notice, so an owner who requests a withdrawal within one notice of a proposal withdraws before the vault can take.
 On testnet [Tab Vault](/concepts/vault) is set in the book and the bond (phase two); mainnet has no vault (`deploy/mainnet.mjs` deploys none), so nothing there can take from a Bond.

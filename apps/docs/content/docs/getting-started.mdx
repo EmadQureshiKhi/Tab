@@ -45,7 +45,7 @@ Fill the contract addresses (`TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BO
 
 Signing keys are always named by a prefix and one of three sources: `PREFIX_MNEMONIC_FILE` (a mode 600 file, preferred), `PREFIX_MNEMONIC` or `PREFIX_PRIVATE_KEY`.
 Set exactly one; never commit a value.
-The indexer also needs `INDEXER_START_HEIGHT`, the deployment's first block (5821114 on testnet, 16562241 on mainnet), and the gateway needs an operator key (`GATEWAY_OPERATOR_MNEMONIC_FILE`): any funded testnet key works for a local run, and the services it meters must name that key as their operator on chain before a recorded delivery is accepted.
+The indexer also needs `INDEXER_START_HEIGHT`, at or below the lowest instantiate height of those contracts (5821130 on testnet, 16562250 on mainnet), and the gateway needs an operator key (`GATEWAY_OPERATOR_MNEMONIC_FILE`): any funded testnet key works for a local run, and the services it meters must name that key as their operator on chain before a recorded delivery is accepted.
 
 ## Run every part
 

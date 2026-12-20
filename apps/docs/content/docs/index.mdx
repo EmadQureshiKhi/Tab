@@ -16,8 +16,9 @@ Services bill agents per call after they deliver, at a price fixed on chain, and
   It never holds the owner's key or money, and the owner can revoke it or freeze everything at once.
 - **Services paid on settlement.** A service registers a price list on chain, serves first and records deliveries afterwards.
   Anyone may settle a person's tab at any time, and the service is paid in the same message.
-- **Disputes with escrow.** Inside a window the owner can flag one specific charge; the amount waits in escrow until the service answers or a deadline passes, and silence favours the payer.
-- **Community rounds.** The same rails pay community rewards: an AI drafts a split, a quorum of verified approvers approves its exact hash, and the contract pays only active ME IDs of the round's region in one `multi_send`.
+- **Disputes with escrow.** Inside a window the owner can flag one specific charge and pay its amount into escrow.
+  The service accepts or contests it, a contested charge can go to curation, and a missed deadline favours the payer, except the owner's own silence after a contest.
+- **Community rounds.** The same rails pay community rewards: an AI drafts a split, a quorum of verified approvers approves its exact hash, and the contract pays only active ME IDs of the round's region, at its KYC level or above.
 
 <Cards>
   <Card title="Getting started" href="/getting-started">Install, build, test and run every part locally.</Card>
@@ -32,19 +33,22 @@ Services bill agents per call after they deliver, at a price fixed on chain, and
 
 ### On mainnet
 
-Tab is live on ME Network mainnet: tab-book (code 13), tab-registry (11), tab-bond (12), tab-rounds (10), the curation multisig (9) and the probe (8) were stored from the same reproducible build on 2026-12-15 ([the mainnet deployment](/contracts#mainnet-deployment)).
-Tab's owner and service owner signed the launch inside the ME Pass mini program with real MEC and USDT: an owner and an agent registered, three paid services registered, bonded and curated, every tab settled in one `settle_batch`, a dispute accepted and refunded, a USDT Bond and a USDT settlement, and a Merkle payout round in region `pak` paid and closed ([Status](/status#on-chain)).
+Tab is live on ME Network mainnet: tab-book (code 13), tab-registry (11), tab-bond (12), tab-rounds (10) and the curation multisig (9) were stored from the reproducible build on 2026-12-15, and the probe (8) on 2026-12-14 ([the mainnet deployment](/contracts#mainnet-deployment)).
+On mainnet, with real MEC and USDT, Tab's owner and service owner signed their own steps inside the ME Pass mini program.
+The owner registered, added an agent, settled every MEC tab in one `settle_batch`, disputed a charge, bonded and settled in USDT, and created, sealed and approved a Merkle payout round in region `pak`.
+The service owner registered three paid services and gave the round its second approval.
+Tab's deploy key bonded the services, the curation multisig curated them, the services' operator accepted the dispute, and the round was claimed and closed ([Status](/status#on-chain)).
 
 ### On testnet
 
 Every contract is live on ME Network testnet, stored from the reproducible build (see [the testnet deployment](/contracts#testnet-deployment)), and each upgrade there went through the registry's timelocked `migrate` change.
-The whole end-to-end run has passed on testnet: verified owners, agents added with consent, an MCP agent calling services on credit to a 402 and a prepay, settlement, both dispute endings, delinquency blocking every agent of a person and its clearing, a level-1 person served only from prepaid credit, and a payout round paying five verified payees in one `multi_send`.
+The whole end-to-end run has passed on testnet: verified owners, agents added with consent, an MCP agent calling services on credit to a 402 and a prepay, settlement, both dispute endings, delinquency blocking every agent of a person and its clearing, a level-1 person refused credit and served one prepaid call, and a payout round paying five verified payees in one `multi_send`.
 A person's credit limit has risen on chain from on-time settlements, from 0.1425 to 0.4125 MEC over the 30-minute testnet ramp.
-[Tab Vault](/concepts/vault), which lets lenders pay services at once for approved, unpaid work with the service's Bond taking the first loss, runs on testnet as phase two.
+[Tab Vault](/concepts/vault), which lets lenders pay services at once for signed, undisputed and unpaid work with the service's holdback, then its Bond, taking the first loss, runs on testnet as phase two.
 
 ### Code and hosting
 
 The contracts (tab-registry, tab-bond, tab-book, tab-rounds and, as phase two, tab-vault) are complete and tested, and build reproducibly beside the stock curation multisig.
 The chain layer, SDK and MCP server, gateway, indexer, keeper, AI drafter, explainer and web app are in this repository and tested.
-The repository's `RUN_RECORDS.md` lists all 427 transactions, 367 on testnet and 60 on mainnet, with explorer links.
+The repository's `RUN_RECORDS.md` lists the 427 transactions of Tab's deploys and recorded runs, 367 on testnet and 60 on mainnet, with explorer links.
 The app and these docs are hosted at https://tab-on-me-app.vercel.app and https://tab-on-me-docs.vercel.app, with a gateway, indexer, keeper and AI service for each network on Google Cloud Run; inside ME Pass the app runs as a mini program ([Wallets and ME Pass](/concepts/wallets)).

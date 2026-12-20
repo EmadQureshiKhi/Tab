@@ -1,9 +1,9 @@
 ---
 title: "Tab Vault (phase two)"
-description: "Why services can be paid at once for approved, unpaid work, why the service's Bond takes the first loss, and how the vault runs on testnet as phase two."
+description: "Why services can be paid at once for signed, undisputed and unpaid work, why the service's holdback and Bond take the first loss, and how the vault runs on testnet as phase two."
 ---
 
-Tab Vault is Tab's phase two, live on ME Network testnet: lenders pay curated services at once for approved, unpaid work, and the service's Bond takes the first loss.
+Tab Vault is Tab's phase two, live on ME Network testnet: lenders pay curated services at once for deliveries a person's agents signed for and nobody has disputed, and the service's holdback, then its Bond, take the first loss.
 Everything below is built, tested and running on testnet.
 
 ## Why it exists
@@ -13,10 +13,11 @@ That is what lets an agent call a service on credit, and it is also the cost a s
 For a small service the gap is real, because its own costs (compute, models, people) are due before its customers pay.
 
 Most of that waiting is not risk.
-Each delivery on a tab carries the agent's signed claim, checked by tab-book when it was recorded; the person stands behind it with a verified ME ID; and once the dispute window has passed without a dispute, the delivery is approved work the person owes.
+Each delivery on a tab carries the agent's signed claim, checked by tab-book when it was recorded, and the person stands behind it with a verified ME ID.
+If it is disputed later, the service's holdback and Bond answer for it, not the lenders.
 Money that is owed, by a verified person, for work nobody disputes, can be paid early by someone who is willing to wait in the service's place.
 
-That is the vault's whole job: lenders put money in, and a curated service sells its approved, unpaid deliveries to the vault for cash now.
+That is the vault's whole job: lenders put money in, and a curated service sells its signed, undisputed and unpaid deliveries to the vault for cash now.
 When the person settles, the settlement repays the vault instead of the service.
 
 ## How one advance works
@@ -77,7 +78,7 @@ The vault was instantiated from code 166 at `me1q0vu4nz5jd3p5gahhtn7mjr20awwy26u
 One run (`deploy/records/testnet-vault.json`, every transaction in `RUN_RECORDS.md`) went through each path once:
 
 - A lender deposited 0.25 MEC.
-- tab.explain and tab.watch each took an advance on one of a person's approved, unpaid deliveries: 0.00785 and 0.003925 MEC paid at once, 0.002 and 0.001 MEC held back.
+- tab.explain and tab.watch each took an advance on one of a person's signed, undisputed and unpaid deliveries: 0.00785 and 0.003925 MEC paid at once, 0.002 and 0.001 MEC held back.
 - The person disputed the tab.watch delivery and the service accepted: the vault booked the loss at once, and with no other holdback from that service its Bond paid all 0.003925 MEC; lenders lost nothing.
 - After the 300 s hold the lender asked to redeem every share: idle cash paid most of it at once, and 784,000 shares waited behind the tab.explain advance.
 - The person settled tab.explain: the vault was repaid, kept 0.000135 MEC of the discount (0.000015 MEC went to the treasury), filled the waiting shares at the realised price, and owed the service its holdback, which `pay_service` then paid.

@@ -19,7 +19,7 @@ Use only this script: a plain `cargo build` or a native `wasm-opt` gives other b
 - **The registry as admin.** Each Tab contract's wasm admin is the registry, and the registry is its own admin, so every migration goes through its `migrate` change, which waits the migrate delay (`migrate_delay_secs`, 1,800 s on testnet, 35 days on mainnet).
   The Bond notice and the dispute windows must fit under that delay, or bond and book refuse to instantiate.
 - **Hashes.** Each stored code's hash must match `deploy/checksums.txt`, and its record names the commit that lists it (`built_from`), so the rebuilt checksums are committed before a code is stored.
-  The build is reproducible per commit: a change to a crate the contracts share changes every contract's bytes, so an older code matches the checksums of its own commit; `pnpm verify:chain` checks each code against `deploy/checksums.txt` at its `built_from`, and each live code against today's as well.
+  The build is reproducible per commit: a change to a crate the contracts share changes every contract's bytes, so an older code matches the checksums of its own commit; `pnpm verify:chain` checks each code against `deploy/checksums.txt` at its `built_from`, and each live Tab contract against today's as well.
 - **No float, no newer capability.** The chain (wasmd 0.43) offers capabilities up to `cosmwasm_1_4`; the registry needs `cosmwasm_1_2` for its code-info check.
 
 Every deployed address, code id and transaction goes into `deploy/records/` and the generated `RUN_RECORDS.md`; the web app's contract table (`apps/app/src/config/deployments.ts`) is generated from the same records by `pnpm --filter @tabai/app deployments`.

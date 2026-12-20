@@ -231,7 +231,7 @@ The same sum is still why one service's open charges can exceed its own Bond: a 
 
 <Bounded title="Three counterparties cap growth at four times the baseline" bound="With exactly three qualifying counterparties the concentration rule gives at most 4 x baseline.">
 Each counterparty may give at most a quarter of the limit, so with three the fixed point is four times the baseline; an honest person who uses three services plateaus there, and a ring needs a fourth curated service to go further.
-This is the rule working as designed, and the reason the docs tell people that credit grows with a fourth service.
+This is the rule working as designed: with three qualifying services a person's limit stops at four times the baseline, and grows past it only with a fourth.
 </Bounded>
 
 <Bounded title="Short settlement windows wrap the 512-record history" bound="At 6-hour windows about a third of honest people wrapped their history within 90 days; at 48 hours almost none.">
@@ -252,7 +252,7 @@ A rounds pool may still wait 28 days, under 35 on mainnet only because of these 
 ## Testnet
 
 The live testnet keeps its demonstration values: they let the life of a tab fit in a demonstration, and the simulation finds nothing in them wrong for that.
-No live testnet change is needed: the registry's timelock (120 s) and maximum settlement window (300 s) are the only values curation could change there, and both fit the demonstration.
+No live testnet change is needed: the registry's timelock (120 s), its maximum settlement window (300 s) and the vault's rates are the only values curation could change there, and all three fit the demonstration.
 The testnet vault (code 169) runs with the mainnet rates and caps, except a 300-second hold (one testnet settlement window) and three write-down windows; in the simulated demonstration the 5% per-person cap refused no advance.
 
 ## Run it again

@@ -16,8 +16,9 @@ Use a separate key for the operator: it only records calls and pays the network 
 
 ## 2. Post a Bond
 
-On the service's page, press the Bond button: at least 0.01 MEC on testnet, 0.25 MEC on mainnet.
-The Bond is what lets your callers buy on credit; without one you can still sell prepaid calls.
+On the service's page, press the Bond button.
+On mainnet post at least 0.25 MEC, the minimum for on-time settlements with your service to raise your callers' credit.
+Your Bond raises the credit your callers can draw; without any bonded service a caller can only prepay.
 It stays yours, and you can take it back after the notice period ([Bond](/services/bond)).
 
 ## 3. Describe it for the gateway
@@ -67,4 +68,4 @@ It records calls in batches every 10 seconds, and keeps unbilled ones on disk in
 - **An agent finds you** through your gateway's `/services` list and calls you with `tab_call` ([MCP server](/agents/mcp)).
 - **You are paid** when the person settles, straight to your collection address, less the 0.5% protocol fee.
 - **A disputed call** shows on your service's page: accept it to refund, or contest it ([Disputes](/concepts/disputes)).
-- **Credit growth.** Paying a service on time raises a person's limit once curation has listed that service and it holds at least the minimum Bond.
+- **Credit growth.** Paying a service on time raises a person's limit once curation has listed that service and it holds at least the minimum Bond; growth starts once a person has three such services.

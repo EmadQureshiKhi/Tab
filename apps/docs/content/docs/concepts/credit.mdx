@@ -14,11 +14,12 @@ limit = min(ceiling, baseline + growth, concentration-capped value, 95% of count
 
 - **Baseline and ceiling** come from the tier: tiers 0 and 1 get nothing; tier 2 gets the configured baseline and ceiling for that denom.
 - **Growth** comes only from settlements that were on time, with curated and bonded services, in that denom, with a delivery strictly before the settlement.
-  A settlement counts as bonded only if the service held at least the denom's minimum Bond when it was paid (a quarter of the ceiling: 0.25 MEC or 2.5 USDT on mainnet, 0.01 MEC on testnet), so a service bonded with dust vouches for no one.
+  A settlement counts as bonded only if the service held at least the denom's minimum Bond when it was paid (on mainnet a quarter of the ceiling, 0.25 MEC or 2.5 USDT; the live testnet book counts any Bond above zero), so a service bonded with dust vouches for no one.
   Each settlement's weight ramps from 0.25x on the day it settles to 1.00x after 30 steps of the ramp (30 days in production, 30 minutes on testnet).
 - **Three counterparties.** Growth starts only once at least three services each reach a minimum weighted volume (by default 10% of the baseline), so a two-party ring plus a dust third cannot grow a limit.
 - **Own Bond.** Each counterparty adds at most its own free Bond to growth, so growth earned with a thinly bonded service is worth at most that Bond, whatever the person's other services hold.
 - **Concentration.** No single counterparty may contribute more than 25% of the limit.
+  With exactly three qualifying counterparties this caps the limit at four times the baseline; growth past that needs a fourth.
 - **Bond cap.** The limit never passes 95% of the free Bonds of the person's counterparties.
   It is counted for each person alone, and it is a cap, not cover: on mainnet a Bond pays nobody back when a tab is left unpaid (see [below](#if-someone-never-pays)).
 
@@ -35,7 +36,8 @@ The cache remembers the free Bond each counterparty's growth relied on, and is r
 ## Cold start
 
 A new tier 2 person starts at the baseline, capped by the Bonds of the services they have authorised.
-A service with no Bond gives zero credit, so every call to it on credit is refused and it can still sell prepaid calls.
+A service with no Bond adds nothing to the Bond cap of the people who use it.
+A person whose services hold no Bond at all has a limit of zero, so their calls on credit are refused, and services can still sell them prepaid calls.
 That is why every service that bills on credit posts a Bond (see [Bond](/services/bond)).
 
 ## If someone never pays
