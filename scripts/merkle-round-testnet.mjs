@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-// A Merkle-mode payout round on testnet, with the deployed tab-rounds 0.3.0.
+// A Merkle-mode payout round on testnet, with the deployed tab-rounds. The
+// tree's version is the one the contract's `config.tree_versions` offers
+// (version 2 from tab-rounds 0.4.0, version 1 before), or the version an
+// earlier run recorded, never the network's name.
 //
 //   node scripts/merkle-round-testnet.mjs [--indexer <url>] [--no-publish]
 //
@@ -17,8 +20,8 @@
 //  3. The tree is built with `buildMerkleTree` of @tabai/shared over four
 //     lines of 0.001 MEC (payee-1's leaf is included on purpose: level 1 is
 //     below the round's min_kyc), and owner-a seals its root, line count and
-//     total (`seal_tree`); the sealed split hash must equal the one the
-//     builder computed.
+//     total (`seal_tree`, with its version and top hash for a version 2
+//     tree); the sealed split hash must equal the one the builder computed.
 //  4. The tree document is published to the hosted indexer
 //     (`POST /rounds/:id/tree`), which stores it only if it rebuilds to the
 //     sealed root; one payee's leaf and proof are read back from it.
@@ -55,7 +58,9 @@ if (!existsSync(SHARED)) {
 const { NETWORKS, RECORDS_DIR } = await deployLib("networks.mjs");
 const { rest, sleep } = await deployLib("chain.mjs");
 const { Record, Run, signerFromFile, executeMsg, eventsOf, chainSeconds } = await deployLib("kit.mjs");
-const { buildMerkleTree, claimInput, treeDocument, readTreeDocument, treeMatchesRound } = await import(pathToFileURL(SHARED).href);
+const { buildMerkleTree, claimInput, preferredTreeVersion, sealTreeMessage, treeDocument, readTreeDocument, treeMatchesRound } = await import(
+  pathToFileURL(SHARED).href
+);
 
 const network = NETWORKS.testnet;
 const args = process.argv.slice(2);
@@ -271,15 +276,23 @@ const lines = data.payees.map((p) => ({
   amount: String(LINE),
   note_hash: createHash("sha256").update(`round ${roundId}: ${p.role}`).digest("hex"),
 }));
-const built = buildMerkleTree({ roundId, splitVersion, lines });
+// A run recorded before tree versions sealed version 1; a new run asks the contract.
+const treeVersion = data.tree === undefined ? preferredTreeVersion(await smart(ROUNDS, { config: {} })) : (data.tree.tree_version ?? 1);
+const built = buildMerkleTree({ roundId, splitVersion, lines, version: treeVersion });
 if (!built.ok) die(`buildMerkleTree: ${built.error.message}`);
 const tree = built.value;
-console.log(`  root ${tree.rootHex}, ${tree.lineCount} lines, total ${tree.total}, split hash ${tree.splitHashHex}`);
-data.tree = { root: tree.rootHex, line_count: tree.lineCount, total: tree.total.toString(), split_hash: tree.splitHashHex, depth: tree.levels.length - 1, document: treeDocument(tree) };
+console.log(`  version ${tree.version} tree: root ${tree.rootHex}, ${tree.lineCount} lines, total ${tree.total}, split hash ${tree.splitHashHex}`);
+data.tree = {
+  ...(tree.version === 1 ? {} : { tree_version: tree.version, top_hash: tree.topHex }),
+  root: tree.rootHex,
+  line_count: tree.lineCount,
+  total: tree.total.toString(),
+  split_hash: tree.splitHashHex,
+  depth: tree.levels.length - 1,
+  document: treeDocument(tree),
+};
 record.save();
-const sealed = await exec("seal the tree (owner-a)", owner, [
-  roundMsg(owner, { seal_tree: { round_id: roundId, root: tree.rootHex, line_count: tree.lineCount, total: tree.total.toString() } }),
-]);
+const sealed = await exec("seal the tree (owner-a)", owner, [roundMsg(owner, sealTreeMessage(tree))]);
 {
   const event = eventsOf(await eventsFor("seal the tree (owner-a)", sealed), "wasm-tab_tree_sealed")[0];
   check(event?.split_hash === tree.splitHashHex, `tab_tree_sealed split_hash equals the builder's (${event?.split_hash})`);
