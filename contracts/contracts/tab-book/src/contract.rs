@@ -141,9 +141,9 @@ pub(crate) fn validate_cover_share(bps: u16) -> Result<(), ContractError> {
 /// `lost_dispute_cooldown_secs`: 1 to `MAX_LOST_DISPUTE_COOLDOWN_SECS`.
 pub(crate) fn validate_cooldown(secs: u64) -> Result<(), ContractError> {
     if secs == 0 || secs > MAX_LOST_DISPUTE_COOLDOWN_SECS {
-        return Err(invalid(format!(
-            "lost_dispute_cooldown_secs must be in 1..={MAX_LOST_DISPUTE_COOLDOWN_SECS}"
-        )));
+        return Err(invalid(
+            "lost_dispute_cooldown_secs must be 1 s to 365 days",
+        ));
     }
     Ok(())
 }
