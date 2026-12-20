@@ -45,7 +45,7 @@ import type { ServiceHeaderRequest } from "../payments/config.js";
 import { loadTabConfig } from "../payments/config.js";
 import { moduleStrategyRegistry, type StrategyRegistry } from "../payments/registry.js";
 import { settlementUnavailable, type AssetRef, type PaymentStrategy, type SettleRequest } from "../payments/strategy.js";
-import type { PrepayPayer } from "../x402/wire.js";
+import type { PaymentRequirements, PrepayPayer } from "../x402/wire.js";
 import { assetStringOf, formatAsset, parseAsset } from "./assets.js";
 import { createChainContext, type ChainContext, type McpChain, type McpSigning } from "./chain-context.js";
 import { createServiceDirectory, type DirectoryEntry, type DirectoryFetch } from "./directory.js";
@@ -527,6 +527,25 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     return withAuthoriseFix(output, agent.value, input.serviceId, asset?.ok === true ? asset.value.denom : defaultDenom);
   };
 
+  /** An offer is paid only for the service and tool this agent called, at no more than the price the registry lists. */
+  const offerCheck =
+    (serviceId: string, tool: string) =>
+    async (offer: PaymentRequirements): Promise<Result<void>> => {
+      const refuse = (message: string) => ({ ok: false as const, error: tabError("AUTHORISATION", "PREPAY_OFFER_REFUSED", `${message}; nothing was paid`) });
+      if (offer.extra.service_id !== serviceId) return refuse(`the offer pays ${offer.extra.service_id}, and the call was to ${serviceId}`);
+      const chain = await context.chain();
+      if (!chain.ok) return chain;
+      const registry = context.contract("registry");
+      if (!registry.ok) return registry;
+      const listed = await chain.value.smartQuery<{ unit_price?: string | null }>(registry.value, { price: { service_id: serviceId, tool, denom: offer.asset } });
+      if (!listed.ok) return listed;
+      const unitPrice = listed.value.unit_price ?? undefined;
+      if (unitPrice === undefined) return refuse(`the registry lists no price for ${tool} in ${offer.asset}`);
+      const price = BigInt(unitPrice);
+      if (BigInt(offer.amount) > price) return refuse(`the offer asks ${offer.amount} ${offer.asset} and the registry lists ${tool} at ${price.toString(10)}`);
+      return ok(undefined);
+    };
+
   const callAndMeter = async (raw: unknown): Promise<TabCallOutput> => {
     const input = readInput<{ serviceId: string; tool: string; asset?: string; arguments?: Record<string, unknown>; timeoutMs: number }>("tab_call", raw);
     if (!input.ok) return { ok: false, error: errorOf(input.error) };
@@ -583,7 +602,7 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
       now,
       ...(options.fetchImpl === undefined ? {} : { fetchImpl: options.fetchImpl }),
       ...(settings.strategyId === undefined ? {} : { strategyId: settings.strategyId }),
-      ...(prepayPayer === undefined ? {} : { prepay: { payer: prepayPayer, network: settings.network.x402Network, ...(asset === undefined ? {} : { denom: asset.denom }) } }),
+      ...(prepayPayer === undefined ? {} : { prepay: { payer: prepayPayer, check: offerCheck(serviceId, input.value.tool), network: settings.network.x402Network, ...(asset === undefined ? {} : { denom: asset.denom }) } }),
     });
 
     const request: ServiceHeaderRequest = { method: "POST", url, tool: input.value.tool, agent, serviceId };

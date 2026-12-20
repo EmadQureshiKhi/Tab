@@ -246,6 +246,12 @@ export interface Tab402PrepayOptions {
   readonly denom?: string;
   /** Refuse an offer above this many base units. Omitted sets no ceiling. */
   readonly maxAmount?: bigint;
+  /**
+   * Checks an offer against what the caller knows on its own (the service it
+   * called, that service's price on chain) before anything is paid. Everything
+   * else about an offer comes from the party that answered.
+   */
+  readonly check?: (offer: PaymentRequirements) => Promise<Result<void>>;
   readonly onPayment?: (receipt: PrepayReceipt) => void;
 }
 
@@ -483,6 +489,8 @@ export function createTab402Client<Res extends Tab402Response = Tab402Response>(
     if (declined !== undefined && chosen.extra.service_id !== declined.serviceId) {
       return validationError("PREPAY_OFFER_FOR_ANOTHER_SERVICE", `${url} answered for ${declined.serviceId} and asks to prepay ${chosen.extra.service_id}; nothing was paid`, { details: { url } });
     }
+    const checked = settings.check === undefined ? ok(undefined) : await settings.check(chosen);
+    if (!checked.ok) return checked;
     const paid = await wrap(
       () => settings.payer(chosen),
       (error) => ({

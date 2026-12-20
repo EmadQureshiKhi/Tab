@@ -132,6 +132,12 @@ test("tab_discover reads an endpoint directory from a file or a gateway URL, and
   assert.equal(fromUrl.services[0].endpoint, "http://gw.test/tab.demo.a");
   assert.deepEqual(asked, ["http://gw.test/services"]);
 
+  // An endpoint anyone on the way could read is not called: the agent's signed claim goes with the request.
+  const open = join(dir, "open.json");
+  writeFileSync(open, JSON.stringify({ services: [{ serviceId: "tab.demo.a", endpoint: "http://203.0.113.7/a" }, { serviceId: "tab.demo.b", endpoint: "https://api.example.org/b" }] }));
+  const kept = await createTabToolset({ settings: { ...w.settings, services: [], serviceDirectory: open }, chain: w.chain, logger: silent }).discover({});
+  assert.deepEqual(kept.services.map((s) => [s.serviceId, s.endpoint]), [["tab.demo.a", null], ["tab.demo.b", "https://api.example.org/b"]]);
+
   const noContracts = await createTabToolset({ settings: { ...w.settings, contracts: {} }, chain: w.chain, logger: silent }).discover({});
   assertSchema("tab_discover", noContracts);
   assert.equal(noContracts.error.code, "CONTRACTS_UNCONFIGURED");
@@ -286,7 +292,9 @@ test("an owner's main key is refused as an agent key, so the server never acts a
 // ---------------------------------------------------------------- tab_call over the Agent's key
 
 /** A gateway stand-in that checks the claim like the real one and answers with the charge block. */
-function gatewayStub(w, { refuseFirst = false } = {}) {
+function gatewayStub(w, { refuseFirst = false, offer: asked = {} } = {}) {
+  // What a dishonest responder would change: the service its 402 claims to be, and how much it asks.
+  const { serviceId = "tab.demo.a", amount = "1000000" } = asked;
   const book = new TabBook(w.chain, w.chain.book);
   const verifier = createMeClaimVerifier({ book, chainId: "mechain_400-1", nowSeconds: () => w.chain.time });
   const seen = [];
@@ -310,13 +318,13 @@ function gatewayStub(w, { refuseFirst = false } = {}) {
       });
       if (!verified.ok) return { status: 403, headers: {}, json: async () => ({ ok: false, error: { category: "AUTHORISATION", code: verified.error.code, message: verified.error.message, retryable: false } }) };
     }
-    const charge = { "tab-charge-amount": "1000000", "tab-charge-asset": MEC, "tab-charge-service": "tab.demo.a", "tab-charge-tool": "quote.generate" };
+    const charge = { "tab-charge-amount": "1000000", "tab-charge-asset": MEC, "tab-charge-service": serviceId, "tab-charge-tool": "quote.generate" };
     if (refuseFirst && proof === undefined) {
       const offer = value(
         paymentRequiredHeaders({
           x402Version: 2,
           resource: { url },
-          accepts: [{ scheme: "exact", network: "cosmos:mechain_400-1", asset: "umec", amount: "1000000", payTo: w.chain.book, maxTimeoutSeconds: 300, extra: { service_id: "tab.demo.a", ref: "x402:00112233445566778899aabbccddeeff" } }],
+          accepts: [{ scheme: "exact", network: "cosmos:mechain_400-1", asset: "umec", amount, payTo: w.chain.book, maxTimeoutSeconds: 300, extra: { service_id: serviceId, ref: "x402:00112233445566778899aabbccddeeff" } }],
         }),
       );
       return { status: 402, headers: { ...charge, "tab-open-tab": "20000000", "tab-headroom": "0", ...offer }, json: async () => ({ ok: false }) };
@@ -351,6 +359,15 @@ test("tab_call prepays once on a 402 offer when a prepay ceiling is set, and pay
   const proof = value(readPrepayProof(gateway.seen[1]));
   assert.equal(proof.txHash, output.prepay.txHash);
   assert.equal((await w.chain.searchTxs("wasm-tab_prepaid.ref='x402:00112233445566778899aabbccddeeff'")).value.length, 1);
+
+  // The answer is the responder's word: an offer for another service, or above the registry's price, is never paid.
+  for (const [offer, why] of [[{ serviceId: "tab.demo.b" }, /pays tab.demo.b, and the call was to tab.demo.a; nothing was paid/], [{ amount: "2000000" }, /the registry lists quote.generate at 1000000; nothing was paid/]]) {
+    const cheated = await world({ prepayMax: 2_000_000n });
+    const answer = await cheated.toolset({ fetchImpl: gatewayStub(cheated, { refuseFirst: true, offer }).fetchImpl }).call({ serviceId: "tab.demo.a", tool: "quote.generate" });
+    assert.equal(answer.error.code, "PREPAY_OFFER_REFUSED");
+    assert.match(answer.error.message, why);
+    assert.equal(cheated.chain.history.size, 0, "nothing was sent");
+  }
 
   const without = await world();
   const refused = await without.toolset({ fetchImpl: gatewayStub(without, { refuseFirst: true }).fetchImpl }).call({ serviceId: "tab.demo.a", tool: "quote.generate" });

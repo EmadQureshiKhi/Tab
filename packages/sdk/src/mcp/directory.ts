@@ -14,7 +14,9 @@
  *
  * A directory only says where to call. Prices, operators and Bonds are always
  * read from the chain, so a wrong directory can route a call nowhere useful but
- * can never change what is charged.
+ * can never change what is charged. An endpoint that is plain `http` is kept
+ * only on this machine: anywhere else, whoever sits in between could send the
+ * agent's signed claim on with a question of their own.
  */
 
 import { readFile } from "node:fs/promises";
@@ -59,6 +61,16 @@ export function directoryEntries(document: unknown): readonly DirectoryEntry[] {
   });
 }
 
+/** Whether a call to `endpoint` stays private: `https`, or `http` to this machine or to a name that only resolves locally (`.localhost`, `.test`). */
+export function privateEndpoint(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === "https:" || (url.protocol === "http:" && /^(localhost|127\.0\.0\.1|\[::1\]|.+\.(localhost|test))$/.test(url.hostname));
+  } catch {
+    return false;
+  }
+}
+
 export interface ServiceDirectory {
   /** Every entry, configured ones first; loads the directory source on first use. */
   entries(): Promise<Result<ReadonlyMap<string, DirectoryEntry>>>;
@@ -101,7 +113,7 @@ export function createServiceDirectory(options: {
         if (!listed.ok) {
           if (merged.size === 0) return listed;
         } else {
-          for (const entry of listed.value) if (!merged.has(entry.serviceId)) merged.set(entry.serviceId, entry);
+          for (const entry of listed.value) if (!merged.has(entry.serviceId) && privateEndpoint(entry.endpoint)) merged.set(entry.serviceId, entry);
         }
       }
       return ok(merged);
