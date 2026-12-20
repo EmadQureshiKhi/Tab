@@ -253,6 +253,25 @@ function requireBeforeDeadline(d: Draft, dispute: DisputeInfo | undefined, actio
   }
 }
 
+/** Most service ids an agent's list names (tab-book 0.6.0). */
+const MAX_AGENT_SERVICES = 32;
+
+/** An agent's services as `add_agent` and `update_agent` take them: absent or `["*"]` is any. */
+function servicesText(services: readonly string[] | null): string {
+  if (services === null || (services.length === 1 && services[0] === "*")) return "any service";
+  return listText(services.map((id) => id));
+}
+
+/** The rules tab-book 0.6.0 holds an agent's service list to. */
+function checkServices(d: Draft, services: readonly string[] | null): void {
+  if (services === null || (services.length === 1 && services[0] === "*")) return;
+  if (services.length === 0 || services.length > MAX_AGENT_SERVICES || new Set(services).size !== services.length || services.includes("*")) {
+    d.warn("refused", "BAD_SERVICES", `An agent's services are 1 to ${MAX_AGENT_SERVICES} distinct service ids, or ["*"] for any. The contract will refuse it.`);
+  }
+  for (const id of services) if (id !== "*") checkServiceId(d, id);
+  d.warn("info", "SERVICES_ONLY", "The agent may authorise, and be billed by, only the services listed; a book before tab-book 0.6.0 refuses the field.");
+}
+
 /** Warns unless the sender is the service's operator or owner. */
 async function requireServiceSide(d: Draft, serviceId: string, denom: string, action: string): Promise<void> {
   const billing = await d.read(`service ${serviceId}`, d.queries.billing(serviceId, denom));
@@ -481,8 +500,10 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     checkCaps(d, m.caps);
     checkLabel(d, m.label);
     checkFuture(d, m.expiry, "The expiry");
+    checkServices(d, m.services ?? null);
     d.parties.push(keyLine(m.agent, `Agent ${quoted(m.label)}`, "Signs metering claims; never holds your money or main key."));
     d.fact("Expiry", timeText(m.expiry));
+    d.fact("May authorise", servicesText(m.services ?? null));
     d.sentence =
       m.caps.length === 0
         ? `You add the agent ${quoted(m.label)} (${m.agent}) with no spending cap, so it cannot be charged until you set one; it expires ${timeText(m.expiry)}.`
@@ -525,6 +546,12 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
       checkLabel(d, label);
       d.fact("Label", `${agent?.label ?? "?"} -> ${label}`);
       changes.push(`label to ${quoted(label)}`);
+    }
+    const services = m.services ?? null;
+    if (services !== null) {
+      checkServices(d, services);
+      d.fact("May authorise", servicesText(services));
+      changes.push(`the services it may authorise to ${servicesText(services)}`);
     }
     d.parties.push(keyLine(m.agent, `Agent ${agentName(agent, m.agent)}`));
     d.sentence =
@@ -756,27 +783,6 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     d.sentence = `You mark ${didText(m.did)} delinquent because delivery ${m.seq} to ${m.service_id} is unpaid past its settlement deadline.`;
   },
 
-  async return_credit(d, m) {
-    checkServiceId(d, m.service_id);
-    const coin = oneCoin(d, "You pay back", m.denom);
-    const tab = await d.read("the tab", d.queries.tab(m.did, m.service_id, m.denom));
-    await requireServiceSide(d, m.service_id, m.denom, "return prepaid credit");
-    if (tab !== undefined) {
-      const credit = big(tab.prepaid);
-      const shown = d.amount("Prepaid credit on the tab", m.denom, credit);
-      if (credit === 0n) {
-        d.warn("refused", "NO_CREDIT", "This tab holds no prepaid credit. The contract will refuse it.");
-      } else if (coin !== undefined && coin.denom === m.denom && coin.amount !== credit) {
-        d.warn("refused", "FUNDS_NOT_CREDIT", `You attach ${coin.shown.display} but the tab holds exactly ${shown.display} of credit. The contract will refuse it.`);
-      }
-    }
-    if (coin !== undefined) {
-      const back = await refundLine(d, m.did, coin.shown, "Gets the prepaid credit back.");
-      if (back !== undefined) await d.addRecipients([back]);
-    }
-    d.sentence = `You pay back the prepaid credit of ${didText(m.did)} on their tab with ${m.service_id}: the book forwards ${coin?.shown.display ?? "it"} to their main address at once and the tab's credit drops to zero.`;
-  },
-
   async refresh_limit(d, m) {
     noFunds(d);
     d.sentence = `You recompute the cached credit limit of ${didText(m.did)} in ${symbolOf(m.denom)} from a live ME ID read; nothing is paid.`;
@@ -948,6 +954,58 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
       await d.addRecipients([d.person(to, m.service_id, { amount: coin.shown, payer: null, note: "Paid in the same message that marks its deliveries financed." })]);
     }
     d.sentence = `Tab Vault pays ${m.service_id} for deliveries up to ${m.through_seq} of the tab of ${didText(m.did)} and marks them financed, so their settlement repays the vault.`;
+  },
+
+  async fund_cover(d) {
+    const coin = oneCoin(d, "You add");
+    const config = await d.read("tab-book's settings", d.queries.bookConfig());
+    if (coin !== undefined && config?.credit !== undefined && !config.credit.some((entry) => entry.denom === coin.denom)) {
+      d.warn("refused", "NO_CREDIT_DENOM", `tab-book gives no credit in ${coin.denom}, so it keeps no cover pool in it. The contract will refuse it.`);
+    }
+    if (coin !== undefined) {
+      await d.addRecipients([d.tabContract(d.scope.contractAddress, "tab-book's cover pool", coin.shown, "Pays curated services for tabs their people left unpaid; nothing else takes it out.")]);
+    }
+    d.warn("caution", "NOT_RETURNED", "Money added to the cover pool is never paid back to you.");
+    d.sentence = `You add ${coin?.shown.display ?? "a coin"} to tab-book's cover pool, which pays a curated service for a tab its person left unpaid.`;
+  },
+
+  async claim_cover(d, m) {
+    noFunds(d);
+    checkServiceId(d, m.service_id);
+    await requireServiceSide(d, m.service_id, m.denom, "claim cover");
+    const [billing, tab, config] = await Promise.all([
+      d.read(`service ${m.service_id}`, d.queries.billing(m.service_id, m.denom)),
+      d.read("the tab", d.queries.tab(m.did, m.service_id, m.denom)),
+      d.read("tab-book's settings", d.queries.bookConfig()),
+    ]);
+    if (billing?.service != null && billing.service.tier !== "curated") {
+      d.warn("refused", "NOT_CURATED", `${m.service_id} is not curated, and only a curated service may claim cover. The contract will refuse it.`);
+    }
+    if (tab !== undefined) {
+      if (tab.delinquent_seq == null) d.warn("refused", "NOT_DELINQUENT", "This tab is not marked delinquent. The contract will refuse it.");
+      d.amount("Covered on this tab so far", m.denom, big(tab.covered ?? "0"));
+    }
+    const baseline = config?.credit?.find((entry) => entry.denom === m.denom)?.tier_two.baseline;
+    if (baseline !== undefined) d.amount("Most covered on one tab", m.denom, big(baseline));
+    const to = billing?.collection ?? billing?.service?.owner ?? null;
+    if (to !== null) await d.addParties([d.party(to, `Collection address of ${m.service_id}`, "Receives the cover.")]);
+    d.warn("info", "STILL_OWED", `${didText(m.did)} still owes the whole tab and stays delinquent; their settlements pay the pool back first.`);
+    d.sentence = `You claim from tab-book's cover pool what ${didText(m.did)} owes ${m.service_id} on their delinquent tab: the overdue deliveries nobody financed, up to the tier-two baseline per tab and what the pool holds.`;
+  },
+
+  async set_terms(d, m) {
+    noFunds(d);
+    const config = await d.read("tab-book's settings", d.queries.bookConfig());
+    if (config !== undefined && d.scope.sender !== config.registry) {
+      d.warn("refused", "NOT_REGISTRY", "Only the registry sends set_terms, when curation's set_book_terms change applies. The contract will refuse it.");
+    }
+    const t = m.terms;
+    d.fact("Treasury", t.treasury);
+    d.fact("Protocol fee", percentOfBps(t.protocol_fee_bps));
+    d.fact("Cover pool share of the fee", percentOfBps(t.cover_share_bps));
+    d.fact("Dispute windows", `respond ${durationText(t.response_window_secs)}, escalate ${durationText(t.escalation_window_secs)}, rule ${durationText(t.ruling_window_secs)}`);
+    d.fact("Lost-dispute cooldown", durationText(t.lost_dispute_cooldown_secs));
+    d.sentence = "The registry sets every term of tab-book at once, as curation's timelocked set_book_terms change says.";
   },
 
   async retry_vault_hook(d, m) {

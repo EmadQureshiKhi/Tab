@@ -128,6 +128,8 @@ const bookConfig = z.object({
   /** Each delivery gets at least these windows, whatever the service set. */
   min_settlement_window_secs: u64,
   min_dispute_window_secs: u64,
+  /** Tier-two credit terms per denom; the cover pool exists only in these denoms. */
+  credit: z.array(z.object({ denom: z.string(), tier_two: z.object({ baseline: uint128, ceiling: uint128 }) })).optional(),
 });
 export type BookConfig = z.infer<typeof bookConfig>;
 
@@ -190,6 +192,8 @@ const tabInfo = z.object({
   financed_seq: u64,
   /** The vault that financed up to `financed_seq` (absent before tab-book 0.5.0's answer carried it). */
   financed_by: nullable(z.string()).optional(),
+  /** What the cover pool paid on this tab and has not had back (tab-book 0.6.0; absent before). */
+  covered: uint128.optional(),
 });
 export type TabInfo = z.infer<typeof tabInfo>;
 

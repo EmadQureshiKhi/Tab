@@ -83,6 +83,10 @@ export interface Case {
 
 const ADDRESS: Record<ExplainedKind, string> = { "tab-book": BOOK, "tab-registry": REGISTRY, "tab-bond": BOND, "tab-rounds": ROUNDS, "tab-vault": VAULT_CONTRACT };
 const umec = (amount: string) => [{ denom: "umec", amount }];
+/** A book that gives credit in umec, so it keeps a cover pool there (tab-book 0.6.0). */
+const withCredit = (w: WorldState): void => {
+  w.bookConfig["credit"] = [{ denom: "umec", tier_two: { baseline: "20000000", ceiling: "200000000" }, min_counterparty_contribution: null, min_bond: "1000000" }];
+};
 
 export const CASES: readonly Case[] = [
   // ------------------------------------------------------------------ tab-book: owners and agents
@@ -230,18 +234,41 @@ export const CASES: readonly Case[] = [
   { name: "book mark_delinquent", kind: "tab-book", msg: { mark_delinquent: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 3 } }, sender: CAROL },
   { name: "book mark_delinquent too early", kind: "tab-book", msg: { mark_delinquent: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 6 } }, sender: CAROL },
   { name: "book refresh_limit", kind: "tab-book", msg: { refresh_limit: { did: DID_ALICE, denom: "umec" } }, sender: CAROL },
+  // ------------------------------------------------------------------ tab-book: the cover pool (0.6.0)
+  { name: "book fund_cover", kind: "tab-book", msg: { fund_cover: {} }, funds: umec("1000000"), sender: CAROL, world: withCredit },
+  { name: "book fund_cover in a denom without credit", kind: "tab-book", msg: { fund_cover: {} }, funds: [{ denom: "uusdt", amount: "500000" }], sender: CAROL, world: withCredit },
+  { name: "book claim_cover", kind: "tab-book", msg: { claim_cover: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } }, sender: OPERATOR, world: withCredit },
+  { name: "book claim_cover by a stranger, for a permissionless service", kind: "tab-book", msg: { claim_cover: { did: DID_ALICE, service_id: "other.verify", denom: "umec" } }, sender: CAROL, world: withCredit },
   {
-    name: "book return_credit",
+    name: "book set_terms, sent by someone other than the registry",
     kind: "tab-book",
-    msg: { return_credit: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },
-    funds: umec("250000"),
-    sender: OPERATOR,
-    world: (w) => {
-      const tab = w.tabs[0];
-      if (tab !== undefined) tab["prepaid"] = "250000";
+    msg: {
+      set_terms: {
+        terms: {
+          registry: REGISTRY,
+          bond: BOND,
+          curation: CURATION,
+          treasury: CURATION,
+          protocol_fee_bps: 50,
+          cover_share_bps: 5000,
+          claim_max_age_secs: 300,
+          response_window_secs: 120,
+          escalation_window_secs: 120,
+          ruling_window_secs: 300,
+          dispute_cap_bps: 2000,
+          max_open_disputes: 16,
+          lost_dispute_cooldown_secs: 600,
+          credit: [],
+          growth_factor_bps: 5000,
+          ramp_secs: 1800,
+          min_settlement_window_secs: 300,
+          min_dispute_window_secs: 240,
+        },
+      },
     },
+    sender: CURATION,
   },
-  { name: "book return_credit with no credit, by a stranger", kind: "tab-book", msg: { return_credit: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } }, funds: umec("1"), sender: CAROL },
+  { name: "book update_agent names the services it may authorise", kind: "tab-book", msg: { update_agent: { agent: AGENT, services: ["tab.demo.a"] } }, sender: ALICE },
 
   // ------------------------------------------------------------------ tab-book: disputes
   {
@@ -400,6 +427,13 @@ export const CASES: readonly Case[] = [
     msg: { queue_change: { target: { service: { service_id: "other.verify" } }, change: { set_tier: { tier: "curated", owner_did: DID_BOB } } } },
   },
   { name: "registry queue_change set_timelock", kind: "tab-registry", sender: CURATION, msg: { queue_change: { target: { config: {} }, change: { set_timelock: { timelock_secs: 172_800 } } } } },
+  {
+    name: "registry queue_change set_book_terms",
+    kind: "tab-registry",
+    sender: CURATION,
+    msg: { queue_change: { target: { config: {} }, change: { set_book_terms: { book: BOOK, terms: { protocol_fee_bps: 60, cover_share_bps: 4000, treasury: CURATION } } } } },
+  },
+  { name: "registry queue_change set_book_terms above the fee cap", kind: "tab-registry", sender: CURATION, msg: { queue_change: { target: { config: {} }, change: { set_book_terms: { book: BOOK, terms: { protocol_fee_bps: 501 } } } } } },
   {
     name: "registry queue_change set_max_settlement_window",
     kind: "tab-registry",

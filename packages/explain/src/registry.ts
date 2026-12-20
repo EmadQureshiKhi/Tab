@@ -48,7 +48,9 @@ const MAX_MIGRATE_MSG_BYTES = 1_024;
 
 /** The changes only the service owner queues; every other kind is curation's. */
 const OWNER_CHANGES = new Set<Change["kind"]>(["set_prices", "set_collections", "set_windows", "set_operator"]);
-const CONFIG_CHANGES = new Set<Change["kind"]>(["set_timelock", "set_max_settlement_window", "set_curation", "set_tab_contracts", "migrate", "renounce_upgrades"]);
+const CONFIG_CHANGES = new Set<Change["kind"]>(["set_timelock", "set_max_settlement_window", "set_curation", "set_tab_contracts", "migrate", "renounce_upgrades", "set_book_terms"]);
+/** Highest protocol fee tab-book takes (`book_terms::MAX_PROTOCOL_FEE_BPS`). */
+const MAX_PROTOCOL_FEE_BPS = 500;
 
 const PAUSE_EFFECT =
   "A paused service takes no new charges, authorisations or prepaid calls; settling its tabs and withdrawing its Bond still work.";
@@ -225,6 +227,30 @@ async function describeChange(
         "This clears the wasm admin of every Tab contract and of the registry, for good: no contract can ever be migrated again, to fix a bug or otherwise. Every exit keeps working.",
       );
       return "renounce upgrades of every Tab contract for good";
+    case "set_book_terms": {
+      const { book, terms } = change.value;
+      if (config !== undefined && !config.tab_contracts.includes(book)) {
+        d.warn("refused", "NOT_A_TAB_CONTRACT", `${book} is not a listed Tab contract. The contract will refuse it.`);
+      }
+      const set = Object.entries(terms).filter(([, value]) => value !== null && value !== undefined);
+      if (set.length === 0) d.warn("refused", "NO_TERMS", "The change sets no term. The contract will refuse it.");
+      if (terms.protocol_fee_bps != null && terms.protocol_fee_bps > MAX_PROTOCOL_FEE_BPS) {
+        d.warn("refused", "FEE_TOO_HIGH", `The protocol fee may be at most ${MAX_PROTOCOL_FEE_BPS} basis points. The contract will refuse it.`);
+      }
+      if (terms.treasury != null && checkAddress(d, terms.treasury, "The new treasury")) {
+        await d.addParties([d.party(terms.treasury, "New treasury", "Receives the protocol fee from the next payment on.")]);
+      }
+      d.fact("Book", book);
+      d.fact("Terms changed", set.map(([name]) => name).join(", ") || "none");
+      if (terms.protocol_fee_bps != null || terms.treasury != null) {
+        d.warn("danger", "FEE_CHANGE", "A new fee or treasury applies to every payment from then on, deliveries recorded before included.");
+      }
+      if (terms.credit != null || terms.growth_factor_bps != null || terms.ramp_secs != null) {
+        d.warn("caution", "CREDIT_TERMS", "Every cached credit limit is recomputed under the new credit terms at its next use.");
+      }
+      d.warn("info", "BOOK_CHECKS", "tab-book checks the whole set of terms again when the change applies, and refuses it there if they do not fit together.");
+      return `change ${plural(set.length, "term", "terms")} of tab-book ${book}`;
+    }
     case "set_curation":
       if (checkAddress(d, change.value.curation, "The new curation address")) {
         await d.addParties([d.party(change.value.curation, "New curation", "Rules disputes, sets tiers and changes Tab's settings.")]);

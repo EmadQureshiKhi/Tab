@@ -45,18 +45,55 @@ const deliveryItem = z.strictObject({
   nonce: u64,
   delegate_pubkey: optional(binary),
   signature: binary,
+  request_hash: optional(hex),
 });
 const settleItem = z.strictObject({ ...tabRef, through_seq: u64 });
+const denomCredit = z.strictObject({
+  denom: text,
+  tier_two: z.strictObject({ baseline: uint128, ceiling: uint128 }),
+  min_counterparty_contribution: optional(uint128),
+  min_bond: uint128.optional(),
+});
+/** tab-book's terms in the shape of its instantiate message (`set_terms`). */
+const bookTerms = z.strictObject({
+  registry: text,
+  bond: text,
+  curation: text,
+  treasury: text,
+  protocol_fee_bps: u32,
+  cover_share_bps: u32,
+  claim_max_age_secs: u64,
+  response_window_secs: u64,
+  escalation_window_secs: u64,
+  ruling_window_secs: u64,
+  dispute_cap_bps: u32,
+  max_open_disputes: u32,
+  lost_dispute_cooldown_secs: u64,
+  credit: z.array(denomCredit),
+  growth_factor_bps: u32,
+  ramp_secs: u64,
+  min_settlement_window_secs: u64,
+  min_dispute_window_secs: u64,
+});
 
 export const BOOK_MESSAGES = {
   register_owner: z.strictObject({ guardian: optional(text) }),
   set_guardian: z.strictObject({ guardian: optional(text) }),
-  add_agent: z.strictObject({ agent: text, pubkey: binary, caps: z.array(agentCap), expiry: u64, label: text, signature: binary }),
+  add_agent: z.strictObject({
+    agent: text,
+    pubkey: binary,
+    caps: z.array(agentCap),
+    expiry: u64,
+    label: text,
+    signature: binary,
+    services: optional(z.array(text)),
+  }),
   update_agent: z.strictObject({
     agent: text,
     caps: optional(z.array(agentCap)),
     expiry: optional(u64),
     label: optional(text),
+    services: optional(z.array(text)),
   }),
   revoke_agent: z.strictObject({ agent: text }),
   remove_counterparty: z.strictObject({ denom: text, service_id: text }),
@@ -74,7 +111,6 @@ export const BOOK_MESSAGES = {
   prepay: z.strictObject({ service_id: text, ref: text }),
   mark_delinquent: z.strictObject(deliveryRef),
   refresh_limit: z.strictObject({ did: text, denom: text }),
-  return_credit: z.strictObject({ ...tabRef }),
   open_dispute: z.strictObject({ ...deliveryRef, reason_hash: hex }),
   accept_dispute: z.strictObject(deliveryRef),
   contest_dispute: z.strictObject({ ...deliveryRef, reason_hash: hex }),
@@ -86,6 +122,9 @@ export const BOOK_MESSAGES = {
   set_vault: z.strictObject({ vault: text }),
   accept_vault: z.strictObject({}),
   cancel_vault: z.strictObject({}),
+  set_terms: z.strictObject({ terms: bookTerms }),
+  fund_cover: z.strictObject({}),
+  claim_cover: z.strictObject({ ...tabRef }),
 };
 
 const collection = z.strictObject({ denom: text, address: text });
@@ -110,6 +149,26 @@ export const CHANGES = {
   set_tab_contracts: z.strictObject({ contracts: z.array(text) }),
   migrate: z.strictObject({ contract: text, new_code_id: u64, msg: binary }),
   renounce_upgrades: z.strictObject({}),
+  set_book_terms: z.strictObject({
+    book: text,
+    terms: z.strictObject({
+      treasury: optional(text),
+      protocol_fee_bps: optional(u32),
+      cover_share_bps: optional(u32),
+      claim_max_age_secs: optional(u64),
+      response_window_secs: optional(u64),
+      escalation_window_secs: optional(u64),
+      ruling_window_secs: optional(u64),
+      min_settlement_window_secs: optional(u64),
+      min_dispute_window_secs: optional(u64),
+      dispute_cap_bps: optional(u32),
+      max_open_disputes: optional(u32),
+      lost_dispute_cooldown_secs: optional(u64),
+      credit: optional(z.array(denomCredit)),
+      growth_factor_bps: optional(u32),
+      ramp_secs: optional(u64),
+    }),
+  }),
 };
 
 export type ChangeKind = keyof typeof CHANGES;

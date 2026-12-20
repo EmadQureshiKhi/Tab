@@ -417,6 +417,10 @@
         {
           "label": "Expiry",
           "value": "2026-11-14T00:00:00Z"
+        },
+        {
+          "label": "May authorise",
+          "value": "any service"
         }
       ],
       "warnings": [],
@@ -475,6 +479,10 @@
         {
           "label": "Expiry",
           "value": "2026-11-14T00:00:00Z"
+        },
+        {
+          "label": "May authorise",
+          "value": "any service"
         }
       ],
       "warnings": [
@@ -539,6 +547,10 @@
         {
           "label": "Expiry",
           "value": "2026-11-14T00:00:00Z"
+        },
+        {
+          "label": "May authorise",
+          "value": "any service"
         }
       ],
       "warnings": [
@@ -603,6 +615,10 @@
         {
           "label": "Expiry",
           "value": "2026-11-12T23:59:59Z"
+        },
+        {
+          "label": "May authorise",
+          "value": "any service"
         }
       ],
       "warnings": [
@@ -3128,145 +3144,53 @@
         "message_hash": "69e46e7e93676901fb98b3d8e994fcad2ff709c60e691c778de047187dc3b5cf"
       }
     },
-    "book return_credit": {
+    "book fund_cover": {
       "status": "explained",
       "contract": "tab-book",
       "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
-      "message": "return_credit",
-      "network": {
-        "chain_id": "mechain_400-1",
-        "name": "ME Network Testnet"
-      },
-      "sender": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
-      "sentence": "You pay back the prepaid credit of ME ID 2612129581092 on their tab with tab.demo.a: the book forwards 0.0025 MEC to their main address at once and the tab's credit drops to zero.",
-      "amounts": [
-        {
-          "label": "You pay back",
-          "amount": {
-            "denom": "umec",
-            "base": "250000",
-            "display": "0.0025 MEC",
-            "words": "zero point zero zero two five MEC",
-            "known": true
-          }
-        },
-        {
-          "label": "Prepaid credit on the tab",
-          "amount": {
-            "denom": "umec",
-            "base": "250000",
-            "display": "0.0025 MEC",
-            "words": "zero point zero zero two five MEC",
-            "known": true
-          }
-        }
-      ],
-      "recipients": [
-        {
-          "role": "The owner's main address",
-          "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
-          "amount": {
-            "denom": "umec",
-            "base": "250000",
-            "display": "0.0025 MEC",
-            "words": "zero point zero zero two five MEC",
-            "known": true
-          },
-          "holder": "person",
-          "me_id": {
-            "status": "active",
-            "did": "2612129581092",
-            "kyc_level": 2,
-            "region": "me_earth",
-            "tier": 2
-          },
-          "first_payment": null,
-          "note": "Gets the prepaid credit back."
-        }
-      ],
-      "parties": [],
-      "facts": [],
-      "warnings": [],
-      "fee": {
-        "payer": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
-        "sponsored": false,
-        "sentence": "You pay the network fee in MEC from this address."
-      },
-      "complete": true,
-      "canonical": {
-        "msg_json": "{\"return_credit\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
-        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s\n250000umec\n{\"return_credit\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
-        "message_hash": "a73da95c226de161d205fb1b90e36a5fe0bfa70088a0c208fdd233c3de923d5a"
-      }
-    },
-    "book return_credit with no credit, by a stranger": {
-      "status": "explained",
-      "contract": "tab-book",
-      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
-      "message": "return_credit",
+      "message": "fund_cover",
       "network": {
         "chain_id": "mechain_400-1",
         "name": "ME Network Testnet"
       },
       "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
-      "sentence": "You pay back the prepaid credit of ME ID 2612129581092 on their tab with tab.demo.a: the book forwards 0.00000001 MEC to their main address at once and the tab's credit drops to zero.",
+      "sentence": "You add 0.01 MEC to tab-book's cover pool, which pays a curated service for a tab its person left unpaid.",
       "amounts": [
         {
-          "label": "You pay back",
+          "label": "You add",
           "amount": {
             "denom": "umec",
-            "base": "1",
-            "display": "0.00000001 MEC",
-            "words": "zero point zero zero zero zero zero zero zero one MEC",
-            "known": true
-          }
-        },
-        {
-          "label": "Prepaid credit on the tab",
-          "amount": {
-            "denom": "umec",
-            "base": "0",
-            "display": "0 MEC",
-            "words": "zero MEC",
+            "base": "1000000",
+            "display": "0.01 MEC",
+            "words": "zero point zero one MEC",
             "known": true
           }
         }
       ],
       "recipients": [
         {
-          "role": "The owner's main address",
-          "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+          "role": "tab-book's cover pool",
+          "address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
           "amount": {
             "denom": "umec",
-            "base": "1",
-            "display": "0.00000001 MEC",
-            "words": "zero point zero zero zero zero zero zero zero one MEC",
+            "base": "1000000",
+            "display": "0.01 MEC",
+            "words": "zero point zero one MEC",
             "known": true
           },
-          "holder": "person",
-          "me_id": {
-            "status": "active",
-            "did": "2612129581092",
-            "kyc_level": 2,
-            "region": "me_earth",
-            "tier": 2
-          },
+          "holder": "tab_contract",
+          "me_id": null,
           "first_payment": null,
-          "note": "Gets the prepaid credit back."
+          "note": "Pays curated services for tabs their people left unpaid; nothing else takes it out."
         }
       ],
       "parties": [],
       "facts": [],
       "warnings": [
         {
-          "level": "refused",
-          "code": "NOT_SERVICE",
-          "message": "Only the operator or owner of tab.demo.a may return prepaid credit. The contract will refuse it."
-        },
-        {
-          "level": "refused",
-          "code": "NO_CREDIT",
-          "message": "This tab holds no prepaid credit. The contract will refuse it."
+          "level": "caution",
+          "code": "NOT_RETURNED",
+          "message": "Money added to the cover pool is never paid back to you."
         }
       ],
       "fee": {
@@ -3276,9 +3200,346 @@
       },
       "complete": true,
       "canonical": {
-        "msg_json": "{\"return_credit\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
-        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\n1umec\n{\"return_credit\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
-        "message_hash": "00d8be14ceff041683cf91f24f16b779484795e517e15f187d6e413a576d4342"
+        "msg_json": "{\"fund_cover\":{}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\n1000000umec\n{\"fund_cover\":{}}",
+        "message_hash": "2840d73660cef2a3dabe34bafc138c0ae926747ea5a3b3aecea576877a373fc1"
+      }
+    },
+    "book fund_cover in a denom without credit": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "fund_cover",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sentence": "You add 0.5 USDT to tab-book's cover pool, which pays a curated service for a tab its person left unpaid.",
+      "amounts": [
+        {
+          "label": "You add",
+          "amount": {
+            "denom": "uusdt",
+            "base": "500000",
+            "display": "0.5 USDT",
+            "words": "zero point five USDT",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "tab-book's cover pool",
+          "address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+          "amount": {
+            "denom": "uusdt",
+            "base": "500000",
+            "display": "0.5 USDT",
+            "words": "zero point five USDT",
+            "known": true
+          },
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Pays curated services for tabs their people left unpaid; nothing else takes it out."
+        }
+      ],
+      "parties": [],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "NO_CREDIT_DENOM",
+          "message": "tab-book gives no credit in uusdt, so it keeps no cover pool in it. The contract will refuse it."
+        },
+        {
+          "level": "caution",
+          "code": "DENOM_NOT_ON_NETWORK",
+          "message": "0.5 USDT is attached, but Tab settles only in MEC on ME Network Testnet."
+        },
+        {
+          "level": "caution",
+          "code": "NOT_RETURNED",
+          "message": "Money added to the cover pool is never paid back to you."
+        }
+      ],
+      "fee": {
+        "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"fund_cover\":{}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\n500000uusdt\n{\"fund_cover\":{}}",
+        "message_hash": "f243912a7dc3434b1b43993838dc3c1201fb1084cfa2760ca2741e7282e513a5"
+      }
+    },
+    "book claim_cover": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "claim_cover",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+      "sentence": "You claim from tab-book's cover pool what ME ID 2612129581092 owes tab.demo.a on their delinquent tab: the overdue deliveries nobody financed, up to the tier-two baseline per tab and what the pool holds.",
+      "amounts": [
+        {
+          "label": "Covered on this tab so far",
+          "amount": {
+            "denom": "umec",
+            "base": "0",
+            "display": "0 MEC",
+            "words": "zero MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Most covered on one tab",
+          "amount": {
+            "denom": "umec",
+            "base": "20000000",
+            "display": "0.2 MEC",
+            "words": "zero point two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Receives the cover."
+        }
+      ],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "STILL_OWED",
+          "message": "ME ID 2612129581092 still owes the whole tab and stays delinquent; their settlements pay the pool back first."
+        }
+      ],
+      "fee": {
+        "payer": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s\n\n{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "message_hash": "b8fd84b381c71be98da780acd1a43d685c816681ea7cda8742670f6fb5e972a2"
+      }
+    },
+    "book claim_cover by a stranger, for a permissionless service": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "claim_cover",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sentence": "You claim from tab-book's cover pool what ME ID 2612129581092 owes other.verify on their delinquent tab: the overdue deliveries nobody financed, up to the tier-two baseline per tab and what the pool holds.",
+      "amounts": [
+        {
+          "label": "Most covered on one tab",
+          "amount": {
+            "denom": "umec",
+            "base": "20000000",
+            "display": "0.2 MEC",
+            "words": "zero point two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [
+        {
+          "role": "Collection address of other.verify",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Receives the cover."
+        }
+      ],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "NOT_CURATED",
+          "message": "other.verify is not curated, and only a curated service may claim cover. The contract will refuse it."
+        },
+        {
+          "level": "refused",
+          "code": "NOT_SERVICE",
+          "message": "Only the operator or owner of other.verify may claim cover. The contract will refuse it."
+        },
+        {
+          "level": "caution",
+          "code": "READ_FAILED",
+          "message": "Could not read the tab: the contract refused the query: Generic error: no tab for 2612129581092 with other.verify in umec. Check it before signing."
+        },
+        {
+          "level": "info",
+          "code": "STILL_OWED",
+          "message": "ME ID 2612129581092 still owes the whole tab and stays delinquent; their settlements pay the pool back first."
+        }
+      ],
+      "fee": {
+        "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": false,
+      "canonical": {
+        "msg_json": "{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"other.verify\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\n\n{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"other.verify\"}}",
+        "message_hash": "8eb413f83b93137df85cadfd84d63c2d3305e533f6affeb6bed588dfb0677ef3"
+      }
+    },
+    "book set_terms, sent by someone other than the registry": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "set_terms",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+      "sentence": "The registry sets every term of tab-book at once, as curation's timelocked set_book_terms change says.",
+      "amounts": [],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Treasury",
+          "value": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd"
+        },
+        {
+          "label": "Protocol fee",
+          "value": "0.5%"
+        },
+        {
+          "label": "Cover pool share of the fee",
+          "value": "50%"
+        },
+        {
+          "label": "Dispute windows",
+          "value": "respond 2 minutes, escalate 2 minutes, rule 5 minutes"
+        },
+        {
+          "label": "Lost-dispute cooldown",
+          "value": "10 minutes"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "NOT_REGISTRY",
+          "message": "Only the registry sends set_terms, when curation's set_book_terms change applies. The contract will refuse it."
+        }
+      ],
+      "fee": {
+        "payer": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"set_terms\":{\"terms\":{\"bond\":\"me1y8t6z5dpu28m5knuq9u88w7wtkyyq4tncvfdk6\",\"claim_max_age_secs\":300,\"cover_share_bps\":5000,\"credit\":[],\"curation\":\"me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\",\"dispute_cap_bps\":2000,\"escalation_window_secs\":120,\"growth_factor_bps\":5000,\"lost_dispute_cooldown_secs\":600,\"max_open_disputes\":16,\"min_dispute_window_secs\":240,\"min_settlement_window_secs\":300,\"protocol_fee_bps\":50,\"ramp_secs\":1800,\"registry\":\"me1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk\",\"response_window_secs\":120,\"ruling_window_secs\":300,\"treasury\":\"me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\"}}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\n\n{\"set_terms\":{\"terms\":{\"bond\":\"me1y8t6z5dpu28m5knuq9u88w7wtkyyq4tncvfdk6\",\"claim_max_age_secs\":300,\"cover_share_bps\":5000,\"credit\":[],\"curation\":\"me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\",\"dispute_cap_bps\":2000,\"escalation_window_secs\":120,\"growth_factor_bps\":5000,\"lost_dispute_cooldown_secs\":600,\"max_open_disputes\":16,\"min_dispute_window_secs\":240,\"min_settlement_window_secs\":300,\"protocol_fee_bps\":50,\"ramp_secs\":1800,\"registry\":\"me1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk\",\"response_window_secs\":120,\"ruling_window_secs\":300,\"treasury\":\"me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\"}}}",
+        "message_hash": "964073e578fb2cdec838739a5d4c89def9d7c1fbadbf1e05ddecd5b24e408a3c"
+      }
+    },
+    "book update_agent names the services it may authorise": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "update_agent",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You change agent \"research-bot\": the services it may authorise to tab.demo.a.",
+      "amounts": [],
+      "recipients": [],
+      "parties": [
+        {
+          "role": "You (the signer)",
+          "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581092",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": null
+        },
+        {
+          "role": "Agent \"research-bot\"",
+          "address": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+          "amount": null,
+          "holder": "agent_key",
+          "me_id": null,
+          "first_payment": null,
+          "note": null
+        }
+      ],
+      "facts": [
+        {
+          "label": "May authorise",
+          "value": "tab.demo.a"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "SERVICES_ONLY",
+          "message": "The agent may authorise, and be billed by, only the services listed; a book before tab-book 0.6.0 refuses the field."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"update_agent\":{\"agent\":\"me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\",\"services\":[\"tab.demo.a\"]}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"update_agent\":{\"agent\":\"me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\",\"services\":[\"tab.demo.a\"]}}",
+        "message_hash": "49dca467ce86fb34b43e2d99823b5a3d2f32dd1ab2c9090764162bb45e868444"
       }
     },
     "book open_dispute": {
@@ -4871,6 +5132,153 @@
         "msg_json": "{\"queue_change\":{\"change\":{\"set_timelock\":{\"timelock_secs\":172800}},\"target\":{\"config\":{}}}}",
         "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk\nme12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\n\n{\"queue_change\":{\"change\":{\"set_timelock\":{\"timelock_secs\":172800}},\"target\":{\"config\":{}}}}",
         "message_hash": "71c3ceebd423771a472466caf654c3cfddac090b6b6d712120f657f792ea2b12"
+      }
+    },
+    "registry queue_change set_book_terms": {
+      "status": "explained",
+      "contract": "tab-registry",
+      "contract_address": "me1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk",
+      "message": "queue_change",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+      "sentence": "You queue a change to change 3 terms of tab-book me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps; it can be applied after the timelock of 2 minutes and expires 7 days later.",
+      "amounts": [],
+      "recipients": [],
+      "parties": [
+        {
+          "role": "New treasury",
+          "address": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "none"
+          },
+          "first_payment": null,
+          "note": "Receives the protocol fee from the next payment on."
+        }
+      ],
+      "facts": [
+        {
+          "label": "Book",
+          "value": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+        },
+        {
+          "label": "Terms changed",
+          "value": "treasury, protocol_fee_bps, cover_share_bps"
+        },
+        {
+          "label": "Timelock",
+          "value": "2 minutes"
+        },
+        {
+          "label": "Applies from",
+          "value": "2026-11-13T00:02:00Z"
+        },
+        {
+          "label": "Expires at",
+          "value": "2026-11-20T00:02:00Z"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "danger",
+          "code": "FEE_CHANGE",
+          "message": "A new fee or treasury applies to every payment from then on, deliveries recorded before included."
+        },
+        {
+          "level": "info",
+          "code": "BOOK_CHECKS",
+          "message": "tab-book checks the whole set of terms again when the change applies, and refuses it there if they do not fit together."
+        },
+        {
+          "level": "info",
+          "code": "SUPERSEDES",
+          "message": "When it applies, earlier queued changes of the same kind on the same target are dropped."
+        }
+      ],
+      "fee": {
+        "payer": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"cover_share_bps\":4000,\"protocol_fee_bps\":60,\"treasury\":\"me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\"}}},\"target\":{\"config\":{}}}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk\nme12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\n\n{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"cover_share_bps\":4000,\"protocol_fee_bps\":60,\"treasury\":\"me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\"}}},\"target\":{\"config\":{}}}}",
+        "message_hash": "3de9430ec964a043de0475763445ad0524f48f6b5dc29e70bb7828c1b3005ddf"
+      }
+    },
+    "registry queue_change set_book_terms above the fee cap": {
+      "status": "explained",
+      "contract": "tab-registry",
+      "contract_address": "me1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk",
+      "message": "queue_change",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+      "sentence": "You queue a change to change 1 term of tab-book me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps; it can be applied after the timelock of 2 minutes and expires 7 days later.",
+      "amounts": [],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Book",
+          "value": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+        },
+        {
+          "label": "Terms changed",
+          "value": "protocol_fee_bps"
+        },
+        {
+          "label": "Timelock",
+          "value": "2 minutes"
+        },
+        {
+          "label": "Applies from",
+          "value": "2026-11-13T00:02:00Z"
+        },
+        {
+          "label": "Expires at",
+          "value": "2026-11-20T00:02:00Z"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "FEE_TOO_HIGH",
+          "message": "The protocol fee may be at most 500 basis points. The contract will refuse it."
+        },
+        {
+          "level": "danger",
+          "code": "FEE_CHANGE",
+          "message": "A new fee or treasury applies to every payment from then on, deliveries recorded before included."
+        },
+        {
+          "level": "info",
+          "code": "BOOK_CHECKS",
+          "message": "tab-book checks the whole set of terms again when the change applies, and refuses it there if they do not fit together."
+        },
+        {
+          "level": "info",
+          "code": "SUPERSEDES",
+          "message": "When it applies, earlier queued changes of the same kind on the same target are dropped."
+        }
+      ],
+      "fee": {
+        "payer": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"protocol_fee_bps\":501}}},\"target\":{\"config\":{}}}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk\nme12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\n\n{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"protocol_fee_bps\":501}}},\"target\":{\"config\":{}}}}",
+        "message_hash": "9255c2081a5d8daf40c9778d40cfa3759f570288c544c8390d8ca1dd67b3efcf"
       }
     },
     "registry queue_change set_max_settlement_window": {
@@ -19884,6 +20292,10 @@
         {
           "label": "Expiry",
           "value": "2026-11-12T23:59:59Z"
+        },
+        {
+          "label": "May authorise",
+          "value": "any service"
         }
       ],
       "warnings": [
