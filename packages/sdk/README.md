@@ -64,7 +64,7 @@ The environment carries everything; every name is in the repository's `.env.exam
 
 - `ME_CHAIN_ID`, `ME_RPC_URL`, `ME_REST_URL`: the network and its endpoints.
 - `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BOND_ADDRESS`: Tab's contracts.
-- `TAB_AGENT_MNEMONIC_FILE` (mode 600; or `TAB_AGENT_MNEMONIC`, `TAB_AGENT_PRIVATE_KEY`): the agent's own key, loaded only when something is signed.
+- `TAB_AGENT_MNEMONIC_FILE` (mode 600; or `TAB_AGENT_MNEMONIC`, `TAB_AGENT_PRIVATE_KEY`): the agent's own key, loaded only when needed: to sign, to derive the agent's address when `TAB_AGENT_ADDRESS` is unset, and by `tab doctor` to check it.
 - `TAB_AGENT_FEE_GRANTER`: the owner who sponsors the agent's gas, if any.
 - `TAB_SERVICE_DIRECTORY`: where services are called, a JSON file or a gateway's `/services` URL; the chain records no URL.
 - `TAB_PREPAY_MAX_BASE_UNITS`: prepay one call on a 402 up to this much; unset never prepays.

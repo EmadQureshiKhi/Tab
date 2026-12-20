@@ -33,7 +33,7 @@ cargo +1.81.0 fmt --check
 ./scripts/build.sh                                              # artifacts/*.wasm and ../deploy/checksums.txt
 ./scripts/build-in-docker.sh --check                            # the same build in pinned Linux, compared with ../deploy/checksums.txt
 ./scripts/build.test.sh                                         # the build helpers: rustc wrapper, checksum lines, tools lookup
-./scripts/schema.sh                                             # regenerate schema/ (CI: ./scripts/schema.sh --check)
+./scripts/schema.sh                                             # regenerate schema/ (--check compares without writing)
 TAB_TYPES_WRITE_GOLDEN=1 cargo +1.81.0 test -p tab-types --test golden   # claims.json and EVENTS.md, after an intended change
 TAB_LIMIT_WRITE_GOLDEN=1 cargo +1.81.0 test -p tab-limit --test golden   # vectors.json, after an intended change
 PROPTEST_CASES=50000 cargo +1.81.0 test --release -p tab-limit --test properties
@@ -50,7 +50,7 @@ Testnet scripts live in `../deploy` (see the end of this file).
 - `cw-storage-plus 1.2.0`, `cw2 1.1.2`, `cw-utils 1.0.3`, `thiserror 1`, `schemars 0.8`, `serde 1`, `sha2 0.10`, `ripemd 0.1`; tests use `cw-multi-test 1.2.0`, `proptest 1.8.0` and `k256 0.13`.
 - `Cargo.lock` is tracked and pins transitive crates that would otherwise need a newer compiler: `getrandom 0.3.3`, `wasi 0.14.2`, `base64ct 1.7.3`, `zeroize 1.8.2`.
 - A plain `cargo +1.81.0 update` breaks the lockfile again, because cargo 1.81 does not resolve by `rust-version`.
-  To refresh it, resolve with a newer cargo honouring `rust-version = "1.81"`, then re-apply the two pins:
+  To refresh it, resolve with a newer cargo honouring `rust-version = "1.81"`, then re-apply the `getrandom` and `wasi` pins:
 
 ```sh
 CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback cargo +stable generate-lockfile
@@ -78,7 +78,7 @@ cargo +1.81.0 fetch   # must succeed
 The same source gives the same bytes on macOS arm64, Linux arm64 and Linux x86_64.
 CI's `contracts-reproducible` job runs `scripts/build-in-docker.sh --check --platform linux/amd64` and fails on any difference from `deploy/checksums.txt`, so those sums are what every host builds and what deployed code hashes are checked against.
 Reproducible means per commit: the contracts share crates, so a shared-crate change gives every contract built with it new bytes.
-Each stored code therefore records `built_from`, the commit whose `deploy/checksums.txt` first lists its hash, and `scripts/verify-onchain-code.mjs` checks it against that commit; the live codes must also equal today's sums and `scripts/rebuild-code.sh <code id>` rebuilds any earlier one from its source (`SECURITY.md`, "Reproducible per commit").
+Each stored code therefore records `built_from`, the commit whose `deploy/checksums.txt` first lists its hash, and `../scripts/verify-onchain-code.mjs` checks it against that commit; the live codes must also equal today's sums and `scripts/rebuild-code.sh <code id>` rebuilds any earlier one from its source (`SECURITY.md`, "Reproducible per commit").
 
 - Why builds used to differ: cargo mixes each dependency's `-C metadata` into a crate's own, and build scripts and proc macros are compiled for the build host, so the host triple reached every wasm32 crate that uses a derive or has a build script.
   rustc derives symbol hashes, item order and `TypeId` values from that metadata, so the raw wasm already differed between hosts (same size, other bytes) before `wasm-opt` ran.
