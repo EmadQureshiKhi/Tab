@@ -20,16 +20,16 @@
 //!
 //! Adding a term: a field here, a line in [`BookTerms::check`], a line in
 //! the registry's `whole_terms` (which the compiler asks for once the term is
-//! in `book::InstantiateMsg` and `book::ConfigResponse`), and, if it is a
-//! credit term, the term in tab-book's `terms::save` check that makes cached
-//! limits recompute.
+//! in `book::InstantiateMsg` and `book::ConfigResponse`), and in tab-book's
+//! `terms::save` a `changed` line, and the term in the set that makes cached
+//! limits recompute if it is a credit term.
 
 use cosmwasm_schema::cw_serde;
 use cosmwasm_std::Api;
 use thiserror::Error;
 
 use crate::accounts::is_blocked_module_account;
-use crate::book::DenomCredit;
+use crate::book::{DenomCredit, MAX_LOST_DISPUTE_COOLDOWN_SECS};
 use crate::common::is_valid_denom;
 
 /// Highest `protocol_fee_bps` tab-book accepts, at instantiation and in a
@@ -79,6 +79,9 @@ pub struct BookTerms {
     pub dispute_cap_bps: Option<u16>,
     /// From 1 to [`MAX_OPEN_DISPUTES_LIMIT`]; binds disputes opened from then on.
     pub max_open_disputes: Option<u32>,
+    /// From 1 to `book::MAX_LOST_DISPUTE_COOLDOWN_SECS`; how long a lost
+    /// dispute takes a person's cap exemption away, read when a dispute opens.
+    pub lost_dispute_cooldown_secs: Option<u64>,
     /// Credit terms per denom: each entry replaces that denom's terms, or
     /// adds the denom, and denoms not listed keep theirs (a ceiling of zero
     /// ends a denom's credit). Each entry has a valid denom listed once, a
@@ -162,6 +165,14 @@ impl BookTerms {
             return Err(invalid(format!(
                 "dispute_cap_bps must be at most {MAX_DISPUTE_CAP_BPS}"
             )));
+        }
+        if self
+            .lost_dispute_cooldown_secs
+            .is_some_and(|s| s == 0 || s > MAX_LOST_DISPUTE_COOLDOWN_SECS)
+        {
+            return Err(invalid(
+                "lost_dispute_cooldown_secs must be 1 s to 365 days",
+            ));
         }
         above_zero("claim_max_age_secs", self.claim_max_age_secs)?;
         above_zero("response_window_secs", self.response_window_secs)?;
@@ -275,7 +286,7 @@ mod tests {
         assert!(!fee.is_empty());
         assert_eq!(
             to_json_string(&fee).unwrap(),
-            r#"{"treasury":null,"protocol_fee_bps":0,"cover_share_bps":null,"claim_max_age_secs":null,"response_window_secs":null,"escalation_window_secs":null,"ruling_window_secs":null,"min_settlement_window_secs":null,"min_dispute_window_secs":null,"dispute_cap_bps":null,"max_open_disputes":null,"credit":null,"growth_factor_bps":null,"ramp_secs":null}"#
+            r#"{"treasury":null,"protocol_fee_bps":0,"cover_share_bps":null,"claim_max_age_secs":null,"response_window_secs":null,"escalation_window_secs":null,"ruling_window_secs":null,"min_settlement_window_secs":null,"min_dispute_window_secs":null,"dispute_cap_bps":null,"max_open_disputes":null,"lost_dispute_cooldown_secs":null,"credit":null,"growth_factor_bps":null,"ramp_secs":null}"#
         );
         // A client may leave out every term it does not set.
         let parsed: BookTerms = cosmwasm_std::from_json(r#"{"ramp_secs":60}"#).unwrap();
@@ -303,6 +314,7 @@ mod tests {
             min_dispute_window_secs: Some(1),
             dispute_cap_bps: Some(MAX_DISPUTE_CAP_BPS),
             max_open_disputes: Some(MAX_OPEN_DISPUTES_LIMIT),
+            lost_dispute_cooldown_secs: Some(MAX_LOST_DISPUTE_COOLDOWN_SECS),
             credit: Some(vec![entry("umec", 0, 0, 1), entry("uusdt", 5, 5, 1)]),
             growth_factor_bps: Some(10_000),
             ramp_secs: Some(30),
@@ -319,6 +331,14 @@ mod tests {
             },
             BookTerms {
                 dispute_cap_bps: Some(MAX_DISPUTE_CAP_BPS + 1),
+                ..Default::default()
+            },
+            BookTerms {
+                lost_dispute_cooldown_secs: Some(0),
+                ..Default::default()
+            },
+            BookTerms {
+                lost_dispute_cooldown_secs: Some(MAX_LOST_DISPUTE_COOLDOWN_SECS + 1),
                 ..Default::default()
             },
             BookTerms {

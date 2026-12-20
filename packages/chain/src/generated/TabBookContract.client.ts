@@ -742,43 +742,9 @@ export interface TabBookContractInterface extends TabBookContractReadOnlyInterfa
     id: number;
   }, fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
   setTerms: ({
-    bond,
-    claimMaxAgeSecs,
-    coverShareBps,
-    credit,
-    curation,
-    disputeCapBps,
-    escalationWindowSecs,
-    growthFactorBps,
-    lostDisputeCooldownSecs,
-    maxOpenDisputes,
-    minDisputeWindowSecs,
-    minSettlementWindowSecs,
-    protocolFeeBps,
-    rampSecs,
-    registry,
-    responseWindowSecs,
-    rulingWindowSecs,
-    treasury
+    terms
   }: {
-    bond: string;
-    claimMaxAgeSecs: number;
-    coverShareBps: number;
-    credit: DenomCredit[];
-    curation: string;
-    disputeCapBps: number;
-    escalationWindowSecs: number;
-    growthFactorBps: number;
-    lostDisputeCooldownSecs: number;
-    maxOpenDisputes: number;
-    minDisputeWindowSecs: number;
-    minSettlementWindowSecs: number;
-    protocolFeeBps: number;
-    rampSecs: number;
-    registry: string;
-    responseWindowSecs: number;
-    rulingWindowSecs: number;
-    treasury: string;
+    terms: InstantiateMsg;
   }, fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
 }
 export class TabBookContractClient extends TabBookContractQueryClient implements TabBookContractInterface {
@@ -1324,64 +1290,13 @@ export class TabBookContractClient extends TabBookContractQueryClient implements
     }, fee_, memo_, funds_);
   };
   setTerms = async ({
-    bond,
-    claimMaxAgeSecs,
-    coverShareBps,
-    credit,
-    curation,
-    disputeCapBps,
-    escalationWindowSecs,
-    growthFactorBps,
-    lostDisputeCooldownSecs,
-    maxOpenDisputes,
-    minDisputeWindowSecs,
-    minSettlementWindowSecs,
-    protocolFeeBps,
-    rampSecs,
-    registry,
-    responseWindowSecs,
-    rulingWindowSecs,
-    treasury
+    terms
   }: {
-    bond: string;
-    claimMaxAgeSecs: number;
-    coverShareBps: number;
-    credit: DenomCredit[];
-    curation: string;
-    disputeCapBps: number;
-    escalationWindowSecs: number;
-    growthFactorBps: number;
-    lostDisputeCooldownSecs: number;
-    maxOpenDisputes: number;
-    minDisputeWindowSecs: number;
-    minSettlementWindowSecs: number;
-    protocolFeeBps: number;
-    rampSecs: number;
-    registry: string;
-    responseWindowSecs: number;
-    rulingWindowSecs: number;
-    treasury: string;
+    terms: InstantiateMsg;
   }, fee_: number | StdFee | "auto" = "auto", memo_?: string, funds_?: Coin[]): Promise<any> => {
     return await this.client.execute(this.sender, this.contractAddress, {
       set_terms: {
-        bond,
-        claim_max_age_secs: claimMaxAgeSecs,
-        cover_share_bps: coverShareBps,
-        credit,
-        curation,
-        dispute_cap_bps: disputeCapBps,
-        escalation_window_secs: escalationWindowSecs,
-        growth_factor_bps: growthFactorBps,
-        lost_dispute_cooldown_secs: lostDisputeCooldownSecs,
-        max_open_disputes: maxOpenDisputes,
-        min_dispute_window_secs: minDisputeWindowSecs,
-        min_settlement_window_secs: minSettlementWindowSecs,
-        protocol_fee_bps: protocolFeeBps,
-        ramp_secs: rampSecs,
-        registry,
-        response_window_secs: responseWindowSecs,
-        ruling_window_secs: rulingWindowSecs,
-        treasury
+        terms
       }
     }, fee_, memo_, funds_);
   };

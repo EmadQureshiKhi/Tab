@@ -38,7 +38,7 @@ pub const BOOK_CONTRACT_NAME: &str = "tab-book";
 #[derive(serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 enum BookExecuteMsg<'a> {
-    SetTerms(&'a book::InstantiateMsg),
+    SetTerms { terms: &'a book::InstantiateMsg },
 }
 
 #[derive(serde::Serialize)]
@@ -571,7 +571,7 @@ fn book_terms_plan(
     let whole = whole_terms(current, &config.curation, terms);
     Ok(ConfigPlan::BookTerms(WasmMsg::Execute {
         contract_addr: address.into_string(),
-        msg: to_json_binary(&BookExecuteMsg::SetTerms(&whole))?,
+        msg: to_json_binary(&BookExecuteMsg::SetTerms { terms: &whole })?,
         funds: vec![],
     }))
 }
@@ -607,6 +607,10 @@ fn whole_terms(
         ruling_window_secs: or(terms.ruling_window_secs, current.ruling_window_secs),
         dispute_cap_bps: terms.dispute_cap_bps.unwrap_or(current.dispute_cap_bps),
         max_open_disputes: terms.max_open_disputes.unwrap_or(current.max_open_disputes),
+        lost_dispute_cooldown_secs: or(
+            terms.lost_dispute_cooldown_secs,
+            current.lost_dispute_cooldown_secs,
+        ),
         credit,
         growth_factor_bps: terms.growth_factor_bps.unwrap_or(current.growth_factor_bps),
         ramp_secs: or(terms.ramp_secs, current.ramp_secs),
@@ -1143,6 +1147,7 @@ mod tests {
             ruling_window_secs: 300,
             dispute_cap_bps: 2_000,
             max_open_disputes: 16,
+            lost_dispute_cooldown_secs: 600,
             credit: vec![],
             growth_factor_bps: 5_000,
             ramp_secs: 1_800,
@@ -1150,8 +1155,11 @@ mod tests {
             min_dispute_window_secs: 240,
         };
         assert_eq!(
-            to_json_binary(&BookExecuteMsg::SetTerms(&terms)).unwrap(),
-            to_json_binary(&book::ExecuteMsg::SetTerms(Box::new(terms.clone()))).unwrap()
+            to_json_binary(&BookExecuteMsg::SetTerms { terms: &terms }).unwrap(),
+            to_json_binary(&book::ExecuteMsg::SetTerms {
+                terms: terms.clone()
+            })
+            .unwrap()
         );
         assert_eq!(
             to_json_binary(&BookQueryMsg::Config {}).unwrap(),

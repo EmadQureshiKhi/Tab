@@ -216,6 +216,7 @@ pub fn register_owner(deps: DepsMut, env: Env, info: MessageInfo, guardian: Opti
         frozen: false,
         registered_at: env.block.time.seconds(),
         delinquent_tabs: 0,
+        lost_dispute_at: None,
         frozen_at: None,
         last_revoked_at: None,
     };

@@ -70,6 +70,15 @@
           "format": "uint32",
           "minimum": 0.0
         },
+        "lost_dispute_cooldown_secs": {
+          "description": "From 1 to `book::MAX_LOST_DISPUTE_COOLDOWN_SECS`; how long a lost dispute takes a person's cap exemption away, read when a dispute opens.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
         "max_open_disputes": {
           "description": "From 1 to [`MAX_OPEN_DISPUTES_LIMIT`]; binds disputes opened from then on.",
           "type": [

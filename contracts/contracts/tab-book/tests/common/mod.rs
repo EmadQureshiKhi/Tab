@@ -58,6 +58,8 @@ pub const RAMP_SECS: u64 = 1_800;
 pub const FEE_BPS: u16 = 50;
 /// The cover pool's share of each fee, as in production.
 pub const COVER_SHARE_BPS: u16 = 5_000;
+/// How long a lost dispute takes the cap exemption away: the testnet value.
+pub const LOST_DISPUTE_COOLDOWN: u64 = 600;
 
 /// The part of a protocol fee the treasury receives: the fee less the cover
 /// pool's share, which is rounded down.
@@ -247,6 +249,7 @@ pub fn instantiate_msg(
         ruling_window_secs: RULING_WINDOW,
         dispute_cap_bps: 2_000,
         max_open_disputes: 16,
+        lost_dispute_cooldown_secs: LOST_DISPUTE_COOLDOWN,
         credit: vec![DenomCredit {
             denom: UMEC.to_string(),
             tier_two: CreditTerms {

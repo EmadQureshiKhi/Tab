@@ -594,7 +594,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Flags one delivery. The owner's main address only, with funds equal to the delivery's amount, held in escrow. A refund returns the escrow to the owner; a release pays it to the service. Allowed while the delivery is `Open`, unsettled and within its `dispute_by`; at most `max_open_disputes` may be open per tab, and the person's disputed value in the denom, this one included, may not exceed `dispute_cap_bps` of their unsettled charges in it over all their tabs. A tab with no open dispute may always open one. No ME ID read.",
+      "description": "Flags one delivery. The owner's main address only, with funds equal to the delivery's amount, held in escrow. A refund returns the escrow to the owner; a release pays it to the service. Allowed while the delivery is `Open`, unsettled and within its `dispute_by`; at most `max_open_disputes` may be open per tab, and the person's disputed value in the denom, this one included, may not exceed `dispute_cap_bps` of their unsettled charges in it over all their tabs. A tab with no open dispute may always open one, unless the person lost a dispute within the last `lost_dispute_cooldown_secs` (the owner's `lost_dispute_at`). No ME ID read.",
       "type": "object",
       "required": [
         "open_dispute"
@@ -976,14 +976,23 @@
       "additionalProperties": false
     },
     {
-      "description": "Sets every term at once, the instantiate message itself as the value (`{\"set_terms\":{...}}`, boxed to keep the enum small): the registry only, which sends it when curation's `set_book_terms` change applies after the registry's timelock, with the book's current terms and the change's terms in their place. `registry`, `bond` and `curation` must be the book's own (curation read live). The terms are checked exactly as at instantiation, except that a denom the book stores with a `min_bond` of zero (a book migrated from before 0.5.0) may keep it; and together with the terms they replace: the response, escalation and ruling windows, each the longer of its old and new value, must add up to less than the registry's migrate delay, so a dispute open across the change is still out before a migration queued when it opened can land, and a second change of those windows waits until every dispute opened before the first may have run out; the treasury must not be a Tab contract. Otherwise the whole message fails and the change stays queued. Takes no funds, reads no ME ID. Emits `tab_book_terms_set`.",
+      "description": "Sets every term at once, in the shape of the instantiate message: the registry only, which sends it when curation's `set_book_terms` change applies after the registry's timelock, with the book's current terms and the change's terms in their place. `registry`, `bond` and `curation` must be the book's own (curation read live). The terms are checked exactly as at instantiation, except that a denom the book stores with a `min_bond` of zero (a book migrated from before 0.5.0) may keep it; and together with the terms they replace: the response, escalation and ruling windows, each the longer of its old and new value, must add up to less than the registry's migrate delay, so a dispute open across the change is still out before a migration queued when it opened can land, and a second change of those windows waits until every dispute opened before the first may have run out; the treasury must not be a Tab contract. Otherwise the whole message fails and the change stays queued. Takes no funds, reads no ME ID. Emits `tab_book_terms_set`.",
       "type": "object",
       "required": [
         "set_terms"
       ],
       "properties": {
         "set_terms": {
-          "$ref": "#/definitions/InstantiateMsg"
+          "type": "object",
+          "required": [
+            "terms"
+          ],
+          "properties": {
+            "terms": {
+              "$ref": "#/definitions/InstantiateMsg"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -1181,6 +1190,7 @@
         "dispute_cap_bps",
         "escalation_window_secs",
         "growth_factor_bps",
+        "lost_dispute_cooldown_secs",
         "max_open_disputes",
         "min_dispute_window_secs",
         "min_settlement_window_secs",
@@ -1234,6 +1244,12 @@
           "description": "Share of weighted history that becomes growth: 5000, at most 10000 (checked at instantiation with `tab_limit::validate_params`). The bond cap (9500) and concentration cap (2500) are fixed in `tab-limit`.",
           "type": "integer",
           "format": "uint32",
+          "minimum": 0.0
+        },
+        "lost_dispute_cooldown_secs": {
+          "description": "For this long after a person loses a dispute (one upheld for the service by curation's ruling or by the owner's silence after a contest), a tab of theirs with no open dispute no longer opens one past the dispute cap; the cap itself applies as always. 1 to `MAX_LOST_DISPUTE_COOLDOWN_SECS`: 30 days (600 s on testnet).",
+          "type": "integer",
+          "format": "uint64",
           "minimum": 0.0
         },
         "max_open_disputes": {

@@ -1,5 +1,5 @@
 //! The migration from 0.5.0, from each network's stored config as it is on
-//! chain: with nothing to set (the cover share takes its default), setting
+//! chain: with nothing to set (the new settings take their defaults), setting
 //! the treasury to the curation multisig, and with each network's whole
 //! migrate message, as the migration to 0.6.0 sends it.
 
@@ -8,7 +8,7 @@ use cosmwasm_std::{
     from_json, Binary, ContractResult, Empty, OwnedDeps, Storage, SystemResult, WasmQuery,
 };
 use std::marker::PhantomData;
-use tab_types::book::{MigrateMsg, DEFAULT_COVER_SHARE_BPS};
+use tab_types::book::{MigrateMsg, DEFAULT_COVER_SHARE_BPS, DEFAULT_LOST_DISPUTE_COOLDOWN_SECS};
 use tab_types::events::{key, kind};
 
 use crate::contract::{migrate, CONTRACT_NAME, CONTRACT_VERSION};
@@ -22,13 +22,16 @@ struct Network {
     /// The registry's `config` answer.
     registry_config: &'static str,
     curation: &'static str,
+    /// The lost-dispute cooldown the network's migrate message sets.
+    cooldown: u64,
 }
 
 /// What a migration from 0.5.0 that sets nothing stores: the 0.5.0 config
-/// with the cover share at its default.
+/// with the new settings at their defaults.
 fn upgraded(before: Config) -> Config {
     Config {
         cover_share_bps: DEFAULT_COVER_SHARE_BPS,
+        lost_dispute_cooldown_secs: DEFAULT_LOST_DISPUTE_COOLDOWN_SECS,
         ..before
     }
 }
@@ -38,6 +41,7 @@ const TESTNET: Network = Network {
     registry: "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
     registry_config: r#"{"curation":"me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6","timelock_secs":120,"max_settlement_window_secs":300,"tab_contracts":["me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw","me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j","me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq","me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd"],"migrate_delay_secs":1800,"upgrades_renounced":false}"#,
     curation: "me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6",
+    cooldown: 600,
 };
 
 const MAINNET: Network = Network {
@@ -45,6 +49,7 @@ const MAINNET: Network = Network {
     registry: "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
     registry_config: r#"{"curation":"me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x","timelock_secs":172800,"max_settlement_window_secs":259200,"tab_contracts":["me1j2s09ukrw3fvxdqv566dr33gyusqqlrthjmlmmwk657szdkrsgpqvfky72","me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap","me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h"],"migrate_delay_secs":3024000,"upgrades_renounced":false}"#,
     curation: "me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x",
+    cooldown: 2_592_000,
 };
 
 /// A book stored by 0.5.0 as on `net`, whose querier answers the registry's
@@ -101,8 +106,8 @@ fn each_networks_book_migrates_from_0_5_0_making_curation_the_treasury() {
         .unwrap();
         assert_eq!(res.events.len(), 1);
         assert_eq!(res.events[0].ty, kind::BOOK_TERMS_SET);
-        assert_eq!(res.events[0].attributes[0].key, key::SOURCE);
-        assert_eq!(res.events[0].attributes[0].value, "migrate");
+        assert_eq!(res.events[0].attributes[0].key, key::TERMS);
+        assert_eq!(res.events[0].attributes[0].value, "treasury");
         let after = CONFIG.load(&deps.storage).unwrap();
         assert_eq!(after.treasury.as_str(), net.curation);
         assert_eq!(
@@ -131,16 +136,16 @@ fn each_networks_book_migrates_from_0_5_0_making_curation_the_treasury() {
 }
 
 /// Each network's whole migrate message to 0.6.0 (deploy/lib/params.mjs,
-/// `V2_MIGRATE`): curation as the treasury and the cover share; nothing
-/// else changes.
+/// `V2_MIGRATE`): curation as the treasury, the cover share and the
+/// network's lost-dispute cooldown; nothing else changes.
 #[test]
 fn each_networks_book_migrates_from_0_5_0_with_its_whole_message() {
     for net in [TESTNET, MAINNET] {
         let mut deps = stored(&net);
         let before: Config = from_json(net.stored).unwrap();
         let msg: MigrateMsg = from_json(format!(
-            r#"{{"treasury":"{}","cover_share_bps":5000}}"#,
-            net.curation
+            r#"{{"treasury":"{}","cover_share_bps":5000,"lost_dispute_cooldown_secs":{}}}"#,
+            net.curation, net.cooldown
         ))
         .unwrap();
         let res = migrate(deps.as_mut(), mock_env(), msg).unwrap();
@@ -149,10 +154,12 @@ fn each_networks_book_migrates_from_0_5_0_with_its_whole_message() {
         let after = CONFIG.load(&deps.storage).unwrap();
         assert_eq!(after.treasury.as_str(), net.curation);
         assert_eq!(after.cover_share_bps, 5_000);
+        assert_eq!(after.lost_dispute_cooldown_secs, net.cooldown);
         assert_eq!(
             Config {
                 treasury: before.treasury.clone(),
                 cover_share_bps: before.cover_share_bps,
+                lost_dispute_cooldown_secs: before.lost_dispute_cooldown_secs,
                 ..after
             },
             before

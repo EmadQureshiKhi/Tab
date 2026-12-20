@@ -14,7 +14,8 @@ use tab_book::ContractError;
 use tab_testing::{MEC, UMEC};
 use tab_types::book::{
     ConfigResponse, DeliveryState, DisputeResolver, DisputeStatus, ExecuteMsg, MigrateMsg,
-    QueryMsg, DEFAULT_COVER_SHARE_BPS,
+    QueryMsg, DEFAULT_COVER_SHARE_BPS, DEFAULT_LOST_DISPUTE_COOLDOWN_SECS,
+    MAX_LOST_DISPUTE_COOLDOWN_SECS,
 };
 use tab_types::registry::ServiceTier;
 
@@ -42,8 +43,13 @@ fn store_0_5_0_config(t: &mut Book) {
         CONFIG.load(storage.as_ref()).unwrap()
     };
     let json = String::from_utf8(to_json_vec(&config).unwrap()).unwrap();
-    let old = json.replace(&format!(",\"cover_share_bps\":{COVER_SHARE_BPS}"), "");
-    assert_ne!(old, json);
+    let old = json
+        .replace(&format!(",\"cover_share_bps\":{COVER_SHARE_BPS}"), "")
+        .replace(
+            &format!(",\"lost_dispute_cooldown_secs\":{LOST_DISPUTE_COOLDOWN}"),
+            "",
+        );
+    assert!(!old.contains("cover_share_bps") && !old.contains("lost_dispute_cooldown_secs"));
     store_json(t, CONFIG.as_slice(), &old);
 }
 
@@ -155,8 +161,13 @@ fn the_testnet_tab_paid_from_legacy_credit_upgrades_and_settles() {
     let json = String::from_utf8(to_json_vec(&config).unwrap()).unwrap();
     let old = json
         .replace(&format!(",\"min_bond\":\"{MIN_BOND}\""), "")
-        .replace(&format!(",\"cover_share_bps\":{COVER_SHARE_BPS}"), "");
+        .replace(&format!(",\"cover_share_bps\":{COVER_SHARE_BPS}"), "")
+        .replace(
+            &format!(",\"lost_dispute_cooldown_secs\":{LOST_DISPUTE_COOLDOWN}"),
+            "",
+        );
     assert!(!old.contains("min_bond") && !old.contains("cover_share_bps"));
+    assert!(!old.contains("lost_dispute_cooldown_secs"));
     store_json(&mut t, CONFIG.as_slice(), &old);
 
     // Eighty deliveries of one call at 500,000: 28 to 72 paid from credit.
@@ -296,7 +307,11 @@ fn the_testnet_tab_paid_from_legacy_credit_upgrades_and_settles() {
     let config: ConfigResponse = t.query(&QueryMsg::Config {});
     assert!(config.credit[0].min_bond.is_zero());
     assert_eq!(config.cover_share_bps, DEFAULT_COVER_SHARE_BPS);
-    assert_eq!(t.owner(DID_TWO).frozen_at, None);
+    assert_eq!(
+        config.lost_dispute_cooldown_secs,
+        DEFAULT_LOST_DISPUTE_COOLDOWN_SECS
+    );
+    assert_eq!(t.owner(DID_TWO).lost_dispute_at, None);
     let stats: tab_types::book::ServiceStatsResponse = t.query(&QueryMsg::ServiceStats {
         service_id: SERVICE_B.into(),
     });
@@ -316,7 +331,7 @@ fn the_upgrade_takes_its_settings_from_the_message_or_their_defaults() {
         &mut t,
         &MigrateMsg {
             cover_share_bps: Some(10_001),
-            ..Default::default()
+            ..MigrateMsg::default()
         },
     )
     .unwrap_err();
@@ -328,7 +343,7 @@ fn the_upgrade_takes_its_settings_from_the_message_or_their_defaults() {
         &mut t,
         &MigrateMsg {
             cover_share_bps: Some(2_500),
-            ..Default::default()
+            ..MigrateMsg::default()
         },
     )
     .unwrap();
@@ -342,12 +357,37 @@ fn the_upgrade_takes_its_settings_from_the_message_or_their_defaults() {
         &mut t,
         &MigrateMsg {
             cover_share_bps: Some(0),
-            ..Default::default()
+            ..MigrateMsg::default()
         },
     )
     .unwrap();
     let config: ConfigResponse = t.query(&QueryMsg::Config {});
     assert_eq!(config.cover_share_bps, 0);
+    // The cooldown: 1 s to 365 days.
+    for secs in [0, MAX_LOST_DISPUTE_COOLDOWN_SECS + 1] {
+        let refused = migrate_with(
+            &mut t,
+            &MigrateMsg {
+                lost_dispute_cooldown_secs: Some(secs),
+                ..MigrateMsg::default()
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(
+            contract_err(refused),
+            ContractError::InvalidConfig { .. }
+        ));
+    }
+    migrate_with(
+        &mut t,
+        &MigrateMsg {
+            lost_dispute_cooldown_secs: Some(600),
+            ..MigrateMsg::default()
+        },
+    )
+    .unwrap();
+    let config: ConfigResponse = t.query(&QueryMsg::Config {});
+    assert_eq!(config.lost_dispute_cooldown_secs, 600);
     // The empty message every Tab contract took before, `{}`, still migrates.
     let deployer = t.chain.account("deployer");
     let book = t.book.clone();
@@ -383,9 +423,9 @@ fn a_new_dispute_escrows_the_whole_delivery() {
     assert_eq!((record.amount.u128(), record.credit.u128()), (3 * PRICE, 0));
 }
 
-/// Instantiation checks the cover share's bounds.
+/// Instantiation checks the new settings' bounds.
 #[test]
-fn instantiate_checks_the_cover_share() {
+fn instantiate_checks_the_cover_share_and_the_cooldown() {
     let mut t = Book::new();
     let code = t
         .chain
@@ -396,18 +436,27 @@ fn instantiate_checks_the_cover_share() {
             tab_book::contract::query,
         )));
     let deployer = t.chain.account("deployer");
+    let bad: [fn(&mut tab_types::book::InstantiateMsg); 3] = [
+        |m| m.cover_share_bps = 10_001,
+        |m| m.lost_dispute_cooldown_secs = 0,
+        |m| m.lost_dispute_cooldown_secs = MAX_LOST_DISPUTE_COOLDOWN_SECS + 1,
+    ];
+    for adjust in bad {
+        let mut msg = instantiate_msg(&t.registry, &t.bond, &t.curation, &t.treasury);
+        adjust(&mut msg);
+        let err = t
+            .chain
+            .app
+            .instantiate_contract(code, deployer.clone(), &msg, &[], "book", None)
+            .unwrap_err();
+        assert!(matches!(
+            contract_err(err),
+            ContractError::InvalidConfig { .. }
+        ));
+    }
     let mut msg = instantiate_msg(&t.registry, &t.bond, &t.curation, &t.treasury);
-    msg.cover_share_bps = 10_001;
-    let err = t
-        .chain
-        .app
-        .instantiate_contract(code, deployer.clone(), &msg, &[], "book", None)
-        .unwrap_err();
-    assert!(matches!(
-        contract_err(err),
-        ContractError::InvalidConfig { .. }
-    ));
     msg.cover_share_bps = 10_000;
+    msg.lost_dispute_cooldown_secs = MAX_LOST_DISPUTE_COOLDOWN_SECS;
     t.chain
         .app
         .instantiate_contract(code, deployer, &msg, &[], "book", None)

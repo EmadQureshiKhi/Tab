@@ -234,6 +234,7 @@ pub mod key {
     pub const SPLIT_VERSION: &str = "split_version";
     pub const SUPERSEDED_BY: &str = "superseded_by";
     pub const TARGET: &str = "target";
+    pub const TERMS: &str = "terms";
     pub const THROUGH_SEQ: &str = "through_seq";
     pub const TIER: &str = "tier";
     pub const TO: &str = "to";
@@ -1002,10 +1003,10 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::BOOK_TERMS_SET,
         contract: BOOK,
-        doc: "The book's terms were set: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values.",
+        doc: "The book's terms changed: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values.",
         attrs: &[a(
-            k::SOURCE,
-            "`set_terms` (the registry applied curation's change) or `migrate` (a migration set the treasury).",
+            k::TERMS,
+            "The terms whose value changed, comma-separated in `BookTerms` field order, such as `treasury,protocol_fee_bps`, or `none` when none did.",
         )],
     },
     // ------------------------------------------------------------- rounds

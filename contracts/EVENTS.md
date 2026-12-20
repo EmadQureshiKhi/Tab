@@ -699,11 +699,11 @@ A dispute deadline passed and its default outcome applied.
 ## `tab_book_terms_set`
 
 Emitted by tab-book.
-The book's terms were set: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values.
+The book's terms changed: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values.
 
 | Attribute | Meaning |
 |---|---|
-| `source` | `set_terms` (the registry applied curation's change) or `migrate` (a migration set the treasury). |
+| `terms` | The terms whose value changed, comma-separated in `BookTerms` field order, such as `treasury,protocol_fee_bps`, or `none` when none did. |
 
 ## `tab_round_created`
 

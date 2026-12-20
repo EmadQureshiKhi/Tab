@@ -6,7 +6,7 @@ use cosmwasm_std::{to_json_vec, Addr, Uint128};
 use tab_limit::CreditTerms;
 use tab_testing::{MEC, UMEC};
 use tab_tests_integration::*;
-use tab_types::book::{self, ConfigResponse, DenomCredit};
+use tab_types::book::{self, ConfigResponse, DenomCredit, MAX_LOST_DISPUTE_COOLDOWN_SECS};
 use tab_types::book_terms::{BookTerms, MAX_PROTOCOL_FEE_BPS};
 use tab_types::events::{key, kind};
 use tab_types::registry::{Change, ChangeTarget};
@@ -85,8 +85,8 @@ fn curation_changes_the_book_terms_after_the_timelock() {
         "set_book_terms"
     );
     assert_eq!(
-        attr(one(&res, kind::BOOK_TERMS_SET), key::SOURCE),
-        "set_terms"
+        attr(one(&res, kind::BOOK_TERMS_SET), key::TERMS),
+        "treasury,protocol_fee_bps,min_settlement_window_secs,credit,ramp_secs"
     );
     let after = book_config(&world);
     assert_eq!(after.treasury, new_treasury);
@@ -257,13 +257,16 @@ fn a_terms_change_is_refused_when_queued_unless_each_term_holds() {
         ruling_window_secs: config.ruling_window_secs,
         dispute_cap_bps: config.dispute_cap_bps,
         max_open_disputes: config.max_open_disputes,
+        lost_dispute_cooldown_secs: config.lost_dispute_cooldown_secs,
         credit: config.credit,
         growth_factor_bps: config.growth_factor_bps,
         ramp_secs: config.ramp_secs,
         min_settlement_window_secs: config.min_settlement_window_secs,
         min_dispute_window_secs: config.min_dispute_window_secs,
     };
-    let msg = book::ExecuteMsg::SetTerms(Box::new(whole(book_config(&world))));
+    let msg = book::ExecuteMsg::SetTerms {
+        terms: whole(book_config(&world)),
+    };
     for sender in [stranger, world.curation.clone()] {
         assert!(matches!(
             book_err(world.book_exec(&sender, &msg, &[]).unwrap_err()),
@@ -478,8 +481,8 @@ fn a_book_migration_sets_the_treasury() {
     let msg = format!(r#"{{"treasury":"{curation}"}}"#);
     let res = world.migrate_through_registry_with(&book, code, msg.as_bytes());
     assert_eq!(
-        attr(one(&res, kind::BOOK_TERMS_SET), key::SOURCE),
-        "migrate"
+        attr(one(&res, kind::BOOK_TERMS_SET), key::TERMS),
+        "treasury"
     );
     assert_eq!(book_config(&world).treasury, curation);
     // With nothing to set, a migration changes no term.
@@ -509,35 +512,43 @@ fn with_terms(mut msg: book::InstantiateMsg, terms: &BookTerms) -> book::Instant
         .unwrap_or(msg.min_dispute_window_secs);
     msg.dispute_cap_bps = t.dispute_cap_bps.unwrap_or(msg.dispute_cap_bps);
     msg.max_open_disputes = t.max_open_disputes.unwrap_or(msg.max_open_disputes);
+    msg.lost_dispute_cooldown_secs = t
+        .lost_dispute_cooldown_secs
+        .unwrap_or(msg.lost_dispute_cooldown_secs);
     msg.credit = t.credit.unwrap_or(msg.credit);
     msg.growth_factor_bps = t.growth_factor_bps.unwrap_or(msg.growth_factor_bps);
     msg.ramp_secs = t.ramp_secs.unwrap_or(msg.ramp_secs);
     msg
 }
 
-/// The cover pool's share of the fee is a term too: a change sets it and
-/// leaves every other term as it was.
+/// The cover pool's share of the fee and the lost-dispute cooldown are terms
+/// too: a change sets them, names them in `tab_book_terms_set`, and leaves
+/// every other term as it was.
 #[test]
-fn curation_changes_the_cover_share() {
+fn curation_changes_the_cover_share_and_the_lost_dispute_cooldown() {
     let mut world = World::deploy();
     let before = book_config(&world);
     assert_ne!(before.cover_share_bps, 2_500);
+    assert_ne!(before.lost_dispute_cooldown_secs, 7_200);
     let res = change_terms(
         &mut world,
         BookTerms {
             cover_share_bps: Some(2_500),
+            lost_dispute_cooldown_secs: Some(7_200),
             ..BookTerms::default()
         },
     );
     assert_eq!(
-        attr(one(&res, kind::BOOK_TERMS_SET), key::SOURCE),
-        "set_terms"
+        attr(one(&res, kind::BOOK_TERMS_SET), key::TERMS),
+        "cover_share_bps,lost_dispute_cooldown_secs"
     );
     let after = book_config(&world);
     assert_eq!(after.cover_share_bps, 2_500);
+    assert_eq!(after.lost_dispute_cooldown_secs, 7_200);
     assert_eq!(
         ConfigResponse {
             cover_share_bps: before.cover_share_bps,
+            lost_dispute_cooldown_secs: before.lost_dispute_cooldown_secs,
             ..after
         },
         before
@@ -598,6 +609,34 @@ fn the_registrys_rule_for_each_term_is_the_books() {
             false,
             BookTerms {
                 cover_share_bps: Some(10_001),
+                ..t()
+            },
+        ),
+        (
+            true,
+            BookTerms {
+                lost_dispute_cooldown_secs: Some(1),
+                ..t()
+            },
+        ),
+        (
+            true,
+            BookTerms {
+                lost_dispute_cooldown_secs: Some(MAX_LOST_DISPUTE_COOLDOWN_SECS),
+                ..t()
+            },
+        ),
+        (
+            false,
+            BookTerms {
+                lost_dispute_cooldown_secs: Some(0),
+                ..t()
+            },
+        ),
+        (
+            false,
+            BookTerms {
+                lost_dispute_cooldown_secs: Some(MAX_LOST_DISPUTE_COOLDOWN_SECS + 1),
                 ..t()
             },
         ),
@@ -908,7 +947,7 @@ fn set_terms_never_moves_the_books_registry_bond_or_curation() {
             .execute_contract(
                 registry.clone(),
                 book.clone(),
-                &book::ExecuteMsg::SetTerms(Box::new(terms)),
+                &book::ExecuteMsg::SetTerms { terms },
                 &[],
             )
             .unwrap_err();
@@ -924,7 +963,7 @@ fn set_terms_never_moves_the_books_registry_bond_or_curation() {
         .execute_contract(
             registry,
             book,
-            &book::ExecuteMsg::SetTerms(Box::new(base)),
+            &book::ExecuteMsg::SetTerms { terms: base },
             &[],
         )
         .unwrap();

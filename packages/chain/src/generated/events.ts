@@ -275,10 +275,10 @@ export const TAB_EVENTS = {
     emittedBy: ["tab-book"],
     attributes: ["did", "service_id", "denom", "seq", "outcome", "amount", "to", "refunded"],
   },
-  /** The book's terms were set: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values. */
+  /** The book's terms changed: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values. */
   book_terms_set: {
     emittedBy: ["tab-book"],
-    attributes: ["source"],
+    attributes: ["terms"],
   },
   /** A payout round was created and funded. */
   round_created: {

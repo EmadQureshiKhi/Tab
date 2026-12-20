@@ -42,6 +42,7 @@ fn config(protocol_fee_bps: u16) -> Config {
         ruling_window_secs: 0,
         dispute_cap_bps: 0,
         max_open_disputes: 0,
+        lost_dispute_cooldown_secs: 0,
         credit: vec![],
         growth_factor_bps: 0,
         ramp_secs: 0,

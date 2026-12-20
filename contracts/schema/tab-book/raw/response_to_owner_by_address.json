@@ -58,6 +58,15 @@
             }
           ]
         },
+        "lost_dispute_at": {
+          "description": "When the person last lost a dispute (since tab-book 0.6.0): until `lost_dispute_cooldown_secs` after it, a tab of theirs with no open dispute no longer opens one past the dispute cap.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
         "main": {
           "description": "The ME ID main address that registered; the only address that acts as owner.",
           "allOf": [

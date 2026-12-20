@@ -27,7 +27,7 @@ use crate::error::ContractError;
 use crate::external;
 use crate::settlement::{fee_of, pay, payee, payout, take_fee};
 use crate::state::{
-    Config, DisputeRecord, AGENT_SPENT, CONFIG, DELIVERIES, DISPUTES, ESCROW, OWNERS,
+    Config, DisputeRecord, OwnerRecord, AGENT_SPENT, CONFIG, DELIVERIES, DISPUTES, ESCROW, OWNERS,
     PERSON_DISPUTES, PERSON_OPEN, SERVICE_STATS, TABS,
 };
 
@@ -91,8 +91,12 @@ fn load(deps: &DepsMut, target: &Target) -> Result<DisputeRecord, ContractError>
         .ok_or(ContractError::DisputeUnknown { seq: target.seq })
 }
 
-/// The sender must be the owner's main address.
-fn require_owner(deps: &DepsMut, target: &Target, sender: &Addr) -> Result<Addr, ContractError> {
+/// The sender must be the owner's main address; returns the owner record.
+fn require_owner(
+    deps: &DepsMut,
+    target: &Target,
+    sender: &Addr,
+) -> Result<OwnerRecord, ContractError> {
     let owner =
         OWNERS
             .may_load(deps.storage, &target.did)?
@@ -104,7 +108,7 @@ fn require_owner(deps: &DepsMut, target: &Target, sender: &Addr) -> Result<Addr,
             "only the owner's main address may do this",
         ));
     }
-    Ok(owner.main)
+    Ok(owner)
 }
 
 /// The sender must be the service's operator or owner.
@@ -199,7 +203,7 @@ fn finish(
         .may_load(deps.storage, &target.service_id)?
         .unwrap_or_default();
 
-    let owner = OWNERS.load(deps.storage, &target.did)?;
+    let mut owner = OWNERS.load(deps.storage, &target.did)?;
     let mut payouts = vec![];
     let mut hooks = vec![];
     let mut to = owner.main.clone();
@@ -272,6 +276,10 @@ fn finish(
         }
         Outcome::Release => {
             stats.upheld += 1;
+            // Upheld for the service, by curation or by the owner's silence
+            // after a contest: the person lost it (see `open_dispute`).
+            owner.lost_dispute_at = Some(env.block.time.seconds());
+            OWNERS.save(deps.storage, &target.did, &owner)?;
             (DeliveryState::Upheld, DisputeStatus::Upheld)
         }
         Outcome::Split => {
@@ -334,7 +342,7 @@ pub fn open_dispute(
     if !is_hash(&reason_hash) {
         return Err(ContractError::InvalidHash {});
     }
-    require_owner(&deps, &target, &info.sender)?;
+    let owner = require_owner(&deps, &target, &info.sender)?;
     let tab_key = (
         target.did.as_str(),
         target.service_id.as_str(),
@@ -388,13 +396,17 @@ pub fn open_dispute(
     // The cap: disputed value on the person's unsettled deliveries in this
     // denom, this one included, within the cap share of their unsettled
     // charges over all their tabs. A tab with no open dispute may always open
-    // one: the escrow already makes disputing worthless to a non-payer.
+    // one (the escrow already makes disputing worthless to a non-payer),
+    // unless the person lost a dispute within the cooldown.
+    let lost_recently = owner
+        .lost_dispute_at
+        .is_some_and(|at| now < at.saturating_add(config.lost_dispute_cooldown_secs));
     let person_key = (target.did.as_str(), target.denom.as_str());
     let mut person = PERSON_DISPUTES
         .may_load(deps.storage, person_key)?
         .unwrap_or_default();
     let person_disputed = person.disputed.checked_add(amount)?;
-    if !tab.open_disputes.is_empty()
+    if (lost_recently || !tab.open_disputes.is_empty())
         && person_disputed.full_mul(10_000u128) > person.unsettled.full_mul(config.dispute_cap_bps)
     {
         return Err(ContractError::DisputeCapExceeded {

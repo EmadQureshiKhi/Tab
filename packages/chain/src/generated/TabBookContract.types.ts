@@ -213,7 +213,9 @@ export type ExecuteMsg = {
     id: number;
   };
 } | {
-  set_terms: InstantiateMsg;
+  set_terms: {
+    terms: InstantiateMsg;
+  };
 };
 export type Binary = string;
 export type HexBinary = string;
