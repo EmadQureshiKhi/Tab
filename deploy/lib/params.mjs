@@ -1,6 +1,8 @@
-// The testnet and mainnet parameter sets and the instantiate messages
-// built from them. The integration tests in contracts/tests-integration run
-// with the same numbers.
+// The testnet and mainnet parameter sets, the instantiate messages built
+// from them and the version-2 migrate messages. The integration tests in
+// contracts/tests-integration run with the same numbers.
+
+import { schemaErrors } from "./json-schema.mjs";
 
 export const TESTNET = {
   registry_timelock_secs: 120,
@@ -217,4 +219,124 @@ export function bookInstantiate({ registry, bond, curation, treasury }, p = TEST
 /** tab-vault's `params` for a network's set. */
 export function vaultParams(p = TESTNET) {
   return { ...(p === TESTNET ? TESTNET_VAULT : p.vault) };
+}
+
+// ---------------------------------------------------------------- contract version 2
+
+/**
+ * The key that marks what is still to be filled in a v2 migrate message.
+ * `v2Migrate` reports every one left, so a message with one is never queued:
+ * an unknown or missing field would only fail when the migration applies,
+ * 35 days after it was queued on mainnet.
+ */
+export const TODO = "$todo";
+
+/** The name the version-2 upgrade's batches, steps and record entries carry, so a later release never collides with it. */
+export const V2_RELEASE = "v2";
+
+/** A value taken from the set being upgraded: `contractRef("curation")` is that set's curation multisig. */
+export const contractRef = (name) => ({ $contract: name });
+
+const rest = (what) => ({ [TODO]: `the rest of ${what}'s MigrateMsg, if it has more fields: add them, then delete this line` });
+
+/**
+ * The order the migrations are queued and applied in, in one transaction.
+ * The registry comes last: every other migration then runs while the
+ * registry that queued it is still the code that queued it (so the registry's
+ * own new code never has to read a change queued by the old one before it
+ * applies), and the registry moves only once nothing else waits on it.
+ * Contracts a set does not have (the vault on mainnet) are left out.
+ */
+export const V2_ORDER = ["tab-book", "tab-bond", "tab-rounds", "tab-vault", "tab-registry"];
+
+/**
+ * Each contract's version-2 migrate message, per network: tab-book 0.5.0 to
+ * 0.6.0, tab-registry 0.2.0 to 0.3.0, tab-bond 0.3.0 to 0.4.0, tab-rounds
+ * 0.3.0 to 0.4.0, and the testnet vault at its own version (its bytes change
+ * with the shared crates). The launch rehearsal on testnet takes the mainnet
+ * messages, as it takes every mainnet parameter. Fill each `$todo` from the
+ * contract's MigrateMsg, then delete it; `v2Migrate` also checks each message
+ * against the migrate schema in contracts/schema.
+ */
+export const V2_MIGRATE = {
+  testnet: {
+    // The least timelock curation can set from now on.
+    "tab-registry": { min_timelock_secs: 60, ...rest("tab-registry 0.3.0") },
+    "tab-bond": { credit_grace_secs: 300, ...rest("tab-bond 0.4.0") },
+    // The protocol fee goes to the set's curation multisig from now on.
+    "tab-book": { treasury: contractRef("curation"), ...rest("tab-book 0.6.0") },
+    "tab-rounds": { ...rest("tab-rounds 0.4.0") },
+    // Same version, new bytes: the empty message every Tab contract took so far.
+    "tab-vault": {},
+  },
+  mainnet: {
+    "tab-registry": { min_timelock_secs: 86_400, ...rest("tab-registry 0.3.0") },
+    "tab-bond": { credit_grace_secs: 259_200, ...rest("tab-bond 0.4.0") },
+    "tab-book": { treasury: contractRef("curation"), ...rest("tab-book 0.6.0") },
+    "tab-rounds": { ...rest("tab-rounds 0.4.0") },
+  },
+};
+
+/**
+ * The fields of each v2 migrate message that the contract's `config` query
+ * shows afterwards with the same value. The read-back after a migration
+ * checks them, every other config field keeps its value, and the deployment
+ * record keeps them under `parameters.applied`, which `pnpm verify:chain`
+ * lays over the instantiation. Name a field here when a migrate message sets
+ * another config value.
+ */
+export const V2_CONFIG_FIELDS = {
+  "tab-registry": ["min_timelock_secs"],
+  "tab-bond": ["credit_grace_secs"],
+  "tab-book": ["treasury"],
+  "tab-rounds": [],
+  "tab-vault": [],
+};
+
+/** Every `$todo` left in `value`: `[{ path, what }]`, the path `/` for the message itself. */
+export function unfilled(value, path = "") {
+  if (Array.isArray(value)) return value.flatMap((item, i) => unfilled(item, `${path}/${i}`));
+  if (value === null || typeof value !== "object") return [];
+  const here = Object.hasOwn(value, TODO) ? [{ path: path || "/", what: String(value[TODO]) }] : [];
+  return here.concat(Object.entries(value).flatMap(([k, v]) => (k === TODO ? [] : unfilled(v, `${path}/${k}`))));
+}
+
+/** `value` with every `{ $contract: name }` replaced by `addresses[name]`; throws on a name the set does not have. */
+export function resolveContracts(value, addresses) {
+  if (Array.isArray(value)) return value.map((item) => resolveContracts(item, addresses));
+  if (value === null || typeof value !== "object") return value;
+  const keys = Object.keys(value);
+  if (keys.length === 1 && keys[0] === "$contract") {
+    const address = addresses[value.$contract];
+    if (typeof address !== "string" || address === "") throw new Error(`the set has no ${value.$contract} address`);
+    return address;
+  }
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolveContracts(v, addresses)]));
+}
+
+/**
+ * The v2 migrate message of `contract` for the set at `addresses` on
+ * `network`, with what still stops it from being queued:
+ * `{ msg, config, problems }`. `config` holds the `V2_CONFIG_FIELDS` the
+ * read-back expects. `problems` lists every `$todo` left, a contract the set
+ * does not name, and every way the message breaks `schema`, the contract's
+ * migrate schema from contracts/schema (`null`: none was found, itself a
+ * problem; left out: not checked). Never throws for the message's content,
+ * so a plan can still be printed.
+ */
+export function v2Migrate(network, contract, addresses, { schema } = {}) {
+  const table = V2_MIGRATE[network];
+  if (!table) throw new Error(`no v2 migrate messages for ${network}`);
+  if (!Object.hasOwn(table, contract)) return { msg: null, config: {}, problems: [`${contract}: no v2 migrate message on ${network} (V2_MIGRATE.${network} in deploy/lib/params.mjs)`] };
+  const problems = unfilled(table[contract]).map((t) => `${contract} ${t.path}: ${t.what}`);
+  let msg;
+  try {
+    msg = resolveContracts(table[contract], addresses);
+  } catch (error) {
+    return { msg: null, config: {}, problems: [...problems, `${contract}: ${error.message}`] };
+  }
+  if (schema === null) problems.push(`${contract}: no migrate schema in contracts/schema to check the message against`);
+  else if (schema !== undefined && problems.length === 0) problems.push(...schemaErrors(msg, schema).map((e) => `${contract} migrate message ${e}`));
+  const config = Object.fromEntries((V2_CONFIG_FIELDS[contract] ?? []).filter((k) => Object.hasOwn(msg, k)).map((k) => [k, msg[k]]));
+  return { msg, config, problems };
 }
