@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { checksumsAt, expectedHash, findBuiltFrom, parseChecksums } from "../../scripts/verify-onchain-code.mjs";
+import { checksumsAt, collectCodes, expectedHash, findBuiltFrom, parseChecksums } from "../../scripts/verify-onchain-code.mjs";
 
 const A = "a".repeat(64);
 const B = "b".repeat(64);
@@ -86,4 +86,30 @@ test("a code built before the reproducible build is checked against its recorded
   assert.match(answer.source, /no build commit: never listed/);
   assert.match(expectedHash({ ...early, live: true }, { repo }).error, /names no built_from/);
   assert.match(expectedHash({ ...early, unreproducible: undefined }, { repo }).error, /names no built_from/);
+});
+
+test("while its migration to today's code is queued, a live code may differ from today's checksums", () => {
+  const book = { file: "mainnet-contracts.json", artifact: "tab_book.wasm", recorded: B, builtFrom: commits["first build"], live: true, today: C };
+  const waiting = expectedHash({ ...book, queued: C }, { repo });
+  assert.equal(waiting.expected, B);
+  assert.match(waiting.source, /today's code is queued to replace it/);
+  assert.match(expectedHash({ ...book, queued: A }, { repo }).error, /differs from today's deploy\/checksums\.txt/, "a queued code other than today's is no excuse");
+  assert.match(expectedHash(book, { repo }).error, /upgrade it/);
+});
+
+test("a queued code is collected and checked against its own build commit", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tab-records-"));
+  try {
+    // The shared crate change moved tab_probe.wasm from A to C: A runs, C waits.
+    const record = {
+      codes: { "tab-probe": { artifact: "tab_probe.wasm", sha256: A, built_from: commits["first build"], code_id: 13 } },
+      queued_upgrades: { "tab-probe": { code_id: 21, artifact: "tab_probe.wasm", sha256: C, built_from: commits["shared crate change"], change_id: 7 } },
+    };
+    writeFileSync(join(dir, "mainnet-contracts.json"), JSON.stringify(record));
+    const codes = collectCodes("mainnet", { recordsDir: dir, checksums: { "tab_probe.wasm": C } });
+    assert.deepEqual(codes.map((c) => [c.label, c.codeId, c.live, c.queued]), [["tab-probe", 13, true, C], ["tab-probe (queued)", 21, false, undefined]]);
+    for (const code of codes) assert.equal(expectedHash(code, { repo }).error, undefined, code.label);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

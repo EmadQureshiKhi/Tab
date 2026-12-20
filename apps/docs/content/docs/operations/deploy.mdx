@@ -58,14 +58,15 @@ node deploy.mjs --network testnet               # the contracts and the vault, w
 node deploy.mjs --network testnet --services    # register, bond and curate the services in apps/services/services.json
 node services.mjs --network testnet --pause <ids>   # the same on an existing deployment, and pause retired services
 node migrate-check.mjs --network testnet        # the registry migrates itself and tab-book through its timelock
-node upgrade.mjs --network testnet --contract tab-registry --reason "<why>"   # new code through curation and the timelock
+node upgrade.mjs --network testnet --plan       # what an upgrade moves, each migration simulated on live state; sends nothing
+node upgrade.mjs --network testnet --reason "<why>"   # new code through curation and the migrate delay, applied in one transaction
 pnpm --filter @tabai/app deployments            # regenerate the app's contract table from the records
 pnpm run-records                                # regenerate RUN_RECORDS.md
 pnpm verify:chain                               # read everything back and check every recorded transaction
 ```
 
 `deploy.mjs` checks every artifact against `deploy/checksums.txt` and the deployer's balance, creates the three steward keys if missing (mode 600, never printed), stores every artifact and checks each on-chain code hash, instantiates with instantiate2 and fixed salts so every address is known before anything is sent (the registry listing every Tab contract at genesis), and reads every config, admin and code back.
-`upgrade.mjs` stores new code (its hash checked), has curation queue the registry's `migrate` of that contract, applies it after the timelock and reads the contract back; the testnet registry moved from code 139 to 142, 143 and 162 this way.
+`upgrade.mjs` moves every contract whose artifact differs from its live code (or those `--contract` names) as [Upgrading the contracts](#upgrading-the-contracts) describes: it stores the new code (its hash checked), simulates every migration, has curation queue them in one proposal, applies them in one transaction after the migrate delay and reads every contract back; the testnet registry moved from code 139 to 142, 143 and 162 this way.
 Each step is skipped when its record already holds it, so a run that stops resumes where it stopped.
 `--services` needs an active ME ID on the `services` roster key, and stops and says so without one.
 `services.mjs` does the same for services added later and pauses retired ones, each tier and pause through one curation proposal and the timelock; on testnet it registered, bonded and curated `tab.explain`, `tab.watch` and `tab.grants` and paused `tab.demo.a` and `tab.demo.b` (`deploy/records/testnet-services.json`).
@@ -84,7 +85,7 @@ Every transaction is simulated, paid at the node's live minimum gas price with h
 
 ## Deploying to mainnet
 
-`deploy/mainnet.mjs` takes the launch through seven batches, each sent only after the owner approves its id:
+`deploy/mainnet.mjs` takes the launch through seven batches, and each later move to new contract code through three more ([below](#upgrading-the-contracts)), each sent only after the owner approves its id:
 
 - `deploy`: the same five contracts with the mainnet parameters, instantiate2 addresses and read-back, the vault left out;
 - `services`: Tab's services registered by their owner in ME Pass, bonded and curated;
@@ -108,6 +109,72 @@ A run refuses any other id, a batch still missing an input (such as a person's a
 Steps a person signs (in ME Pass, or in Keplr for an authz grant) are part of the batch but never sent by the script: it prints them, then checks their effect on chain before the next scripted step.
 Every transaction goes to `deploy/records/mainnet-launch.json` before it is polled, and the deploy batch writes `mainnet-contracts.json` and the per-contract views, so `pnpm verify:chain` reads mainnet back as it reads testnet.
 `--rehearse` runs the same code on testnet with its own keys and salts, roster keys standing in for the people (`deploy/records/testnet-rehearsal-launch.json`).
+
+## Upgrading the contracts
+
+The registry is the wasm admin of every Tab contract and of itself, so new code reaches a contract only through the registry's `migrate` change.
+Curation (2 of 3) queues it, it waits the migrate delay (1,800 s on testnet, 35 days on mainnet), and anyone may apply it from its eta for 7 days; curation may cancel it at any time before.
+The wait is the point: every holder, owner and service sees the new code on chain before it can run, and can act on it.
+
+### The messages
+
+Each contract's migrate message for contract version 2 is in one place, `V2_MIGRATE` in `deploy/lib/params.mjs`, per network and contract; the launch rehearsal on testnet takes the mainnet messages, as it takes every mainnet parameter.
+Values that depend on the set being upgraded are named, not written out: tab-book's new treasury is `{ $contract: "curation" }`, the set's own curation multisig.
+A field still to be filled is marked `$todo`, and the tooling refuses to queue a message that still holds one.
+Every filled message is also checked against the contract's migrate schema in `contracts/schema`, because a contract refuses an unknown or missing field only when the migration applies, which on mainnet is 35 days after it was queued.
+`V2_CONFIG_FIELDS` names the fields of each message that the contract's `config` query shows afterwards, for the read-back.
+
+### What every upgrade checks
+
+- **Before anything is queued**, every migration is simulated as one transaction sent as the registry, against live state.
+  The node checks no signature when it simulates, so the registry can be the sender, and each new code's `migrate` runs on the real stored state; `plan` does this for each store together with its migration before anything is stored.
+- **One proposal, one apply.** The migrations are queued in one curation proposal and applied in one transaction, so they all apply or none does, and no contract ever runs beside another's older version.
+- **The registry last** (`V2_ORDER`): every other migration then applies under the registry that queued it, and the registry moves only once nothing else waits on it.
+- **Nothing queued twice.** A run refuses a contract that already has a migrate queued, and one that does not run the code it was recorded with.
+- **The read-back**, per contract: its code, its admin (still the registry), its last history entry (this migration, with the planned message), its cw2 name and new version, every config field kept but those the migration sets, and those as planned.
+
+While a migration waits, `queued_upgrades` in `<network>-contracts.json` names the new code, and `pnpm verify:chain` accepts a live code that differs from today's `deploy/checksums.txt` only while the code replacing it is queued (it checks the queued code too).
+Once it applies, the old code moves to `superseded_codes` with its size and build commit, the new one becomes the contract's code, and the config fields the migration set go under `parameters.applied`, which `verify:chain` lays over the instantiation.
+Commit the rebuilt `deploy/checksums.txt` before storing: each code records the commit that lists its hash (`built_from`).
+
+### On testnet
+
+```bash
+node upgrade.mjs --network testnet --plan                                # the main set: what moves, each migration simulated; sends nothing
+node upgrade.mjs --network testnet --reason "<why>"                      # store, simulate, queue, wait 1,800 s, apply, read back
+node upgrade.mjs --network testnet --set rehearsal --plan                # the same on the launch rehearsal set
+node upgrade.mjs --network testnet --set rehearsal --reason "<why>"      # queues, then says when the changes may apply
+```
+
+The main set (`deploy/records/testnet-contracts.json`) includes the vault when its bytes changed, and one run goes from the stores to the read-back.
+The rehearsal set (`deploy/records/testnet-rehearsal-launch.json`) mirrors mainnet: no vault and a 35-day migrate delay, so a run there queues the migrations and stops, saying when they may apply; run it again inside that window.
+`node mainnet.mjs run --rehearse --batch upgrade` queues on the same rehearsal registry through the mainnet batches; each refuses a contract that already has a migrate queued, so only one queues at a time, and after the batches' `upgrade-cancel` `upgrade.mjs` may queue again.
+
+### On mainnet
+
+```bash
+node mainnet.mjs plan --batch upgrade                              # the stores, each simulated with its migration on mainnet, and the proposal
+node mainnet.mjs run --batch upgrade --approved-batch <id>         # store, simulate, queue in one proposal, read back the queued changes
+node mainnet.mjs run --batch upgrade-apply --approved-batch <id>   # from the eta, within 7 days: apply in one transaction, read back
+node mainnet.mjs run --batch upgrade-cancel --approved-batch <id>  # only if review finds a problem while the changes wait
+```
+
+- `upgrade`: the deployer tops steward-1 and steward-2 up with 0.001 MEC each for this batch and a possible cancellation, stores the four new codes (tab-book, tab-bond, tab-rounds and tab-registry), checks the stored hashes and the live state and simulates every migration together, then steward-1 proposes one proposal queuing the registry's `migrate` of each, steward-2 votes and steward-1 executes; it ends with each queued change read back and prints the apply window.
+- `upgrade-apply`: refuses before the eta (exit 4, saying when; `--wait <minutes>` waits for an eta that close) and after the window, checks each change is still queued as planned, keeps the state each migration starts from, applies every change in one transaction and reads every contract back, then records the new codes in `mainnet-contracts.json`.
+- `upgrade-cancel`: checks the changes are still queued, then curation cancels them all in one proposal, which acts at once; it reads back that none is queued and every contract still runs its old code.
+
+The targets are the deployed addresses in `deploy/records/mainnet-contracts.json`, never predicted from the new artifacts, and the launch batches keep the artifacts mainnet was launched with, so their ids do not move with new code.
+`upgrade` and `upgrade-apply` carry the whole plan (the codes moved from and to, the messages, versions and config fields), so each id names exactly what it moves and checks; `upgrade-cancel` carries only the contracts, since it moves no code.
+All three ids are known, and can be approved, before anything is sent.
+Once `upgrade` has run, `upgrade-apply` is built from the plan it recorded in `mainnet-launch.json`, so its id stays the one approved whatever the working tree holds during the wait, and `upgrade-cancel` never depends on the tree at all, so review can always cancel, even mid-rebuild.
+`upgrade` (and `upgrade-apply` until then) stays provisional, and cannot be sent, while a message holds a `$todo` or breaks its schema, while an artifact is still the live code, and while its checksums are not committed.
+
+While mainnet's migrations wait, keep the contracts' bytes on the main branch as queued: `pnpm verify:chain` accepts the live codes only while today's `deploy/checksums.txt` names the queued ones.
+A fix found during the wait is cancelled with `upgrade-cancel` and queued again as a new release (a new `V2_RELEASE` name, so every step and record key is new), which starts the 35 days again.
+`--rehearse` runs the same batches on the testnet rehearsal set: `upgrade` queues, `upgrade-cancel` runs at once, and `upgrade-apply` waits as long as on mainnet.
+
+The fees `plan` estimates use testnet's gas per stored byte, the highest measured, so they are well above what mainnet charges (its stores used about a sixth of that gas at launch); a scripted step may spend at most twice its batch's estimate.
+With the artifact sizes before version 2, the estimates are about 0.022 MEC for `upgrade` (plus the 0.002 MEC the stewards keep), 0.0004 MEC for `upgrade-apply` and 0.0003 MEC for `upgrade-cancel`; `node mainnet.mjs plan --batch upgrade` gives the figures for the new artifacts and the simulated gas beside them.
 
 ## The end-to-end run on testnet
 

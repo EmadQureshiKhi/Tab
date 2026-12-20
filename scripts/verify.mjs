@@ -154,11 +154,13 @@ async function verifyDeployment(network) {
   // last in the registry once deploy.mjs has wired it.
   const vault = c["tab-vault"] !== undefined && record.vault_wiring?.done_at ? c["tab-vault"] : null;
   const listed = [c["tab-rounds"], c["tab-bond"], c["tab-book"], ...(vault === null ? [] : [vault])];
-  // Config changes applied through the timelock since (mainnet's timelock raise) are recorded beside the instantiation.
-  const applied = record.parameters.applied?.["tab-registry"] ?? {};
-  await checkQuery(network, `${network} tab-registry config`, c["tab-registry"], { config: {} }, { ...inst["tab-registry"], ...applied, tab_contracts: listed });
-  await checkQuery(network, `${network} tab-bond config`, c["tab-bond"], { config: {} }, { ...inst["tab-bond"], vault });
-  await checkQuery(network, `${network} tab-book config`, c["tab-book"], { config: {} }, { ...inst["tab-book"], vault });
+  // Config values set since instantiation, by a change applied through the
+  // timelock (mainnet's timelock raise) or by a migration (tab-book's
+  // treasury in version 2), are recorded beside the instantiation.
+  const applied = (name) => record.parameters.applied?.[name] ?? {};
+  await checkQuery(network, `${network} tab-registry config`, c["tab-registry"], { config: {} }, { ...inst["tab-registry"], ...applied("tab-registry"), tab_contracts: listed });
+  await checkQuery(network, `${network} tab-bond config`, c["tab-bond"], { config: {} }, { ...inst["tab-bond"], ...applied("tab-bond"), vault });
+  await checkQuery(network, `${network} tab-book config`, c["tab-book"], { config: {} }, { ...inst["tab-book"], ...applied("tab-book"), vault });
   if (c["tab-vault"] !== undefined) {
     const v = inst["tab-vault"];
     await checkQuery(network, `${network} tab-vault config`, c["tab-vault"], { config: {} }, {
@@ -171,7 +173,7 @@ async function verifyDeployment(network) {
     });
     await checkQuery(network, `${network} tab-vault share token`, c["tab-vault"], { token_info: {} }, { name: v.share_name, symbol: v.share_symbol, decimals: v.share_decimals });
   }
-  await checkQuery(network, `${network} tab-rounds config`, c["tab-rounds"], { config: {} }, inst["tab-rounds"]);
+  await checkQuery(network, `${network} tab-rounds config`, c["tab-rounds"], { config: {} }, { ...inst["tab-rounds"], ...applied("tab-rounds") });
   await checkQuery(network, `${network} curation threshold`, c.curation, { threshold: {} }, { absolute_count: { weight: 2, total_weight: 3 } });
   try {
     const voters = (await smart(network, c.curation, { list_voters: {} })).voters.map((v) => `${v.addr}:${v.weight}`).sort();

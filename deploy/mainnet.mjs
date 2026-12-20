@@ -1,5 +1,6 @@
-// Tab's mainnet launch, in batches the owner approves one at a time
-// (lib/mainnet-batches.mjs builds them; this script plans, checks and sends).
+// Tab's mainnet launch, and each later move to new contract code, in batches
+// the owner approves one at a time (lib/mainnet-batches.mjs builds them; this
+// script plans, checks and sends).
 //
 //   deploy     curation (2 of 3), rounds, registry, bond and book, by
 //              instantiate2 at predicted addresses, with MAINNET parameters
@@ -17,6 +18,20 @@
 //              ME Pass, claimed and closed by the deployer
 //   harden     curation raises the registry's timelock to 48 h
 //
+// Contract version 2 (V2_MIGRATE in lib/params.mjs; the targets are the
+// deployed addresses in deploy/records/mainnet-contracts.json, never predicted):
+//   upgrade          store the new tab-book, tab-bond, tab-rounds and tab-registry
+//                    codes (hashes checked against deploy/checksums.txt), simulate
+//                    every migration together as the registry against live state,
+//                    and have curation queue the registry's `migrate` of each in one
+//                    proposal (steward-1 proposes, steward-2 votes); read back queued
+//   upgrade-apply    once the 35-day migrate delay has passed, within the 7-day apply
+//                    window: every change applies in one transaction; read back
+//   upgrade-cancel   curation cancels the queued migrations, should review find a
+//                    problem while they wait
+// The launch batches keep the artifacts mainnet was launched with (from the
+// deployment record), so their ids and addresses do not move with new code.
+//
 // Nothing is ever sent without `--approved-batch <id>`, the id `plan` prints
 // for exactly that batch (SHA-256 of its canonical JSON: every signer,
 // message, coin, parameter and date, and a fee ceiling). Human steps are
@@ -30,12 +45,16 @@
 // (keys/testnet/rehearsal/), roster keys standing in for the people (they
 // sign the human steps), smaller Bonds, region me_earth and no USDT batch,
 // into deploy/records/testnet-rehearsal-launch.json. It needs its own
-// approval id too.
+// approval id too. The rehearsal set has mainnet's 35-day migrate delay, so
+// there `upgrade` queues, `upgrade-cancel` runs at once and `upgrade-apply`
+// waits as long as on mainnet.
 //
 // Usage:
 //   node mainnet.mjs keys [--rehearse]                       create missing keys (mode 600, never printed)
 //   node mainnet.mjs plan [--batch <name>] [--json] [--write <file>] [--rehearse]
 //   node mainnet.mjs run --batch <name> --approved-batch <id> [--wait <minutes>] [--rehearse]
+// An upgrade batch's run stops with exit 4 before its changes' eta (saying
+// when); `--wait <minutes>` waits for an eta that close.
 // People: --owner <me1...> --service-owner <me1...>, or the git-ignored
 // deploy/mainnet-inputs.json ({ "owner", "service_owner", "treasury",
 // "services", "delegation", "exit_service" }); --no-delegation leaves
@@ -45,17 +64,40 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import { DirectSecp256k1HdWallet } from "@cosmjs/proto-signing";
 import { toBase64, toHex } from "@cosmjs/encoding";
-import { findBuiltFrom } from "../scripts/verify-onchain-code.mjs";
+import { artifactOf, findBuiltFrom } from "../scripts/verify-onchain-code.mjs";
 import { KEYS_DIR, NETWORKS, RECORDS_DIR, REPO_DIR, mainCheckout, txLink } from "./lib/networks.mjs";
-import { minGasPrice, rest, sleep } from "./lib/chain.mjs";
+import { feeFor, minGasPrice, rest, sleep } from "./lib/chain.mjs";
 import { Record, Run, chainSeconds, contractInfo, eventsOf, signerFromFile, smart, untilChainTime, writeContractViews } from "./lib/kit.mjs";
-import { MAINNET } from "./lib/params.mjs";
+import { MAINNET, V2_RELEASE } from "./lib/params.mjs";
 import { lockRecord } from "./lib/record-lock.mjs";
 import { readServicesFile } from "./lib/services.mjs";
-import { CONTRACTS, FATES, FUNDING_UMEC, GAS_PRICE, approvalError, buildBatches, costs, differenceFromPlan, prepare, resolvePlaceholders, roundLines } from "./lib/mainnet-batches.mjs";
-import { registerAuthzTypes, toCosmos } from "./lib/mainnet-send.mjs";
+import { CONTRACTS, FATES, FUNDING_UMEC, GAS_PRICE, UPGRADE_BATCHES, approvalError, buildBatches, costs, differenceFromPlan, prepare, resolvePlaceholders, roundLines } from "./lib/mainnet-batches.mjs";
+import { encodeDeferred, registerAuthzTypes, toCosmos } from "./lib/mainnet-send.mjs";
+import {
+  APPLY_GRACE_SECS,
+  codeHash,
+  codeHistory,
+  compareVersions,
+  cw2,
+  failedChecks,
+  inApplyOrder,
+  lastCodeId,
+  launchArtifacts,
+  migrateMsg,
+  migrationChecks,
+  queuedAsPlanned,
+  queuedChange,
+  queuedChanges,
+  recordApplied,
+  recordCancelled,
+  recordQueued,
+  simulateAs,
+  storeMsg,
+  v2Migrations,
+} from "./lib/upgrades.mjs";
 import { claimDigest, consentDigest, merkleTree, noteHashHex, rawKeyFromFile, signDigest, treeSplitHash } from "./lib/signing.mjs";
 
 const args = process.argv.slice(2);
@@ -143,6 +185,111 @@ function builtFrom(artifact, sha256) {
   return commit;
 }
 
+/** An artifact in contracts/artifacts: its hash (checked against deploy/checksums.txt) and size. */
+function currentArtifact(artifact) {
+  const bytes = artifactBytes(artifact);
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  if (checksums[artifact] !== sha256) throw new Error(`${artifact} (${sha256}) does not match deploy/checksums.txt; rebuild`);
+  return { sha256, bytes: bytes.length };
+}
+
+const DEPLOYMENT_FILE = resolve(RECORDS_DIR, "mainnet-contracts.json");
+const launchRecord = () => (existsSync(recordFile) ? JSON.parse(readFileSync(recordFile, "utf8")) : null);
+
+/** Size and build commit of a code by its hash, from any deployment record that stored it. */
+function knownCode(sha256) {
+  for (const file of ["mainnet-contracts.json", "testnet-contracts.json"]) {
+    const path = resolve(RECORDS_DIR, file);
+    if (!existsSync(path)) continue;
+    const doc = JSON.parse(readFileSync(path, "utf8"));
+    const found = [...Object.values(doc.codes ?? {}), ...(doc.superseded_codes ?? [])].find((c) => c.sha256 === sha256 && Number.isSafeInteger(c.bytes) && c.built_from);
+    if (found) return { sha256, bytes: found.bytes, built_from: found.built_from };
+  }
+  return null;
+}
+
+/**
+ * The deployment an upgrade moves, or null before the deploy batch ran: its
+ * addresses, what each contract runs, and the code each was launched with.
+ * Mainnet reads deploy/records/mainnet-contracts.json. The rehearsal has no
+ * deployment file: its addresses come from its launch record, what it runs
+ * and was launched with from the chain (each launch code's size and build
+ * commit from the record of a deployment that stored the same hash).
+ */
+async function deployedSet() {
+  if (!rehearse) {
+    if (!existsSync(DEPLOYMENT_FILE)) return null;
+    const doc = JSON.parse(readFileSync(DEPLOYMENT_FILE, "utf8"));
+    return {
+      addresses: Object.fromEntries(Object.entries(doc.contracts).map(([k, v]) => [k, v.address])),
+      running: Object.fromEntries(Object.entries(doc.codes).map(([k, v]) => [k, { code_id: v.code_id, sha256: v.sha256 }])),
+      launch: launchArtifacts(doc),
+    };
+  }
+  const launch = launchRecord();
+  if (!launch?.batches?.deploy?.finished_at) return null;
+  const running = {};
+  for (const [name, address] of Object.entries(launch.contracts)) {
+    const info = await contractInfo(network, address);
+    if (!info) throw new Error(`the rehearsal's ${name} at ${address} holds no contract`);
+    running[name] = { code_id: Number(info.code_id), sha256: await codeHash(network, Number(info.code_id)) };
+  }
+  const pinned = {};
+  for (const c of CONTRACTS) {
+    const stored = launch.refs?.[`store ${c.name}#code_id`];
+    const code = stored === undefined ? null : knownCode(await codeHash(network, stored));
+    if (code) pinned[c.name] = code;
+  }
+  return { addresses: { ...launch.contracts }, running, launch: Object.keys(pinned).length === CONTRACTS.length ? pinned : null };
+}
+
+/**
+ * The version-2 upgrade of a deployed set (lib/upgrades.mjs, V2_MIGRATE.mainnet;
+ * the rehearsal takes the mainnet messages too): for each Tab contract in
+ * apply order, the new artifact, the code it moves from, its message, version
+ * and config fields; and every problem that keeps the upgrade batches
+ * provisional.
+ */
+function upgradeInput(deployed) {
+  const names = inApplyOrder(Object.keys(deployed.addresses).filter((n) => n !== "curation"));
+  const problems = [];
+  // The tree may be mid-rebuild: what is wrong with it is a problem of the
+  // batches that move code, never an error, so cancel can always be planned.
+  let migrations;
+  try {
+    migrations = v2Migrations("mainnet", names, deployed.addresses);
+  } catch (error) {
+    problems.push(error.message);
+    migrations = names.map((name) => ({ name, msg: null, config: {}, version: null, problems: [] }));
+  }
+  const contracts = migrations.map((m) => {
+    const artifact = artifactOf(m.name);
+    let found = { sha256: null, bytes: 0 };
+    try {
+      found = currentArtifact(artifact);
+    } catch (error) {
+      problems.push(error.message);
+    }
+    const built = found.sha256 ? findBuiltFrom(artifact, found.sha256) : undefined;
+    const from = deployed.running[m.name];
+    problems.push(...m.problems);
+    if (found.sha256 === from.sha256) problems.push(`${m.name}: ${artifact} is the code it runs already (${found.sha256.slice(0, 12)}); rebuild the new code`);
+    if (found.sha256 && built === undefined) problems.push(`${artifact} (${found.sha256.slice(0, 12)}) is listed in no committed deploy/checksums.txt yet; commit the rebuilt checksums`);
+    return { name: m.name, artifact, sha256: found.sha256, bytes: found.bytes, ...(built ? { built_from: built } : {}), from_code_id: from.code_id, msg: m.msg, version: m.version, config: m.config };
+  });
+  // Once the upgrade batch has run, apply follows the plan it queued.
+  const queued = launchRecord()?.batches?.[`upgrade ${V2_RELEASE}`];
+  return {
+    release: V2_RELEASE,
+    addresses: deployed.addresses,
+    migrate_delay_secs: MAINNET.registry_migrate_delay_secs,
+    names,
+    contracts,
+    problems,
+    queued: queued?.finished_at && queued.plan ? queued.plan : null,
+  };
+}
+
 async function inputs() {
   const file = rehearse ? {} : readInputsFile();
   for (const role of KEY_ROLES) {
@@ -154,12 +301,18 @@ async function inputs() {
   const signers = { deployer: { address: (await rawKeyFromFile(network.mnemonicFile)).address } };
   for (const role of KEY_ROLES) signers[role] = { address: (await rawKeyFromFile(keyFile(role))).address };
 
+  // The launch batches keep the code mainnet was launched with, so their ids
+  // and predicted addresses stay those of the launch once the artifacts move
+  // on; a deployment not made yet (or the rehearsal) takes the artifacts.
+  const deployed = await deployedSet();
   const artifacts = {};
   for (const c of CONTRACTS) {
-    const bytes = artifactBytes(c.artifact);
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
-    if (checksums[c.artifact] !== sha256) throw new Error(`${c.artifact} (${sha256}) does not match deploy/checksums.txt; rebuild`);
-    artifacts[c.name] = { sha256, bytes: bytes.length, built_from: builtFrom(c.artifact, sha256) };
+    if (deployed?.launch) {
+      artifacts[c.name] = deployed.launch[c.name];
+      continue;
+    }
+    const a = currentArtifact(c.artifact);
+    artifacts[c.name] = { ...a, built_from: builtFrom(c.artifact, a.sha256) };
   }
 
   const roster = rehearse ? JSON.parse(readFileSync(resolve(KEYS_DIR, "testnet", "roster.json"), "utf8")) : null;
@@ -227,9 +380,19 @@ async function inputs() {
   };
   // The agent's consent names the predicted book address and the owner's DID.
   const agentKey = await rawKeyFromFile(keyFile("agent"));
-  const book = prepare(base).addresses["tab-book"];
-  const consent = await signDigest(consentDigest({ chainId: network.chainId, book, ownerDid: owner.did }), agentKey.privkey);
-  return { ...base, agent: { pubkey: toBase64(agentKey.pubkey), consent: toBase64(consent), label: "Tab launch agent" } };
+  const predicted = prepare(base).addresses;
+  // On mainnet the launch artifacts must predict exactly the deployed addresses.
+  if (deployed?.launch) {
+    for (const [name, address] of Object.entries(deployed.addresses)) {
+      if (predicted[name] !== address) throw new Error(`the launch artifacts predict ${name} at ${predicted[name]}; ${DEPLOYMENT_FILE} says ${address}`);
+    }
+  }
+  const consent = await signDigest(consentDigest({ chainId: network.chainId, book: predicted["tab-book"], ownerDid: owner.did }), agentKey.privkey);
+  return {
+    ...base,
+    agent: { pubkey: toBase64(agentKey.pubkey), consent: toBase64(consent), label: "Tab launch agent" },
+    ...(deployed ? { upgrade: upgradeInput(deployed) } : {}),
+  };
 }
 
 const input = await inputs();
@@ -297,12 +460,27 @@ function fundsOf(step) {
   return list.length === 0 ? "-" : list.map((c) => fmt(c.denom, c.amount)).join(" + ");
 }
 
-/** Live simulated gas of the deploy batch's stores (a read; sends nothing), or nothing after 90 s. */
+/**
+ * Live simulated gas of the deploy batch's stores, and of each upgrade store
+ * together with its migration sent as the registry (one simulated
+ * transaction each, against today's state: the run simulates every migration
+ * together once the codes are stored). Reads only; nothing after 90 s.
+ */
 async function simulateStores(batch) {
-  if (batch.name !== "deploy") return {};
+  if (batch.name !== "deploy" && batch.name !== "upgrade") return {};
   const out = {};
   const simulate = async () => {
     const deployer = await signerFromFile(network, network.mnemonicFile);
+    if (batch.name === "upgrade") {
+      const u = prepared.upgrade;
+      for (const c of u.contracts) {
+        const next = (await lastCodeId(network)) + 1;
+        const store = storeMsg(deployer.address, gzipSync(artifactBytes(c.artifact), { level: 9 }));
+        const sim = await simulateAs(network, [store, migrateMsg(u.addresses["tab-registry"], u.addresses[c.name], next, c.msg)]);
+        out[`store ${c.name} ${u.release}`] = sim.ok ? `${sim.gas.toLocaleString("en-US")} for the store and its migration` : `REFUSED: ${sim.error}`;
+      }
+      return;
+    }
     for (const s of batch.steps.filter((v) => v.id.startsWith("store "))) {
       const msg = toCosmos(s.msgs[0], deployer.address, { artifactBytes });
       out[s.id] = await deployer.client.simulate(deployer.address, [msg], "").catch((err) => `failed: ${err.message.slice(0, 80)}`);
@@ -320,11 +498,16 @@ async function simulateStores(batch) {
 
 /** Which batch sends each Tab key its gas money from the deployer. */
 const FUNDED_BY = { "steward-1": "deploy", "steward-2": "deploy", operator: "services", agent: "owner", delegate: "owner" };
+/** The upgrade batch tops the stewards up for itself and for a cancellation. */
+const fundedBy = (batchName, role) => (UPGRADE_BATCHES.includes(batchName) && role.startsWith("steward") ? "upgrade" : FUNDED_BY[role]);
 
 async function printPlan(name, { batch, id }) {
   const c = costs(batch);
   console.log(`\n== batch ${name}  id ${id}  ${batch.title}`);
-  if (batch.provisional.length > 0) console.log(`   PROVISIONAL (cannot be sent): ${batch.provisional.join("; ")}`);
+  if (batch.provisional.length > 0) console.log(`   PROVISIONAL (cannot be sent):\n     ${batch.provisional.join("\n     ")}`);
+  if (batch.release) {
+    for (const c of prepared.upgrade.contracts) console.log(`   ${c.name.padEnd(13)} code ${c.from_code_id} -> ${c.artifact} ${c.sha256.slice(0, 12)} (${c.version}); migrate message ${JSON.stringify(c.msg)}`);
+  }
   const sims = await simulateStores(batch);
   let n = 0;
   for (const s of batch.steps) {
@@ -338,7 +521,7 @@ async function printPlan(name, { batch, id }) {
       continue;
     }
     const who = s.kind === "human" ? `${s.signer.role} in ${s.signer.human}` : `${s.signer.role} (script)`;
-    const sim = sims[s.id] !== undefined ? `; mainnet simulation now: gas ${sims[s.id]}` : "";
+    const sim = sims[s.id] === undefined ? "" : `; ${network.name} simulation now: ${String(sims[s.id]).startsWith("REFUSED") ? sims[s.id] : `gas ${sims[s.id]}`}`;
     console.log(`${String(n).padStart(3)}  ${s.id.padEnd(34)} ${who}`);
     console.log(`       ${s.msgs.map(describe).join("; ")}`);
     console.log(`       funds ${fundsOf(s)}; gas about ${s.est.gas.toLocaleString("en-US")}, fee about ${fmt("umec", s.est.fee_umec)}${sim}`);
@@ -351,8 +534,9 @@ async function printPlan(name, { batch, id }) {
   }
   for (const [role, byDenom] of Object.entries(c.needs_by_signer)) {
     const address = role === "owner (Keplr)" ? prepared.signers.owner.address : prepared.signers[role]?.address;
-    if (FUNDED_BY[role]) {
-      console.log(`   ${role} needs ${Object.entries(byDenom).map(([d, a]) => fmt(d, a)).join(", ")} in fees, from the ${fmt("umec", FUNDING_UMEC[role])} the ${FUNDED_BY[role]} batch sends it`);
+    if (fundedBy(name, role)) {
+      const have = address ? await balance(address, "umec") : null;
+      console.log(`   ${role} needs ${Object.entries(byDenom).map(([d, a]) => fmt(d, a)).join(", ")} in fees, from the ${fmt("umec", FUNDING_UMEC[role])} the ${fundedBy(name, role)} batch sends it${have === null ? "" : ` (holds ${fmt("umec", have)})`}`);
       continue;
     }
     const parts = [];
@@ -387,7 +571,7 @@ if (command === "plan") {
     console.log(`\n== all batches: fees about ${fmt("umec", total.fees)}`);
     for (const [fate, byDenom] of Object.entries(total)) if (fate !== "fees") console.log(`   ${fate}: ${Object.entries(byDenom).map(([d, a]) => fmt(d, a)).join(" + ")}`);
     console.log("\nids:");
-    for (const k of names) console.log(`   ${k.padEnd(9)} ${batches[k].id}${batches[k].batch.provisional.length ? "  (provisional)" : ""}`);
+    for (const k of names) console.log(`   ${k.padEnd(15)} ${batches[k].id}${batches[k].batch.provisional.length ? "  (provisional)" : ""}`);
   }
   const out = option("--write");
   if (out) {
@@ -466,11 +650,19 @@ data.batches ??= {};
 data.refs ??= {};
 data.humans ??= {};
 data.contracts ??= prepared.addresses;
-const entry = (data.batches[chosen] ??= { id, started_at: new Date().toISOString() });
+// An upgrade batch is recorded under its release too ("upgrade v2"), so a later release starts afresh.
+const entryKey = batch.release ? `${chosen} ${batch.release}` : chosen;
+const entry = (data.batches[entryKey] ??= { id, started_at: new Date().toISOString() });
 if (entry.id !== id) {
-  console.error(`error: the record ran batch ${chosen} as ${entry.id}; it is planned now as ${id}. Investigate before sending anything.`);
+  console.error(`error: the record ran batch ${entryKey} as ${entry.id}; it is planned now as ${id}. Investigate before sending anything.`);
   process.exit(1);
 }
+if (batch.release && entry.finished_at) {
+  console.log(`batch ${entryKey} finished at ${entry.finished_at}; nothing to do`);
+  process.exit(0);
+}
+// The plan the upgrade batch queues, which its apply batch is built from afterwards.
+if (chosen === "upgrade") entry.plan ??= batch.upgrade;
 record.save();
 
 const run = await new Run(network, record).init();
@@ -784,6 +976,7 @@ function covers(got, want) {
 }
 
 async function readBack(step) {
+  let afterChecks;
   const checks = {};
   const expect = (what, got, want) => {
     checks[what] = JSON.stringify(got) === JSON.stringify(want) ? "ok" : { got, want };
@@ -856,9 +1049,13 @@ async function readBack(step) {
   } else if (chosen === "harden") {
     const config = await smart(network, A["tab-registry"], { config: {} });
     expect("registry timelock", config.timelock_secs, MAINNET.registry_timelock_secs);
+  } else if (UPGRADE_BATCHES.includes(chosen)) {
+    const outcome = await upgradeCheck(step, checks, expect);
+    if (outcome === "done before") return;
+    afterChecks = outcome;
   }
   // Each check step keeps its own result (the exit batch reads before and after its request).
-  const entry = data.batches[chosen];
+  const entry = data.batches[entryKey];
   if (batch.steps.filter((s) => s.kind === "check").length > 1) entry.readbacks = { ...entry.readbacks, [step.id]: { at: new Date().toISOString(), checks } };
   else entry.readback = { at: new Date().toISOString(), checks };
   record.save();
@@ -866,6 +1063,190 @@ async function readBack(step) {
   for (const [what, v] of bad) console.error(`MISMATCH ${what}: ${JSON.stringify(v)}`);
   if (bad.length > 0) process.exit(1);
   console.log(`${step.id}: ${Object.keys(checks).length} checks ok`);
+  if (typeof afterChecks === "function") afterChecks();
+}
+
+// ---------------------------------------------------------------- run: upgrade checks
+
+/** Rewrites mainnet-contracts.json through `change` (never on a rehearsal, which has no deployment file). */
+function updateDeployment(change, { views = false } = {}) {
+  if (rehearse) return;
+  const doc = JSON.parse(readFileSync(DEPLOYMENT_FILE, "utf8"));
+  change(doc);
+  writeFileSync(DEPLOYMENT_FILE, `${JSON.stringify(doc, null, 2)}\n`);
+  if (views) writeContractViews(network, doc);
+  console.log(`updated ${DEPLOYMENT_FILE}`);
+}
+
+const when = (secs) => new Date(secs * 1000).toISOString();
+/**
+ * A generous allowance for what one apply_change adds around the migration it
+ * sends: on testnet a tab-book apply used about 280,000 gas, and the same
+ * migration simulated alone as the registry about 267,000.
+ */
+const APPLY_CHANGE_OVERHEAD_GAS = 150_000;
+
+/**
+ * The checks of an upgrade batch's check step, added to `checks`. Returns
+ * "done before" for a check whose step's transaction this record already
+ * holds (it passed then; the state has moved on since), or a function to run
+ * once every check passed (it records the outcome in mainnet-contracts.json).
+ * Before the changes' eta the apply check stops the run with exit 4 and says
+ * when to run again.
+ */
+async function upgradeCheck(step, checks, expect) {
+  // The approved batch's own plan (its id names exactly this), with each code's
+  // size and build commit from the tree when the tree holds that same code.
+  const fromTree = (c) => prepared.upgrade.contracts.find((p) => p.name === c.name && p.sha256 === c.sha256) ?? {};
+  const u = { ...batch.upgrade, contracts: batch.upgrade.contracts.map((c) => ({ ...fromTree(c), ...c })) };
+  const r = batch.release;
+  const A = batch.contracts;
+  const registry = A["tab-registry"];
+  const entry = data.batches[entryKey];
+  const codeOf = (c) => data.refs[`store ${c.name} ${r}#code_id`];
+  const changeOf = (i) => data.refs[`curation execute upgrade ${r}#change_id[${i}]`];
+  if (chosen !== "upgrade" && u.contracts.some((c, i) => changeOf(i) === undefined || (chosen === "upgrade-apply" && codeOf(c) === undefined))) {
+    throw new Error(`${recordFile} holds no change ids for ${r}: run batch upgrade first`);
+  }
+  // Broadcast counts as sent: a transaction still unconfirmed may already have acted.
+  const sent = (stepId) => run.done(`${chosen}: ${stepId}`) || Boolean(data.pending[`${chosen}: ${stepId}`]);
+  const ok = (what, pass, got) => {
+    checks[what] = pass ? "ok" : { got };
+  };
+
+  if (step.id === `before queueing ${r}`) {
+    if (sent(`curation propose upgrade ${r}`)) return "done before";
+    const queued = await queuedChanges(network, registry);
+    for (const c of u.contracts) {
+      expect(`${c.name} stored code ${codeOf(c)} hash`, await codeHash(network, codeOf(c)), c.sha256);
+      const info = await contractInfo(network, A[c.name]);
+      expect(`${c.name} runs code ${c.from_code_id}`, Number(info?.code_id), c.from_code_id);
+      expect(`${c.name} admin is the registry`, info?.admin, registry);
+      const v = await cw2(network, A[c.name]);
+      expect(`${c.name} cw2 name`, v?.contract, c.name);
+      ok(`${c.name} cw2 version no newer than ${c.version}`, Boolean(v) && compareVersions(v.version, c.version) <= 0, v?.version);
+      expect(`${c.name}: no migrate queued already`, queued.filter((q) => q.kind === "migrate" && q.contract === A[c.name]).map((q) => q.id), []);
+    }
+    const sim = await simulateAs(network, u.contracts.map((c) => migrateMsg(registry, A[c.name], codeOf(c), c.msg)));
+    ok("every migration, simulated together as the registry", sim.ok, sim.error);
+    if (sim.ok) {
+      entry.simulated_migrations_gas = sim.gas;
+      // The apply batch's ceiling is part of its id: queue nothing it could not pay to apply.
+      const applyCeiling = BigInt(batches["upgrade-apply"].batch.fee_ceiling_umec);
+      const applyGas = sim.gas + APPLY_CHANGE_OVERHEAD_GAS * u.contracts.length;
+      const fee = BigInt(feeFor(network, run.price, applyGas).amount[0].amount);
+      // Half the ceiling at most: state grows during the wait, and so does the migrations' gas.
+      ok(`upgrade-apply's fee ceiling (${applyCeiling} umec) covers twice the apply as simulated (about ${fee} umec)`, 2n * fee <= applyCeiling, { gas: applyGas, fee: fee.toString() });
+    }
+    return undefined;
+  }
+
+  if (step.id === `read back queued ${r}`) {
+    const { migrate_delay_secs: delay } = await smart(network, registry, { config: {} });
+    const entries = [];
+    for (const [i, c] of u.contracts.entries()) {
+      const change = await queuedChange(network, registry, changeOf(i));
+      for (const [k, pass] of Object.entries(queuedAsPlanned(change, { contract: A[c.name], code_id: codeOf(c), msg: c.msg }, delay))) ok(`${c.name} change ${changeOf(i)}: ${k.replaceAll("_", " ")}`, pass, change);
+      if (change) entries.push({ name: c.name, code_id: codeOf(c), artifact: c.artifact, sha256: c.sha256, built_from: c.built_from, bytes: c.bytes, change_id: change.id, eta: change.eta, expires_at: change.expires_at, msg: c.msg, reason: `${r} upgrade, batch upgrade ${id}`, at: new Date().toISOString() });
+    }
+    return () => {
+      const eta = Math.max(...entries.map((e) => e.eta));
+      const expires = Math.min(...entries.map((e) => e.expires_at));
+      entry.window = { eta, expires_at: expires };
+      record.save();
+      console.log(`queued: changes ${entries.map((e) => e.change_id).join(", ")} apply from ${when(eta)} until ${when(expires)}: run batch upgrade-apply inside that window`);
+      updateDeployment((doc) => recordQueued(doc, entries));
+    };
+  }
+
+  if (step.id === `before applying ${r}`) {
+    if (sent(`apply ${r}`)) return "done before";
+    const changes = [];
+    for (const [i, c] of u.contracts.entries()) {
+      const change = await queuedChange(network, registry, changeOf(i));
+      changes.push(change);
+      const q = queuedAsPlanned(change, { contract: A[c.name], code_id: codeOf(c), msg: c.msg }, u.migrate_delay_secs);
+      for (const k of ["queued", "migrates_contract", "to_code", "with_message"]) ok(`${c.name} change ${changeOf(i)}: ${k.replaceAll("_", " ")}`, q[k], change);
+      const info = await contractInfo(network, A[c.name]);
+      expect(`${c.name} still runs code ${c.from_code_id}`, Number(info?.code_id), c.from_code_id);
+    }
+    if (Object.values(checks).some((v) => v !== "ok")) return undefined;
+    const eta = Math.max(...changes.map((c) => c.eta));
+    const expires = Math.min(...changes.map((c) => c.expires_at));
+    let now = await chainSeconds(network);
+    if (now > expires) {
+      ok(`inside the apply window (it closed at ${when(expires)}: cancel or prune the changes and queue the migrations again)`, false, when(now));
+      return undefined;
+    }
+    if (now <= eta) {
+      if (eta - now > waitMinutes * 60) {
+        console.log(`\nnot yet: the changes apply from ${when(eta)} until ${when(expires)} (chain time now ${when(now)}); run this again then, or with --wait <minutes>`);
+        process.exit(4);
+      }
+      now = await untilChainTime(network, eta + 1, `the migrate delay of changes ${changes.map((c) => c.id).join(", ")}`);
+    }
+    // The state each migration starts from, for the read-back.
+    entry.before = {};
+    for (const c of u.contracts) {
+      const info = await contractInfo(network, A[c.name]);
+      entry.before[c.name] = { at: new Date().toISOString(), code_id: Number(info.code_id), admin: info.admin, cw2: await cw2(network, A[c.name]), config: await smart(network, A[c.name], { config: {} }) };
+    }
+    ok(`inside the apply window (${when(eta)} to ${when(expires)})`, now > eta && now <= expires, when(now));
+    return undefined;
+  }
+
+  if (step.id === `read back ${r}`) {
+    const applied = [];
+    for (const c of u.contracts) {
+      const before = entry.before?.[c.name];
+      if (!before) throw new Error(`the record keeps no state from before ${c.name}'s migration; it was applied outside this batch`);
+      const history = await codeHistory(network, A[c.name]);
+      const got = migrationChecks({
+        planned: { code_id: codeOf(c), admin: before.admin, msg: c.msg, version: c.version, config: c.config },
+        info: await contractInfo(network, A[c.name]),
+        history,
+        cw2Before: before.cw2,
+        cw2After: await cw2(network, A[c.name]),
+        configBefore: before.config,
+        configAfter: await smart(network, A[c.name], { config: {} }),
+      });
+      for (const [k, pass] of Object.entries(got)) ok(`${c.name} ${k.replaceAll("_", " ")}`, pass, k.startsWith("config") ? undefined : history.at(-1));
+      applied.push(c);
+    }
+    return () =>
+      updateDeployment(
+        (doc) => {
+          const at = new Date().toISOString();
+          for (const c of applied) {
+            // Size and build commit as recorded when the code was stored and queued.
+            const q = doc.queued_upgrades?.[c.name] ?? {};
+            recordApplied(doc, { name: c.name, code: { artifact: c.artifact, sha256: c.sha256, built_from: q.built_from ?? c.built_from, bytes: q.bytes ?? c.bytes, code_id: codeOf(c) }, reason: `${r} upgrade, batch upgrade-apply ${id}`, config: c.config, at });
+          }
+        },
+        { views: true },
+      );
+  }
+
+  if (step.id === `before cancelling ${r}`) {
+    if (sent(`curation propose cancel ${r}`)) return "done before";
+    entry.before = {};
+    for (const [i, c] of u.contracts.entries()) {
+      const change = await queuedChange(network, registry, changeOf(i));
+      ok(`${c.name} change ${changeOf(i)}: queued`, change !== null, changeOf(i));
+      ok(`${c.name} change ${changeOf(i)}: a migrate of ${c.name}`, change?.kind === "migrate" && change.contract === A[c.name], change);
+      entry.before[c.name] = { code_id: Number((await contractInfo(network, A[c.name]))?.code_id) };
+    }
+    return undefined;
+  }
+
+  if (step.id === `read back cancelled ${r}`) {
+    for (const [i, c] of u.contracts.entries()) {
+      ok(`${c.name} change ${changeOf(i)} no longer queued`, (await queuedChange(network, registry, changeOf(i))) === null, changeOf(i));
+      expect(`${c.name} still runs the code it ran`, Number((await contractInfo(network, A[c.name]))?.code_id), entry.before?.[c.name]?.code_id);
+    }
+    return () => updateDeployment((doc) => recordCancelled(doc, u.contracts.map((c) => c.name), { at: new Date().toISOString(), reason: `cancelled by curation, batch upgrade-cancel ${id}` }));
+  }
+  throw new Error(`no check for upgrade step ${step.id}`);
 }
 
 /**
@@ -877,6 +1258,14 @@ async function readBack(step) {
  * `parameters.applied`, which `verify:chain` lays over the instantiation.
  */
 function writeDeployment(data, dir = RECORDS_DIR) {
+  // Rebuilt from the launch alone, it would drop every upgrade recorded since.
+  const file = resolve(dir, `${network.name}-contracts.json`);
+  if (existsSync(file)) {
+    const old = JSON.parse(readFileSync(file, "utf8"));
+    if ((old.superseded_codes ?? []).length > 0 || old.queued_upgrades || old.cancelled_upgrades) {
+      throw new Error(`${file} records upgrades since the launch; it is kept as it is (the upgrade batches update it themselves)`);
+    }
+  }
   const batch = batches.deploy.batch;
   const deployment = {
     network: network.name,
@@ -988,7 +1377,7 @@ for (const step of batch.steps) {
   }
 }
 
-data.batches[chosen].finished_at = new Date().toISOString();
+data.batches[entryKey].finished_at = new Date().toISOString();
 record.save();
 if ((chosen === "deploy" || chosen === "harden") && !rehearse) writeDeployment(data);
 console.log(`\nbatch ${chosen} done; record ${record.file}`);

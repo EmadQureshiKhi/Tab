@@ -14,9 +14,11 @@
 //      HEAD);
 //   2. a live code of <network>-contracts.json (`codes`: the code each Tab
 //      contract and curation runs now) also equals today's
-//      deploy/checksums.txt, so the deployment runs the code of this commit;
-//      probe codes and superseded codes are checked against their own commit
-//      only;
+//      deploy/checksums.txt, so the deployment runs the code of this commit,
+//      or curation has queued the migration to today's code
+//      (`queued_upgrades`, written by the upgrade tooling while the migrate
+//      delay runs: 35 days on mainnet); probe codes, superseded codes and
+//      queued codes are checked against their own commit only;
 //   3. the on-chain hash equals the recorded one.
 // Probe code 134 on testnet was stored before the reproducible build and never
 // listed in deploy/checksums.txt; its record says so (`reproducible: false`)
@@ -28,8 +30,8 @@
 // Optionally, --artifacts <dir> also hashes locally built artifacts against
 // deploy/checksums.txt, so one command covers both steps after a build.
 //
-// Which code ids are ours: the `codes` and `superseded_codes` of
-// <network>-contracts.json, and the `code_id` and `superseded` entries of
+// Which code ids are ours: the `codes`, `queued_upgrades` and
+// `superseded_codes` of <network>-contracts.json, and the `code_id` and `superseded` entries of
 // <network>-probe.json. Other records may mention code ids of contracts we did
 // not write (testnet-did-check.json reads code 128, an existing contract on the
 // testnet, to observe the chain's Did error); those are never compared.
@@ -166,6 +168,19 @@ export function collectCodes(network, { recordsDir = RECORDS, checksums = loadCh
         builtFrom: code.built_from,
         live: true,
         today: checksums[code.artifact],
+        queued: record.queued_upgrades?.[name]?.sha256,
+        file: contractsFile,
+      });
+    }
+    for (const [name, queued] of Object.entries(record.queued_upgrades ?? {})) {
+      codes.push({
+        network,
+        label: `${name} (queued)`,
+        codeId: Number(queued.code_id),
+        artifact: queued.artifact ?? artifactOf(name),
+        recorded: queued.sha256,
+        builtFrom: queued.built_from,
+        live: false,
         file: contractsFile,
       });
     }
@@ -238,11 +253,14 @@ export function expectedHash(code, { repo = REPO } = {}) {
   if (listed !== code.recorded) {
     return { error: `${code.file} records ${code.recorded}; deploy/checksums.txt at ${short} lists ${listed ?? "nothing"} for ${code.artifact}` };
   }
-  if (code.live && code.today !== code.recorded) {
+  // While its migration waits the migrate delay, a live code is the one before today's.
+  const replacing = code.live && code.today !== code.recorded && code.queued !== undefined && code.queued === code.today;
+  if (code.live && code.today !== code.recorded && !replacing) {
     return { error: `live code ${code.recorded} differs from today's deploy/checksums.txt ${code.today ?? "(no line)"} for ${code.artifact}; upgrade it` };
   }
   const note = code.unreproducible ? ` (listed there, but ${code.unreproducible})` : "";
-  return { expected: code.recorded, source: `${code.artifact} at ${short}${code.live ? " and today" : ""}${note}` };
+  const today = replacing ? "; today's code is queued to replace it" : code.live ? " and today" : "";
+  return { expected: code.recorded, source: `${code.artifact} at ${short}${today}${note}` };
 }
 
 /**

@@ -11,6 +11,24 @@ import { MsgGrant, MsgRevoke, MsgExec } from "cosmjs-types/cosmos/authz/v1beta1/
 
 const json = (value) => toUtf8(JSON.stringify(value));
 
+/**
+ * A JSON value a plan keeps readable that the chain takes as base64 JSON: a
+ * curation proposal's inner messages, or a migrate change's message. A plan
+ * may hold placeholders inside it, so it is encoded only when the
+ * transaction is built, after they are filled.
+ */
+export const DEFERRED_JSON = "$b64json";
+export const jsonLater = (value) => ({ [DEFERRED_JSON]: value });
+
+/** `value` with every `jsonLater(v)` replaced by base64 of `v`'s JSON, the innermost first. */
+export function encodeDeferred(value) {
+  if (Array.isArray(value)) return value.map(encodeDeferred);
+  if (value === null || typeof value !== "object") return value;
+  const keys = Object.keys(value);
+  if (keys.length === 1 && keys[0] === DEFERRED_JSON) return Buffer.from(JSON.stringify(encodeDeferred(value[DEFERRED_JSON]))).toString("base64");
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, encodeDeferred(v)]));
+}
+
 /** The authz types a settlement grant needs, added to a signing client's registry once. */
 export function registerAuthzTypes(registry) {
   for (const [url, type] of [
@@ -48,7 +66,7 @@ export function toCosmos(msg, sender, { artifactBytes, registry } = {}) {
         value: { sender, admin: msg.admin, codeId: BigInt(msg.code_id), label: msg.label, msg: json(msg.msg), funds: msg.funds, salt: toUtf8(msg.salt), fixMsg: msg.fix_msg },
       };
     case "execute":
-      return { typeUrl: "/cosmwasm.wasm.v1.MsgExecuteContract", value: { sender: msg.sender ?? sender, contract: msg.address, msg: json(msg.msg), funds: msg.funds } };
+      return { typeUrl: "/cosmwasm.wasm.v1.MsgExecuteContract", value: { sender: msg.sender ?? sender, contract: msg.address, msg: json(encodeDeferred(msg.msg)), funds: msg.funds } };
     case "send":
       if (msg.from !== sender) throw new Error(`a send from ${msg.from} cannot be signed by ${sender}`);
       return { typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: msg.from, toAddress: msg.to, amount: msg.amount } };

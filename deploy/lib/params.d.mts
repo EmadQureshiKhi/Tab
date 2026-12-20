@@ -71,3 +71,26 @@ export declare const TESTNET: TestnetParams;
 export declare const TESTNET_VAULT: VaultParamValues;
 export declare const MAINNET: MainnetParams;
 export declare const PARAMS: { readonly testnet: TestnetParams; readonly mainnet: MainnetParams };
+
+/** A contract of the set being upgraded, resolved to its address: `{ $contract: "curation" }`. */
+export interface ContractRef {
+  readonly $contract: string;
+}
+
+export declare const TODO: "$todo";
+export declare const V2_RELEASE: string;
+export declare const V2_ORDER: readonly string[];
+export declare const V2_MIGRATE: {
+  readonly testnet: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly mainnet: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+};
+export declare const V2_CONFIG_FIELDS: Readonly<Record<string, readonly string[]>>;
+export declare function contractRef(name: string): ContractRef;
+export declare function unfilled(value: unknown, path?: string): { path: string; what: string }[];
+export declare function resolveContracts<T>(value: T, addresses: Readonly<Record<string, string>>): T;
+export declare function v2Migrate(
+  network: "testnet" | "mainnet",
+  contract: string,
+  addresses: Readonly<Record<string, string>>,
+  options?: { schema?: object | null },
+): { msg: Record<string, unknown> | null; config: Record<string, unknown>; problems: string[] };
