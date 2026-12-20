@@ -25,8 +25,8 @@ use crate::error::ContractError;
 use crate::external;
 use crate::settlement::{fee_of, pay, payee, payout, take_fee};
 use crate::state::{
-    Config, DisputeRecord, CONFIG, DELIVERIES, DISPUTES, ESCROW, OWNERS, PERSON_DISPUTES,
-    PERSON_OPEN, SERVICE_STATS, TABS,
+    Config, DisputeRecord, AGENT_SPENT, CONFIG, DELIVERIES, DISPUTES, ESCROW, OWNERS,
+    PERSON_DISPUTES, PERSON_OPEN, SERVICE_STATS, TABS,
 };
 
 type Res = Result<Response<MeMsg>, ContractError>;
@@ -148,11 +148,13 @@ fn advance(
 }
 
 /// What ending a dispute sends: the payments and vault hooks, who received
-/// the escrow, and the events of the cover pool's share of the fee.
+/// the escrow, the events of the cover pool's share of the fee, and what
+/// went back to the payer.
 struct Finished {
     messages: Vec<SubMsg<MeMsg>>,
     to: Addr,
     events: Vec<Event>,
+    refunded: cosmwasm_std::Uint128,
 }
 
 /// Ends a dispute: the escrow goes back to the owner (`for_owner`) or to the
@@ -180,9 +182,13 @@ fn finish(
     let mut payouts = vec![];
     let mut hooks = vec![];
     let mut events = vec![];
+    let mut refunded = cosmwasm_std::Uint128::zero();
     let to = if for_owner {
         let owner = OWNERS.load(deps.storage, &target.did)?;
         payouts.push(payout(&owner.main, amount, denom));
+        // The agent that made the delivery may spend what came back again.
+        refunded = amount;
+        give_back(deps, &delivery.agent, denom, refunded)?;
         // The vault that financed the delivery learns of its loss at once.
         if dispute.financed {
             let vault = crate::vault::financing_vault(config, dispute.vault.as_ref())?;
@@ -271,7 +277,26 @@ fn finish(
         messages,
         to,
         events,
+        refunded,
     })
+}
+
+/// Lowers what `agent` has spent in `denom` by a refund, never below zero,
+/// so the refunded amount is within its cap again.
+fn give_back(
+    deps: &mut DepsMut,
+    agent: &Addr,
+    denom: &str,
+    refunded: cosmwasm_std::Uint128,
+) -> Result<(), ContractError> {
+    if let Some(spent) = AGENT_SPENT.may_load(deps.storage, (agent, denom))? {
+        AGENT_SPENT.save(
+            deps.storage,
+            (agent, denom),
+            &spent.saturating_sub(refunded),
+        )?;
+    }
+    Ok(())
 }
 
 pub fn open_dispute(
@@ -434,6 +459,7 @@ pub fn accept_dispute(mut deps: DepsMut, env: Env, info: MessageInfo, target: Ta
             target
                 .event(kind::DISPUTE_ACCEPTED)
                 .a(k::AMOUNT, dispute.amount.to_string())
+                .a(k::REFUNDED, done.refunded.to_string())
                 .done(),
         )
         .add_events(done.events))
@@ -529,6 +555,7 @@ pub fn rule_dispute(
                 .a(k::FOR_OWNER, flag(for_owner))
                 .a(k::AMOUNT, dispute.amount.to_string())
                 .a(k::TO, &done.to)
+                .a(k::REFUNDED, done.refunded.to_string())
                 .done(),
         )
         .add_events(done.events))
@@ -572,6 +599,7 @@ pub fn resolve_expired(mut deps: DepsMut, env: Env, info: MessageInfo, target: T
                 .a(k::OUTCOME, if for_owner { "refunded" } else { "upheld" })
                 .a(k::AMOUNT, dispute.amount.to_string())
                 .a(k::TO, &done.to)
+                .a(k::REFUNDED, done.refunded.to_string())
                 .done(),
         )
         .add_events(done.events))

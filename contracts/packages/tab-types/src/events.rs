@@ -889,6 +889,10 @@ pub const SPEC: &[EventSpec] = &[
             a(k::DENOM, "The denom."),
             a(k::SEQ, "The delivery."),
             a(k::AMOUNT, "Amount refunded."),
+            a(
+                k::REFUNDED,
+                "Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0).",
+            ),
         ],
     },
     EventSpec {
@@ -931,6 +935,10 @@ pub const SPEC: &[EventSpec] = &[
             ),
             a(k::AMOUNT, "Amount moved."),
             a(k::TO, "Who received it."),
+            a(
+                k::REFUNDED,
+                "Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0).",
+            ),
         ],
     },
     EventSpec {
@@ -945,6 +953,10 @@ pub const SPEC: &[EventSpec] = &[
             a(k::OUTCOME, "`refunded` or `upheld`."),
             a(k::AMOUNT, "Amount moved."),
             a(k::TO, "Who received it."),
+            a(
+                k::REFUNDED,
+                "Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0).",
+            ),
         ],
     },
     // ------------------------------------------------------------- rounds

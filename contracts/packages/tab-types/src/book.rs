@@ -123,7 +123,9 @@ pub struct DenomCredit {
 #[cw_serde]
 pub struct AgentCap {
     pub denom: String,
-    /// Most the agent may ever be charged in this denom, cumulative.
+    /// Most the agent may ever be charged in this denom, cumulative; a
+    /// dispute that refunds one of its deliveries takes the refund off what
+    /// it has spent (since tab-book 0.6.0), so it may spend that again.
     pub max_spend: Uint128,
 }
 
@@ -325,7 +327,9 @@ pub enum ExecuteMsg {
     },
     /// The service (operator or owner) accepts: the escrow is refunded to the
     /// owner, the delivery becomes `Refunded`, and the service's lost-dispute
-    /// count rises. Within the response window.
+    /// count rises. Within the response window. Every refund (this, a ruling
+    /// for the owner, a silent service) also lowers the spending of the agent
+    /// that made the delivery by the refunded amount, never below zero.
     AcceptDispute {
         did: String,
         service_id: String,

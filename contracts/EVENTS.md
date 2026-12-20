@@ -612,6 +612,7 @@ The service accepted a dispute; the escrow went back to the owner.
 | `denom` | The denom. |
 | `seq` | The delivery. |
 | `amount` | Amount refunded. |
+| `refunded` | Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0). |
 
 ## `tab_dispute_contested`
 
@@ -654,6 +655,7 @@ Curation ruled on an escalated dispute.
 | `for_owner` | `true` refunds the owner, `false` releases to the service. |
 | `amount` | Amount moved. |
 | `to` | Who received it. |
+| `refunded` | Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0). |
 
 ## `tab_dispute_expired`
 
@@ -669,6 +671,7 @@ A dispute deadline passed and its default outcome applied.
 | `outcome` | `refunded` or `upheld`. |
 | `amount` | Amount moved. |
 | `to` | Who received it. |
+| `refunded` | Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0). |
 
 ## `tab_round_created`
 
