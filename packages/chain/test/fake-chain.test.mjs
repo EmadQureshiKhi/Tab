@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MeKey, TabBook, readMeId, registryPrice, signClaim } from "../dist/index.js";
+import { MeKey, TabBook, bookCapabilities, contractVersion, readMeId, registryPrice, requestHash, signClaim, versionAtLeast } from "../dist/index.js";
 import { FakeMeChain } from "../dist/testing/index.js";
 
 const MNEMONIC = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -16,8 +16,8 @@ const value = (result) => {
   return result.value;
 };
 
-async function world() {
-  const chain = new FakeMeChain();
+async function world(options = {}) {
+  const chain = new FakeMeChain(options);
   const operator = value(await MeKey.fromMnemonic(MNEMONIC, { index: 1 }));
   const owner = value(await MeKey.fromMnemonic(MNEMONIC, { index: 2 }));
   const agentKey = value(await MeKey.fromMnemonic(MNEMONIC, { index: 3 }));
@@ -57,6 +57,7 @@ function item(chain, agentKey, overrides = {}) {
   };
   const signature = value(signClaim(claim, agentKey));
   return {
+    ...(claim.requestHash === undefined ? {} : { requestHash: claim.requestHash }),
     agent: claim.agent,
     serviceId: claim.serviceId,
     denom: claim.denom,
@@ -161,3 +162,46 @@ test("the ME ID REST read answers found, not found and failure as the chain does
   chain.setMeId(stranger.address, "fail");
   assert.equal((await readMeId(chain.config, stranger.address)).ok, false);
 });
+
+test("a book's capabilities follow its cw2 version, never the network", async () => {
+  const old = await world();
+  assert.deepEqual(value(await contractVersion(old.chain, old.chain.book)), { contract: "tab-book", version: "0.5.0" });
+  assert.equal(value(await old.book.capabilities()).requestHashes, false);
+  const next = await world({ bookVersion: "0.6.0" });
+  const caps = value(await next.book.capabilities());
+  assert.deepEqual(caps, bookCapabilities("0.6.0"));
+  assert.ok(caps.requestHashes && caps.creditByOwner && caps.agentServices && caps.stopMoments && caps.unreadableMeIdPerItem);
+  assert.equal(value(await contractVersion(next.chain, next.agent)), null);
+  assert.ok(versionAtLeast("0.10.0", [0, 6, 0]));
+  assert.ok(!versionAtLeast("0.5.9", [0, 6, 0]));
+  assert.ok(!versionAtLeast("0.6", [0, 6, 0]));
+  assert.ok(versionAtLeast("1.0.0", [0, 6, 0]));
+});
+
+test("a claim bound to its request is recorded by a 0.6.0 book and refused whole by a 0.5.0 one", async () => {
+  const hash = value(requestHash({ method: "POST", path: "/v1/call", body: new TextEncoder().encode("{}") }));
+  const next = await world({ bookVersion: "0.6.0" });
+  const outcome = value(await next.book.recordDeliveries(next.chain.signer(next.operator.address), [item(next.chain, next.agentKey, { requestHash: hash })]));
+  assert.equal(outcome.recorded.length, 1);
+  assert.ok(outcome.tx.events.some((e) => e.type === "wasm-tab_delivery_request"));
+  // The hash is part of what was signed: another one fails the signature.
+  const signed = item(next.chain, next.agentKey, { requestHash: hash, nonce: 2n });
+  const swapped = { ...signed, requestHash: new Uint8Array(32) };
+  assert.equal(value(await next.book.recordDeliveries(next.chain.signer(next.operator.address), [swapped])).rejected[0].reason, "signature_invalid");
+  const old = await world();
+  const refused = await old.book.recordDeliveries(old.chain.signer(old.operator.address), [item(old.chain, old.agentKey, { requestHash: hash })]);
+  assert.equal(refused.ok, false);
+  assert.match(refused.error.message, /unknown field `request_hash`/);
+  assert.equal((await old.book.recordDeliveries(old.chain.signer(old.operator.address), [{ ...item(old.chain, old.agentKey), requestHash: new Uint8Array(31) }])).ok, false);
+});
+
+test("from 0.6.0 an unreadable ME ID refuses only that person's items", async () => {
+  const { chain, owner, operator, agentKey, book } = await world({ bookVersion: "0.6.0" });
+  chain.setMeId(owner.address, "fail");
+  const outcome = value(await book.recordDeliveries(chain.signer(operator.address), [item(chain, agentKey)]));
+  assert.deepEqual(
+    outcome.rejected.map((r) => [r.code, r.reason]),
+    [[24, "owner_me_id_unreadable"]],
+  );
+});
+

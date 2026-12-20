@@ -48,6 +48,7 @@ export type ExecuteMsg = {
     expiry: number;
     label: string;
     pubkey: Binary;
+    services?: string[] | null;
     signature: Binary;
   };
 } | {
@@ -56,6 +57,7 @@ export type ExecuteMsg = {
     caps?: AgentCap[] | null;
     expiry?: number | null;
     label?: string | null;
+    services?: string[] | null;
   };
 } | {
   revoke_agent: {
@@ -220,6 +222,7 @@ export interface DeliveryItem {
   expected_unit_price: Uint128;
   issued_at: number;
   nonce: number;
+  request_hash?: HexBinary | null;
   service_id: string;
   signature: Binary;
   tool: string;
@@ -356,6 +359,8 @@ export interface AgentInfo {
   label: string;
   pubkey: Binary;
   revoked: boolean;
+  revoked_at?: number | null;
+  services?: string[] | null;
 }
 export interface AgentCapInfo {
   denom: string;
@@ -413,6 +418,7 @@ export interface CreditLimitResponse {
 }
 export interface LimitCache {
   bonds_used?: [string, Uint128][] | null;
+  by_owner?: boolean;
   computed_at: number;
   tier: Tier;
   value: Uint128;
@@ -438,6 +444,7 @@ export interface Delivery {
   cum_total: Uint128;
   dispute_by: number;
   from_prepaid: Uint128;
+  request_hash?: HexBinary | null;
   seq: number;
   settle_by: number;
   settled: boolean;
@@ -505,6 +512,7 @@ export interface SettlementRecord {
   denom: string;
   first_delivery_at: number;
   on_time: boolean;
+  owner_did?: string | null;
   service_id: string;
   settled_at: number;
 }
@@ -520,6 +528,7 @@ export interface Owner {
   delinquent_tabs: number;
   did: string;
   frozen: boolean;
+  frozen_at?: number | null;
   guardian?: Addr | null;
   main: Addr;
   registered_at: number;

@@ -4,6 +4,10 @@
  * A claim is eleven lines joined by `\n`, no trailing newline:
  * `tab-on-me/claim/v1`, chain id, tab-book address, service id, agent, denom,
  * tool, units, unit price, issued-at seconds, nonce. Numbers are plain decimal.
+ * A claim bound to its request (tab-book 0.6.0 on) carries `requestHash`
+ * ({@link requestHash}): its first line is `tab-on-me/claim/v2` and a twelfth
+ * line holds the hash as 64 lowercase hex digits. Send one only to a book that
+ * takes them (`bookCapabilities`); an older book refuses the whole batch.
  * The agent (or an unexpired delegate) signs SHA-256 of those bytes with a
  * standard secp256k1 key: 64 bytes, `r` then `s`, low-S, RFC 6979. The chain's
  * verifier also accepts high-S signatures, and so does {@link verifyClaim}, so
@@ -25,6 +29,10 @@ import { addressOf, isCompressedPubkey } from "./keys.js";
 
 /** First line of every claim. */
 export const CLAIM_DOMAIN = "tab-on-me/claim/v1";
+/** First line of a claim bound to its request. */
+export const CLAIM_DOMAIN_V2 = "tab-on-me/claim/v2";
+/** First line of the bytes a request hash is taken over. */
+export const REQUEST_DOMAIN = "tab-on-me/request/v1";
 /** First line of every payout split. */
 export const SPLIT_DOMAIN = "tab-on-me/split/v1";
 /** How far `issued_at` may be ahead of block time before the book refuses it. */
@@ -49,6 +57,8 @@ export interface Claim {
   readonly issuedAt: bigint;
   /** u64, strictly rising per (agent, service). */
   readonly nonce: bigint;
+  /** 32 bytes, {@link requestHash} of the request this claim pays for; makes the claim v2. */
+  readonly requestHash?: Uint8Array;
 }
 
 /** A key that can sign a claim: a standard secp256k1 key. */
@@ -73,7 +83,10 @@ function checkInteger(value: bigint, label: string, max: bigint): Result<string>
 
 /** The exact bytes an agent signs (hashed first). */
 export function claimBytes(claim: Claim): Result<Uint8Array> {
-  const lines: string[] = [CLAIM_DOMAIN];
+  if (claim.requestHash !== undefined && (!(claim.requestHash instanceof Uint8Array) || claim.requestHash.length !== 32)) {
+    return invalidInput("a claim's requestHash must be 32 bytes");
+  }
+  const lines: string[] = [claim.requestHash === undefined ? CLAIM_DOMAIN : CLAIM_DOMAIN_V2];
   for (const [value, label] of [
     [claim.chainId, "chainId"],
     [claim.book, "book"],
@@ -96,7 +109,36 @@ export function claimBytes(claim: Claim): Result<Uint8Array> {
     if (!checked.ok) return checked;
     lines.push(checked.value);
   }
+  if (claim.requestHash !== undefined) lines.push(toHex(claim.requestHash));
   return ok(toUtf8(lines.join("\n")));
+}
+
+/** The parts of an HTTP request a claim can be bound to. */
+export interface BoundRequest {
+  /** The HTTP method; upper-cased before hashing. */
+  readonly method: string;
+  /** The request target exactly as sent: the path from `/`, with any `?query`. */
+  readonly path: string;
+  /** The raw body; empty when there is none. */
+  readonly body: Uint8Array;
+}
+
+/**
+ * SHA-256 of `tab-on-me/request/v1\n<METHOD>\n<path>\n<body>`, as
+ * `tab_types::claim::request_hash` takes it: the method upper-cased, the path
+ * as sent (starting with `/`, keeping the query), the body raw.
+ */
+export function requestHash(request: BoundRequest): Result<Uint8Array> {
+  const method = request.method.toUpperCase();
+  if (!/^[A-Z]+$/.test(method)) return invalidInput("a request method is letters only");
+  if (!request.path.startsWith("/") || /[\n\r]/.test(request.path)) {
+    return invalidInput("a request path starts with / and holds no line break");
+  }
+  const head = toUtf8(`${REQUEST_DOMAIN}\n${method}\n${request.path}\n`);
+  const bytes = new Uint8Array(head.length + request.body.length);
+  bytes.set(head);
+  bytes.set(request.body, head.length);
+  return ok(sha256(bytes));
 }
 
 /** SHA-256 of {@link claimBytes}; the book stores its hex as `claim_hash`. */

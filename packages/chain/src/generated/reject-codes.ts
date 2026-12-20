@@ -6,9 +6,9 @@
 /** Why `record_deliveries` skipped an item, in check order. Numbers never change. */
 export const REJECT_CODES = [
   { code: 1, reason: "agent_unknown", meaning: "No agent at this address" },
-  { code: 2, reason: "agent_revoked", meaning: "The agent was revoked" },
+  { code: 2, reason: "agent_revoked", meaning: "The agent was revoked, and the claim was not issued before the revocation" },
   { code: 3, reason: "agent_expired", meaning: "The agent's expiry has passed" },
-  { code: 4, reason: "owner_frozen", meaning: "The owner is frozen" },
+  { code: 4, reason: "owner_frozen", meaning: "The owner is frozen, and the claim was not issued before the freeze" },
   { code: 5, reason: "owner_no_me_id", meaning: "The owner's main address has no ME ID any more" },
   { code: 6, reason: "owner_inactive", meaning: "The owner's ME ID is inactive or at KYC level 0" },
   { code: 7, reason: "person_delinquent", meaning: "The person has an unsettled delinquent delivery" },
@@ -28,6 +28,7 @@ export const REJECT_CODES = [
   { code: 21, reason: "zero_units", meaning: "Zero units" },
   { code: 22, reason: "denom_not_accepted", meaning: "The service does not accept the denom" },
   { code: 23, reason: "service_paused", meaning: "Curation paused the service in the registry; settling and disputes still work" },
+  { code: 24, reason: "owner_me_id_unreadable", meaning: "The owner's ME ID read for this item failed in a way other than \"not found\" (checked after 4 and before 5); send it again while the claim is fresh" },
 ] as const;
 
 /** The snake_case name of a reject code, as `tab_delivery_rejected` reports it in `reason`. */

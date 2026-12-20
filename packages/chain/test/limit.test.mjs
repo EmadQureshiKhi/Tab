@@ -9,8 +9,10 @@ import {
   BPS,
   CONCENTRATION_BPS,
   creditLimit,
+  creditLimitDetail,
   creditLimitOrZero,
   defaultMinContribution,
+  fillOwners,
   MAX_COUNTERPARTIES,
   MAX_HISTORY,
   MAX_WEIGHT_BPS,
@@ -22,12 +24,15 @@ import {
   validateParams,
 } from "../dist/index.js";
 
-const golden = JSON.parse(
-  readFileSync(new URL("../../../contracts/packages/tab-limit/golden/vectors.json", import.meta.url), "utf8"),
-);
+const read = (name) => JSON.parse(readFileSync(new URL(`../../../contracts/packages/tab-limit/golden/${name}`, import.meta.url), "utf8"));
+/** The owner rule (tab-book 0.6.0 on). */
+const golden = read("vectors.json");
+/** The frozen service rule (tab-book before 0.6.0). */
+const byService = read("vectors-by-service.json");
 
 const record = (r) => ({
   serviceId: r.service_id,
+  ...(r.owner_did === undefined ? {} : { ownerDid: r.owner_did }),
   denom: r.denom,
   amount: BigInt(r.amount),
   settledAt: BigInt(r.settled_at),
@@ -39,6 +44,7 @@ const record = (r) => ({
 const bond = (b) => ({ serviceId: b.service_id, denom: b.denom, amount: BigInt(b.amount) });
 const params = (p) => ({
   denom: p.denom,
+  ...(p.person_did === undefined ? {} : { countBy: "owner", personDid: p.person_did }),
   terms: { baseline: BigInt(p.baseline), ceiling: BigInt(p.ceiling) },
   growthFactorBps: BigInt(p.growth_factor_bps),
   rampSecs: BigInt(p.ramp_secs),
@@ -46,10 +52,14 @@ const params = (p) => ({
   minCounterpartyContribution: BigInt(p.min_counterparty_contribution),
 });
 
-test("the golden file is the one this suite was written against", () => {
-  assert.equal(golden.schema, "tab-limit golden vectors v1");
+test("the golden files are the ones this suite was written against", () => {
+  assert.equal(golden.schema, "tab-limit golden vectors v2");
   assert.ok(golden.vectors.length >= 100);
   assert.ok(golden.age_weights.length >= 60);
+  assert.ok(golden.vectors.every((v) => v.params.person_did !== undefined));
+  assert.equal(byService.schema, "tab-limit golden vectors v1");
+  assert.ok(byService.vectors.length >= 100);
+  assert.ok(byService.vectors.every((v) => v.params.person_did === undefined));
 });
 
 test("constants match the crate", () => {
@@ -73,26 +83,74 @@ test("every golden age weight", () => {
   }
 });
 
-for (const [index, vector] of golden.vectors.entries()) {
-  test(`limit vector ${index}: ${vector.name}`, () => {
-    const history = vector.history.map(record);
-    const bonds = vector.bonds.map(bond);
-    const p = params(vector.params);
-    const result = creditLimit(history, bonds, p);
-    if (vector.expected.error !== undefined) {
-      assert.equal(result.ok, false);
-      assert.equal(result.error.details.reason, vector.expected.error);
-      assert.equal(creditLimitOrZero(history, bonds, p), 0n);
-      return;
-    }
-    assert.ok(result.ok, result.ok ? "" : result.error.message);
-    assert.equal(result.value, BigInt(vector.expected.limit));
-    assert.equal(creditLimitOrZero(history, bonds, p), BigInt(vector.expected.limit));
-    const cap = bondCap(bonds, p.denom);
-    assert.ok(cap.ok);
-    assert.equal(cap.value, BigInt(vector.expected.bond_cap));
-  });
+for (const [file, set] of [["owner rule", golden], ["service rule", byService]]) {
+  for (const [index, vector] of set.vectors.entries()) {
+    test(`${file} limit vector ${index}: ${vector.name}`, () => {
+      const history = vector.history.map(record);
+      const bonds = vector.bonds.map(bond);
+      const p = params(vector.params);
+      const result = creditLimit(history, bonds, p);
+      if (vector.expected.error !== undefined) {
+        assert.equal(result.ok, false);
+        assert.equal(result.error.details.reason, vector.expected.error);
+        assert.equal(creditLimitOrZero(history, bonds, p), 0n);
+        return;
+      }
+      assert.ok(result.ok, result.ok ? "" : result.error.message);
+      assert.equal(result.value, BigInt(vector.expected.limit));
+      assert.equal(creditLimitOrZero(history, bonds, p), BigInt(vector.expected.limit));
+      const cap = bondCap(bonds, p.denom);
+      assert.ok(cap.ok);
+      assert.equal(cap.value, BigInt(vector.expected.bond_cap));
+    });
+  }
 }
+
+test("the owner rule with every service its own owner is the service rule", () => {
+  for (const vector of byService.vectors) {
+    const history = vector.history.map((r) => ({ ...record(r), ownerDid: `owner of ${r.service_id}` }));
+    const bonds = vector.bonds.map(bond);
+    const service = creditLimit(history, bonds, params(vector.params));
+    const owner = creditLimit(history, bonds, { ...params(vector.params), countBy: "owner", personDid: "person" });
+    assert.deepEqual(owner.ok ? owner.value : owner.error.details.reason, service.ok ? service.value : service.error.details.reason, vector.name);
+  }
+});
+
+test("an owner's contribution is laid over its services' Bonds in order", () => {
+  const v = golden.vectors.find((x) => x.name === "an owner's Bonds together cap its growth");
+  const detail = creditLimitDetail(v.history.map(record), v.bonds.map(bond), params(v.params));
+  assert.ok(detail.ok);
+  assert.equal(detail.value.limit, BigInt(v.expected.limit));
+  assert.deepEqual(detail.value.bondsUsed, [
+    ["s1", 1_000_000n],
+    ["s2", 2_000_000n],
+    ["s3", 50_000_000n],
+    ["s4", 50_000_000n],
+  ]);
+});
+
+test("records from before 0.6.0 take their owner from the registry, as the book fills them", () => {
+  const v = golden.vectors.find((x) => x.name === "four services of three owners grow");
+  const stored = v.history.map((r) => ({ ...record(r), ownerDid: null }));
+  const owners = new Map(v.history.map((r) => [r.service_id, r.owner_did]));
+  const p = params(v.params);
+  assert.equal(creditLimit(stored, v.bonds.map(bond), p).value, BigInt(v.params.baseline), "unknown owners never count");
+  const filled = fillOwners(stored, (id) => owners.get(id) ?? null);
+  assert.equal(creditLimit(filled, v.bonds.map(bond), p).value, BigInt(v.expected.limit));
+  // A record that cannot count is left alone, and an empty owner stays unknown.
+  const late = { ...stored[0], onTime: false };
+  assert.equal(fillOwners([late], () => "someone")[0].ownerDid, null);
+  assert.equal(fillOwners([stored[0]], () => "")[0].ownerDid, null);
+  // At most 32 distinct services are read.
+  const many = Array.from({ length: 40 }, (_, i) => ({ ...stored[0], serviceId: `s${i}` }));
+  const seen = [];
+  const filledMany = fillOwners(many, (id) => {
+    seen.push(id);
+    return `owner of ${id}`;
+  });
+  assert.equal(seen.length, 32);
+  assert.equal(filledMany[39].ownerDid, null);
+});
 
 test("ramp and growth factor validation", () => {
   assert.equal(rampStepSecs(0n).ok, false);

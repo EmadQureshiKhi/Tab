@@ -2,9 +2,18 @@
  * The credit limit a person has earned in one denom: the same rule, the same
  * rounding and the same order as the contracts' `tab-limit` crate, in bigint.
  *
+ * Two rules, because a mainnet book keeps its version for weeks after testnet
+ * moves on: from tab-book 0.6.0 a counterparty is a service owner (each
+ * record's `ownerDid`; never the person, `personDid`; an unknown owner never
+ * counts), and before it every service was its own counterparty. Pick the
+ * rule with `countBy` from the book's version (`bookCapabilities`); the
+ * default is the older `service` rule, which is the owner rule with each
+ * service as its own owner.
+ *
  * The indexer serves a credit limit only when this computation agrees with the
  * book's `credit_limit` query at the same height, and the tests match every
- * case in `contracts/packages/tab-limit/golden/vectors.json`.
+ * case in `contracts/packages/tab-limit/golden/vectors.json` (owner rule) and
+ * `vectors-by-service.json` (the frozen service rule).
  *
  * `limit = min(ceiling, baseline + growth, concentration-capped value, 95% of counterparty Bonds)`.
  * Every division is integer division, so every step rounds down, in this order:
@@ -12,9 +21,9 @@
  * - `steps          = (evaluated_at - settled_at) / (ramp_secs / 30)`
  * - `weight_bps     = 2500 + (7500 * min(steps, 30)) / 30`
  * - `weighted_r     = (amount_r * weight_bps_r) / 10000`, per settlement record
- * - `bucket_j       = sum of weighted_r` over counterparty `j`
+ * - `bucket_j       = sum of weighted_r` over counterparty `j` (an owner, or a service under the older rule)
  * - `contribution_j = min((bucket_j * growth_factor_bps) / 10000, bond_j)`, once per
- *   counterparty, where `bond_j` is its own free Bond in the denom (zero if absent)
+ *   counterparty, where `bond_j` is the free Bonds of its services in the denom together
  * - `bond_cap       = (sum of Bonds in the denom * 9500) / 10000`
  * - `candidate_k    = (4 * (baseline + tail_k)) / (4 - k)`, for `k = 0..=min(3, n)`
  * - `concentration  = min(candidate_k)`
@@ -44,6 +53,11 @@ export const MAX_HISTORY = 512;
 /** One settlement, as the book records it. */
 export interface SettlementRecord {
   readonly serviceId: string;
+  /**
+   * The service owner's ME ID (tab-book 0.6.0 on). Records written before
+   * carry none; fill them with {@link fillOwners}, as the book does.
+   */
+  readonly ownerDid?: string | null;
   readonly denom: string;
   readonly amount: bigint;
   readonly settledAt: bigint;
@@ -68,6 +82,10 @@ export interface CreditTerms {
 
 export interface LimitParams {
   readonly denom: string;
+  /** `owner` from tab-book 0.6.0, `service` before (the default). */
+  readonly countBy?: "service" | "owner";
+  /** The person's own ME ID; their own services never count under the owner rule. */
+  readonly personDid?: string;
   readonly terms: CreditTerms;
   readonly growthFactorBps: bigint;
   /** A positive multiple of 30. */
@@ -202,25 +220,35 @@ export function creditLimitDetail(history: readonly SettlementRecord[], bonds: r
   if (!step.ok) return step;
   if (!inRange(history, bonds, params)) return refuse("out_of_range", "an amount or time is outside the contract's integer types");
 
-  const ids: string[] = [];
+  // Counterparties: owners under the owner rule, services (each its own owner) under the service rule.
+  const byOwner = params.countBy === "owner";
+  const services: Array<readonly [string, number]> = [];
+  const owners: string[] = [];
   const buckets: bigint[] = [];
   for (const record of history) {
     if (!counts(record, params.denom)) continue;
+    const owner = byOwner ? record.ownerDid : record.serviceId;
+    // An unknown owner is never a distinct one, and never "not the person".
+    if (owner === undefined || owner === null || owner === "" || (byOwner && owner === params.personDid)) continue;
     const weight = ageWeightBps(record.settledAt, params.evaluatedAt, step.value);
     const weighted = (record.amount * weight) / BPS;
     // A record that weighs nothing must not take a counterparty slot.
     if (weighted === 0n) continue;
-    let slot = ids.indexOf(record.serviceId);
-    if (slot === -1) {
-      if (ids.length === MAX_COUNTERPARTIES) {
+    let slot = services.find(([id]) => id === record.serviceId)?.[1];
+    if (slot === undefined) {
+      if (services.length === MAX_COUNTERPARTIES) {
         return refuse(
           "too_many_counterparties",
-          `history reaches ${MAX_COUNTERPARTIES + 1} contributing counterparties; at most ${MAX_COUNTERPARTIES} are evaluated`,
+          `history reaches ${MAX_COUNTERPARTIES + 1} contributing services; at most ${MAX_COUNTERPARTIES} are evaluated`,
         );
       }
-      ids.push(record.serviceId);
-      buckets.push(0n);
-      slot = ids.length - 1;
+      slot = owners.indexOf(owner);
+      if (slot === -1) {
+        owners.push(owner);
+        buckets.push(0n);
+        slot = owners.length - 1;
+      }
+      services.push([record.serviceId, slot]);
     }
     buckets[slot] = (buckets[slot] as bigint) + weighted;
   }
@@ -234,18 +262,49 @@ export function creditLimitDetail(history: readonly SettlementRecord[], bonds: r
   if (qualifying < MIN_COUNTERPARTIES) {
     limit = min(baseline, cap.value);
   } else {
-    // Each counterparty's growth is capped at its own free Bond in the denom.
-    const own = new Map<string, bigint>();
-    for (const bond of bonds) if (bond.denom === params.denom) own.set(bond.serviceId, bond.amount);
-    const contributions = buckets.map((bucket, slot) => {
-      const id = ids[slot] as string;
-      const contribution = min((bucket * params.growthFactorBps) / BPS, own.get(id) ?? 0n);
-      if (contribution > 0n) bondsUsed.push([id, contribution]);
-      return contribution;
-    });
+    // Each counterparty's growth is capped at the free Bonds of its services together.
+    const free = new Map<string, bigint>();
+    for (const bond of bonds) if (bond.denom === params.denom) free.set(bond.serviceId, bond.amount);
+    const own = buckets.map(() => 0n);
+    for (const [id, slot] of services) own[slot] = (own[slot] as bigint) + (free.get(id) ?? 0n);
+    const contributions = buckets.map((bucket, slot) => min((bucket * params.growthFactorBps) / BPS, own[slot] as bigint));
+    // The Bond each service's share relies on, in history order: an owner's
+    // contribution laid over its services, each up to its own Bond.
+    const left = [...contributions];
+    for (const [id, slot] of services) {
+      const part = min(left[slot] as bigint, free.get(id) ?? 0n);
+      if (part > 0n) {
+        left[slot] = (left[slot] as bigint) - part;
+        bondsUsed.push([id, part]);
+      }
+    }
     limit = min(concentrationCapped(contributions, baseline), cap.value);
   }
   return ok({ limit: min(limit, params.terms.ceiling), bondsUsed });
+}
+
+/** Whether a record can ever count toward a limit (any age), as the book's `credit::contributes`. */
+export const contributes = (record: SettlementRecord): boolean =>
+  record.curated && record.bonded && record.onTime && record.firstDeliveryAt !== 0n && record.firstDeliveryAt < record.settledAt && record.amount !== 0n;
+
+/**
+ * Records with the service owner filled in where tab-book 0.6.0 fills it
+ * before computing: records written before 0.6.0 name no owner, so each one
+ * that can count takes `ownerOf(serviceId)` (the registry's `owner_did` for
+ * that service), for at most 32 distinct services; the rest stay unknown and
+ * never count.
+ */
+export function fillOwners(history: readonly SettlementRecord[], ownerOf: (serviceId: string) => string | null): SettlementRecord[] {
+  const known = new Map<string, string | null>();
+  return history.map((record) => {
+    if ((record.ownerDid !== undefined && record.ownerDid !== null) || !contributes(record)) return record;
+    if (!known.has(record.serviceId)) {
+      if (known.size >= MAX_COUNTERPARTIES) return record;
+      const owner = ownerOf(record.serviceId);
+      known.set(record.serviceId, owner === "" ? null : owner);
+    }
+    return { ...record, ownerDid: known.get(record.serviceId) ?? null };
+  });
 }
 
 /**

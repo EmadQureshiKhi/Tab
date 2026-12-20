@@ -162,6 +162,16 @@ export class MeChainClient implements ICosmWasmClient {
     }
   }
 
+  /** The value a contract stores under `key`, or `null` when it holds none. */
+  async rawQuery(contractAddress: string, key: Uint8Array): Promise<Result<Uint8Array | null>> {
+    if (!isMeAddress(contractAddress)) return invalidInput(`${contractAddress} is not a me1 contract address`);
+    try {
+      return ok(await this.#read(() => this.#cosmwasm.queryContractRaw(contractAddress, key)));
+    } catch (error) {
+      return readFailed(`a raw read of ${contractAddress}`, error);
+    }
+  }
+
   /** The account, or `null` when it has never received funds. Reads EVM-style accounts too. */
   async getAccount(address: string): Promise<Result<Account | null>> {
     if (!isMeAddress(address)) return invalidInput(`${address} is not a me1 address`);
