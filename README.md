@@ -55,6 +55,7 @@ It is a beta, and these are its limits today:
 
 - **The people are us.** The launch was a live test by the two founders: one owner, one service owner, a round that paid the two of us 0.001 MEC each, and six calls billed by the launch script.
 - **The limits are small.** A person can owe at most 0.05 MEC or 0.5 USDT at the start.
+  Growth by paying on time has been shown on testnet (0.1425 to 0.4125 MEC); on mainnet the first owner is still at the starting limit.
 - **A Bond caps credit, it does not insure it.** If a person never pays, the service carries that tab; a cover pool comes with the [next contract version](#the-next-contract-version), and the team covers the first outside services until then.
 - **The services, the stewards and the fee address are the team's.** The [roadmap](#roadmap) says how each is handed over.
 
@@ -141,17 +142,7 @@ It cannot say who is behind the agent, carry what they owe to their next key, or
   Merkle mode lets a round pay thousands of payees, each claiming with a proof.
   The AI never decides who is paid, and the contract never judges whether the work was real.
 
-<details>
-<summary><b>Delegated settlement</b>: let a spare key or a keeper pay your tabs from your balance</summary>
-
-A person can let another address (a spare key, a keeper, a service they trust) settle their tabs without holding their key.
-The permission is the chain's own authz module with wasm's `ContractExecutionAuthorization`: it covers only Tab's tab-book, lets through only `settle_own` and `settle_batch_own` (which tab-book refuses for any tab but the person's own), has a budget that each settlement reduces, and has an expiry.
-The delegate sends `MsgExec`, so tab-book records the person as the payer and the coins leave their balance; the delegate pays only the network fee.
-Grant and revoke from the identity page (Keplr), or with `tab delegate grant|revoke|list`; a delegate settles with `tab settle --as <owner>`, and the keeper does it with `KEEPER_DELEGATED_SETTLE=1`.
-On testnet a person granted a delegate 0.015 MEC for `settle_own` and `settle_batch_own` ([067DD32A...27D4](https://www.explorer-testnet.me/en-US/transactions/067DD32AAC8A67C5D31FF71DB46D720BA44390438273E8A8B8E300B6B1D627D4)), the delegate settled that person's own tab from the person's balance ([C13AC2C2...A7C4](https://www.explorer-testnet.me/en-US/transactions/C13AC2C22039E573EC4725C7A141F83FEDC78710ADF9CCABC47DBC2537DFA7C4)), and the person revoked the grant ([97F9C2A8...4E8D](https://www.explorer-testnet.me/en-US/transactions/97F9C2A85F89E497EDAE6B914E482B812DAD33F893028360F0FBCF706E704E8D)), on the same tab-book bytes that run on mainnet.
-A settle above the budget, a message that is not a settlement and a settle after the revoke were each refused on chain (`deploy/records/testnet-delegated-settlement.json`).
-
-</details>
+A person can also let a spare key or a keeper pay their tabs from their balance, within a budget ([Delegated settlement](https://tab-on-me-docs.vercel.app/concepts/delegated-settlement)).
 
 ## Where Tab runs
 
