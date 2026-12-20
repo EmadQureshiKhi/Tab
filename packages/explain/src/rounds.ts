@@ -16,28 +16,33 @@
  *
  * Merkle mode (fixed by `create_round`'s `mode`) keeps the lines off chain:
  * the creator seals one root with `seal_tree`, approvers approve the tree
- * split hash, and anyone pays leaves with `claim` and their proofs. The
- * contract cannot add up the leaves, so the seal and approve sheets rebuild
- * the published tree (read through the host's `RoundTreeReader`) and check it
- * against the message and the round on chain; without it they say the lines
- * could not be checked. A claim sheet checks every proof against the sealed
- * root itself.
+ * split hash, and anyone pays leaves with `claim` and their proofs. For a
+ * version 1 tree the contract cannot add up the leaves; a version 2 tree
+ * (tab-rounds 0.4.0 on) commits every node to its sum and the root to the
+ * total. Either way the seal and approve sheets rebuild the published tree
+ * (read through the host's `RoundTreeReader`) in the round's own version and
+ * check it against the message and the round on chain; without it they say
+ * the lines could not be checked. A claim sheet checks every proof against
+ * the sealed root itself, in the round's version.
  */
 
 import {
+  checkMerkleLine,
   hexToBytes,
   MAX_CLAIMS_PER_CALL,
   MAX_TREE_LINES,
-  merkleLeafHash,
+  merkleRootV2,
   readTreeDocument,
+  roundTreeVersion,
   treeSplitHashHex,
-  verifyMerkleProof,
+  verifyClaimForRound,
   type MerkleTree,
+  type TreeVersion,
 } from "@tabai/shared";
 
 import { blockedModuleAccount } from "./accounts.js";
 import { amountOf, durationText, timeText, type Amount } from "./amounts.js";
-import { fromHex } from "./bytes.js";
+import { fromHex, toHex } from "./bytes.js";
 import {
   big,
   checkAddress,
@@ -96,6 +101,51 @@ export function skipReason(view: MeIdView, region: string, minKyc: number, did?:
 }
 
 const roundName = (round: RoundInfo): string => `round ${round.id} ${quoted(round.title)}`;
+
+/** Most contributors a `pro_rata` round holds, the creator included (`MAX_FUNDERS`). */
+export const MAX_FUNDERS = 50;
+
+/** Where what a round does not pay goes, in words: its refund address, or its contributors pro rata. */
+const returnsTo = (round: RoundInfo): string =>
+  round.return_rule === "pro_rata" ? `its contributors in proportion to what each added (the creator's part to ${round.refund_to})` : round.refund_to;
+
+/**
+ * What each contributor of a `pro_rata` round gets back of `returned`, as the
+ * contract pays it: a funder other than the creator `floor(contribution *
+ * returned / pool)`, the creator's part (to `refund_to`) the rest.
+ */
+function proRataShares(round: RoundInfo, returned: bigint): { funder: string; to: string; amount: bigint }[] | undefined {
+  const pool = big(round.pool);
+  const contributions = round.contributions;
+  if (contributions === undefined || pool === 0n) return undefined;
+  const others = contributions
+    .filter((c) => c.funder !== round.creator)
+    .map((c) => ({ funder: c.funder, to: c.funder, amount: (big(c.amount) * returned) / pool }));
+  const rest = returned - others.reduce((total, share) => total + share.amount, 0n);
+  return [{ funder: round.creator, to: round.refund_to, amount: rest }, ...others];
+}
+
+/** The recipient lines of a `pro_rata` return, or `undefined` when the contributions could not be read. */
+async function proRataRecipients(d: Draft, round: RoundInfo, returned: bigint): Promise<boolean> {
+  const shares = proRataShares(round, returned);
+  if (shares === undefined) {
+    d.complete = false;
+    d.warn("caution", "CONTRIBUTIONS_UNREAD", "The round returns what it does not pay to its contributors in proportion, but their contributions could not be read, so the shares are not shown.");
+    return false;
+  }
+  await d.addRecipients(
+    shares.map((share) =>
+      share.funder === round.creator
+        ? d.person(share.to, "Refund address", {
+            amount: amountOf(round.denom, share.amount),
+            payer: null,
+            note: "The creator's share of what is not paid out, and every rounding remainder.",
+          })
+        : d.person(share.to, "Contributor", { amount: amountOf(round.denom, share.amount), payer: null, note: "Its share of what is not paid out, in proportion to what it added." }),
+    ),
+  );
+  return true;
+}
 
 async function loadRound(d: Draft, roundId: number): Promise<RoundInfo | undefined> {
   const round = await d.read(`round ${roundId}`, d.queries.round(roundId));
@@ -202,8 +252,8 @@ async function payoutLines(d: Draft, round: RoundInfo, payees: readonly Payee[],
       "info",
       "SKIPS_RETRYABLE",
       merkle
-        ? `A skipped leaf can be claimed again until the payout deadline (${timeText(round.pay_by)}); at close its share returns to ${round.refund_to}.`
-        : `A skipped line can still be paid by pay_lines until the round closes; at close its share returns to ${round.refund_to}.`,
+        ? `A skipped leaf can be claimed again until the payout deadline (${timeText(round.pay_by)}); at close its share returns to ${returnsTo(round)}.`
+        : `A skipped line can still be paid by pay_lines until the round closes; at close its share returns to ${returnsTo(round)}.`,
     );
   }
   if (unchecked.length > 0) d.amount("Not checked: paid or skipped as the contract reads their ME ID", round.denom, sum(unchecked));
@@ -246,6 +296,7 @@ export function merkleSample(amounts: readonly bigint[], size: number = MERKLE_S
 
 /** What a tree must match: from the `seal_tree` message, or from the sealed round. */
 interface TreeExpectation {
+  readonly version: TreeVersion;
   readonly roundId: number;
   readonly splitVersion: number;
   readonly root: string;
@@ -284,6 +335,7 @@ async function checkedTree(
   }
   const tree = rebuilt.value;
   const differences = [
+    tree.version === expect.version ? "" : `it is a version ${tree.version} tree, not version ${expect.version}`,
     tree.roundId === BigInt(expect.roundId) ? "" : `it is for round ${tree.roundId}, not ${expect.roundId}`,
     tree.splitVersion === BigInt(expect.splitVersion) ? "" : `it is for split version ${tree.splitVersion}, not ${expect.splitVersion}`,
     tree.rootHex === expect.root.toLowerCase() ? "" : `its lines hash to root ${tree.rootHex}, not ${expect.root.toLowerCase()}`,
@@ -320,19 +372,28 @@ async function approveTree(d: Draft, round: RoundInfo, named: string): Promise<{
   const total = big(round.total);
   d.fact("Root", round.root?.toLowerCase() ?? "none");
   d.fact("Lines", String(round.line_count));
+  const version = roundTreeVersion(round);
+  if (version === undefined) {
+    d.warn("danger", "TREE_VERSION_UNKNOWN", `The round sealed a version ${String(round.tree_version)} tree, which this device cannot check. Do not approve.`);
+    return { count: round.line_count, total, checked: false };
+  }
+  d.fact("Tree version", version === 2 ? "2: every node commits to its sum and the root to the total" : "1: the root fixes the lines, not their total");
   const sealedHash =
     round.root !== null && hexToBytes(round.root, 32) !== undefined
-      ? treeSplitHashHex(BigInt(round.id), BigInt(round.split_version), round.root, round.line_count, total)
+      ? treeSplitHashHex(BigInt(round.id), BigInt(round.split_version), round.root, round.line_count, total, version)
       : undefined;
   if (sealedHash !== undefined && round.split_hash !== null && round.split_hash.toLowerCase() !== sealedHash) {
     d.warn("danger", "SPLIT_HASH_MISMATCH", "The round's split hash is not the hash of its root, line count and total. Do not approve.");
   }
   const tree = await checkedTree(
     d,
-    { roundId: round.id, splitVersion: round.split_version, root: round.root ?? "", lineCount: round.line_count, total, splitHash: named },
+    { version, roundId: round.id, splitVersion: round.split_version, root: round.root ?? "", lineCount: round.line_count, total, splitHash: named },
     {
       level: "danger",
-      message: "The contract cannot add up the leaves: approving now approves payees this device has not seen. Do not approve until the published tree can be checked.",
+      message:
+        version === 2
+          ? "The root fixes the total, but not who is paid: approving now approves payees this device has not seen. Do not approve until the published tree can be checked."
+          : "The contract cannot add up the leaves: approving now approves payees this device has not seen. Do not approve until the published tree can be checked.",
       refusal: "Do not approve.",
     },
   );
@@ -357,7 +418,7 @@ async function approveTree(d: Draft, round: RoundInfo, named: string): Promise<{
     d.warn(
       "caution",
       "WOULD_SKIP",
-      `${plural(skipped.length, "payee", "payees")} shown would be skipped if claimed now; their share would return to ${round.refund_to} unless they qualify again before the round closes.`,
+      `${plural(skipped.length, "payee", "payees")} shown would be skipped if claimed now; their share would return to ${returnsTo(round)} unless they qualify again before the round closes.`,
     );
   }
   return { count: tree.lineCount, total: tree.total, checked: true };
@@ -449,7 +510,16 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
     const coin = oneCoin(d, "You add", round?.denom);
     requireStatus(d, round, ["open", "drafting", "sealed"], "take funds");
     requireBeforeApproveBy(d, round, "funds");
-    if (round !== undefined && round.refund_to !== d.scope.sender) {
+    if (round !== undefined && round.return_rule === "pro_rata") {
+      const known = round.contributions?.some((c) => c.funder === d.scope.sender) ?? false;
+      if (!known && round.contributions !== undefined && round.contributions.length >= MAX_FUNDERS) {
+        d.warn("refused", "TOO_MANY_FUNDERS", `This round already has ${MAX_FUNDERS} contributors, the most a round holds; only they can add to it. The contract will refuse it.`);
+      } else if (blockedModuleAccount(d.scope.sender) !== undefined) {
+        d.warn("refused", "BLOCKED_RECIPIENT", "The sender is a module account the bank refuses to pay, so its share could never come back. The contract will refuse it.");
+      } else {
+        d.warn("info", "FUNDS_COME_BACK", "Your share of whatever the round does not pay out comes back to you when it closes or is cancelled, in proportion to what you added; on cancel, all of it.");
+      }
+    } else if (round !== undefined && round.refund_to !== d.scope.sender) {
       d.warn("caution", "REFUND_ELSEWHERE", `Your funds join the pool on the creator's terms: anything not paid out, even on cancel, goes to ${round.refund_to}, not back to you.`);
     }
     if (coin !== undefined) {
@@ -539,7 +609,7 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
     if (total > big(round.pool)) d.warn("refused", "ABOVE_POOL", "The split totals more than the pool. The contract will refuse it.");
     else if (total < big(round.pool)) {
       const rest = d.amount("Unallocated, returns to the refund address at close", round.denom, big(round.pool) - total);
-      d.warn("info", "UNALLOCATED", `${rest.display} of the pool is not in the split and returns to ${round.refund_to} at close.`);
+      d.warn("info", "UNALLOCATED", `${rest.display} of the pool is not in the split and returns to ${returnsTo(round)} at close.`);
     }
     d.fact("Split hash", splitHash(round.id, round.split_version, lines));
     d.sentence = `You fix split version ${round.split_version} of ${roundName(round)}: ${plural(lines.length, "line", "lines")} totalling ${shown.display}, which approvers then approve by its hash.`;
@@ -569,17 +639,40 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
     if (total > big(round.pool)) d.warn("refused", "ABOVE_POOL", "The tree totals more than the pool. The contract will refuse it.");
     else if (total < big(round.pool)) {
       const rest = d.amount("Unallocated, returns to the refund address at close", round.denom, big(round.pool) - total);
-      d.warn("info", "UNALLOCATED", `${rest.display} of the pool is not in the tree and returns to ${round.refund_to} at close.`);
+      d.warn("info", "UNALLOCATED", `${rest.display} of the pool is not in the tree and returns to ${returnsTo(round)} at close.`);
     }
-    if (rootOk && countOk) {
-      const hash = treeSplitHashHex(BigInt(round.id), BigInt(round.split_version), root, m.line_count, total);
+    // The version and, for version 2, the top hash the root must commit to with the total.
+    const asked = m.tree_version ?? 1;
+    const version: TreeVersion | undefined = asked === 1 || asked === 2 ? asked : undefined;
+    const top = m.top_hash === null || m.top_hash === undefined ? undefined : m.top_hash.toLowerCase();
+    let versionOk = version !== undefined;
+    if (version === undefined) d.warn("refused", "TREE_VERSION", `Tree version ${asked} is not known: a seal takes version 1 or 2. The contract will refuse it.`);
+    else if (version === 1 && top !== undefined) {
+      d.warn("refused", "TOP_HASH", "A version 1 tree takes no top hash. The contract will refuse it.");
+      versionOk = false;
+    } else if (version === 2) {
+      const topBytes = top === undefined ? undefined : hexToBytes(top, 32);
+      if (topBytes === undefined) {
+        d.warn("refused", "TOP_HASH", "A version 2 tree needs the 32-byte hash of its top. The contract will refuse it.");
+        versionOk = false;
+      } else if (rootOk && toHex(merkleRootV2(topBytes, total)) !== root) {
+        d.warn("refused", "ROOT_NOT_OVER_TOTAL", "The root does not commit to this total. The contract will refuse it.");
+        versionOk = false;
+      }
+    }
+    if (version !== undefined) d.fact("Tree version", version === 2 ? "2: every node commits to its sum and the root to the total" : "1: the root fixes the lines, not their total");
+    if (rootOk && countOk && versionOk && version !== undefined) {
+      const hash = treeSplitHashHex(BigInt(round.id), BigInt(round.split_version), root, m.line_count, total, version);
       d.fact("Split hash approvers will approve", hash);
       const tree = await checkedTree(
         d,
-        { roundId: round.id, splitVersion: round.split_version, root, lineCount: m.line_count, total, splitHash: hash },
+        { version, roundId: round.id, splitVersion: round.split_version, root, lineCount: m.line_count, total, splitHash: hash },
         {
           level: "caution",
-          message: "The contract cannot add up the leaves; approvers will check the tree you publish against this root before approving.",
+          message:
+            version === 2
+              ? "The root fixes the total, so claims can never pay more than it; approvers will check who is paid against the tree you publish before approving."
+              : "The contract cannot add up the leaves; approvers will check the tree you publish against this root before approving.",
           refusal: "Do not seal this root.",
         },
       );
@@ -624,7 +717,7 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
       await d.addRecipients(payees.map(({ line }) => line));
       const skipped = payees.filter(({ skip }) => skip);
       if (skipped.length > 0) {
-        d.warn("caution", "WOULD_SKIP", `${plural(skipped.length, "payee", "payees")} would be skipped if paid now; their share would return to ${round.refund_to} unless they qualify again before the round closes.`);
+        d.warn("caution", "WOULD_SKIP", `${plural(skipped.length, "payee", "payees")} would be skipped if paid now; their share would return to ${returnsTo(round)} unless they qualify again before the round closes.`);
       }
       split = { count: lines.length, total: lines.reduce((sum, line) => sum + big(line.amount), 0n), checked: true };
     }
@@ -775,7 +868,8 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
       d.sentence = `You claim ${plural(m.claims.length, "leaf", "leaves")} of ${round === undefined ? `round ${m.round_id}` : `${roundName(round)}, a lines round,`} for their payees.`;
       return;
     }
-    const root = round.root === null ? undefined : hexToBytes(round.root, 32);
+    const version = roundTreeVersion(round);
+    const root = round.root === null || version === undefined ? undefined : hexToBytes(round.root, 32);
     const missing = unique.filter((item) => item.index >= round.line_count);
     if (missing.length > 0) {
       d.warn("refused", "NO_SUCH_LINE", `The tree has no ${leavesText(missing.map((item) => item.index))}. The contract will refuse it.`);
@@ -790,20 +884,15 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
         d.warn("refused", "BLOCKED_RECIPIENT", `${label} pays ${item.address}, a module account the bank refuses to pay. The contract will refuse the whole message.`);
       }
       if (root === undefined) continue;
-      const leaf = merkleLeafHash(BigInt(round.id), BigInt(round.split_version), item.index, {
-        address: item.address,
-        did: item.did,
-        amount: item.amount,
-        note_hash: item.note_hash.toLowerCase(),
-      });
-      if (!leaf.ok) {
-        d.warn("refused", "BAD_LEAF", `${label} is malformed (${leaf.error.message}). The contract will refuse the whole message.`);
+      const line = { address: item.address, did: item.did, amount: item.amount, note_hash: item.note_hash.toLowerCase() };
+      const checked = checkMerkleLine(line, item.index);
+      if (!checked.ok) {
+        d.warn("refused", "BAD_LEAF", `${label} is malformed (${checked.error.message}). The contract will refuse the whole message.`);
         unproven.add(item.index);
         continue;
       }
-      const proof = item.proof.map((hash) => hexToBytes(hash, 32));
-      const hashes = proof.flatMap((hash) => (hash === undefined ? [] : [hash]));
-      if (hashes.length !== proof.length || !verifyMerkleProof(root, round.line_count, leaf.value, item.index, hashes)) {
+      // In the round's own tree version: 32-byte hashes in version 1, 48-byte values adding up to the total in version 2.
+      if (!verifyClaimForRound({ index: item.index, ...line, proof: item.proof }, round)) {
         d.warn("refused", "BAD_PROOF", `The proof of ${label.toLowerCase()} does not lead to the sealed root. The contract will refuse the whole message.`);
         unproven.add(item.index);
         continue;
@@ -811,7 +900,10 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
       proven += 1;
     }
     if (root === undefined) {
-      if (round.status === "approved") {
+      if (version === undefined) {
+        d.complete = false;
+        d.warn("caution", "TREE_VERSION_UNKNOWN", `The round sealed a version ${String(round.tree_version)} tree, which this device cannot check, so the proofs were not checked.`);
+      } else if (round.status === "approved") {
         d.complete = false;
         d.warn("caution", "NO_ROOT", "The round shows no sealed root, so the proofs were not checked.");
       }
@@ -892,7 +984,16 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
     const amount = amountOf(round.denom, returned > 0n ? returned : 0n);
     if (big(round.skipped) > 0n) {
       const skipped = d.amount("Of which skipped lines", round.denom, big(round.skipped));
-      d.warn("info", "SKIPS_FINAL", `At close the skips become final: ${skipped.display} of skipped lines goes back to ${round.refund_to}.`);
+      d.warn("info", "SKIPS_FINAL", `At close the skips become final: ${skipped.display} of skipped lines goes back to ${returnsTo(round)}.`);
+    }
+    if (round.return_rule === "pro_rata") {
+      d.amount("Returned to the contributors", round.denom, amount.base === "0" ? 0n : BigInt(amount.base));
+      if (returned > 0n) await proRataRecipients(d, round, returned);
+      d.sentence =
+        returned > 0n
+          ? `You close ${roundName(round)} and return ${amount.display} to its contributors in proportion to what each added.`
+          : `You close ${roundName(round)}; every line is paid, so nothing is left to return.`;
+      return;
     }
     d.amount("Returned to the refund address", round.denom, amount.base === "0" ? 0n : BigInt(amount.base));
     if (checkPayable(d, round.refund_to, "The refund address")) {
@@ -914,6 +1015,12 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
       return;
     }
     const amount = amountOf(round.denom, big(round.pool) - big(round.paid));
+    if (round.return_rule === "pro_rata") {
+      d.amount("Returned to the contributors", round.denom, BigInt(amount.base));
+      await proRataRecipients(d, round, big(round.pool) - big(round.paid));
+      d.sentence = `You cancel ${roundName(round)} and return its pool of ${amount.display}: each contributor gets back what it added.`;
+      return;
+    }
     d.amount("Returned to the refund address", round.denom, BigInt(amount.base));
     if (checkPayable(d, round.refund_to, "The refund address")) {
       await d.addRecipients([d.person(round.refund_to, "Refund address", { amount, payer: null, note: "Gets back the whole pool, the creator's and any funder's." })]);

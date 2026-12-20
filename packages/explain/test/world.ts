@@ -93,6 +93,8 @@ export interface WorldState {
   bondConfig: Json;
   ledgers: Record<string, Json[]>;
   rounds: Record<number, Json>;
+  /** `pro_rata` rounds' contributions as the `round` query lists them (tab-rounds 0.4.0); none by default. */
+  contributions: Record<number, Json[]>;
   lines: Record<number, Json[]>;
   approvals: Record<number, Json[]>;
   /** Merkle leaves already paid or skipped, by round and leaf index; unlisted leaves are pending. */
@@ -213,8 +215,8 @@ export const MERKLE_LINES: MerkleLine[] = [
   { address: LOWKYC, did: "2612129581098", amount: "10000000", note_hash: hash("leaf lowkyc") },
 ];
 
-const tree = (roundId: number, splitVersion: number, lines: readonly MerkleLine[]): MerkleTree => {
-  const built = buildMerkleTree({ roundId, splitVersion, lines });
+const tree = (roundId: number, splitVersion: number, lines: readonly MerkleLine[], version: 1 | 2 = 1): MerkleTree => {
+  const built = buildMerkleTree({ roundId, splitVersion, lines, version });
   if (!built.ok) throw new Error(built.error.message);
   return built.value;
 };
@@ -223,6 +225,10 @@ const tree = (roundId: number, splitVersion: number, lines: readonly MerkleLine[
 export const TREE_5 = tree(5, 1, MERKLE_LINES);
 export const TREE_6 = tree(6, 2, MERKLE_LINES);
 export const TREE_7 = tree(7, 1, MERKLE_LINES);
+/** The same rounds' trees in tree version 2 (tab-rounds 0.4.0), for the cases that switch a round to it. */
+export const TREE_5_V2 = tree(5, 1, MERKLE_LINES, 2);
+export const TREE_6_V2 = tree(6, 2, MERKLE_LINES, 2);
+export const TREE_7_V2 = tree(7, 1, MERKLE_LINES, 2);
 
 /** A payee of the 300-line tree of round 8. */
 export const crowdAddress = (index: number): string => addr(`crowd ${index}`);
@@ -246,7 +252,7 @@ export function claimOf(built: MerkleTree, index: number): ClaimInput {
   return claim;
 }
 
-const merkleRound = (id: number, built: MerkleTree, extra: Json = {}): Json =>
+export const merkleRound = (id: number, built: MerkleTree, extra: Json = {}): Json =>
   round(id, {
     mode: "merkle",
     split_version: Number(built.splitVersion),
@@ -433,6 +439,7 @@ export function baseWorld(): WorldState {
       7: merkleRound(7, TREE_7, { status: "approved", approvals: 2, processed: 1, skipped: "20000000" }),
       8: merkleRound(8, TREE_8, { status: "sealed", approvals: 0 }),
     },
+    contributions: {},
     lines: { 2: ROUND_LINES, 3: ROUND_LINES },
     claimStates: { 7: { 3: { skipped: { reason: "region" } } } },
     trees: { 5: treeDocument(TREE_5), 6: treeDocument(TREE_6), 7: treeDocument(TREE_7), 8: treeDocument(TREE_8) },
@@ -615,7 +622,9 @@ export class FakeChain implements ChainReader {
         return ok({ service_id: args["service_id"], positions: w.ledgers[String(args["service_id"])] ?? [] });
       case `${ROUNDS}:round`: {
         const found = w.rounds[Number(args["round_id"])];
-        return found === undefined ? missing(`round ${String(args["round_id"])} does not exist`) : ok({ round: found });
+        const contributions = w.contributions[Number(args["round_id"])];
+        if (found === undefined) return missing(`round ${String(args["round_id"])} does not exist`);
+        return ok(contributions === undefined ? { round: found } : { round: found, contributions });
       }
       case `${ROUNDS}:approvals`: {
         const found = w.rounds[Number(args["round_id"])];

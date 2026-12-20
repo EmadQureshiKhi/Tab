@@ -366,6 +366,21 @@ const roundInfo = z.object({
     .transform((value) => value ?? "lines"),
   /** The sealed Merkle root (Merkle mode, once sealed). */
   root: nullable(z.string()),
+  /** The sealed tree's version (tab-rounds 0.4.0 on); absent or null means version 1. */
+  tree_version: z.number().int().min(0).nullable().optional(),
+  /**
+   * Who gets the unspent pool: `pro_rata` for every round created from
+   * tab-rounds 0.4.0 on, `refund_to` (all of it to the refund address) for
+   * every round created before, which has no such field.
+   */
+  return_rule: z
+    .enum(["refund_to", "pro_rata"])
+    .optional()
+    .transform((value) => value ?? "refund_to"),
+  /** `pro_rata` rounds: contributors so far, the creator included. */
+  funders: z.number().int().min(0).optional(),
+  /** `pro_rata` rounds: what each address added, from the `round` query (tab-rounds 0.4.0 on). */
+  contributions: z.array(z.object({ funder: z.string(), amount: uint128 })).optional(),
 });
 export type RoundInfo = z.infer<typeof roundInfo>;
 
@@ -669,8 +684,14 @@ export class TabQueries {
   }
 
   async round(roundId: number): Promise<Result<RoundInfo>> {
-    const answer = await this.query("tab-rounds", { round: { round_id: roundId } }, z.object({ round: roundInfo }));
-    return answer.ok ? ok(answer.value.round) : answer;
+    const answer = await this.query(
+      "tab-rounds",
+      { round: { round_id: roundId } },
+      z.object({ round: roundInfo, contributions: nullable(z.array(z.object({ funder: z.string(), amount: uint128 }))).optional() }),
+    );
+    if (!answer.ok) return answer;
+    const { round, contributions } = answer.value;
+    return ok(contributions === null || contributions === undefined ? round : { ...round, contributions });
   }
 
   /** The approvals of the round's current split version (at most 9). */

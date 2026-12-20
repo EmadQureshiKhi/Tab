@@ -12689,6 +12689,449 @@
         "message_hash": "2e1d3d19c18c0c5e76729da51b67fbd47f29c9d4ec9120faea6370a05be4960c"
       }
     },
+    "rounds fund of a round that returns its pool pro rata": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "fund",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sentence": "You add 0.5 MEC to the pool of round 1 \"December community clean-up\".",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "You add",
+          "amount": {
+            "denom": "umec",
+            "base": "50000000",
+            "display": "0.5 MEC",
+            "words": "zero point five MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "The round's pool",
+          "address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+          "amount": {
+            "denom": "umec",
+            "base": "50000000",
+            "display": "0.5 MEC",
+            "words": "zero point five MEC",
+            "known": true
+          },
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Held by tab-rounds until the approved split is paid or the round closes."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "1 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "FUNDS_COME_BACK",
+          "message": "Your share of whatever the round does not pay out comes back to you when it closes or is cancelled, in proportion to what you added; on cancel, all of it."
+        }
+      ],
+      "fee": {
+        "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"fund\":{\"round_id\":1}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\n50000000umec\n{\"fund\":{\"round_id\":1}}",
+        "message_hash": "f49481ba1dcf24260f3151c66e8393b011f78ef1e43cd1b1ea749f432c7a4943"
+      }
+    },
+    "rounds fund of a pro rata round that holds its most contributors": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "fund",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sentence": "You add 0.5 MEC to the pool of round 1 \"December community clean-up\".",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000049",
+            "display": "2.00000049 MEC",
+            "words": "two point zero zero zero zero zero zero four nine MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "You add",
+          "amount": {
+            "denom": "umec",
+            "base": "50000000",
+            "display": "0.5 MEC",
+            "words": "zero point five MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "The round's pool",
+          "address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+          "amount": {
+            "denom": "umec",
+            "base": "50000000",
+            "display": "0.5 MEC",
+            "words": "zero point five MEC",
+            "known": true
+          },
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Held by tab-rounds until the approved split is paid or the round closes."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "1 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "TOO_MANY_FUNDERS",
+          "message": "This round already has 50 contributors, the most a round holds; only they can add to it. The contract will refuse it."
+        }
+      ],
+      "fee": {
+        "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"fund\":{\"round_id\":1}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\n50000000umec\n{\"fund\":{\"round_id\":1}}",
+        "message_hash": "f49481ba1dcf24260f3151c66e8393b011f78ef1e43cd1b1ea749f432c7a4943"
+      }
+    },
+    "rounds close_round of a pro rata round with a skipped line": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "close_round",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sentence": "You close round 3 \"December community clean-up\" and return 1.3 MEC to its contributors in proportion to what each added.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "300000000",
+            "display": "3 MEC",
+            "words": "three MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Of which skipped lines",
+          "amount": {
+            "denom": "umec",
+            "base": "30000000",
+            "display": "0.3 MEC",
+            "words": "zero point three MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Returned to the contributors",
+          "amount": {
+            "denom": "umec",
+            "base": "130000000",
+            "display": "1.3 MEC",
+            "words": "one point three MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Refund address",
+          "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+          "amount": {
+            "denom": "umec",
+            "base": "86666667",
+            "display": "0.86666667 MEC",
+            "words": "zero point eight six six six six six six seven MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581092",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "The creator's share of what is not paid out, and every rounding remainder."
+        },
+        {
+          "role": "Contributor",
+          "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+          "amount": {
+            "denom": "umec",
+            "base": "30333333",
+            "display": "0.30333333 MEC",
+            "words": "zero point three zero three three three three three three MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581094",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Its share of what is not paid out, in proportion to what it added."
+        },
+        {
+          "role": "Contributor",
+          "address": "me14fgj2dqlet8ps54nke35rvzteu3fq8a3vt66nv",
+          "amount": {
+            "denom": "umec",
+            "base": "13000000",
+            "display": "0.13 MEC",
+            "words": "zero point one three MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581095",
+            "kyc_level": 3,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Its share of what is not paid out, in proportion to what it added."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "3 \"December community clean-up\", approved, region me_earth, KYC level 1 or more"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "SKIPS_FINAL",
+          "message": "At close the skips become final: 0.3 MEC of skipped lines goes back to its contributors in proportion to what each added (the creator's part to me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q)."
+        }
+      ],
+      "fee": {
+        "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"close_round\":{\"round_id\":3}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\n\n{\"close_round\":{\"round_id\":3}}",
+        "message_hash": "def6805a3fb533cb7b43f8cd10b108bfd6c7009fec36671802f8673b48846f7a"
+      }
+    },
+    "rounds cancel_round of a pro rata round": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "cancel_round",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You cancel round 1 \"December community clean-up\" and return its pool of 2.5 MEC: each contributor gets back what it added.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "250000000",
+            "display": "2.5 MEC",
+            "words": "two point five MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Returned to the contributors",
+          "amount": {
+            "denom": "umec",
+            "base": "250000000",
+            "display": "2.5 MEC",
+            "words": "two point five MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Refund address",
+          "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581092",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "The creator's share of what is not paid out, and every rounding remainder."
+        },
+        {
+          "role": "Contributor",
+          "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+          "amount": {
+            "denom": "umec",
+            "base": "50000000",
+            "display": "0.5 MEC",
+            "words": "zero point five MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581094",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Its share of what is not paid out, in proportion to what it added."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "1 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more"
+        }
+      ],
+      "warnings": [],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"cancel_round\":{\"round_id\":1}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"cancel_round\":{\"round_id\":1}}",
+        "message_hash": "86242071efe0888902e1157af804b691872553d513e652bcb31b700cc4e9e845"
+      }
+    },
+    "rounds cancel_round of a pro rata round whose contributions cannot be read": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "cancel_round",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You cancel round 1 \"December community clean-up\" and return its pool of 2 MEC: each contributor gets back what it added.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Returned to the contributors",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "1 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "caution",
+          "code": "CONTRIBUTIONS_UNREAD",
+          "message": "The round returns what it does not pay to its contributors in proportion, but their contributions could not be read, so the shares are not shown."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": false,
+      "canonical": {
+        "msg_json": "{\"cancel_round\":{\"round_id\":1}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"cancel_round\":{\"round_id\":1}}",
+        "message_hash": "86242071efe0888902e1157af804b691872553d513e652bcb31b700cc4e9e845"
+      }
+    },
     "rounds create_round outside the deadline caps with one approver": {
       "status": "explained",
       "contract": "tab-rounds",
@@ -13766,6 +14209,10 @@
           "value": "5"
         },
         {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
+        },
+        {
           "label": "Split hash approvers will approve",
           "value": "d6519d5d5a6f2d90a8cf007288b7cdd1f0480072858260c467ab1c0404d1f07b"
         },
@@ -13855,6 +14302,10 @@
         {
           "label": "Lines",
           "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
         },
         {
           "label": "Split hash approvers will approve",
@@ -13949,6 +14400,10 @@
           "value": "5"
         },
         {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
+        },
+        {
           "label": "Split hash approvers will approve",
           "value": "d6519d5d5a6f2d90a8cf007288b7cdd1f0480072858260c467ab1c0404d1f07b"
         }
@@ -14039,6 +14494,10 @@
         {
           "label": "Lines",
           "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
         },
         {
           "label": "Split hash approvers will approve",
@@ -14138,6 +14597,10 @@
           "value": "4"
         },
         {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
+        },
+        {
           "label": "Split hash approvers will approve",
           "value": "0540eec5b943edcf1de7635835e5c55e18bb6511642c4e00884511382b5857d0"
         }
@@ -14228,6 +14691,10 @@
         {
           "label": "Lines",
           "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
         },
         {
           "label": "Split hash approvers will approve",
@@ -14322,6 +14789,10 @@
           "value": "5"
         },
         {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
+        },
+        {
           "label": "Split hash approvers will approve",
           "value": "f3970fefd2965e6fa02a899d2202c82dd03321788454551af19b88d432804cfc"
         }
@@ -14402,6 +14873,10 @@
         {
           "label": "Lines",
           "value": "0"
+        },
+        {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
         }
       ],
       "warnings": [
@@ -14500,6 +14975,10 @@
         {
           "label": "Lines",
           "value": "70000"
+        },
+        {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
         }
       ],
       "warnings": [
@@ -14539,6 +15018,968 @@
         "msg_json": "{\"seal_tree\":{\"line_count\":70000,\"root\":\"477517a0cb77dbfdbcdbc57f687b4b6e4437c460695e1e1d318d9b3ec8abe5e4\",\"round_id\":5,\"total\":\"0\"}}",
         "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\n\n{\"seal_tree\":{\"line_count\":70000,\"root\":\"477517a0cb77dbfdbcdbc57f687b4b6e4437c460695e1e1d318d9b3ec8abe5e4\",\"round_id\":5,\"total\":\"0\"}}",
         "message_hash": "2f200e987fed303fb7eb98b9d7eb1a26acb906e91e58d423778bb0e903bc0a32"
+      }
+    },
+    "rounds seal_tree of a version 2 tree checked against the published tree": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "seal_tree",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You fix split version 1 of round 5 \"December community clean-up\" as a Merkle tree of 5 lines totalling 1.7 MEC: the lines stay off chain, approvers approve the tree's hash, and each payee is paid by a claim with a proof.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Split total",
+          "amount": {
+            "denom": "umec",
+            "base": "170000000",
+            "display": "1.7 MEC",
+            "words": "one point seven MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Unallocated, returns to the refund address at close",
+          "amount": {
+            "denom": "umec",
+            "base": "30000000",
+            "display": "0.3 MEC",
+            "words": "zero point three MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "5 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more, Merkle mode"
+        },
+        {
+          "label": "Root",
+          "value": "88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2"
+        },
+        {
+          "label": "Lines",
+          "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "2: every node commits to its sum and the root to the total"
+        },
+        {
+          "label": "Split hash approvers will approve",
+          "value": "17cdb2610c144a609ab057466536481b23631f7465713ffe7f3e0a3a8a98a70a"
+        },
+        {
+          "label": "Lines checked",
+          "value": "the tree rebuilds to this root: 5 lines, each address and each DID once, totalling 1.7 MEC"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "NOT_PAID_YET",
+          "message": "Nothing is paid now: leaves are paid only by claims after approvers approve the tree's hash."
+        },
+        {
+          "level": "info",
+          "code": "UNALLOCATED",
+          "message": "0.3 MEC of the pool is not in the tree and returns to me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q at close."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"top_hash\":\"6255fb897b8468eb99ad6646d32678f624583367a92525f14760b1eae8568c50\",\"total\":\"170000000\",\"tree_version\":2}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"top_hash\":\"6255fb897b8468eb99ad6646d32678f624583367a92525f14760b1eae8568c50\",\"total\":\"170000000\",\"tree_version\":2}}",
+        "message_hash": "d8567bbece15dd8f25473ff88e7d46babdbe99dc7da3318a667b8ba85f392c97"
+      }
+    },
+    "rounds seal_tree of a version 2 root that does not commit to the stated total": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "seal_tree",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You fix split version 1 of round 5 \"December community clean-up\" as a Merkle tree of 5 lines totalling 1.69999999 MEC: the lines stay off chain, approvers approve the tree's hash, and each payee is paid by a claim with a proof.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Split total",
+          "amount": {
+            "denom": "umec",
+            "base": "169999999",
+            "display": "1.69999999 MEC",
+            "words": "one point six nine nine nine nine nine nine nine MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Unallocated, returns to the refund address at close",
+          "amount": {
+            "denom": "umec",
+            "base": "30000001",
+            "display": "0.30000001 MEC",
+            "words": "zero point three zero zero zero zero zero zero one MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "5 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more, Merkle mode"
+        },
+        {
+          "label": "Root",
+          "value": "88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2"
+        },
+        {
+          "label": "Lines",
+          "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "2: every node commits to its sum and the root to the total"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "ROOT_NOT_OVER_TOTAL",
+          "message": "The root does not commit to this total. The contract will refuse it."
+        },
+        {
+          "level": "info",
+          "code": "NOT_PAID_YET",
+          "message": "Nothing is paid now: leaves are paid only by claims after approvers approve the tree's hash."
+        },
+        {
+          "level": "info",
+          "code": "UNALLOCATED",
+          "message": "0.30000001 MEC of the pool is not in the tree and returns to me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q at close."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"top_hash\":\"6255fb897b8468eb99ad6646d32678f624583367a92525f14760b1eae8568c50\",\"total\":\"169999999\",\"tree_version\":2}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"top_hash\":\"6255fb897b8468eb99ad6646d32678f624583367a92525f14760b1eae8568c50\",\"total\":\"169999999\",\"tree_version\":2}}",
+        "message_hash": "1d2f63236b8d227f8c556dce266d0e034c437492321d24f280aab7c3e8b8ae57"
+      }
+    },
+    "rounds seal_tree of a version 2 tree without its top hash": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "seal_tree",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You fix split version 1 of round 5 \"December community clean-up\" as a Merkle tree of 5 lines totalling 1.7 MEC: the lines stay off chain, approvers approve the tree's hash, and each payee is paid by a claim with a proof.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Split total",
+          "amount": {
+            "denom": "umec",
+            "base": "170000000",
+            "display": "1.7 MEC",
+            "words": "one point seven MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Unallocated, returns to the refund address at close",
+          "amount": {
+            "denom": "umec",
+            "base": "30000000",
+            "display": "0.3 MEC",
+            "words": "zero point three MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "5 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more, Merkle mode"
+        },
+        {
+          "label": "Root",
+          "value": "88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2"
+        },
+        {
+          "label": "Lines",
+          "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "2: every node commits to its sum and the root to the total"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "TOP_HASH",
+          "message": "A version 2 tree needs the 32-byte hash of its top. The contract will refuse it."
+        },
+        {
+          "level": "info",
+          "code": "NOT_PAID_YET",
+          "message": "Nothing is paid now: leaves are paid only by claims after approvers approve the tree's hash."
+        },
+        {
+          "level": "info",
+          "code": "UNALLOCATED",
+          "message": "0.3 MEC of the pool is not in the tree and returns to me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q at close."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"total\":\"170000000\",\"tree_version\":2}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"total\":\"170000000\",\"tree_version\":2}}",
+        "message_hash": "09683695b408690679cb5a6cf99d130f34fea66596444ed67a2dae66b73debf7"
+      }
+    },
+    "rounds seal_tree of an unknown tree version": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "seal_tree",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You fix split version 1 of round 5 \"December community clean-up\" as a Merkle tree of 5 lines totalling 1.7 MEC: the lines stay off chain, approvers approve the tree's hash, and each payee is paid by a claim with a proof.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Split total",
+          "amount": {
+            "denom": "umec",
+            "base": "170000000",
+            "display": "1.7 MEC",
+            "words": "one point seven MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Unallocated, returns to the refund address at close",
+          "amount": {
+            "denom": "umec",
+            "base": "30000000",
+            "display": "0.3 MEC",
+            "words": "zero point three MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "5 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more, Merkle mode"
+        },
+        {
+          "label": "Root",
+          "value": "88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2"
+        },
+        {
+          "label": "Lines",
+          "value": "5"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "TREE_VERSION",
+          "message": "Tree version 3 is not known: a seal takes version 1 or 2. The contract will refuse it."
+        },
+        {
+          "level": "info",
+          "code": "NOT_PAID_YET",
+          "message": "Nothing is paid now: leaves are paid only by claims after approvers approve the tree's hash."
+        },
+        {
+          "level": "info",
+          "code": "UNALLOCATED",
+          "message": "0.3 MEC of the pool is not in the tree and returns to me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q at close."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"total\":\"170000000\",\"tree_version\":3}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"total\":\"170000000\",\"tree_version\":3}}",
+        "message_hash": "c5e68e6818b2b19a77ec91c5e60ed10cf0c62c2452c78f0987f690d1e96bb49c"
+      }
+    },
+    "rounds seal_tree of a version 1 seal over a published version 2 tree": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "seal_tree",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You fix split version 1 of round 5 \"December community clean-up\" as a Merkle tree of 5 lines totalling 1.7 MEC: the lines stay off chain, approvers approve the tree's hash, and each payee is paid by a claim with a proof.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Split total",
+          "amount": {
+            "denom": "umec",
+            "base": "170000000",
+            "display": "1.7 MEC",
+            "words": "one point seven MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Unallocated, returns to the refund address at close",
+          "amount": {
+            "denom": "umec",
+            "base": "30000000",
+            "display": "0.3 MEC",
+            "words": "zero point three MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "5 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more, Merkle mode"
+        },
+        {
+          "label": "Root",
+          "value": "88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2"
+        },
+        {
+          "label": "Lines",
+          "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
+        },
+        {
+          "label": "Split hash approvers will approve",
+          "value": "ada7dee7e00e8d865d8cdd64c95f7da3c9221f2616268435027fdb683f202bff"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "danger",
+          "code": "TREE_MISMATCH",
+          "message": "The published tree does not match: it is a version 2 tree, not version 1 and its split hash is 17cdb2610c144a609ab057466536481b23631f7465713ffe7f3e0a3a8a98a70a, not ada7dee7e00e8d865d8cdd64c95f7da3c9221f2616268435027fdb683f202bff. Do not seal this root."
+        },
+        {
+          "level": "info",
+          "code": "NOT_PAID_YET",
+          "message": "Nothing is paid now: leaves are paid only by claims after approvers approve the tree's hash."
+        },
+        {
+          "level": "info",
+          "code": "UNALLOCATED",
+          "message": "0.3 MEC of the pool is not in the tree and returns to me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q at close."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"total\":\"170000000\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"total\":\"170000000\"}}",
+        "message_hash": "e725ac3c8ecf22cd2851499a2c72ba80504dd255cf17caa439944e1d9eadcec3"
+      }
+    },
+    "rounds approve_split of a version 2 tree": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "approve_split",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u",
+      "sentence": "You approve split version 2 of round 6 \"December community clean-up\": a Merkle tree of 5 lines paying 1.7 MEC in total from the pool, rebuilt and checked on this device.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Split total",
+          "amount": {
+            "denom": "umec",
+            "base": "170000000",
+            "display": "1.7 MEC",
+            "words": "one point seven MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Payee 1",
+          "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+          "amount": {
+            "denom": "umec",
+            "base": "60000000",
+            "display": "0.6 MEC",
+            "words": "zero point six MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581094",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": false,
+          "note": null
+        },
+        {
+          "role": "Payee 2",
+          "address": "me14fgj2dqlet8ps54nke35rvzteu3fq8a3vt66nv",
+          "amount": {
+            "denom": "umec",
+            "base": "50000000",
+            "display": "0.5 MEC",
+            "words": "zero point five MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581095",
+            "kyc_level": 3,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": true,
+          "note": null
+        },
+        {
+          "role": "Payee 3",
+          "address": "me156y2l3swgywxx0dc0lsad7erga0n0v9fe399y9",
+          "amount": {
+            "denom": "umec",
+            "base": "30000000",
+            "display": "0.3 MEC",
+            "words": "zero point three MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "inactive",
+            "did": "2612129581096",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 0
+          },
+          "first_payment": true,
+          "note": "Would be skipped at payout now: ME ID inactive."
+        },
+        {
+          "role": "Payee 4",
+          "address": "me1ynumppuhfdnjat8p4r46q9furpk865jh4q0xh2",
+          "amount": {
+            "denom": "umec",
+            "base": "20000000",
+            "display": "0.2 MEC",
+            "words": "zero point two MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581097",
+            "kyc_level": 2,
+            "region": "ken",
+            "tier": 2
+          },
+          "first_payment": true,
+          "note": "Would be skipped at payout now: ME ID in region ken, not me_earth."
+        },
+        {
+          "role": "Payee 5",
+          "address": "me1n8fyxsu8ju0x67rmffz76cm4g2dumrv2v37nlc",
+          "amount": {
+            "denom": "umec",
+            "base": "10000000",
+            "display": "0.1 MEC",
+            "words": "zero point one MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581098",
+            "kyc_level": 1,
+            "region": "me_earth",
+            "tier": 1
+          },
+          "first_payment": true,
+          "note": null
+        }
+      ],
+      "parties": [
+        {
+          "role": "You (an approver)",
+          "address": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": null
+        }
+      ],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "6 \"December community clean-up\", sealed, region me_earth, KYC level 1 or more, Merkle mode"
+        },
+        {
+          "label": "Split hash you approve",
+          "value": "ff9fd900987b777739403736695fe9249892afe3ed20a7bc47298d586d100247"
+        },
+        {
+          "label": "Root",
+          "value": "3019c340f995c74fee1a200e666347b2ba36ef6ef87128d1d451a52332985447"
+        },
+        {
+          "label": "Lines",
+          "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "2: every node commits to its sum and the root to the total"
+        },
+        {
+          "label": "Payees shown",
+          "value": "all 5, with their live ME IDs"
+        },
+        {
+          "label": "Approvals",
+          "value": "2 of 2 needed, counting yours"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "caution",
+          "code": "WOULD_SKIP",
+          "message": "2 payees shown would be skipped if claimed now; their share would return to me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q unless they qualify again before the round closes."
+        }
+      ],
+      "fee": {
+        "payer": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"approve_split\":{\"round_id\":6,\"split_hash\":\"ff9fd900987b777739403736695fe9249892afe3ed20a7bc47298d586d100247\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u\n\n{\"approve_split\":{\"round_id\":6,\"split_hash\":\"ff9fd900987b777739403736695fe9249892afe3ed20a7bc47298d586d100247\"}}",
+        "message_hash": "22a184d5009f3d927fd5c568d4098497245448d35439e5d93901e7d039f98a0b"
+      }
+    },
+    "rounds approve_split of a version 2 round served its lines as a version 1 tree": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "approve_split",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u",
+      "sentence": "You approve split version 2 of round 6 \"December community clean-up\": a Merkle tree of 5 lines paying 1.7 MEC in total from the pool, which this device could not check.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Split total",
+          "amount": {
+            "denom": "umec",
+            "base": "170000000",
+            "display": "1.7 MEC",
+            "words": "one point seven MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [
+        {
+          "role": "You (an approver)",
+          "address": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": null
+        }
+      ],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "6 \"December community clean-up\", sealed, region me_earth, KYC level 1 or more, Merkle mode"
+        },
+        {
+          "label": "Split hash you approve",
+          "value": "ff9fd900987b777739403736695fe9249892afe3ed20a7bc47298d586d100247"
+        },
+        {
+          "label": "Root",
+          "value": "3019c340f995c74fee1a200e666347b2ba36ef6ef87128d1d451a52332985447"
+        },
+        {
+          "label": "Lines",
+          "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "2: every node commits to its sum and the root to the total"
+        },
+        {
+          "label": "Approvals",
+          "value": "2 of 2 needed, counting yours"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "danger",
+          "code": "TREE_MISMATCH",
+          "message": "The published tree does not match: it is a version 1 tree, not version 2, its lines hash to root c7f352dda341791501d7321400badd214dc7fdce9024b8d25b7df791e51e7d0e, not 3019c340f995c74fee1a200e666347b2ba36ef6ef87128d1d451a52332985447 and its split hash is a48623b3360bbffe7bda0c80b256a5c3e3c2ce70c90806d6efa685d992213495, not ff9fd900987b777739403736695fe9249892afe3ed20a7bc47298d586d100247. Do not approve."
+        }
+      ],
+      "fee": {
+        "payer": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"approve_split\":{\"round_id\":6,\"split_hash\":\"ff9fd900987b777739403736695fe9249892afe3ed20a7bc47298d586d100247\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u\n\n{\"approve_split\":{\"round_id\":6,\"split_hash\":\"ff9fd900987b777739403736695fe9249892afe3ed20a7bc47298d586d100247\"}}",
+        "message_hash": "22a184d5009f3d927fd5c568d4098497245448d35439e5d93901e7d039f98a0b"
+      }
+    },
+    "rounds claim two leaves of a version 2 tree": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "claim",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sentence": "You claim leaves 1 and 2 of round 7 \"December community clean-up\" for their payees: 2 people receive 1.1 MEC.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Paid now",
+          "amount": {
+            "denom": "umec",
+            "base": "110000000",
+            "display": "1.1 MEC",
+            "words": "one point one MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Leaf 1",
+          "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+          "amount": {
+            "denom": "umec",
+            "base": "60000000",
+            "display": "0.6 MEC",
+            "words": "zero point six MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581094",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": false,
+          "note": null
+        },
+        {
+          "role": "Leaf 2",
+          "address": "me14fgj2dqlet8ps54nke35rvzteu3fq8a3vt66nv",
+          "amount": {
+            "denom": "umec",
+            "base": "50000000",
+            "display": "0.5 MEC",
+            "words": "zero point five MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581095",
+            "kyc_level": 3,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": true,
+          "note": null
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "7 \"December community clean-up\", approved, region me_earth, KYC level 1 or more, Merkle mode"
+        },
+        {
+          "label": "Proofs",
+          "value": "2 of 2 lead to the sealed root acf340c68cbeb52500e50d232647be1f6c9d727da1069cd36f83a2fefec362e7"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "PAYS_PAYEES",
+          "message": "Anyone may send a claim: each leaf's amount goes to that leaf's payee, whoever sends it."
+        },
+        {
+          "level": "info",
+          "code": "PAYS_SENDER",
+          "message": "This address is the payee of leaf 1, so that share comes to you."
+        }
+      ],
+      "fee": {
+        "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"claim\":{\"claims\":[{\"address\":\"me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\",\"amount\":\"60000000\",\"did\":\"2612129581094\",\"index\":0,\"note_hash\":\"0df364c6f3d9916b39fce193c1918c2a7d5fe20df2a65ce9fb4d3ee9df3bc5f2\",\"proof\":[\"fddd66eb113e168dd3cbd70d77666c3d135e77306c6e92a5ed7f701b0a82710800000000000000000000000002faf080\",\"61aece9218055d331ba6d3d810a250f205f31697d3197194fae782027d93a38400000000000000000000000002faf080\",\"0671b171be969bd1b98e78a4a25eb1260ee9988a30fa365c5024c171901bce3200000000000000000000000000989680\"]},{\"address\":\"me14fgj2dqlet8ps54nke35rvzteu3fq8a3vt66nv\",\"amount\":\"50000000\",\"did\":\"2612129581095\",\"index\":1,\"note_hash\":\"3370076f8eee81bb09b8d9131accbc57f72fbfc8c688b95ade369e2c70dae4c1\",\"proof\":[\"54de9e19afe76d8d34ae2eaed25f306536a99a15a7a9b1242a78bc9ca1739fb900000000000000000000000003938700\",\"61aece9218055d331ba6d3d810a250f205f31697d3197194fae782027d93a38400000000000000000000000002faf080\",\"0671b171be969bd1b98e78a4a25eb1260ee9988a30fa365c5024c171901bce3200000000000000000000000000989680\"]}],\"round_id\":7}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\n\n{\"claim\":{\"claims\":[{\"address\":\"me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\",\"amount\":\"60000000\",\"did\":\"2612129581094\",\"index\":0,\"note_hash\":\"0df364c6f3d9916b39fce193c1918c2a7d5fe20df2a65ce9fb4d3ee9df3bc5f2\",\"proof\":[\"fddd66eb113e168dd3cbd70d77666c3d135e77306c6e92a5ed7f701b0a82710800000000000000000000000002faf080\",\"61aece9218055d331ba6d3d810a250f205f31697d3197194fae782027d93a38400000000000000000000000002faf080\",\"0671b171be969bd1b98e78a4a25eb1260ee9988a30fa365c5024c171901bce3200000000000000000000000000989680\"]},{\"address\":\"me14fgj2dqlet8ps54nke35rvzteu3fq8a3vt66nv\",\"amount\":\"50000000\",\"did\":\"2612129581095\",\"index\":1,\"note_hash\":\"3370076f8eee81bb09b8d9131accbc57f72fbfc8c688b95ade369e2c70dae4c1\",\"proof\":[\"54de9e19afe76d8d34ae2eaed25f306536a99a15a7a9b1242a78bc9ca1739fb900000000000000000000000003938700\",\"61aece9218055d331ba6d3d810a250f205f31697d3197194fae782027d93a38400000000000000000000000002faf080\",\"0671b171be969bd1b98e78a4a25eb1260ee9988a30fa365c5024c171901bce3200000000000000000000000000989680\"]}],\"round_id\":7}}",
+        "message_hash": "3a7c5834757c9047bcd6e825603b446e3a2dae85c6e20df7b98c007aea706a40"
+      }
+    },
+    "rounds claim with version 1 proofs on a version 2 round": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "claim",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sentence": "You claim leaf 1 of round 7 \"December community clean-up\", but no named leaf proves against the sealed root, so the contract refuses the message.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Paid now",
+          "amount": {
+            "denom": "umec",
+            "base": "0",
+            "display": "0 MEC",
+            "words": "zero MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Leaf 1",
+          "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581094",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Not paid: this leaf does not prove against the sealed root."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "7 \"December community clean-up\", approved, region me_earth, KYC level 1 or more, Merkle mode"
+        },
+        {
+          "label": "Proofs",
+          "value": "0 of 1 lead to the sealed root acf340c68cbeb52500e50d232647be1f6c9d727da1069cd36f83a2fefec362e7"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "BAD_PROOF",
+          "message": "The proof of leaf 1 does not lead to the sealed root. The contract will refuse the whole message."
+        },
+        {
+          "level": "info",
+          "code": "PAYS_PAYEES",
+          "message": "Anyone may send a claim: each leaf's amount goes to that leaf's payee, whoever sends it."
+        }
+      ],
+      "fee": {
+        "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"claim\":{\"claims\":[{\"address\":\"me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\",\"amount\":\"60000000\",\"did\":\"2612129581094\",\"index\":0,\"note_hash\":\"0df364c6f3d9916b39fce193c1918c2a7d5fe20df2a65ce9fb4d3ee9df3bc5f2\",\"proof\":[\"30d77a2f204a9182eded0623d6334f6342ef2e10fa25f8223b5575c75ba4941d\",\"69b1f9115aa9bd297ca5124c6641d5631530fe9215e897d8f9fe4601fa2f2e74\",\"d78d80f43cb62a77899e17afdc7ed8bc34f919fdbbe962ee1e0825b7946ba5c6\"]}],\"round_id\":7}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\n\n{\"claim\":{\"claims\":[{\"address\":\"me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\",\"amount\":\"60000000\",\"did\":\"2612129581094\",\"index\":0,\"note_hash\":\"0df364c6f3d9916b39fce193c1918c2a7d5fe20df2a65ce9fb4d3ee9df3bc5f2\",\"proof\":[\"30d77a2f204a9182eded0623d6334f6342ef2e10fa25f8223b5575c75ba4941d\",\"69b1f9115aa9bd297ca5124c6641d5631530fe9215e897d8f9fe4601fa2f2e74\",\"d78d80f43cb62a77899e17afdc7ed8bc34f919fdbbe962ee1e0825b7946ba5c6\"]}],\"round_id\":7}}",
+        "message_hash": "df5c8f0df3ea9f8f6dcc14d2d6107364cd6c2479551150b268a9e83ce11de70a"
       }
     },
     "rounds approve_split of a Merkle tree": {
@@ -14716,6 +16157,10 @@
           "value": "5"
         },
         {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
+        },
+        {
           "label": "Payees shown",
           "value": "all 5, with their live ME IDs"
         },
@@ -14812,6 +16257,10 @@
           "value": "5"
         },
         {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
+        },
+        {
           "label": "Approvals",
           "value": "2 of 2 needed, counting yours"
         }
@@ -14902,6 +16351,10 @@
         {
           "label": "Lines",
           "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
         },
         {
           "label": "Approvals",
@@ -14996,6 +16449,10 @@
           "value": "5"
         },
         {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
+        },
+        {
           "label": "Approvals",
           "value": "2 of 2 needed, counting yours"
         }
@@ -15086,6 +16543,10 @@
         {
           "label": "Lines",
           "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
         },
         {
           "label": "Approvals",
@@ -16229,6 +17690,10 @@
         {
           "label": "Lines",
           "value": "300"
+        },
+        {
+          "label": "Tree version",
+          "value": "1: the root fixes the lines, not their total"
         },
         {
           "label": "Payees shown",

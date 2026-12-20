@@ -5,7 +5,7 @@
  * output of each; `pnpm golden` rewrites it after a deliberate change.
  */
 
-import { buildMerkleTree, treeDocument } from "@tabai/shared";
+import { buildMerkleTree, sealTreeMessage, treeDocument } from "@tabai/shared";
 
 import { moduleAccountAddress, type ExecuteToSign, type ExplainedKind, type ExplainHost, type MeIdLookup } from "../src/index.js";
 import {
@@ -43,10 +43,15 @@ import {
   FakeTrees,
   MERKLE_LINES,
   TREE_5,
+  TREE_5_V2,
+  TREE_6_V2,
   TREE_7,
+  TREE_7_V2,
   TREE_8,
   agentConsent,
+  addr,
   claimOf,
+  merkleRound,
   crowdAddress,
   crowdDid,
   FakeMeIds,
@@ -938,6 +943,64 @@ export const CASES: readonly Case[] = [
   },
   { name: "rounds fund after the approval deadline", kind: "tab-rounds", msg: { fund: { round_id: 4 } }, funds: umec("1000000"), sender: CAROL },
   {
+    name: "rounds fund of a round that returns its pool pro rata",
+    kind: "tab-rounds",
+    msg: { fund: { round_id: 1 } },
+    funds: umec("50000000"),
+    sender: CAROL,
+    world: (w) => {
+      Object.assign(w.rounds[1] ?? {}, { return_rule: "pro_rata", funders: 1 });
+      w.contributions[1] = [{ funder: ALICE, amount: "200000000", returned: null, returned_to: null }];
+    },
+  },
+  {
+    name: "rounds fund of a pro rata round that holds its most contributors",
+    kind: "tab-rounds",
+    msg: { fund: { round_id: 1 } },
+    funds: umec("50000000"),
+    sender: CAROL,
+    world: (w) => {
+      const others = Array.from({ length: 49 }, (_, i) => ({ funder: addr(`funder ${i}`), amount: "1", returned: null, returned_to: null }));
+      Object.assign(w.rounds[1] ?? {}, { return_rule: "pro_rata", funders: 50, pool: "200000049" });
+      w.contributions[1] = [{ funder: ALICE, amount: "200000000", returned: null, returned_to: null }, ...others];
+    },
+  },
+  {
+    name: "rounds close_round of a pro rata round with a skipped line",
+    kind: "tab-rounds",
+    msg: { close_round: { round_id: 3 } },
+    sender: CAROL,
+    now: NOW + 7_200,
+    world: (w) => {
+      Object.assign(w.rounds[3] ?? {}, { cursor: 3, processed: 3, paid: "170000000", skipped: "30000000", pool: "300000000", return_rule: "pro_rata", funders: 3 });
+      w.contributions[3] = [
+        { funder: ALICE, amount: "200000000", returned: null, returned_to: null },
+        { funder: CAROL, amount: "70000000", returned: null, returned_to: null },
+        { funder: DAVE, amount: "30000000", returned: null, returned_to: null },
+      ];
+    },
+  },
+  {
+    name: "rounds cancel_round of a pro rata round",
+    kind: "tab-rounds",
+    msg: { cancel_round: { round_id: 1 } },
+    world: (w) => {
+      Object.assign(w.rounds[1] ?? {}, { pool: "250000000", return_rule: "pro_rata", funders: 2 });
+      w.contributions[1] = [
+        { funder: ALICE, amount: "200000000", returned: null, returned_to: null },
+        { funder: CAROL, amount: "50000000", returned: null, returned_to: null },
+      ];
+    },
+  },
+  {
+    name: "rounds cancel_round of a pro rata round whose contributions cannot be read",
+    kind: "tab-rounds",
+    msg: { cancel_round: { round_id: 1 } },
+    world: (w) => {
+      Object.assign(w.rounds[1] ?? {}, { return_rule: "pro_rata", funders: 1 });
+    },
+  },
+  {
     name: "rounds create_round outside the deadline caps with one approver",
     kind: "tab-rounds",
     funds: umec("200000000"),
@@ -1080,6 +1143,78 @@ export const CASES: readonly Case[] = [
     kind: "tab-rounds",
     msg: { seal_tree: { round_id: 5, root: TREE_5.rootHex, line_count: 70_000, total: "0" } },
     sender: CAROL,
+  },
+  {
+    name: "rounds seal_tree of a version 2 tree checked against the published tree",
+    kind: "tab-rounds",
+    msg: sealTreeMessage(TREE_5_V2),
+    world: (w) => {
+      w.trees[5] = treeDocument(TREE_5_V2);
+    },
+  },
+  {
+    name: "rounds seal_tree of a version 2 root that does not commit to the stated total",
+    kind: "tab-rounds",
+    msg: { seal_tree: { ...sealTreeMessage(TREE_5_V2).seal_tree, total: (TREE_5_V2.total - 1n).toString() } },
+    world: (w) => {
+      w.trees[5] = treeDocument(TREE_5_V2);
+    },
+  },
+  {
+    name: "rounds seal_tree of a version 2 tree without its top hash",
+    kind: "tab-rounds",
+    msg: { seal_tree: { round_id: 5, root: TREE_5_V2.rootHex, line_count: TREE_5_V2.lineCount, total: TREE_5_V2.total.toString(), tree_version: 2 } },
+  },
+  {
+    name: "rounds seal_tree of an unknown tree version",
+    kind: "tab-rounds",
+    msg: { seal_tree: { round_id: 5, root: TREE_5_V2.rootHex, line_count: TREE_5_V2.lineCount, total: TREE_5_V2.total.toString(), tree_version: 3 } },
+  },
+  {
+    name: "rounds seal_tree of a version 1 seal over a published version 2 tree",
+    kind: "tab-rounds",
+    msg: { seal_tree: { round_id: 5, root: TREE_5_V2.rootHex, line_count: TREE_5_V2.lineCount, total: TREE_5_V2.total.toString() } },
+    world: (w) => {
+      w.trees[5] = treeDocument(TREE_5_V2);
+    },
+  },
+  {
+    name: "rounds approve_split of a version 2 tree",
+    kind: "tab-rounds",
+    msg: { approve_split: { round_id: 6, split_hash: "" } },
+    sender: BOB,
+    world: (w) => {
+      w.rounds[6] = merkleRound(6, TREE_6_V2, { status: "sealed", approvals: 1, tree_version: 2 });
+      w.trees[6] = treeDocument(TREE_6_V2);
+    },
+  },
+  {
+    name: "rounds approve_split of a version 2 round served its lines as a version 1 tree",
+    kind: "tab-rounds",
+    msg: { approve_split: { round_id: 6, split_hash: "" } },
+    sender: BOB,
+    world: (w) => {
+      w.rounds[6] = merkleRound(6, TREE_6_V2, { status: "sealed", approvals: 1, tree_version: 2 });
+    },
+  },
+  {
+    name: "rounds claim two leaves of a version 2 tree",
+    kind: "tab-rounds",
+    msg: { claim: { round_id: 7, claims: [claimOf(TREE_7_V2, 0), claimOf(TREE_7_V2, 1)] } },
+    sender: CAROL,
+    world: (w) => {
+      w.rounds[7] = merkleRound(7, TREE_7_V2, { status: "approved", approvals: 2, processed: 1, skipped: "20000000", tree_version: 2 });
+      w.trees[7] = treeDocument(TREE_7_V2);
+    },
+  },
+  {
+    name: "rounds claim with version 1 proofs on a version 2 round",
+    kind: "tab-rounds",
+    msg: { claim: { round_id: 7, claims: [claimOf(TREE_7, 0)] } },
+    sender: CAROL,
+    world: (w) => {
+      w.rounds[7] = merkleRound(7, TREE_7_V2, { status: "approved", approvals: 2, processed: 1, skipped: "20000000", tree_version: 2 });
+    },
   },
   { name: "rounds approve_split of a Merkle tree", kind: "tab-rounds", msg: { approve_split: { round_id: 6, split_hash: "" } }, sender: BOB },
   { name: "rounds approve_split of a Merkle tree without a tree reader", kind: "tab-rounds", msg: { approve_split: { round_id: 6, split_hash: "" } }, sender: BOB, noTrees: true },
