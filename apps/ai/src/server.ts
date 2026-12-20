@@ -10,7 +10,8 @@
  *   explanation out, with an optional AI-written paragraph.
  *
  * The two POST routes sit behind `guard.ts`: the web app's origin only, a
- * per-IP rate limit, and a shared bearer token, failing closed without one.
+ * per-IP rate limit, a shared bearer token, failing closed without one, and a
+ * daily ceiling for everyone together.
  *
  * Bodies are JSON, at most 512 KiB (3 MiB for `/draft`, whose Merkle-mode
  * records run to thousands of rows), and validated strictly. Every failure has
@@ -29,7 +30,7 @@ import { MODEL_ID } from "./claude.js";
 import { MAX_CSV_ROWS } from "./csv.js";
 import { draftSplit, type DrafterDeps } from "./drafter.js";
 import { explainMessage, type ExplainDeps } from "./explainer.js";
-import { bearerAuth, corsGuard, rateLimit, type GuardOptions } from "./guard.js";
+import { bearerAuth, corsGuard, dailyCeiling, rateLimit, type GuardOptions } from "./guard.js";
 import type { Logger } from "./log.js";
 
 /** Largest request body. */
@@ -159,9 +160,9 @@ export function createAiApp(options: AiAppOptions): Hono {
   const otherLimit = limit(MAX_BODY_BYTES);
   app.use("*", (c, next) => (c.req.path === "/draft" ? draftLimit(c, next) : otherLimit(c, next)));
 
-  // CORS first (a preflight carries no token), then the rate limit, then the token.
+  // CORS first (a preflight carries no token), then the rate limit, then the token, then the day's ceiling.
   for (const path of ["/draft", "/explain"]) {
-    app.use(path, corsGuard(options.guard), rateLimit(options.guard), bearerAuth(options.guard));
+    app.use(path, corsGuard(options.guard), rateLimit(options.guard), bearerAuth(options.guard), dailyCeiling(options.guard));
   }
 
   app.get("/health", (c) =>
@@ -179,6 +180,7 @@ export function createAiApp(options: AiAppOptions): Hono {
         csv_chars: MAX_CSV_CHARS,
         merkle_csv_chars: MAX_MERKLE_CSV_CHARS,
         csv_rows: MAX_CSV_ROWS,
+        per_day: options.guard.perDay,
       },
       ...(options.version === undefined ? {} : { version: options.version }),
     }),

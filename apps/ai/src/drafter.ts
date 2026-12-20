@@ -21,6 +21,10 @@
  *    least the round's KYC level, and one line per person (DID). A read that
  *    fails fails the whole draft: an outage never drops anyone.
  *
+ * 5. The rule, where code can check it alone: under "equal shares" every amount
+ *    must be equal. Any other rule is judged by the people who approve, beside
+ *    each payee's own records.
+ *
  * Flagged lines keep their amount out of the proposal; it stays unallocated
  * and returns to the round's refund address at close. The result carries the
  * exact `propose_split`, `append_lines` (at most 50 lines each) and
@@ -599,6 +603,17 @@ const askPlan = (claude: ClaudeClient, request: DraftRequest, table: Table): Pro
     timeoutMs: DRAFT_TIMEOUT_MS,
   });
 
+/** Whether the rule is exactly "equal shares" (or the same in other words), the one rule code can check without reading the records. */
+export const asksForEqualShares = (rule: string): boolean => /^\s*(?:split\s+(?:it\s+)?|in\s+)?equal(?:ly|\s+shares?|\s+split|\s+parts)?\s*\.?\s*$/i.test(rule);
+
+/** Whether every share the model gave, proposed or left out, is the same to within the one base unit of rounding. */
+function sharesAreEqual(draft: CheckedDraft): boolean {
+  const amounts = [...draft.lines.map((line) => line.amount), ...draft.flagged.filter((line) => line.flag !== "malformed" && line.flag !== "bad_amount").map((line) => line.amount)].map(BigInt);
+  const low = amounts.reduce((a, b) => (b < a ? b : a), amounts[0] ?? 0n);
+  const high = amounts.reduce((a, b) => (b > a ? b : a), amounts[0] ?? 0n);
+  return high - low <= 1n;
+}
+
 /** Drafts a split: records hash, one model call, every check, then the exact messages and hashes. */
 export async function draftSplit(request: DraftRequest, deps: DrafterDeps): Promise<Result<DraftResult>> {
   const recordsHash = sha256Hex(request.csv);
@@ -638,6 +653,14 @@ export async function draftSplit(request: DraftRequest, deps: DrafterDeps): Prom
   }));
   if (!checked.ok) return checked;
   const draft = checked.value;
+  if (asksForEqualShares(request.rule) && !sharesAreEqual(draft)) {
+    return err({
+      category: "UPSTREAM",
+      code: "DRAFT_RULE_MISMATCH",
+      message: "the rule asks for equal shares and the model's amounts are not equal; nothing was proposed",
+      retryable: true,
+    });
+  }
   if (draft.lines.length > MAX_LINES_PER_ROUND) {
     return err({
       category: "VALIDATION",

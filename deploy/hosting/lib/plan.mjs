@@ -335,8 +335,8 @@ const SHAPE = {
   "tab-gateway": { port: 44010, cpu: "1", memory: "512Mi", maxScale: 1, concurrency: 80, timeout: 60, alwaysCpu: true },
   "tab-indexer": { port: 44020, cpu: "1", memory: "512Mi", maxScale: 2, concurrency: 80, timeout: 60, alwaysCpu: false },
   "tab-keeper": { port: 44030, cpu: "1", memory: "512Mi", maxScale: 1, concurrency: 10, timeout: 300, alwaysCpu: false },
-  "tab-ai": { port: 44040, cpu: "1", memory: "512Mi", maxScale: 2, concurrency: 20, timeout: 120, alwaysCpu: false },
-  "tab-ai-mainnet": { port: 44040, cpu: "1", memory: "512Mi", maxScale: 2, concurrency: 20, timeout: 120, alwaysCpu: false },
+  "tab-ai": { port: 44040, cpu: "1", memory: "512Mi", maxScale: 1, concurrency: 20, timeout: 120, alwaysCpu: false },
+  "tab-ai-mainnet": { port: 44040, cpu: "1", memory: "512Mi", maxScale: 1, concurrency: 20, timeout: 120, alwaysCpu: false },
   // A tick that reads a round's lines at their height took 26 s in a local catch-up; room to spare.
   "tab-indexer-mainnet": { port: 44020, cpu: "1", memory: "512Mi", maxScale: 2, concurrency: 80, timeout: 180, alwaysCpu: false },
   "tab-gateway-mainnet": { port: 44010, cpu: "1", memory: "512Mi", maxScale: 1, concurrency: 80, timeout: 60, alwaysCpu: true },

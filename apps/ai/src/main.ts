@@ -51,6 +51,7 @@ const app = createAiApp({
     token: value.apiToken,
     allowedOrigins: value.allowedOrigins,
     perMinute: { "/draft": value.draftPerMinute, "/explain": value.explainPerMinute },
+    perDay: { "/draft": value.dailyDrafts, "/explain": value.dailyExplanations },
     clientIp: clientIpOf(value.trustProxy),
   },
 });

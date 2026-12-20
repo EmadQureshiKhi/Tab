@@ -21,7 +21,7 @@ const noChain: ChainReader = { smart: async () => ok({}) };
 
 /** The shared token every test request carries, and a guard generous enough not to interfere. */
 const TOKEN = "test-token-that-is-long-enough-0001";
-const GUARD: GuardOptions = { token: TOKEN, allowedOrigins: ["http://localhost:44000"], perMinute: { "/draft": 1_000, "/explain": 1_000 }, clientIp: () => "203.0.113.7" };
+const GUARD: GuardOptions = { token: TOKEN, allowedOrigins: ["http://localhost:44000"], perMinute: { "/draft": 1_000, "/explain": 1_000 }, perDay: { "/draft": 1_000, "/explain": 1_000 }, clientIp: () => "203.0.113.7" };
 
 function app(options: { model?: ReturnType<typeof mockAnthropic> | null } = {}) {
   const model = options.model === undefined ? mockAnthropic(() => ({ status: 200, body: RECORDED })) : options.model;

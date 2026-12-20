@@ -30,7 +30,7 @@ function app(guard: Partial<GuardOptions> = {}, now = () => 1_000_000) {
     drafter: { claude: null, meIds },
     explainer: { meIds, chain: noChain, deployment: {}, claude: null },
     log,
-    guard: { token: TOKEN, allowedOrigins: [APP], perMinute: { "/draft": 2, "/explain": 3 }, clientIp: () => ip, now, ...guard },
+    guard: { token: TOKEN, allowedOrigins: [APP], perMinute: { "/draft": 2, "/explain": 3 }, perDay: { "/draft": 1_000, "/explain": 1_000 }, clientIp: () => ip, now, ...guard },
   });
   return { server, log, setIp: (value: string) => (ip = value) };
 }
@@ -140,4 +140,23 @@ test("config: the token, the origin allowlist and the limits", () => {
     assert.equal(result.ok, false, name);
     if (!result.ok) assert.equal(result.error.details?.["variable"], name);
   }
+});
+
+test("the day's ceiling holds over every client together, counts only authorised requests, and opens again at 00:00 UTC", async () => {
+  let at = 86_400_000 * 10 + 1_000;
+  const { server, setIp } = app({ perMinute: { "/draft": 100, "/explain": 100 }, perDay: { "/draft": 2, "/explain": 5 } }, () => at);
+  const auth = { authorization: `Bearer ${TOKEN}` };
+  assert.equal(await code(await send(server, "/draft")), "UNAUTHENTICATED", "a request without the token spends nothing");
+  for (const ip of ["198.51.100.1", "198.51.100.2"]) {
+    setIp(ip);
+    assert.equal(await code(await send(server, "/draft", auth)), "AI_UNCONFIGURED");
+  }
+  setIp("198.51.100.3");
+  const spent = await send(server, "/draft", auth);
+  assert.equal(spent.status, 429);
+  assert.equal(await code(spent), "DAILY_LIMIT_REACHED");
+  assert.equal(spent.headers.get("retry-after"), String(86_400 - 1));
+  assert.notEqual(await code(await send(server, "/explain", auth)), "DAILY_LIMIT_REACHED", "each route has its own ceiling");
+  at += 86_400_000;
+  assert.equal(await code(await send(server, "/draft", auth)), "AI_UNCONFIGURED");
 });

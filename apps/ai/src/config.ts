@@ -30,6 +30,8 @@ export interface AiEnv {
   readonly AI_TRUST_PROXY?: string | undefined;
   readonly AI_RATE_LIMIT_DRAFT_PER_MINUTE?: string | undefined;
   readonly AI_RATE_LIMIT_EXPLAIN_PER_MINUTE?: string | undefined;
+  readonly AI_DAILY_DRAFTS?: string | undefined;
+  readonly AI_DAILY_EXPLANATIONS?: string | undefined;
 }
 
 /** The process environment, restricted to what the AI service reads. One name per line. */
@@ -53,6 +55,8 @@ export function processAiEnv(): AiEnv {
     AI_TRUST_PROXY: process.env.AI_TRUST_PROXY,
     AI_RATE_LIMIT_DRAFT_PER_MINUTE: process.env.AI_RATE_LIMIT_DRAFT_PER_MINUTE,
     AI_RATE_LIMIT_EXPLAIN_PER_MINUTE: process.env.AI_RATE_LIMIT_EXPLAIN_PER_MINUTE,
+    AI_DAILY_DRAFTS: process.env.AI_DAILY_DRAFTS,
+    AI_DAILY_EXPLANATIONS: process.env.AI_DAILY_EXPLANATIONS,
   };
 }
 
@@ -82,6 +86,9 @@ export interface AiConfig {
   readonly trustProxy: boolean;
   readonly draftPerMinute: number;
   readonly explainPerMinute: number;
+  /** The most drafts and explanations served in one UTC day, to everyone together. */
+  readonly dailyDrafts: number;
+  readonly dailyExplanations: number;
 }
 
 const invalid = (name: string, why: string): Result<never> =>
@@ -149,16 +156,20 @@ export function loadAiConfig(env: AiEnv): Result<AiConfig> {
     if (name === "AI_ALLOWED_ORIGIN") break;
   }
 
-  const perMinute = (raw: string | undefined, name: string, fallback: number): Result<number> => {
+  const countOf = (raw: string | undefined, name: string, fallback: number): Result<number> => {
     const text = blank(raw);
     if (text === undefined) return ok(fallback);
     const value = Number(text);
     return Number.isInteger(value) && value >= 1 && value <= 10_000 ? ok(value) : invalid(name, "must be a whole number from 1 to 10000");
   };
-  const draftPerMinute = perMinute(env.AI_RATE_LIMIT_DRAFT_PER_MINUTE, "AI_RATE_LIMIT_DRAFT_PER_MINUTE", 6);
+  const draftPerMinute = countOf(env.AI_RATE_LIMIT_DRAFT_PER_MINUTE, "AI_RATE_LIMIT_DRAFT_PER_MINUTE", 6);
   if (!draftPerMinute.ok) return draftPerMinute;
-  const explainPerMinute = perMinute(env.AI_RATE_LIMIT_EXPLAIN_PER_MINUTE, "AI_RATE_LIMIT_EXPLAIN_PER_MINUTE", 60);
+  const explainPerMinute = countOf(env.AI_RATE_LIMIT_EXPLAIN_PER_MINUTE, "AI_RATE_LIMIT_EXPLAIN_PER_MINUTE", 60);
   if (!explainPerMinute.ok) return explainPerMinute;
+  const dailyDrafts = countOf(env.AI_DAILY_DRAFTS, "AI_DAILY_DRAFTS", 200);
+  if (!dailyDrafts.ok) return dailyDrafts;
+  const dailyExplanations = countOf(env.AI_DAILY_EXPLANATIONS, "AI_DAILY_EXPLANATIONS", 1_000);
+  if (!dailyExplanations.ok) return dailyExplanations;
   const apiToken = blank(env.AI_API_TOKEN);
   if (apiToken !== undefined && apiToken.length < 24) return invalid("AI_API_TOKEN", "must be at least 24 characters");
 
@@ -170,6 +181,8 @@ export function loadAiConfig(env: AiEnv): Result<AiConfig> {
     trustProxy: blank(env.AI_TRUST_PROXY) === "1",
     draftPerMinute: draftPerMinute.value,
     explainPerMinute: explainPerMinute.value,
+    dailyDrafts: dailyDrafts.value,
+    dailyExplanations: dailyExplanations.value,
     port,
     host: blank(env.AI_HOST) ?? DEFAULT_AI_HOST,
     network,

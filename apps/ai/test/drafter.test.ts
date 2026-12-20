@@ -13,7 +13,7 @@ import { canonicalJson, moduleAccountAddress, noteHash, sha256Hex, splitHash, ty
 import { toBech32 } from "@tabai/shared";
 
 import { FALLBACK_BETA, MODEL_ID } from "../src/claude.js";
-import { apportion, draftSplit, type DraftRequest, type LinesDraftResult } from "../src/drafter.js";
+import { apportion, asksForEqualShares, draftSplit, type DraftRequest, type LinesDraftResult } from "../src/drafter.js";
 import { DRAFT_REQUEST, FakeMeIds, PEOPLE, RECORDED, messageWith, mockAnthropic, peopleMeIds, recordedLines } from "./helpers.js";
 
 type Line = { address: string; amount: unknown; reason: string; [key: string]: unknown };
@@ -356,4 +356,25 @@ test("largest-remainder apportionment is exact and deterministic", () => {
       assert.equal(shares.reduce((a, b) => a + b, 0n), total);
     }
   }
+});
+
+test("under \"equal shares\" code checks the amounts itself: a share moved from one payee to another proposes nothing", async () => {
+  const request = { rule: "equal shares" };
+  const equal = withLines((lines) => {
+    const pool = 200_000_000;
+    const each = Math.floor(pool / lines.length);
+    return lines.map((line, index) => ({ ...line, amount: String(each + (index < pool - each * lines.length ? 1 : 0)) }));
+  });
+  const fair = value((await draftWith(equal, { request })).result);
+  assert.equal(fair.lines.length + fair.flagged.length, equal.lines.length);
+  // The total still adds up, so only the rule itself shows that a record's text moved a share.
+  const moved = { lines: equal.lines.map((line, index) => ({ ...line, amount: String(Number(line.amount) + (index === 0 ? 5_000_000 : index === 1 ? -5_000_000 : 0)) })) };
+  const { result, requests } = await draftWith(moved, { request });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.error.code, "DRAFT_RULE_MISMATCH");
+  assert.equal(requests.length, 1);
+  // The same amounts under a rule code cannot check alone are the approvers' to judge.
+  assert.equal((await draftWith(moved, { request: { rule: "equal shares, plus a bonus for the organiser" } })).result.ok, true);
+  for (const rule of ["equal shares", "Equally.", "split equally", "in equal parts", "split it equally"]) assert.equal(asksForEqualShares(rule), true, rule);
+  for (const rule of ["equal shares, organisers 10 percent", "by hours worked", "equal shares by team"]) assert.equal(asksForEqualShares(rule), false, rule);
 });

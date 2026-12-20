@@ -196,7 +196,8 @@ test("tab-ai-mainnet is the AI image on me-chain, wired only from the mainnet re
   const definition = serviceDefinition({ name: "tab-ai-mainnet", config, image: "img", env: ai, revisionTag: "abc" });
   assert.equal(definition.metadata.name, "tab-ai-mainnet");
   assert.deepEqual(definition.spec.template.spec.containers[0].ports, [{ name: "http1", containerPort: 44040 }]);
-  assert.equal(definition.spec.template.metadata.annotations["autoscaling.knative.dev/maxScale"], "2");
+  // One instance, so the service's daily ceiling on model calls is the whole day's.
+  assert.equal(definition.spec.template.metadata.annotations["autoscaling.knative.dev/maxScale"], "1");
   assert.equal(definition.spec.template.metadata.annotations["run.googleapis.com/cloudsql-instances"], undefined);
   assert.equal(IMAGE_OF["tab-ai-mainnet"], IMAGE_OF["tab-ai"]);
   assert.equal(HEALTH_PATHS["tab-ai-mainnet"], "/health");

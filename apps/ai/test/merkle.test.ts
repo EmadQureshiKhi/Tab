@@ -455,7 +455,7 @@ test("POST /draft with mode merkle answers the tree, its split hash and seal_tre
     drafter: { claude: model.client, meIds, readRetry: { sleep: noWait } },
     explainer: { meIds, chain: { smart: async () => ok({}) }, deployment: {}, claude: model.client },
     log,
-    guard: { token: "test-token-that-is-long-enough-0001", allowedOrigins: [], perMinute: { "/draft": 100, "/explain": 100 }, clientIp: () => "203.0.113.7" },
+    guard: { token: "test-token-that-is-long-enough-0001", allowedOrigins: [], perMinute: { "/draft": 100, "/explain": 100 }, perDay: { "/draft": 100, "/explain": 100 }, clientIp: () => "203.0.113.7" },
   });
   const response = await server.request("/draft", {
     method: "POST",
@@ -542,7 +542,7 @@ test("the 5,000-row CSV passes the HTTP route: past the lines-mode cap, under th
     drafter: { claude: model.client, meIds, readRetry: { sleep: noWait } },
     explainer: { meIds, chain: { smart: async () => ok({}) }, deployment: {}, claude: model.client },
     log: memoryLogger(),
-    guard: { token: "test-token-that-is-long-enough-0001", allowedOrigins: [], perMinute: { "/draft": 100, "/explain": 100 }, clientIp: () => "203.0.113.7" },
+    guard: { token: "test-token-that-is-long-enough-0001", allowedOrigins: [], perMinute: { "/draft": 100, "/explain": 100 }, perDay: { "/draft": 100, "/explain": 100 }, clientIp: () => "203.0.113.7" },
   });
   const response = await server.request("/draft", {
     method: "POST",

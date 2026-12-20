@@ -1,6 +1,7 @@
 /**
  * What stands in front of `/draft` and `/explain`: a strict CORS allowlist, a
- * per-IP rate limit, and a shared bearer token.
+ * per-IP rate limit, a shared bearer token, and a daily ceiling for everyone
+ * together.
  *
  * - CORS answers first, because a browser's preflight carries no
  *   `Authorization`. Only the web app's origin is allowed; a request from any
@@ -10,6 +11,10 @@
  *   too. It is a fixed window per client IP and per route; the IP is the
  *   socket's peer, or the last `X-Forwarded-For` hop when the service runs
  *   behind one trusted proxy (`AI_TRUST_PROXY=1`).
+ * - The daily ceiling counts every authorised request of the UTC day, whoever
+ *   sent it, so no number of clients can run up more model calls than the
+ *   operator allows. It is this process's own count: the hosted services run as
+ *   one instance each, and a restart starts the day's count again.
  * - The token is compared in constant time over SHA-256 digests, so neither its
  *   content nor its length leaks. With no token configured the guarded routes
  *   refuse every request: the service fails closed.
@@ -35,6 +40,8 @@ export interface GuardOptions {
   readonly allowedOrigins: readonly string[];
   /** Requests per minute per client IP, by route path. */
   readonly perMinute: Readonly<Record<string, number>>;
+  /** Requests per UTC day from everyone together, by route path. */
+  readonly perDay: Readonly<Record<string, number>>;
   /** The client's address for the rate limit. */
   readonly clientIp: (c: Context) => string;
   readonly now?: () => number;
@@ -97,6 +104,36 @@ export function rateLimit(options: Pick<GuardOptions, "perMinute" | "clientIp" |
         429,
       );
     }
+    return next();
+  };
+}
+
+/** A ceiling on each route's requests per UTC day, over all clients. Runs after the token, so only the app's own requests count. */
+export function dailyCeiling(options: Pick<GuardOptions, "perDay" | "now">): MiddlewareHandler {
+  const now = options.now ?? Date.now;
+  const DAY_MS = 86_400_000;
+  let day = Math.floor(now() / DAY_MS);
+  const counts = new Map<string, number>();
+  return async (c, next) => {
+    if (c.req.method === "OPTIONS") return next();
+    const limit = options.perDay[c.req.path];
+    if (limit === undefined) return next();
+    const today = Math.floor(now() / DAY_MS);
+    if (today !== day) {
+      day = today;
+      counts.clear();
+    }
+    const used = counts.get(c.req.path) ?? 0;
+    if (used >= limit) {
+      const retryAfter = Math.max(1, Math.ceil(((day + 1) * DAY_MS - now()) / 1000));
+      return refuse(
+        c,
+        { category: "UNAVAILABLE", code: "DAILY_LIMIT_REACHED", message: `today's ${limit} requests to ${c.req.path} are used up; it opens again at 00:00 UTC`, retryable: false },
+        { "Retry-After": String(retryAfter) },
+        429,
+      );
+    }
+    counts.set(c.req.path, used + 1);
     return next();
   };
 }
