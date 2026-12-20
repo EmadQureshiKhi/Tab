@@ -4,6 +4,10 @@
  * What every owner screen needs before it can read anything: a connected
  * wallet, the tab book on this network, and an owner record for the address.
  * Each missing piece gets its own sentence and the one step that fixes it.
+ *
+ * With no wallet, a screen that asks for it (`example`) shows Testnet's
+ * example account instead, read live and labelled, so the product can be
+ * looked at before anything is connected; on Mainnet it points there.
  */
 
 import { useCallback, type ReactNode } from "react";
@@ -12,6 +16,7 @@ import { smartQuery } from "../../src/chain/reads";
 import type { Query } from "../../src/screens/owner";
 import { Button } from "../ui/button";
 import { useApp, type AppState } from "./app-state";
+import { ExampleBanner, ExampleElsewhere, useExampleAccount, type ExampleAccount } from "./example-owner";
 import { Loading, NotDeployed, Notice, ReadError, ScreenHeader } from "./kit";
 
 export type Gate =
@@ -22,7 +27,7 @@ export type Gate =
   | { readonly kind: "not-registered" }
   /** ME Pass on Testnet with no owner record: registering would be a Testnet call, which ME Pass cannot sign. */
   | { readonly kind: "mepass-testnet"; readonly mainnetLive: boolean }
-  | { readonly kind: "ready"; readonly did: string; readonly book: string; readonly address: string; readonly frozen: boolean };
+  | { readonly kind: "ready"; readonly did: string; readonly book: string; readonly address: string; readonly frozen: boolean; readonly example?: ExampleAccount };
 
 export function gateOf(app: Pick<AppState, "wallet" | "contracts" | "owner" | "networkName"> & Partial<Pick<AppState, "network" | "mainnetLive">>): Gate {
   if (app.wallet.status !== "connected" || app.wallet.address === undefined) return { kind: "no-wallet" };
@@ -106,16 +111,40 @@ export function useQuery(): Query {
 }
 
 /** Renders `children` with the owner's DID once every prerequisite holds; until then the screen's title and the one step that is missing. */
-export function OwnerGate({ title, children }: { title: string; children: (ready: Extract<Gate, { kind: "ready" }>) => ReactNode }) {
+export function OwnerGate({ title, example = false, children }: { title: string; example?: boolean; children: (ready: Extract<Gate, { kind: "ready" }>) => ReactNode }) {
   const app = useApp();
   const gate = gateOf(app);
-  if (gate.kind !== "ready") {
-    return (
-      <section className="flex flex-col gap-6">
-        <ScreenHeader eyebrow={app.networkName} title={title} />
-        <GateView gate={gate} onRetry={app.refreshIdentity} />
-      </section>
+  const book = app.contracts["tab-book"];
+  const noWallet = example && gate.kind === "no-wallet" && book !== undefined;
+  const account = useExampleAccount(noWallet && app.walletSettled);
+  const shown = noWallet && account !== undefined ? exampleGate(app, account, book) : gate;
+  if (shown.kind === "ready") {
+    return shown.example !== undefined ? (
+      <div className="flex flex-col gap-6">
+        <ExampleBanner />
+        {children(shown)}
+      </div>
+    ) : (
+      <>{children(shown)}</>
     );
   }
-  return <>{children(gate)}</>;
+  return (
+    <section className="flex flex-col gap-6">
+      <ScreenHeader eyebrow={app.networkName} title={title} />
+      {noWallet && shown.kind === "loading" ? <Loading what="a live example" /> : <GateView gate={shown} onRetry={app.refreshIdentity} />}
+      {noWallet && shown.kind === "no-wallet" ? <ExampleElsewhere /> : null}
+    </section>
+  );
+}
+
+/**
+ * The gate with the example account in the wallet's place: loading until its
+ * owner record is read, and back to "connect your wallet" when the example
+ * cannot be shown, so a failed read never looks like an error of the visitor's.
+ */
+export function exampleGate(app: Pick<AppState, "wallet" | "walletSettled">, account: ExampleAccount, book: string): Gate {
+  const { owner, address } = account;
+  if (!app.walletSettled || app.wallet.status === "connecting" || owner.state === "idle" || owner.state === "loading") return { kind: "loading" };
+  if (owner.state === "error" || owner.value === null) return { kind: "no-wallet" };
+  return { kind: "ready", did: owner.value.did, book, address, frozen: owner.value.frozen, example: account };
 }

@@ -18,10 +18,12 @@ import { isMeAddress, ok } from "@tabai/shared";
 import type { ContractAddresses } from "../../src/config/contract-kinds";
 import type { NetworkKey } from "../../src/config/contracts";
 import { browserEndpoints, networkOf, type BrowserEndpoints } from "../../src/config/endpoints";
+import { exampleOwner } from "../../src/config/example-owner";
 import { chainReaderFor, delegationReaderFor, isNotFoundError, latestBlock, meIdReaderFor, paymentHistoryReaderFor, readConfig, smartQuery, type LatestBlock } from "../../src/chain/reads";
 import { buildSheet, type SheetHost, type SheetModel, type SignRequest } from "../../src/sheet/model";
 import { requestSummary } from "../../src/sheet/summary";
 import { detectSigners, type DetectedSigner } from "../../src/signer/detect";
+import { HOST_ATTRIBUTE } from "../../src/signer/mepass-host";
 import type { AddressStyle } from "../../src/signer/keplr";
 import { isSignerError, SignerError, type TabSigner } from "../../src/signer/types";
 import { trackTx, type TxStatus } from "../../src/tx/tracker";
@@ -79,6 +81,12 @@ export interface AppState {
   readonly config: MeChainConfig;
   readonly detected: readonly DetectedSigner[];
   readonly wallet: WalletState;
+  /**
+   * Whether it is known that no wallet is about to connect on its own, so a
+   * screen may show the example account. False while a stored wallet or ME Pass
+   * is still being reconnected after a page load.
+   */
+  readonly walletSettled: boolean;
   readonly identity: Loadable<MeIdLookup>;
   /**
    * The ME ID read on Mainnet for a ME Pass wallet while the page shows
@@ -99,7 +107,11 @@ export interface AppState {
   connect(kind: DetectedSigner["kind"], options?: { style?: AddressStyle; address?: string }): Promise<void>;
   disconnect(): void;
   refreshIdentity(): void;
-  /** Opens the sign sheet for `request`; resolves when the person closes it. */
+  /**
+   * Opens the sign sheet for `request`; resolves when the person closes it.
+   * With no wallet on Testnet it is a preview: the sheet explains what the
+   * example account would sign, and offers no signature.
+   */
   sign(request: SignRequest): Promise<SignOutcome>;
   explainHost(): SheetHost;
 }
@@ -122,6 +134,8 @@ export function chainNowSeconds(heartbeat: Heartbeat): number | undefined {
 
 const WALLET_KEY = "tab-wallet";
 export const PAUSE_AFTER_MS = 120_000;
+/** How long a stored wallet, or ME Pass, gets to reconnect before a page counts as having none. */
+const RECONNECT_GRACE_MS = 4_000;
 const HEARTBEAT_EVERY_MS = 15_000;
 
 interface Stored {
@@ -154,6 +168,8 @@ function turnedOff(): boolean {
 
 interface OpenSheet {
   readonly request: SignRequest;
+  /** No wallet was connected: explained as the example account, never signable. */
+  readonly preview: boolean;
   readonly model: SheetModel | undefined;
   readonly buildError: string | undefined;
   readonly phase: "explaining" | "ready" | "signing" | "tracking" | "done";
@@ -192,6 +208,7 @@ export function AppProvider({
   const config = useMemo(() => readConfig(endpoints), [endpoints]);
   const [detected, setDetected] = useState<readonly DetectedSigner[]>([]);
   const [wallet, setWallet] = useState<WalletState>({ status: "disconnected" });
+  const [walletSettled, setWalletSettled] = useState(false);
   const [identity, setIdentity] = useState<Loadable<MeIdLookup>>({ state: "idle" });
   const [signerIdentity, setSignerIdentity] = useState<Loadable<MeIdLookup>>({ state: "idle" });
   const [owner, setOwner] = useState<Loadable<OwnerRecord>>({ state: "idle" });
@@ -223,6 +240,17 @@ export function AppProvider({
       window.removeEventListener("flutterInAppWebViewPlatformReady", run);
       window.removeEventListener("keplr_keystorechange", run);
     };
+  }, []);
+
+  /* ---- whether a wallet is still expected: the one used last time, or ME Pass inside its app */
+  useEffect(() => {
+    const expected = !turnedOff() && (readStored() !== undefined || document.documentElement.getAttribute(HOST_ATTRIBUTE) === "mepass");
+    if (!expected) {
+      setWalletSettled(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setWalletSettled(true), RECONNECT_GRACE_MS);
+    return () => window.clearTimeout(timer);
   }, []);
 
   /* ---- heartbeat: "ME Network paused" when no new block arrives for two minutes */
@@ -460,9 +488,10 @@ export function AppProvider({
   const sign = useCallback(
     (request: SignRequest) =>
       new Promise<SignOutcome>((resolve) => {
-        const sender = wallet.address;
+        const preview = wallet.address === undefined;
+        const sender = wallet.address ?? exampleOwner(network)?.address;
         historySourceRef.current = undefined;
-        setSheet({ request, model: undefined, buildError: undefined, phase: "explaining", status: undefined, error: undefined, resolve });
+        setSheet({ request, preview, model: undefined, buildError: undefined, phase: "explaining", status: undefined, error: undefined, resolve });
         if (sender === undefined) {
           setSheet((open) => (open === undefined ? open : { ...open, phase: "ready", buildError: "Connect a wallet first: the sheet explains what your address would sign." }));
           return;
@@ -514,7 +543,7 @@ export function AppProvider({
   const confirm = useCallback(async () => {
     const open = sheet;
     const signer = wallet.signer;
-    if (open?.model?.send === undefined || signer === undefined) return;
+    if (open?.model?.send === undefined || signer === undefined || open.preview) return;
     setSheet({ ...open, phase: "signing", error: undefined });
     const onNetwork = sheetNetwork(open.request);
     const trackConfig = onNetwork === network ? config : readConfig(browserEndpoints(onNetwork, origin));
@@ -594,6 +623,7 @@ export function AppProvider({
     config,
     detected,
     wallet,
+    walletSettled,
     identity,
     signerIdentity,
     mainnetLive,
@@ -623,6 +653,7 @@ export function AppProvider({
           error={sheet.error}
           walletName={wallet.signer?.kind}
           walletConnected={wallet.status === "connected"}
+          preview={sheet.preview}
           explorerUrl={sheetNetwork(sheet.request) === network ? explorerUrl : networkOf(sheetNetwork(sheet.request)).explorerUrl}
           networkName={sheetNetwork(sheet.request) === network ? networkName : networkOf(sheetNetwork(sheet.request)).name}
           historySource={historySourceRef.current === undefined ? undefined : sourceWords(historySourceRef.current)}

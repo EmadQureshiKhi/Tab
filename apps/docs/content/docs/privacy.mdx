@@ -1,0 +1,52 @@
+---
+title: "Privacy"
+description: "What Tab reads, what is public on chain, what stays on your device, and what reaches a server."
+---
+
+Tab asks for no account, no email and no name.
+This page says what it does read, where each thing goes, and what anyone can see.
+
+## What Tab reads about you
+
+From your ME ID, Tab's contracts and app read four things: its number, whether it is active, its KYC level and its region.
+Names, documents and anything else behind the verification are not on ME Network, and Tab never asks for them.
+Your wallet keeps its recovery phrase and keys; Tab only ever receives a signature.
+
+## What is public
+
+Tab runs on a public chain, so what it records there can be read by anyone and cannot be deleted:
+
+- your address and ME ID number as an owner, a service owner, an approver or a payee;
+- each agent's address, name, caps and expiry, so give an agent a name you are happy to publish;
+- each charge: the service, the tool, the price and the time, never the question the agent asked or the answer it got;
+- settlements, Bonds, disputes and rounds.
+  A dispute's reason and a payee's note go on chain only as a hash.
+
+The tree of a Merkle payout round (each payee's address, ME ID number, amount and note hash) is published with the round, so that payees can claim and anyone can check it.
+
+## What stays on your device
+
+| Where | Name | What it holds |
+|---|---|---|
+| Cookie, one year | `tab-network` | Testnet or Mainnet |
+| Cookie, until the app closes | `tab-host` | That the page is open inside ME Pass |
+| Browser storage | `tab-wallet` | Which wallet you used last, its address style, and for the Meta Earth Wallet extension its address |
+| Browser storage | `tab-theme` | Light or dark |
+| Browser storage, until the tab closes | Message markers | Which messages you have already seen |
+
+The app and these docs carry no analytics, no advertising and no trackers.
+
+## What reaches a server
+
+- **Chain reads.** Pages read ME Network's public nodes and Tab's indexer, which holds only what is already on chain.
+- **The AI round drafter.** The task records you paste are sent to Tab's AI service and from there to Anthropic's Claude, which drafts the split.
+  Tab keeps no copy; its log holds only counts, timings and hashes.
+  Paste only what the split needs: an address, a role and what the person did.
+- **The AI summary on a sign sheet.** The message you are about to sign goes the same way, never your signature.
+- **Paid calls.** An agent's question passes through Tab's gateway to the service that answers it.
+  The gateway logs the service, the tool, the agent's address, the owner's ME ID number and the price, and neither the question nor the answer.
+- **Hosting.** The app and docs run on Vercel and the back end on Google Cloud; like any host they keep request logs, such as an IP address, a path and a time.
+
+## Questions
+
+Write to [@TryTabAI](https://x.com/TryTabAI) on X.

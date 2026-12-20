@@ -35,7 +35,7 @@ cargo +1.81.0 fmt --check
 ```
 
 `pnpm verify` needs no key.
-It runs the contract tests when Rust 1.81.0 is installed, reads every deployed contract's code hash, admin and config back from chain against `deploy/checksums.txt` (at each code's build commit, and today's for live codes) and `deploy/records/`, and checks every transaction in `RUN_RECORDS.md`.
+It runs the contract tests when Rust 1.81.0 is installed, reads every deployed contract's code hash, admin and config back from chain against `deploy/checksums.txt` (each code against its recorded line, and live codes against today's) and `deploy/records/`, and checks every transaction in `RUN_RECORDS.md`.
 
 ## Configure
 

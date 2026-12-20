@@ -1,4 +1,4 @@
 {
   "title": "Tab",
-  "pages": ["index", "getting-started", "concepts", "services", "agents", "contracts", "operations", "status"]
+  "pages": ["index", "getting-started", "concepts", "services", "agents", "contracts", "operations", "status", "roadmap", "privacy"]
 }

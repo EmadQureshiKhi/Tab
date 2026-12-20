@@ -109,6 +109,9 @@ export function Footer({ docsUrl, explorerUrl, networkKind, networkName }: Foote
             <a href={explorerUrl} target="_blank" rel="noreferrer" className={LINK_CLASSES}>
               EXPLORER
             </a>
+            <a href={`${docsUrl.replace(/\/+$/, "")}/privacy`} target="_blank" rel="noreferrer" className={LINK_CLASSES}>
+              PRIVACY
+            </a>
           </div>
         </div>
       </div>

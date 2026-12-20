@@ -78,7 +78,7 @@ cargo +1.81.0 fetch   # must succeed
 The same source gives the same bytes on macOS arm64, Linux arm64 and Linux x86_64.
 CI's `contracts-reproducible` job runs `scripts/build-in-docker.sh --check --platform linux/amd64` and fails on any difference from `deploy/checksums.txt`, so those sums are what every host builds and what deployed code hashes are checked against.
 Reproducible means per commit: the contracts share crates, so a shared-crate change gives every contract built with it new bytes.
-Each stored code therefore records `built_from`, the commit whose `deploy/checksums.txt` first lists its hash, and `scripts/verify-onchain-code.mjs` checks it against that commit; the live codes must also equal today's sums (`SECURITY.md`, "Reproducible per commit", shows how to rebuild a given commit).
+Each stored code therefore records `built_from`, the commit whose `deploy/checksums.txt` first lists its hash, and `scripts/verify-onchain-code.mjs` checks it against that commit; the live codes must also equal today's sums and `scripts/rebuild-code.sh <code id>` rebuilds any earlier one from its source (`SECURITY.md`, "Reproducible per commit").
 
 - Why builds used to differ: cargo mixes each dependency's `-C metadata` into a crate's own, and build scripts and proc macros are compiled for the build host, so the host triple reached every wasm32 crate that uses a derive or has a build script.
   rustc derives symbol hashes, item order and `TypeId` values from that metadata, so the raw wasm already differed between hosts (same size, other bytes) before `wasm-opt` ran.
@@ -100,7 +100,7 @@ Each stored code therefore records `built_from`, the commit whose `deploy/checks
 ## Reading ME ID (`me-id`)
 
 - The request is protobuf `QueryDid { string address = 1; }`, written by hand as `0x0a`, a varint length and the address bytes, and sent with `deps.querier.raw_query` as a Stargate query to `/metaearth.did.Query/Did`.
-- wasmd returns the proto-JSON document itself, for example `{"info":{"did":"1000000000001","address":"me1...","pubkey":"...","status":"DID_STATUS_ACTIVE","regionId":"me_earth","kycLevel":"KYC_LEVEL_TWO","sub_account":"me1..."}}`; protobuf bytes are accepted as a fallback only when the answer starts with `0x0a`.
+- wasmd returns the proto-JSON document itself, for example `{"info":{"did":"2612129581092","address":"me1...","pubkey":"...","status":"DID_STATUS_ACTIVE","regionId":"me_earth","kycLevel":"KYC_LEVEL_TWO","sub_account":"me1..."}}`; protobuf bytes are accepted as a fallback only when the answer starts with `0x0a`.
 - Outcomes:
   - a readable record that names the queried address is `Lookup::Found(MeId)`;
   - a record that names the queried address as its `sub_account` is `Lookup::NotFound` (not a main address);
@@ -185,13 +185,13 @@ assert_eq!(chain.dids.reads_of(&chain.people.level_two), 1);
 
 ### Deployed on testnet
 
-Code 136 (267,038 bytes, SHA-256 `1cd9535f...4fa9`, the sum `deploy/checksums.txt` lists at its build commit `571203e`, on every host; later shared-crate changes give today's probe other bytes), contract `me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z`, admin the deployer, at 2026-12-13.
+Code 136 (267,038 bytes, SHA-256 `1cd9535f...4fa9` on every host, rebuilt by `scripts/rebuild-code.sh 136`; later shared-crate changes give today's probe other bytes), contract `me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z`, admin the deployer, at 2026-12-13.
 Every hash and figure is in `deploy/records/testnet-probe.json`.
 Code 135 (`me1awf7h3ej4tfuwacta3yl8gduvut7j7kyz05e858mp32kvy7vyyjqfr0746`) was built before builds were host-independent; it stays in the record as superseded.
 
 ### Deployed on mainnet
 
-Code 8 on `me-chain`, stored from the same artifact as testnet code 136 (`1cd9535f...4fa9`, built from `571203e`), contract `me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj`; every transaction is in `deploy/records/mainnet-probe.json`.
+Code 8 on `me-chain`, stored from the same artifact as testnet code 136 (`1cd9535f...4fa9`, rebuilt by `scripts/rebuild-code.sh 8`), contract `me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj`; every transaction is in `deploy/records/mainnet-probe.json`.
 
 - A signed `whoami` from the deployer key, which holds no ME ID, answered "not found" with `did` code 111, the same text as testnet (135,342 gas).
 - Four `whoami` transactions signed in ME Pass on a phone found the signer's ME ID inside the transaction: active, KYC level 2, region `pak`, tier 2, with an EVM-style key (161,603 gas each).

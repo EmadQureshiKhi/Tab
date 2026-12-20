@@ -3,11 +3,23 @@
 This guide shows every part of Tab as "do X, see Y" steps, then maps each judging criterion to evidence in the repository and on chain.
 The README's short version is in [README.md](../README.md#judges-guide).
 
+## Look around first, no wallet needed
+
+Open https://tab-on-me-app.vercel.app/home.
+With no wallet connected, Home, Charges, Agents and Identity show Tab's own testnet account, read from the chain as you watch, and a banner says so.
+Owners on mainnet are real people, so mainnet shows no one's account: it points to this example and to the [run records](https://tab-on-me-app.vercel.app/records).
+
+1. **Home**: the credit limit, what is owed and the agents, for a verified test ME ID.
+2. **Charges**: every call the agents were billed for, with the disputed and refunded ones.
+3. **Agents**: open one to see its spending against each cap, and press *Freeze all my agents*.
+   The sheet that opens is the one the owner reads before signing, built from the live chain; with no wallet it is a preview, and nothing can be sent.
+4. **Identity**: the ME ID card the contracts read: KYC level, region and Tab's tier.
+
 ## Five minutes first
 
 1. Read the pitch and "How it works" in the [README](../README.md).
 2. Open the README's [Where Tab runs](../README.md#where-tab-runs) tables and [RUN_RECORDS.md](../RUN_RECORDS.md): every contract and transaction, per network, with explorer links.
-3. Run `node scripts/verify.mjs --chain` on a full clone: it reads every deployed contract's code hash, admin and config back from chain and checks every recorded transaction, and needs only Node 22, git and the full history (each code is checked against `deploy/checksums.txt` at the commit it was built from), no key and nothing installed.
+3. Run `node scripts/verify.mjs --chain` on a full clone: it reads every deployed contract's code hash, admin and config back from chain and checks every recorded transaction, and needs only Node 22, git and the full history (each code is checked against its recorded line of `deploy/checksums.txt`), no key and nothing installed.
 4. In the run records, open "register_owner owner-a" and the refused "register_owner refused without an ME ID": the contract read ME ID inside each transaction, and accepted one and refused the other.
    The whole end-to-end run is there, among 367 testnet transactions: owners, agents, metered calls, a 402 and prepay, settlement, both dispute endings, delinquency and its clearing, a payout round, credit growth and the registry's timelocked upgrade.
 5. Read `contracts/packages/me-id/src` for the on-chain `Did` query, and `contracts/INTERFACES.md` for who may send what.
@@ -130,7 +142,8 @@ Escalation and curation rulings also ran on testnet once each way (refund and re
 - A contract query: `GET <REST>/cosmwasm/wasm/v1/contract/<address>/smart/<base64 of the query JSON>`, for example `{"config":{}}` on any Tab contract.
   On the testnet probe, base64 of `{"whois":{"address":"me1..."}}` returns the parsed ME ID and tier exactly as a contract sees it.
   The mainnet probe `me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj` answers the same query.
-- A code hash: `GET <REST>/cosmwasm/wasm/v1/code/<code id>` and compare `data_hash` (upper case) with `deploy/checksums.txt` (lower case) at the commit the record names as `built_from` (`git show <built_from>:deploy/checksums.txt`); the probe's code 136 matches `tab_probe.wasm` at `571203e`, and the registry's current code 162 matches today's `tab_registry.wasm`.
+- A code hash: `GET <REST>/cosmwasm/wasm/v1/code/<code id>` and compare `data_hash` (upper case) with `deploy/checksums.txt` (lower case): the registry's current code 162 matches `tab_registry.wasm`.
+  For the probe or a superseded code, `bash contracts/scripts/rebuild-code.sh 8` (any earlier code id) rebuilds it from its source and compares it with the chain.
 - A contract's history: `GET <REST>/cosmwasm/wasm/v1/contract/<address>/history` shows the registry's init at code 139 and its migrations, each made by the registry itself.
 - Owner-a's credit limit: query tab-book with `{"credit_limit":{"did":"2612138641529","denom":"umec"}}`; it read 0.1425 MEC before the growth run and 0.4125 MEC after.
 - An ME ID: `GET <REST>/metaearth/did/did?address=<address>`.
@@ -151,7 +164,7 @@ Escalation and curation rulings also ran on testnet once each way (refund and re
 | One transaction pipeline for both ME key styles | `packages/chain/src/tx` (`MeSigningClient`), live testnet checks in `packages/chain/test/live` |
 | Nothing off chain is trusted for money | Gateway, indexer, keeper and AI service each re-checked by the contract (see the README's architecture tables) |
 | Quality gates | `pnpm verify` (keyless): build, typecheck, lint, every test, the contract tests, the chain read-back and the run records |
-| The deployment is what the repository builds | `pnpm verify:chain`: the live codes (testnet 137, 162, 167, 168, 169 and 170; mainnet 9 to 13) match today's `deploy/checksums.txt`, the probe (testnet 136, mainnet 8) and every superseded code match it at their build commit, and admins and configs match `deploy/records/`; the upgrade history is below the table |
+| The deployment is what the repository builds | `pnpm verify:chain`: the live codes (testnet 137, 162, 167, 168, 169 and 170; mainnet 9 to 13) match today's `deploy/checksums.txt`, `contracts/scripts/rebuild-code.sh <code id>` rebuilds the probe (testnet 136, mainnet 8) and every superseded reproducible code from its source, and admins and configs match `deploy/records/`; the upgrade history is below the table |
 | Gas measured on chain | `record_deliveries` 1 / 20 / 50 items: 413,587 / 2,319,461 / 5,355,577; `settle` 553,311; `settle_batch` of 5: 1,095,324; `append_lines` of 5: 405,149; `pay` of 5: 335,227 (`gas` in `deploy/records/testnet-e2e.json`) |
 
 Every testnet upgrade went through curation and the registry's timelock, all in the [run records](../RUN_RECORDS.md#testnet-mechain_400-1): the registry migrated itself and tab-book in place ("migrate check"), then moved to codes 142 and 143 with tab-book to 144 ("upgrade tab-registry"); the audit's fixes moved all four contracts to codes 156, 158, 161 and 162; the hardening round moved tab-book, tab-bond and the vault to 167, 168 and 169; and tab-rounds moved to 0.3.0 with Merkle mode (code 170).
@@ -206,7 +219,7 @@ The full list is in the README's [Built on Meta Earth](../README.md#built-on-met
 
 ## Run records
 
-[RUN_RECORDS.md](../RUN_RECORDS.md) is generated from `deploy/records/*.json` and lists all 425 transactions, 367 on testnet and 58 on mainnet (store, instantiate, upgrade and every product step), with explorer links; `pnpm verify:chain` checks each one on chain.
+[RUN_RECORDS.md](../RUN_RECORDS.md) is generated from `deploy/records/*.json` and lists all 427 transactions, 367 on testnet and 60 on mainnet (store, instantiate, upgrade and every product step), with explorer links; `pnpm verify:chain` checks each one on chain.
 The mainnet rows are the probe's store, instantiate and `whoami`, the four `whoami` transactions signed in ME Pass on a phone, the launch's deploy batch (the stewards' gas money, five stores and five instantiations), the owner's registration and agent, round 1 from creation to its claim and close, the three services registered, bonded and curated, the agent's authorisations, metered calls, `settle_batch` and refunded dispute, the USDT Bond and settlement, the Bond exit request, and the registry's timelock raised to 48 hours.
 The app shows the same list at `/records`.
 

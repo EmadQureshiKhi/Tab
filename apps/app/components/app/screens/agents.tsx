@@ -21,24 +21,26 @@ import { listAgents, type Query } from "../../../src/screens/owner";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { useApp, type Loadable } from "../app-state";
-import { ActionButton, Address, Amount, EmptyLine, FactRow, Field, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge } from "../kit";
+import { ActionButton, Address, Amount, amountText, EmptyLine, FactRow, Field, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge } from "../kit";
 import { OwnerGate, useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
 
 /* ------------------------------------------------------------------ list */
 
-export function AgentsListView({ networkName, agents, nowSeconds, onRetry }: { networkName: string; agents: Loadable<readonly Book.AgentInfo[]>; nowSeconds: number | undefined; onRetry: () => void }) {
+export function AgentsListView({ networkName, agents, nowSeconds, example = false, onRetry }: { networkName: string; agents: Loadable<readonly Book.AgentInfo[]>; nowSeconds: number | undefined; example?: boolean; onRetry: () => void }) {
   return (
     <section className="flex flex-col gap-6">
       <ScreenHeader
         eyebrow={networkName}
         title="Agents"
         actions={
-          <Button asChild variant="customTallPrimary" size="sm">
-            <a href="/agents/new" className="no-underline" data-testid="add-agent-link">
-              Add an agent
-            </a>
-          </Button>
+          example ? undefined : (
+            <Button asChild variant="customTallPrimary" size="sm">
+              <a href="/agents/new" className="no-underline" data-testid="add-agent-link">
+                Add an agent
+              </a>
+            </Button>
+          )
         }
       >
         Each agent is a key you named, with a spending cap per currency and an expiry. It never holds your money; you can revoke it at once.
@@ -82,15 +84,15 @@ export function AgentsListScreen() {
   const app = useApp();
   const query = useQuery();
   return (
-    <OwnerGate title="Agents">
-      {(gate) => <AgentsListLoaded did={gate.did} book={gate.book} query={query} networkName={app.networkName} nowSeconds={app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000)} />}
+    <OwnerGate title="Agents" example>
+      {(gate) => <AgentsListLoaded example={gate.example !== undefined} did={gate.did} book={gate.book} query={query} networkName={app.networkName} nowSeconds={app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000)} />}
     </OwnerGate>
   );
 }
 
-function AgentsListLoaded({ did, book, query, networkName, nowSeconds }: { did: string; book: string; query: Query; networkName: string; nowSeconds: number | undefined }) {
+function AgentsListLoaded({ example, did, book, query, networkName, nowSeconds }: { example: boolean; did: string; book: string; query: Query; networkName: string; nowSeconds: number | undefined }) {
   const [agents, reload] = useRead(true, () => listAgents(query, book, did), [did, book]);
-  return <AgentsListView networkName={networkName} agents={agents} nowSeconds={nowSeconds} onRetry={reload} />;
+  return <AgentsListView networkName={networkName} agents={agents} nowSeconds={nowSeconds} example={example} onRetry={reload} />;
 }
 
 /* ------------------------------------------------------------------ add or edit */
@@ -342,6 +344,8 @@ export interface AgentDetail {
   readonly allowance: FeeAllowanceInfo | null | "unread";
   /** Services this agent authorised that the registry has paused. */
   readonly paused: readonly string[];
+  /** Base units refunded to the owner after a dispute of this agent's charges, by currency: still counted in `spent`. */
+  readonly refunded: Readonly<Record<string, string>>;
 }
 
 export function AgentDetailView(props: {
@@ -350,6 +354,9 @@ export function AgentDetailView(props: {
   detail: Loadable<AgentDetail>;
   nowSeconds: number | undefined;
   isOwner: boolean;
+  /** The example account: its buttons open previews, and there is no edit form to open. */
+  example?: boolean;
+  onRestoreCap: (denom: string, refunded: string) => void;
   onRevoke: () => void;
   onFreeze: () => void;
   onRetry: () => void;
@@ -377,7 +384,7 @@ export function AgentDetailView(props: {
                 eyebrow={`${props.networkName} agent`}
                 title={agent.label === "" ? "Unnamed agent" : agent.label}
                 actions={
-                  props.isOwner && !agent.revoked ? (
+                  props.isOwner && props.example !== true && !agent.revoked ? (
                     <Button asChild variant="outline" size="sm">
                       <a className="no-underline" href={`/agents/${agent.address}/edit`}>
                         Edit
@@ -410,6 +417,23 @@ export function AgentDetailView(props: {
                         <div className="h-2 overflow-hidden rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} aria-label={`Spent ${share} percent of the cap`}>
                           <div className={share >= 90 ? "h-full bg-status-danger" : "h-full bg-accent"} style={{ width: `${Math.min(100, share)}%` }} />
                         </div>
+                        {(() => {
+                          const refunded = detail.value.refunded[cap.denom];
+                          if (refunded === undefined) return null;
+                          return (
+                            <div className="flex flex-col gap-2 pt-1" data-testid="refund-note">
+                              <p className="text-xs text-muted-foreground">
+                                <Amount base={refunded} denom={cap.denom} /> of this was refunded after a dispute. The money came back, and the amount still counts as
+                                spent, so the owner can raise the cap to make room for it.
+                              </p>
+                              {props.isOwner && !agent.revoked ? (
+                                <ActionButton size="sm" variant="outline" onClick={() => props.onRestoreCap(cap.denom, refunded)} testId="restore-cap">
+                                  Raise the cap by {amountText(refunded, cap.denom)}
+                                </ActionButton>
+                              ) : null}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })
@@ -516,7 +540,37 @@ export async function loadAgentDetail(query: Query, book: string, agent: string,
       if (service.ok && service.value.service.paused) paused.push(serviceId);
     }
   }
-  return ok<AgentDetail>({ agent: info.value.agent, authorisations: auths.value.authorisations, delegates: delegates.value.delegates, allowance, paused });
+  const refunded = await refundedCharges(query, book, info.value.agent);
+  return ok<AgentDetail>({ agent: info.value.agent, authorisations: auths.value.authorisations, delegates: delegates.value.delegates, allowance, paused, refunded });
+}
+
+/**
+ * What was refunded of this agent's charges, by currency. A dispute names the
+ * owner and the delivery, not the agent, so each refunded one is matched to its
+ * delivery. A read that fails leaves the note out; the figures above it stand.
+ */
+export async function refundedCharges(query: Query, book: string, agent: Pick<Book.AgentInfo, "address" | "did">): Promise<Record<string, string>> {
+  const disputes = await query<Book.DisputesResponse>(book, { disputes: { did: agent.did, limit: 100 } });
+  if (!disputes.ok) return {};
+  const amounts = await Promise.all(
+    disputes.value.disputes
+      .filter((dispute) => dispute.status === "refunded")
+      .map(async (dispute) => {
+        const at = await query<Book.DeliveriesResponse>(book, {
+          deliveries: { did: agent.did, service_id: dispute.service_id, denom: dispute.denom, start_after: dispute.seq - 1, limit: 1 },
+        });
+        const delivery = at.ok ? at.value.deliveries.find((entry) => entry.seq === dispute.seq) : undefined;
+        return delivery?.agent === agent.address ? { denom: dispute.denom, amount: BigInt(dispute.amount) } : undefined;
+      }),
+  );
+  const out: Record<string, string> = {};
+  for (const entry of amounts) if (entry !== undefined) out[entry.denom] = (BigInt(out[entry.denom] ?? "0") + entry.amount).toString();
+  return out;
+}
+
+/** The agent's caps with one raised by `refunded`: what `update_agent` is sent, every other cap as it is. */
+export function restoredCaps(agent: Pick<Book.AgentInfo, "caps">, denom: string, refunded: string): Book.AgentCap[] {
+  return agent.caps.map((cap) => ({ denom: cap.denom, max_spend: cap.denom === denom ? (BigInt(cap.max_spend) + BigInt(refunded)).toString() : cap.max_spend }));
 }
 
 export function AgentDetailScreen({ agent }: { agent: string }) {
@@ -533,13 +587,13 @@ export function AgentDetailScreen({ agent }: { agent: string }) {
     );
   }
   return (
-    <OwnerGate title="Agent">
-      {(gate) => <AgentDetailLoaded agent={agent} book={gate.book} owner={gate.address} did={gate.did} query={query} />}
+    <OwnerGate title="Agent" example>
+      {(gate) => <AgentDetailLoaded example={gate.example !== undefined} agent={agent} book={gate.book} owner={gate.address} did={gate.did} query={query} />}
     </OwnerGate>
   );
 }
 
-function AgentDetailLoaded({ agent, book, owner, did, query }: { agent: string; book: string; owner: string; did: string; query: Query }) {
+function AgentDetailLoaded({ example, agent, book, owner, did, query }: { example: boolean; agent: string; book: string; owner: string; did: string; query: Query }) {
   const app = useApp();
   const [detail, reload] = useRead(
     true,
@@ -558,6 +612,12 @@ function AgentDetailLoaded({ agent, book, owner, did, query }: { agent: string; 
       detail={detail}
       nowSeconds={app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000)}
       isOwner={isOwner}
+      example={example}
+      onRestoreCap={(denom, refunded) => {
+        if (detail.state !== "ready") return;
+        const caps = restoredCaps(detail.value.agent, denom, refunded);
+        void app.sign({ type: "execute", kind: "tab-book", contract: book, msg: { update_agent: { agent, caps } }, funds: [], title: "Raise the cap by what was refunded" }).then(reload);
+      }}
       onRetry={reload}
       onRevoke={() => void app.sign({ type: "execute", kind: "tab-book", contract: book, msg: { revoke_agent: { agent } }, funds: [], title: "Revoke this agent" }).then(reload)}
       onFreeze={() => void app.sign({ type: "execute", kind: "tab-book", contract: book, msg: { freeze: {} }, funds: [], title: "Freeze every agent" }).then(() => app.refreshIdentity())}

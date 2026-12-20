@@ -19,6 +19,7 @@ import { Secp256k1, sha256 } from "@cosmjs/crypto";
 import { canonicalExecute, keyAddress, noteHash, sha256Hex, splitHash, toBase64 } from "@tabai/explain";
 import { buildMerkleTree, claimInput, ME_MAINNET, toBech32, treeDocument, treeSplitHashHex, type MerkleTree } from "@tabai/shared";
 
+import { exampleOwner } from "../src/config/example-owner";
 import { addAgentConsentBytes } from "../src/screens/agent-input";
 
 const REST = "https://beta-hub-1317.explorer-testnet.me";
@@ -106,21 +107,24 @@ export const merklePayee = (n: number): string => toBech32("me", new Uint8Array(
 const MERKLE_DID_BASE = 3_000_000_000_000;
 const MERKLE_PAYEES = new Map<string, number>(Array.from({ length: 5_000 }, (_, n) => [merklePayee(n), n] as const));
 
+/** The example account a visitor with no wallet sees has the world owner's record, under its real address. */
+const EXAMPLE = exampleOwner("testnet")?.address;
+
 export function meIdAnswer(address: string): { status: number; body: unknown } {
   const generated = MERKLE_PAYEES.get(address);
   if (generated !== undefined) {
     return { status: 200, body: { info: { did: String(MERKLE_DID_BASE + generated), address, pubkey: "", status: "DID_STATUS_ACTIVE", regionId: "ken", kycLevel: "KYC_LEVEL_TWO", sub_account: "" } } };
   }
-  const id = ME_IDS[address];
+  const id = ME_IDS[address === EXAMPLE ? OWNER : address];
   if (id === undefined) return { status: 500, body: { code: 2, message: "codespace did code 111: DID not found", details: [] } };
-  const did = address === OWNER ? DID : String(2612129581100 + Object.keys(ME_IDS).indexOf(address));
+  const did = address === OWNER || address === EXAMPLE ? DID : String(2612129581100 + Object.keys(ME_IDS).indexOf(address));
   return {
     status: 200,
     body: { info: { did, address, pubkey: "", status: id.active ? "DID_STATUS_ACTIVE" : "DID_STATUS_INACTIVE", regionId: id.region, kycLevel: LEVEL_NAMES[id.level], sub_account: "" } },
   };
 }
 
-function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { address: string; pubkey: string }): unknown {
+function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { address: string; pubkey: string }, refunded: boolean): unknown {
   const now = NOW();
   const [name, args] = Object.entries(msg)[0] ?? ["", {}];
   const owner = { did: DID, main: OWNER, guardian: null, frozen: false, registered_at: now - 86_400, delinquent_tabs: 0 };
@@ -146,7 +150,7 @@ function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { addre
     case "config":
       return { bond: BOND, registry: REGISTRY, curation: CURATION, treasury: TREASURY, vault: null, protocol_fee_bps: 50, response_window_secs: 120, escalation_window_secs: 120, ruling_window_secs: 300, dispute_cap_bps: 2000, max_open_disputes: 16, claim_max_age_secs: 300, min_settlement_window_secs: 120, min_dispute_window_secs: 60, pending_vault: null, growth_factor_bps: 5000, ramp_secs: 1800, credit: [{ denom: "umec", tier_two: { baseline: "20000000", ceiling: "200000000" } }] };
     case "owner_by_address":
-      if (args["address"] !== OWNER) return { error: `Generic error: ${String(args["address"])} is not a registered owner` };
+      if (args["address"] !== OWNER && args["address"] !== EXAMPLE) return { error: `Generic error: ${String(args["address"])} is not a registered owner` };
       return { owner };
     case "owner":
       return args["did"] === DID ? { owner } : { error: `Generic error: no owner is registered for DID ${String(args["did"])}` };
@@ -184,7 +188,8 @@ function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { addre
       return { did: DID, service_id: owed.service_id, denom: "umec", from_seq: owed.settled_seq + 1, through_seq: through, total: total.toString(), prepaid: "0", disputed: disputed.toString(), financed: "0", due: (total - disputed).toString() };
     }
     case "disputes":
-      return { disputes: [{ did: DID, service_id: "tab.demo.a", denom: "umec", seq: 3, amount: "300000", reason_hash: "ab".repeat(32), status: "open", opened_at: now - 800, deadline: now + 7_200, financed: false, credit: "0", contest_hash: null, resolved_at: null, resolved_by: null }] };
+      // `refunded`: delivery 2 was disputed and refunded, so its amount still counts in the agent's `spent`.
+      return { disputes: [...(refunded ? [{ did: DID, service_id: "tab.demo.a", denom: "umec", seq: 2, amount: "300000", reason_hash: "ab".repeat(32), status: "refunded", opened_at: now - 2_800, deadline: now - 100, financed: false, credit: "0", contest_hash: null, resolved_at: now - 2_000, resolved_by: "service" }] : []), { did: DID, service_id: "tab.demo.a", denom: "umec", seq: 3, amount: "300000", reason_hash: "ab".repeat(32), status: "open", opened_at: now - 800, deadline: now + 7_200, financed: false, credit: "0", contest_hash: null, resolved_at: null, resolved_by: null }] };
     case "dispute":
       return { dispute: { did: DID, service_id: "tab.demo.a", denom: "umec", seq: 3, amount: "300000", reason_hash: "ab".repeat(32), status: "open", opened_at: now - 800, deadline: now + 7_200, financed: false, credit: "0", contest_hash: null, resolved_at: null, resolved_by: null } };
     case "service_stats":
@@ -627,6 +632,8 @@ export function draftAnswer() {
 }
 
 export interface WorldOptions {
+  /** One charge of the agent was disputed and refunded. */
+  readonly refunded?: boolean;
   /** The address the fake wallet holds. */
   readonly address?: string;
   /** Leave the wallet out, as in a browser with none. */
@@ -832,7 +839,7 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
       const target = smart[1];
       const answer =
         target === BOOK
-          ? bookAnswer(query, agent)
+          ? bookAnswer(query, agent, options.refunded === true)
           : target === REGISTRY
             ? registryAnswer(query)
             : target === BOND

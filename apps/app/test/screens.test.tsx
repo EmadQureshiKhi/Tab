@@ -13,23 +13,25 @@ import type { TabBookContractTypes as Book, TabRegistryContractTypes as Registry
 
 import { SignSheetBody } from "../components/app/sign-sheet";
 import { StatusBarView } from "../components/app/status-bar";
-import { GateView, gateOf } from "../components/app/owner-gate";
+import { ExampleBannerView, ExampleElsewhereView, type ExampleAccount } from "../components/app/example-owner";
+import { exampleGate, GateView, gateOf } from "../components/app/owner-gate";
 import { ConnectView } from "../components/app/screens/connect";
 import { IdentityView } from "../components/app/screens/identity";
 import { HomeView } from "../components/app/screens/home";
-import { AgentDetailView, AgentFormView, AgentsListView } from "../components/app/screens/agents";
+import { AgentDetailView, AgentFormView, AgentsListView, refundedCharges, restoredCaps, type AgentDetail } from "../components/app/screens/agents";
 import { ChargesView } from "../components/app/screens/charges";
 import { SettleView } from "../components/app/screens/settle";
 import { ServiceDetailView, type ServiceDetail, ServicesView, RegisterServiceView, changeWords, checkServiceForm, serviceFormFromPaste, windowWords } from "../components/app/screens/services";
 import { directoryUrl, parseDirectory } from "../src/screens/service-directory";
 import { ApproveView, CreateRoundView, DraftReview, ReceiptsView, RoundView, RoundsListView, checkRoundForm, lineStateWords } from "../components/app/screens/rounds";
-import { RecordsView, sourceWords } from "../components/app/screens/records";
+import { recordRuns, RecordsView, runTitle, sourceWords } from "../components/app/screens/records";
 import { recordsFromJson, recordsFromMarkdown, mergeRecords } from "../src/records/parse";
 import { checkAgentForm, parsePastedKey, pubkeyBytes } from "../src/screens/agent-input";
-import { deliveryWords, disputeEligibility, disputeEscrow, foldResolved, foldSettled, loadSettlePlan, type Query } from "../src/screens/owner";
+import { deliveryWords, disputeEligibility, disputeEscrow, foldResolved, foldSettled, loadSettlePlan, openTabsOf, settleHref, type Query } from "../src/screens/owner";
 import { sheetFromExplanation } from "../src/sheet/model";
 import { amountText } from "../components/app/kit";
-import { MEC, USDT } from "@tabai/shared";
+import { isMeAddress, MEC, ok, USDT } from "@tabai/shared";
+import { exampleOwner } from "../src/config/example-owner";
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node).replace(/<!-- -->/g, "");
 const noop = () => undefined;
@@ -215,17 +217,17 @@ test("agents: list, empty, form errors, sponsorship shown only where supported, 
   const hidden = html(<AgentFormView {...props} sponsorSupported={false} />);
   assert.doesNotMatch(hidden, /sponsor-toggle/);
   assert.match(hidden, /Gas sponsorship needs Keplr:/);
-  const detail = { agent, authorisations: [{ agent: ADDR, service_id: "tab.demo.a", denom: "umec", max: "5000000", spent: "100", expiry: NOW + 5 }], delegates: [], allowance: null, paused: ["tab.demo.a"] };
-  const out = html(<AgentDetailView networkName="T" explorerUrl="x" detail={{ state: "ready", value: detail }} nowSeconds={NOW} isOwner onRevoke={noop} onFreeze={noop} onRetry={noop} />);
+  const detail = { agent, authorisations: [{ agent: ADDR, service_id: "tab.demo.a", denom: "umec", max: "5000000", spent: "100", expiry: NOW + 5 }], delegates: [], allowance: null, paused: ["tab.demo.a"], refunded: {} };
+  const out = html(<AgentDetailView networkName="T" explorerUrl="x" detail={{ state: "ready", value: detail }} nowSeconds={NOW} isOwner onRestoreCap={noop} onRevoke={noop} onFreeze={noop} onRetry={noop} />);
   assert.match(out, /Revoke this agent/);
   assert.match(out, /Freeze all my agents/);
   assert.match(out, /aria-valuenow="90"/);
   assert.match(out, /None: it pays its own fees/);
   assert.match(out, /Service paused/);
   assert.match(out, /cannot authorise it or prepay it/);
-  assert.doesNotMatch(html(<AgentDetailView networkName="T" explorerUrl="x" detail={{ state: "ready", value: detail }} nowSeconds={NOW} isOwner={false} onRevoke={noop} onFreeze={noop} onRetry={noop} />), /Revoke this agent/);
+  assert.doesNotMatch(html(<AgentDetailView networkName="T" explorerUrl="x" detail={{ state: "ready", value: detail }} nowSeconds={NOW} isOwner={false} onRestoreCap={noop} onRevoke={noop} onFreeze={noop} onRetry={noop} />), /Revoke this agent/);
   const sponsored = { ...detail, allowance: { spendLimit: { denom: "umec", amount: "5000000" }, expiration: "2027-01-31T00:00:00Z" } };
-  const withAllowance = html(<AgentDetailView networkName="T" explorerUrl="x" detail={{ state: "ready", value: sponsored }} nowSeconds={NOW} isOwner onRevoke={noop} onFreeze={noop} onRetry={noop} />).replace(/<[^>]+>/g, "");
+  const withAllowance = html(<AgentDetailView networkName="T" explorerUrl="x" detail={{ state: "ready", value: sponsored }} nowSeconds={NOW} isOwner onRestoreCap={noop} onRevoke={noop} onFreeze={noop} onRetry={noop} />).replace(/<[^>]+>/g, "");
   assert.match(withAllowance, /Yes, 0\.05 MEC left until 2027-01-31 00:00 UTC/);
 });
 
@@ -548,4 +550,96 @@ test("a pasted registration fills the form, and the form signs exactly that regi
   for (const bad of ["{", "{}", JSON.stringify({ ...registration.register_service, settlement_window_secs: 61 }), JSON.stringify({ ...registration.register_service, collections: [{ denom: "ufoo", address: OP }] })]) {
     assert.equal(serviceFormFromPaste(bad, assets).ok, false, bad);
   }
+});
+
+/* ---------------------------------------------------------------- looking without a wallet */
+
+test("with no wallet a screen waits, then shows the example account, and falls back to Connect when it cannot be read", () => {
+  const owner = { did: "7", main: ADDR, guardian: null, frozen: false, registered_at: 1, delinquent_tabs: 0 } as Book.Owner;
+  const none = { wallet: { status: "disconnected" as const }, walletSettled: true };
+  const account = (state: ExampleAccount["owner"]): ExampleAccount => ({ address: ADDR, identity: { state: "idle" }, owner: state });
+  const read = account({ state: "ready", value: owner });
+  assert.equal(exampleGate({ ...none, walletSettled: false }, read, "book").kind, "loading");
+  assert.equal(exampleGate({ ...none, wallet: { status: "connecting" } }, read, "book").kind, "loading");
+  assert.equal(exampleGate(none, account({ state: "loading" }), "book").kind, "loading");
+  assert.equal(exampleGate(none, account({ state: "error", message: "down" }), "book").kind, "no-wallet");
+  assert.equal(exampleGate(none, account({ state: "ready", value: null }), "book").kind, "no-wallet");
+  assert.deepEqual(exampleGate(none, read, "book"), { kind: "ready", did: "7", book: "book", address: ADDR, frozen: false, example: read });
+  assert.ok(isMeAddress(exampleOwner("testnet")?.address ?? ""));
+  // An owner on Mainnet is a real person: no account of theirs is shown as an example.
+  assert.equal(exampleOwner("mainnet"), undefined);
+  const banner = html(<ExampleBannerView whose="the owner" address={ADDR} explorerUrl="https://x" />);
+  assert.match(banner, /Live example: the owner/);
+  assert.match(banner, /href="\/connect"/);
+  const elsewhere = html(<ExampleElsewhereView switching={false} onSwitch={noop} />);
+  assert.match(elsewhere, /See a live example/);
+  assert.match(elsewhere, /href="\/records"/);
+});
+
+test("the example account's screens offer nothing that needs an account, and its settle links name it", () => {
+  const home = { credit: [], tabs: [tab], due: [], delinquent: [], agents: [agent] };
+  const props = { networkName: "T", identity: { state: "idle" as const }, frozen: false, home: { state: "ready" as const, value: home }, did: "7", nowSeconds: NOW, onFix: noop, onSettleAll: noop, onUnfreeze: noop, onRetry: noop };
+  const example = html(<HomeView {...props} example />);
+  assert.doesNotMatch(example, /Add an agent/);
+  assert.match(example, /did=7/);
+  const own = html(<HomeView {...props} />);
+  assert.match(own, /Add an agent/);
+  assert.doesNotMatch(own, /did=7/);
+  assert.equal(settleHref({ service_id: "a b", denom: "umec" }), "/settle?service=a%20b&denom=umec");
+  assert.doesNotMatch(html(<AgentsListView networkName="T" agents={{ state: "ready", value: [agent] }} nowSeconds={NOW} example onRetry={noop} />), /Add an agent/);
+});
+
+test("a sign sheet opened without a wallet says it is a preview and cannot be signed", () => {
+  const model = { status: "explained" as const, title: "Freeze", sentence: "You freeze every agent.", amounts: [], warnings: [], recipients: [], parties: [], facts: [], feeSentence: "", messageHash: null, complete: true, blocked: undefined, send: undefined } as unknown as Parameters<typeof SignSheetBody>[0]["model"];
+  const props = { title: "Freeze", model, buildError: undefined, phase: "ready" as const, status: undefined, error: undefined, walletName: undefined, explorerUrl: "x", networkName: "T", onConfirm: noop };
+  const preview = html(<SignSheetBody {...props} walletConnected={false} preview />);
+  assert.match(preview, /Preview: this is what the example account would read/);
+  assert.match(preview, /Connect a wallet to sign/);
+  assert.match(preview, /<button[^>]*disabled/);
+  assert.doesNotMatch(html(<SignSheetBody {...props} walletConnected />), /Preview:/);
+});
+
+/* ---------------------------------------------------------------- refunds and the cap */
+
+test("a refunded charge of this agent is shown beside its cap, with one step that raises the cap by exactly that", async () => {
+  const refund = (seq: number, amount: string, status: Book.DisputeStatus): Partial<Book.DisputeInfo> => ({ did: "7", service_id: "s", denom: "umec", seq, amount, status });
+  const query: Query = async <T,>(_: string, msg: unknown) => {
+    const m = msg as { disputes?: object; deliveries?: { start_after: number } };
+    if (m.disputes !== undefined) return ok({ disputes: [refund(2, "1000", "refunded"), refund(3, "500", "refunded"), refund(4, "9", "upheld"), refund(5, "70", "refunded")] } as T);
+    const seq = (m.deliveries?.start_after ?? 0) + 1;
+    return ok({ deliveries: [delivery(seq, { agent: seq === 5 ? OTHER : ADDR })] } as T);
+  };
+  // Two refunds of this agent; the upheld one and the other agent's refund do not count.
+  assert.deepEqual(await refundedCharges(query, "book", agent), { umec: "1500" });
+  const down: Query = async () => ({ ok: false, error: { message: "down" } }) as never;
+  assert.deepEqual(await refundedCharges(down, "book", agent), {});
+  const two = { caps: [{ denom: "umec", max_spend: "100", spent: "90" }, { denom: "uusdt", max_spend: "7", spent: "1" }] };
+  assert.deepEqual(restoredCaps(two, "umec", "15"), [{ denom: "umec", max_spend: "115" }, { denom: "uusdt", max_spend: "7" }]);
+  const detail: AgentDetail = { agent, authorisations: [], delegates: [], allowance: null, paused: [], refunded: { umec: "1000000" } };
+  const view = (isOwner: boolean, value = detail) => html(<AgentDetailView networkName="T" explorerUrl="x" detail={{ state: "ready", value }} nowSeconds={NOW} isOwner={isOwner} onRestoreCap={noop} onRevoke={noop} onFreeze={noop} onRetry={noop} />).replace(/<[^>]+>/g, "");
+  assert.match(view(true), /0\.01 MEC of this was refunded after a dispute/);
+  assert.match(view(true), /Raise the cap by 0\.01 MEC/);
+  assert.doesNotMatch(view(false), /Raise the cap by 0/);
+  assert.doesNotMatch(view(true, { ...detail, refunded: {} }), /refunded after a dispute/);
+});
+
+test("run records are folded by run, every transaction kept, with each run's count and latest day", () => {
+  const record = (source: string, letter: string, at?: string) => ({ network: "mainnet" as const, source, label: "settle", hash: letter.repeat(64), height: 1, at, note: undefined });
+  const list = [record("mainnet-launch.json", "A", "2026-12-16T01:00:00Z"), record("indexer", "B"), record("mainnet-launch.json", "C", "2026-12-15T01:00:00Z")];
+  assert.deepEqual(recordRuns(list).map((run) => [run.title, run.records.length, run.latest]), [["Launch", 2, "2026-12-16T01:00:00Z"], ["Seen on chain by Tab's indexer", 1, undefined]]);
+  assert.deepEqual(["testnet-credit-growth.json", "testnet-tab-book.json", "testnet-region-rounds.json", "testnet-e2e.json", "RUN_RECORDS.md"].map(runTitle), ["Credit growth", "tab-book", "Region rounds", "End-to-end run", "RUN_RECORDS.md"]);
+  const page = html(<RecordsView records={list} sources={[]} explorers={{ testnet: "https://t", mainnet: "https://m" }} />);
+  for (const letter of "ABC") assert.match(page, new RegExp(`https://m/en-US/transactions/${letter}{64}`));
+  assert.equal(page.match(/data-testid="record-run"/g)?.length, 2);
+  assert.match(page, /3 transactions/);
+});
+
+test("a tab whose only unsettled delivery was refunded owes nothing, so it is not an open tab", () => {
+  const refundedOnly: Book.TabInfo = { ...tab, service_id: "tab.refunded", last_seq: 2, settled_seq: 1, open: "0" };
+  const overdue: Book.TabInfo = { ...tab, service_id: "tab.overdue", delinquent_seq: 2 };
+  assert.deepEqual(openTabsOf([refundedOnly, tab, overdue]).map((entry) => entry.service_id), ["tab.demo.a", "tab.overdue"]);
+  const home = { credit: [], tabs: [refundedOnly, { ...tab, last_seq: 2 }], due: [], delinquent: [], agents: [] };
+  const page = html(<HomeView networkName="T" identity={{ state: "idle" }} frozen={false} home={{ state: "ready", value: home }} did="7" nowSeconds={NOW} onFix={noop} onSettleAll={noop} onUnfreeze={noop} onRetry={noop} />);
+  assert.doesNotMatch(page, /tab\.refunded/);
+  assert.match(page, /Delivery 2 unpaid/);
 });
