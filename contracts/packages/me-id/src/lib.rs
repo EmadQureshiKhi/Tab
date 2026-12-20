@@ -238,41 +238,68 @@ pub fn is_did_not_found(text: &str) -> bool {
 /// digit, `_` or `.`. Spaces are zero or more `' '`. Anything else is `None`,
 /// so an unexpected text never reads as a known code.
 pub fn error_code(text: &str) -> Option<(&str, u32)> {
-    const CODESPACE: &str = "codespace:";
-    const CODE: &str = "code:";
-    if text.matches(CODESPACE).count() != 1 || text.matches(CODE).count() != 1 {
+    let bytes = text.as_bytes();
+    let start = only(bytes, b"codespace:")?;
+    only(bytes, b"code:")?;
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    if start > 0 && word(bytes[start - 1]) {
         return None;
     }
-    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    let start = text.find(CODESPACE)?;
-    if text[..start].chars().next_back().is_some_and(word) {
-        return None;
+    let spaces = |mut i: usize| {
+        while bytes.get(i) == Some(&b' ') {
+            i += 1;
+        }
+        i
+    };
+    let name_start = spaces(start + b"codespace:".len());
+    let mut i = name_start;
+    while bytes
+        .get(i)
+        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_')
+    {
+        i += 1;
     }
-    let rest = text[start + CODESPACE.len()..].trim_start_matches(' ');
-    let end = rest
-        .find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
-        .unwrap_or(rest.len());
-    let (codespace, rest) = rest.split_at(end);
+    let codespace = &text[name_start..i];
     if codespace.is_empty() {
         return None;
     }
-    let rest = rest
-        .trim_start_matches(' ')
-        .strip_prefix(',')?
-        .trim_start_matches(' ')
-        .strip_prefix(CODE)?
-        .trim_start_matches(' ');
-    let end = rest
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(rest.len());
-    let (digits, after) = rest.split_at(end);
-    if digits.is_empty() || (digits.len() > 1 && digits.starts_with('0')) {
+    i = spaces(i);
+    if bytes.get(i) != Some(&b',') {
         return None;
     }
-    if after.chars().next().is_some_and(|c| word(c) || c == '.') {
+    i = spaces(i + 1);
+    if !bytes[i..].starts_with(b"code:") {
         return None;
     }
-    Some((codespace, digits.parse().ok()?))
+    let digits_start = spaces(i + b"code:".len());
+    i = digits_start;
+    let mut code: u32 = 0;
+    while let Some(digit) = bytes.get(i).filter(|b| b.is_ascii_digit()) {
+        code = code.checked_mul(10)?.checked_add(u32::from(digit - b'0'))?;
+        i += 1;
+    }
+    let digits = i - digits_start;
+    if digits == 0 || (digits > 1 && bytes[digits_start] == b'0') {
+        return None;
+    }
+    if bytes.get(i).is_some_and(|b| word(*b) || *b == b'.') {
+        return None;
+    }
+    Some((codespace, code))
+}
+
+/// Where `needle` occurs in `hay`, when it occurs exactly once.
+fn only(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    let mut found = None;
+    for (at, window) in hay.windows(needle.len()).enumerate() {
+        if window == needle {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(at);
+        }
+    }
+    found
 }
 
 /// Parses a `Did` answer: proto-JSON, or protobuf bytes when the first byte is
