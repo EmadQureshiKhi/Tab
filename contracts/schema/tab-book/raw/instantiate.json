@@ -5,6 +5,7 @@
   "required": [
     "bond",
     "claim_max_age_secs",
+    "cover_share_bps",
     "credit",
     "curation",
     "dispute_cap_bps",
@@ -28,6 +29,12 @@
       "description": "Oldest a claim may be when recorded: 300.",
       "type": "integer",
       "format": "uint64",
+      "minimum": 0.0
+    },
+    "cover_share_bps": {
+      "description": "Share of each protocol fee that fills the cover pool of its denom instead of going to the treasury, 0 to 10000: 5000. Taken only in a denom with credit terms (no cover is ever paid in another one).",
+      "type": "integer",
+      "format": "uint16",
       "minimum": 0.0
     },
     "credit": {

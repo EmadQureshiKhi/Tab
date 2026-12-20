@@ -371,7 +371,7 @@ One item of `record_deliveries` was refused; the rest of the batch still applied
 ## `tab_settled`
 
 Emitted by tab-book.
-A tab was paid through a sequence number.
+A tab was paid through a sequence number. On a covered tab the cover pool is paid back first (`tab_cover_refilled` follows), so `due` is `to_service + fee + to_vault` plus that part.
 
 | Attribute | Meaning |
 |---|---|
@@ -382,7 +382,7 @@ A tab was paid through a sequence number.
 | `through_seq` | Last delivery paid. |
 | `due` | Amount due for the range. |
 | `to_service` | Paid to the service's collection address. |
-| `fee` | Paid to the treasury. |
+| `fee` | The protocol fee: to the treasury, less the cover pool's share (`tab_cover_funded`). |
 | `to_vault` | Paid to the vault for financed deliveries. |
 | `to_prepaid` | Always `0` since tab-book 0.4.0; before, a surplus kept as prepaid credit on the tab. |
 | `on_time` | Whether the oldest delivery paid was inside its settlement window. |
@@ -414,7 +414,7 @@ A call was paid outside credit.
 | `service_id` | The service. |
 | `denom` | The denom. |
 | `amount` | Amount paid. |
-| `fee` | Of which to the treasury. |
+| `fee` | Of which the protocol fee: to the treasury, less the cover pool's share. |
 
 ## `tab_delinquent_marked`
 
@@ -541,6 +541,49 @@ Money held for the vault was delivered with its hook.
 | `id` | The held hook. |
 | `vault` | The vault it went to. |
 | `amount` | Amount delivered. |
+
+## `tab_cover_funded`
+
+Emitted by tab-book.
+Money went into the cover pool of a denom: the pool's share of protocol fees (one event per denom and message), or a `fund_cover`.
+
+| Attribute | Meaning |
+|---|---|
+| `denom` | The denom. |
+| `amount` | Amount added. |
+| `source` | `fee` (the pool's share of the protocol fees a settlement, prepay or dispute release took) or `fund` (`fund_cover`). |
+| `by` | Who sent the message: the payer, the resolver, or the funder. |
+| `pool` | The pool in this denom afterwards. |
+
+## `tab_cover_paid`
+
+Emitted by tab-book.
+The cover pool paid a service for a delinquent tab (`claim_cover`); the person still owes it.
+
+| Attribute | Meaning |
+|---|---|
+| `did` | The person. |
+| `service_id` | The service. |
+| `denom` | The denom. |
+| `amount` | Amount paid to the service. |
+| `to` | The service's collection address, or its owner. |
+| `covered` | What the pool has paid on this tab and not had back, afterwards. |
+| `pool` | The pool in this denom afterwards. |
+| `by` | The service's operator or owner who claimed it. |
+
+## `tab_cover_refilled`
+
+Emitted by tab-book.
+A settlement of a covered tab paid the cover pool back first, right after its `tab_settled`.
+
+| Attribute | Meaning |
+|---|---|
+| `did` | The person. |
+| `service_id` | The service. |
+| `denom` | The denom. |
+| `amount` | Amount back to the pool (the settlement's `to_cover`). |
+| `covered` | What the pool is still owed on this tab. |
+| `pool` | The pool in this denom afterwards. |
 
 ## `tab_dispute_opened`
 

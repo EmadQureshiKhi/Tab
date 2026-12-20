@@ -12,20 +12,39 @@ use tab_book::state::{
 };
 use tab_book::ContractError;
 use tab_testing::{MEC, UMEC};
-use tab_types::book::{DeliveryState, DisputeResolver, DisputeStatus, ExecuteMsg, QueryMsg};
+use tab_types::book::{
+    ConfigResponse, DeliveryState, DisputeResolver, DisputeStatus, ExecuteMsg, MigrateMsg,
+    QueryMsg, DEFAULT_COVER_SHARE_BPS,
+};
 use tab_types::registry::ServiceTier;
 
-fn migrate_from_0_5_0(t: &mut Book) -> anyhow::Result<cw_multi_test::AppResponse> {
-    {
-        let book = t.book.clone();
-        let mut storage = t.chain.app.contract_storage_mut(&book);
-        cw2::set_contract_version(storage.as_mut(), "tab-book", "0.5.0").unwrap();
-    }
+fn migrate_with(t: &mut Book, msg: &MigrateMsg) -> anyhow::Result<cw_multi_test::AppResponse> {
     let deployer = t.chain.account("deployer");
     let book = t.book.clone();
-    t.chain
-        .app
-        .migrate_contract(deployer, book, &tab_types::common::MigrateMsg {}, BOOK_CODE)
+    t.chain.app.migrate_contract(deployer, book, msg, BOOK_CODE)
+}
+
+fn set_version(t: &mut Book, version: &str) {
+    let book = t.book.clone();
+    let mut storage = t.chain.app.contract_storage_mut(&book);
+    cw2::set_contract_version(storage.as_mut(), "tab-book", version).unwrap();
+}
+
+fn migrate_from_0_5_0(t: &mut Book) -> anyhow::Result<cw_multi_test::AppResponse> {
+    set_version(t, "0.5.0");
+    migrate_with(t, &MigrateMsg::default())
+}
+
+/// The config as 0.5.0 stores it: without the settings 0.6.0 adds.
+fn store_0_5_0_config(t: &mut Book) {
+    let config = {
+        let storage = t.chain.app.contract_storage(&t.book);
+        CONFIG.load(storage.as_ref()).unwrap()
+    };
+    let json = String::from_utf8(to_json_vec(&config).unwrap()).unwrap();
+    let old = json.replace(&format!(",\"cover_share_bps\":{COVER_SHARE_BPS}"), "");
+    assert_ne!(old, json);
+    store_json(t, CONFIG.as_slice(), &old);
 }
 
 fn store<T: serde::Serialize>(t: &mut Book, key: &[u8], value: &T) {
@@ -127,14 +146,17 @@ fn the_testnet_tab_paid_from_legacy_credit_upgrades_and_settles() {
     let agent = a.addr.clone();
     let id = 99u64;
 
-    // The config as the testnet book stores it: no `min_bond`.
+    // The config as the testnet book stores it: no `min_bond`, and none of
+    // the settings 0.6.0 adds.
     let config = {
         let storage = t.chain.app.contract_storage(&t.book);
         CONFIG.load(storage.as_ref()).unwrap()
     };
     let json = String::from_utf8(to_json_vec(&config).unwrap()).unwrap();
-    let old = json.replace(&format!(",\"min_bond\":\"{MIN_BOND}\""), "");
-    assert_ne!(old, json);
+    let old = json
+        .replace(&format!(",\"min_bond\":\"{MIN_BOND}\""), "")
+        .replace(&format!(",\"cover_share_bps\":{COVER_SHARE_BPS}"), "");
+    assert!(!old.contains("min_bond") && !old.contains("cover_share_bps"));
     store_json(&mut t, CONFIG.as_slice(), &old);
 
     // Eighty deliveries of one call at 500,000: 28 to 72 paid from credit.
@@ -255,9 +277,61 @@ fn the_testnet_tab_paid_from_legacy_credit_upgrades_and_settles() {
     );
     t.check_invariants();
 
-    // The config without `min_bond` still reads (zero means one base unit).
-    let config: tab_types::book::ConfigResponse = t.query(&QueryMsg::Config {});
+    // The config without `min_bond` still reads (zero means one base unit),
+    // and the new settings took their defaults.
+    let config: ConfigResponse = t.query(&QueryMsg::Config {});
     assert!(config.credit[0].min_bond.is_zero());
+    assert_eq!(config.cover_share_bps, DEFAULT_COVER_SHARE_BPS);
+}
+
+/// The new settings come from the migrate message when it gives them, from
+/// their defaults when it does not (only when upgrading from 0.5.0), and are
+/// checked as at instantiation.
+#[test]
+fn the_upgrade_takes_its_settings_from_the_message_or_their_defaults() {
+    let mut t = Book::new();
+    store_0_5_0_config(&mut t);
+    set_version(&mut t, "0.5.0");
+    let refused = migrate_with(
+        &mut t,
+        &MigrateMsg {
+            cover_share_bps: Some(10_001),
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(
+        contract_err(refused),
+        ContractError::InvalidConfig { .. }
+    ));
+    migrate_with(
+        &mut t,
+        &MigrateMsg {
+            cover_share_bps: Some(2_500),
+        },
+    )
+    .unwrap();
+    let config: ConfigResponse = t.query(&QueryMsg::Config {});
+    assert_eq!(config.cover_share_bps, 2_500);
+    // At the same version a value left out is kept, and one given replaces it.
+    migrate_with(&mut t, &MigrateMsg::default()).unwrap();
+    let config: ConfigResponse = t.query(&QueryMsg::Config {});
+    assert_eq!(config.cover_share_bps, 2_500);
+    migrate_with(
+        &mut t,
+        &MigrateMsg {
+            cover_share_bps: Some(0),
+        },
+    )
+    .unwrap();
+    let config: ConfigResponse = t.query(&QueryMsg::Config {});
+    assert_eq!(config.cover_share_bps, 0);
+    // The empty message every Tab contract took before, `{}`, still migrates.
+    let deployer = t.chain.account("deployer");
+    let book = t.book.clone();
+    t.chain
+        .app
+        .migrate_contract(deployer, book, &tab_types::common::MigrateMsg {}, BOOK_CODE)
+        .unwrap();
 }
 
 /// A dispute record has no `credit` field before 0.4.0 and reads with zero;

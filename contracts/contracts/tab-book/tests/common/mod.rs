@@ -56,6 +56,14 @@ pub const ESCALATION_WINDOW: u64 = 120;
 pub const RULING_WINDOW: u64 = 300;
 pub const RAMP_SECS: u64 = 1_800;
 pub const FEE_BPS: u16 = 50;
+/// The cover pool's share of each fee, as in production.
+pub const COVER_SHARE_BPS: u16 = 5_000;
+
+/// The part of a protocol fee the treasury receives: the fee less the cover
+/// pool's share, which is rounded down.
+pub fn treasury_part(fee: u128) -> u128 {
+    fee - fee * u128::from(COVER_SHARE_BPS) / 10_000
+}
 pub const CLAIM_MAX_AGE: u64 = 300;
 pub const YEAR: u64 = 365 * 86_400;
 /// Free Bond of the default service: 10 MEC.
@@ -226,6 +234,7 @@ pub fn instantiate_msg(
         curation: curation.to_string(),
         treasury: treasury.to_string(),
         protocol_fee_bps: FEE_BPS,
+        cover_share_bps: COVER_SHARE_BPS,
         claim_max_age_secs: CLAIM_MAX_AGE,
         response_window_secs: RESPONSE_WINDOW,
         escalation_window_secs: ESCALATION_WINDOW,
@@ -872,6 +881,14 @@ impl Book {
             .u128()
     }
 
+    /// The cover pool in `denom`, as the book's query gives it.
+    pub fn cover_pool(&self, denom: &str) -> u128 {
+        let res: tab_types::book::CoverPoolResponse = self.query(&QueryMsg::CoverPool {
+            denom: denom.to_string(),
+        });
+        res.amount.u128()
+    }
+
     /// Checks the book-wide invariants over every tab, delivery,
     /// dispute, agent and authorisation in storage. Callers never lower a cap
     /// or an authorisation below what was spent, which the book allows and
@@ -883,12 +900,13 @@ impl Book {
         use tab_book::state::{AGENTS, AGENT_SPENT, AUTHS, DISPUTES, PERSON_DISPUTES, PERSON_OPEN};
         use tab_types::book::{DeliveryState, DisputeStatus};
 
-        // The book's bank balance equals the escrow, in every denom.
+        // The book's bank balance equals the escrow plus the cover pool, in
+        // every denom (no vault hook is held in these tests).
         for denom in DENOMS {
             assert_eq!(
                 self.chain.balance(&self.book, denom),
-                self.escrow(denom),
-                "balance equals escrow in {denom}"
+                self.escrow(denom) + self.cover_pool(denom),
+                "balance equals escrow plus the cover pool in {denom}"
             );
         }
         let storage = self.chain.app.contract_storage(&self.book);

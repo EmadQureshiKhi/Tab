@@ -1,7 +1,18 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "MigrateMsg",
-  "description": "Every Tab contract takes this empty message on migration.",
+  "description": "Taken by `migrate`. Every field may be left out.",
   "type": "object",
+  "properties": {
+    "cover_share_bps": {
+      "description": "Sets `cover_share_bps` (0 to 10000). Left out: `DEFAULT_COVER_SHARE_BPS` when migrating from before 0.6.0, unchanged otherwise.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint16",
+      "minimum": 0.0
+    }
+  },
   "additionalProperties": false
 }

@@ -71,6 +71,14 @@ pub const CEILING: u128 = 200_000_000;
 pub const MIN_BOND: u128 = CEILING / 4;
 pub const GROWTH_BPS: u32 = 5_000;
 pub const FEE_BPS: u16 = 50;
+/// The cover pool's share of each protocol fee, as in production.
+pub const COVER_SHARE_BPS: u16 = 5_000;
+
+/// The part of a protocol fee the treasury receives: the fee less the cover
+/// pool's share, which is rounded down.
+pub fn treasury_part(fee: u128) -> u128 {
+    fee - fee * u128::from(COVER_SHARE_BPS) / 10_000
+}
 pub const CLAIM_MAX_AGE: u64 = 300;
 pub const DISPUTE_CAP_BPS: u16 = 2_000;
 pub const MAX_OPEN_DISPUTES: u32 = 16;
@@ -221,6 +229,7 @@ pub fn book_instantiate(
         curation: curation.to_string(),
         treasury: treasury.to_string(),
         protocol_fee_bps: FEE_BPS,
+        cover_share_bps: COVER_SHARE_BPS,
         claim_max_age_secs: CLAIM_MAX_AGE,
         response_window_secs: RESPONSE_WINDOW,
         escalation_window_secs: ESCALATION_WINDOW,
@@ -537,6 +546,15 @@ impl World {
             .found(&addr, DidRecord::active(did, level, region));
         self.chain.fund(&addr, 100 * MEC, UMEC);
         addr
+    }
+
+    /// The book's cover pool in umec.
+    pub fn cover_pool(&self) -> u128 {
+        let res: tab_types::book::CoverPoolResponse =
+            self.book_query(&tab_types::book::QueryMsg::CoverPool {
+                denom: UMEC.to_string(),
+            });
+        res.amount.u128()
     }
 
     pub fn balance(&self, who: &Addr) -> u128 {
@@ -1495,10 +1513,15 @@ impl World {
             hooks += item.unwrap().1.amount.u128();
         }
         assert_eq!(held, hooks, "held money is the held hooks'");
+        let pool = tab_book::state::COVER_POOL
+            .may_load(&*storage, UMEC)
+            .unwrap()
+            .unwrap_or_default()
+            .u128();
         assert_eq!(
             self.balance(&self.book),
-            escrow + held,
-            "the book's balance equals its escrow plus money held for the vault"
+            escrow + held + pool,
+            "the book's balance equals its escrow plus money held for the vault plus the cover pool"
         );
 
         let mut person_open: BTreeMap<String, u128> = BTreeMap::new();

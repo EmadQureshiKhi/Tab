@@ -135,7 +135,11 @@ impl Case {
         let dispute = self.world.dispute(DID_A, SERVICE_A, self.seq);
         assert_eq!(dispute.status, status);
         assert_eq!(dispute.resolved_by, Some(resolver));
-        assert_eq!(self.world.balance(&self.world.book), 0, "no escrow left");
+        assert_eq!(
+            self.world.balance(&self.world.book),
+            self.world.cover_pool(),
+            "no escrow left, only the cover pool"
+        );
         let delivery = &self.world.deliveries(DID_A, SERVICE_A)[self.seq as usize - 1];
         let stats: ServiceStatsResponse = self.world.book_query(&QueryMsg::ServiceStats {
             service_id: SERVICE_A.into(),

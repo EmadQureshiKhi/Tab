@@ -311,12 +311,19 @@ fn a_tab_contract_is_never_paid_as_a_collection_address() {
         });
         let seq = t.deliver_ok(&a, SERVICE, 2);
         let before = (t.balance(&service_owner), t.balance(&target));
+        let pool_before = t.cover_pool(UMEC);
         t.settle(&owner, DID_TWO, SERVICE, seq, 2 * PRICE);
         assert_eq!(
             t.balance(&service_owner) - before.0,
             2 * PRICE - fee(2 * PRICE)
         );
-        assert_eq!(t.balance(&target), before.1, "{target} was paid");
+        // The book keeps only the cover pool's share of the fee.
+        let kept = if target == t.book {
+            t.cover_pool(UMEC) - pool_before
+        } else {
+            0
+        };
+        assert_eq!(t.balance(&target) - kept, before.1, "{target} was paid");
         assert_eq!(
             t.err_with(
                 &owner,

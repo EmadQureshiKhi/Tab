@@ -183,6 +183,7 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> StdResult<Binary> {
         QueryMsg::VaultHooks { start_after, limit } => {
             to_json_binary(&crate::vault::query_hooks(deps, start_after, limit)?)
         }
+        QueryMsg::CoverPool { denom } => to_json_binary(&crate::cover::query_pool(deps, denom)?),
     }
 }
 
@@ -197,6 +198,7 @@ fn config(deps: Deps) -> StdResult<ConfigResponse> {
         vault: c.vault,
         pending_vault: PENDING_VAULT.may_load(deps.storage)?,
         protocol_fee_bps: c.protocol_fee_bps,
+        cover_share_bps: c.cover_share_bps,
         claim_max_age_secs: c.claim_max_age_secs,
         response_window_secs: c.response_window_secs,
         escalation_window_secs: c.escalation_window_secs,
@@ -333,6 +335,7 @@ fn tab_info(did: String, service_id: String, denom: String, tab: &TabRecord) -> 
         delinquent_seq: tab.delinquent_seq,
         financed_seq: tab.financed_seq,
         financed_by: tab.financed_by.clone(),
+        covered: tab.covered,
     }
 }
 

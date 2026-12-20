@@ -1,0 +1,146 @@
+//! The cover pool: a share of every protocol fee (and whatever anyone adds
+//! with `fund_cover`), kept by the book per denom, that pays a service for a
+//! tab its person did not pay.
+//!
+//! Cover pays only for what the person owes and can no longer dispute: the
+//! open deliveries of a tab marked delinquent, up to the marked one, that the
+//! vault did not finance, each past its `dispute_by`. On one tab the pool
+//! holds out at most the denom's tier-two baseline at a time. The person
+//! still owes the whole due and stays delinquent; their settlements pay the
+//! pool back first. A covered tab is not financed until then, so a delivery
+//! is paid to the service once: by the person, the vault or the pool.
+//!
+//! No step reads ME ID. The book's bank balance in each denom equals the
+//! dispute escrow plus money held for the vault plus the pool.
+
+use cosmwasm_std::{Deps, DepsMut, Env, MessageInfo, Order, Response, StdResult, Uint128};
+use cw_storage_plus::Bound;
+use tab_types::book::{CoverPoolResponse, DeliveryState};
+use tab_types::events::{key as k, kind};
+use tab_types::MeMsg;
+
+use crate::emit::Ev;
+use crate::error::ContractError;
+use crate::external;
+use crate::settlement::{add_to_pool, cover_funded, load_tab, pay, payee, payout};
+use crate::state::{CONFIG, COVER_POOL, DELIVERIES, TABS};
+
+type Res = Result<Response<MeMsg>, ContractError>;
+
+/// `fund_cover`: adds the attached coin to the pool of its denom.
+pub fn fund_cover(deps: DepsMut, info: MessageInfo) -> Res {
+    let paid = cw_utils::one_coin(&info)?;
+    let config = CONFIG.load(deps.storage)?;
+    if !config.credit.iter().any(|c| c.denom == paid.denom) {
+        return Err(ContractError::DenomWithoutCredit { denom: paid.denom });
+    }
+    let pool = add_to_pool(deps.storage, &paid.denom, paid.amount)?;
+    Ok(Response::new().add_event(cover_funded(
+        &paid.denom,
+        paid.amount,
+        "fund",
+        &info.sender,
+        pool,
+    )))
+}
+
+/// `claim_cover`: pays the service for a delinquent tab's unpaid deliveries.
+pub fn claim_cover(
+    deps: DepsMut,
+    env: Env,
+    info: MessageInfo,
+    did: String,
+    service_id: String,
+    denom: String,
+) -> Res {
+    cw_utils::nonpayable(&info)?;
+    let config = CONFIG.load(deps.storage)?;
+    let mut tab = load_tab(deps.storage, &did, &service_id, &denom)?;
+    let mark = tab.delinquent_seq.ok_or(ContractError::NotDelinquent {})?;
+    let bill = external::billing(&deps.querier, &config.registry, &service_id, &denom, &[])?;
+    let service = bill
+        .service
+        .clone()
+        .ok_or_else(|| ContractError::ServiceUnknown {
+            service_id: service_id.clone(),
+        })?;
+    if info.sender != service.operator && info.sender != service.owner {
+        return Err(ContractError::unauthorized(
+            "only the service's operator or owner may claim cover",
+        ));
+    }
+
+    // The open deliveries up to the mark that the vault did not finance,
+    // each past its dispute window: what the person owes and can no longer
+    // dispute. A disputed one is settled through its dispute instead.
+    let now = env.block.time.seconds();
+    let from = tab.settled_seq.max(tab.financed_seq);
+    let mut unpaid = Uint128::zero();
+    if from < mark {
+        for entry in DELIVERIES.prefix(tab.id).range(
+            deps.storage,
+            Some(Bound::exclusive(from)),
+            Some(Bound::inclusive(mark)),
+            Order::Ascending,
+        ) {
+            let (seq, delivery) = entry?;
+            if delivery.state != DeliveryState::Open {
+                continue;
+            }
+            if now <= delivery.dispute_by {
+                return Err(ContractError::CoverTooEarly {
+                    seq,
+                    dispute_by: delivery.dispute_by,
+                });
+            }
+            unpaid = unpaid.checked_add(delivery.amount)?;
+        }
+    }
+    let baseline = config
+        .credit
+        .iter()
+        .find(|c| c.denom == denom)
+        .map_or(Uint128::zero(), |c| c.tier_two.baseline);
+    let pool = COVER_POOL
+        .may_load(deps.storage, &denom)?
+        .unwrap_or_default();
+    let amount = unpaid.min(baseline).saturating_sub(tab.covered).min(pool);
+    if amount.is_zero() {
+        return Err(ContractError::NothingToCover {});
+    }
+
+    tab.covered = tab.covered.checked_add(amount)?;
+    TABS.save(deps.storage, (&did, &service_id, &denom), &tab)?;
+    let pool = pool - amount;
+    COVER_POOL.save(deps.storage, &denom, &pool)?;
+    let listed = external::registry_config(&deps.querier, &config.registry)?.tab_contracts;
+    let to = payee(
+        deps.api,
+        &config,
+        &env.contract.address,
+        &listed,
+        &service,
+        bill.collection,
+    );
+    Ok(Response::new()
+        .add_messages(pay(deps.api, vec![payout(&to, amount, &denom)])?)
+        .add_event(
+            Ev::new(kind::COVER_PAID)
+                .a(k::DID, &did)
+                .a(k::SERVICE_ID, &service_id)
+                .a(k::DENOM, &denom)
+                .a(k::AMOUNT, amount.to_string())
+                .a(k::TO, &to)
+                .a(k::COVERED, tab.covered.to_string())
+                .a(k::POOL, pool.to_string())
+                .a(k::BY, &info.sender)
+                .done(),
+        ))
+}
+
+pub fn query_pool(deps: Deps, denom: String) -> StdResult<CoverPoolResponse> {
+    let amount = COVER_POOL
+        .may_load(deps.storage, &denom)?
+        .unwrap_or_default();
+    Ok(CoverPoolResponse { denom, amount })
+}

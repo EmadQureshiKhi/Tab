@@ -5,6 +5,7 @@
   "required": [
     "bond",
     "claim_max_age_secs",
+    "cover_share_bps",
     "credit",
     "curation",
     "dispute_cap_bps",
@@ -27,6 +28,11 @@
     "claim_max_age_secs": {
       "type": "integer",
       "format": "uint64",
+      "minimum": 0.0
+    },
+    "cover_share_bps": {
+      "type": "integer",
+      "format": "uint16",
       "minimum": 0.0
     },
     "credit": {

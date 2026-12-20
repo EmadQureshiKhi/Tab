@@ -794,9 +794,9 @@ fn escrow_goes_to_the_service_when_the_owner_walks_away_after_a_contest() {
     );
     assert_eq!(
         s.world.balance(&s.world.treasury) - treasury_before,
-        fee(amount)
+        treasury_part(fee(amount))
     );
-    assert_eq!(s.world.balance(&s.world.book), 0);
+    assert_eq!(s.world.balance(&s.world.book), s.world.cover_pool());
 }
 
 #[test]
@@ -865,9 +865,13 @@ fn settlement_passes_through_when_the_payers_id_read_fails_and_the_service_is_pa
     );
     assert_eq!(
         s.world.balance(&s.world.treasury) - treasury_before,
-        fee(due)
+        treasury_part(fee(due))
     );
-    assert_eq!(s.world.balance(&s.world.book), 0, "the book keeps nothing");
+    assert_eq!(
+        s.world.balance(&s.world.book),
+        s.world.cover_pool(),
+        "the book keeps only the cover pool's share of the fee"
+    );
 }
 
 #[test]
@@ -898,7 +902,7 @@ fn settlement_and_a_batch_pass_through_after_a_book_migration() {
         ],
         PRICE_A + 500_000,
     );
-    assert_eq!(s.world.balance(&s.world.book), 0);
+    assert_eq!(s.world.balance(&s.world.book), s.world.cover_pool());
 }
 
 /// A collection address that later became a listed Tab contract is never
@@ -956,7 +960,7 @@ fn settlement_pays_the_owner_when_the_collection_became_a_tab_contract() {
         world.balance(&owner) - owner_before,
         2 * PRICE_A - fee(2 * PRICE_A)
     );
-    assert_eq!(world.balance(&book), 0);
+    assert_eq!(world.balance(&book), world.cover_pool());
 }
 
 /// `prepay` forwards the coin at once (fee to the treasury, the rest to the
@@ -984,9 +988,9 @@ fn prepay_passes_straight_through_and_records_no_on_chain_credit() {
     );
     assert_eq!(
         s.world.balance(&s.world.treasury) - treasury_before,
-        fee(MEC)
+        treasury_part(fee(MEC))
     );
-    assert_eq!(s.world.balance(&s.world.book), 0);
+    assert_eq!(s.world.balance(&s.world.book), s.world.cover_pool());
     // No tab exists for owner A with this service yet, so no credit was booked.
     let tabs: bookmsg::TabsResponse = s.world.book_query(&bookmsg::QueryMsg::Tabs {
         did: DID_A.into(),
@@ -1658,7 +1662,11 @@ fn finding_f1_settle_surplus_has_no_refund() {
     );
     s.world.settle(&owner, DID_A, SERVICE_A, seq, due);
     assert_eq!(s.world.tab(DID_A, SERVICE_A).prepaid.u128(), 0);
-    assert_eq!(s.world.balance(&s.world.book), 0, "the book kept nothing");
+    assert_eq!(
+        s.world.balance(&s.world.book),
+        s.world.cover_pool(),
+        "the book kept only the cover pool's share of the fee"
+    );
     pause(&mut s.world, SERVICE_A);
     assert_eq!(s.world.deliver(&s.agent, SERVICE_A, 1), 23);
     assert_eq!(
@@ -2017,7 +2025,10 @@ fn finding_f5_renouncing_upgrades_freezes_every_contract_and_exits_still_work() 
         s.world.rounds.clone(),
         s.world.bond.clone(),
     );
-    assert_eq!(s.world.balance(&book) + s.world.balance(&rounds), 0);
+    assert_eq!(
+        s.world.balance(&book) + s.world.balance(&rounds),
+        s.world.cover_pool()
+    );
     assert_eq!(s.world.balance(&bond), 2 * MEC);
     assert_eq!(exit_bond(&mut s.world, SERVICE_B, MEC), MEC);
 }

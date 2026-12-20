@@ -3,8 +3,8 @@
 use anyhow::Result;
 use cosmwasm_schema::schema_for;
 use tab_schema::{out_dir, write_api, Interface};
+use tab_types::book::MigrateMsg;
 use tab_types::book::{ExecuteMsg, InstantiateMsg, QueryMsg};
-use tab_types::common::MigrateMsg;
 
 fn main() -> Result<()> {
     write_api(

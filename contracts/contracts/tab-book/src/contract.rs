@@ -5,10 +5,11 @@ use cosmwasm_std::entry_point;
 use cosmwasm_std::{Api, Binary, Deps, DepsMut, Env, MessageInfo, Reply, Response, StdResult};
 use tab_limit::{validate_params, CreditTerms, LimitParams};
 use tab_types::accounts::is_blocked_module_account;
-use tab_types::book::{ExecuteMsg, InstantiateMsg, QueryMsg};
-use tab_types::common::{is_valid_denom, MigrateMsg};
+use tab_types::book::{ExecuteMsg, InstantiateMsg, MigrateMsg, QueryMsg, DEFAULT_COVER_SHARE_BPS};
+use tab_types::common::is_valid_denom;
 use tab_types::MeMsg;
 
+use crate::cover;
 use crate::disputes::{self, Target};
 use crate::error::ContractError;
 use crate::external;
@@ -43,6 +44,7 @@ fn validate_config(api: &dyn Api, msg: InstantiateMsg) -> Result<Config, Contrac
     if msg.protocol_fee_bps > 10_000 {
         return Err(invalid("protocol_fee_bps must be at most 10000"));
     }
+    validate_cover_share(msg.cover_share_bps)?;
     if msg.dispute_cap_bps > 10_000 {
         return Err(invalid("dispute_cap_bps must be at most 10000"));
     }
@@ -108,6 +110,7 @@ fn validate_config(api: &dyn Api, msg: InstantiateMsg) -> Result<Config, Contrac
         treasury,
         vault: None,
         protocol_fee_bps: msg.protocol_fee_bps,
+        cover_share_bps: msg.cover_share_bps,
         claim_max_age_secs: msg.claim_max_age_secs,
         response_window_secs: msg.response_window_secs,
         escalation_window_secs: msg.escalation_window_secs,
@@ -120,6 +123,14 @@ fn validate_config(api: &dyn Api, msg: InstantiateMsg) -> Result<Config, Contrac
         min_settlement_window_secs: msg.min_settlement_window_secs,
         min_dispute_window_secs: msg.min_dispute_window_secs,
     })
+}
+
+/// `cover_share_bps` is a share of the fee: 0 to 10000.
+pub(crate) fn validate_cover_share(bps: u16) -> Result<(), ContractError> {
+    if bps > 10_000 {
+        return Err(invalid("cover_share_bps must be at most 10000"));
+    }
+    Ok(())
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -196,12 +207,14 @@ pub const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 5, 0);
 /// (`cum_prepaid` above `settled_cum_prepaid`), or has an open dispute with
 /// a credit part. None does on any network, and 0.5.0 cannot create any
 /// where none is held; the check makes sure. It reads every tab once (and
-/// each open dispute), never a delivery.
+/// each open dispute), never a delivery. The new settings take the
+/// message's values, or their defaults when it leaves them out (see
+/// `MigrateMsg`); at the same version a value given replaces the stored one.
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(
     deps: DepsMut,
     _env: Env,
-    _msg: MigrateMsg,
+    msg: MigrateMsg,
 ) -> Result<Response<MeMsg>, ContractError> {
     let stored = cw2::get_contract_version(deps.storage)?;
     if stored.contract != CONTRACT_NAME {
@@ -209,11 +222,11 @@ pub fn migrate(
             stored: stored.contract,
         });
     }
-    let (old, new) = match (
+    let old = match (
         version_parts(&stored.version),
         version_parts(CONTRACT_VERSION),
     ) {
-        (Some(old), Some(new)) if old <= new => (old, new),
+        (Some(old), Some(new)) if old <= new => old,
         _ => {
             return Err(ContractError::MigrateVersion {
                 stored: stored.version,
@@ -231,11 +244,20 @@ pub fn migrate(
     if old < (0, 6, 0) {
         refuse_legacy_credit(deps.storage)?;
     }
-    if old == new && CONFIG.load(deps.storage).is_err() {
+    let Ok(mut config) = CONFIG.load(deps.storage) else {
         return Err(ContractError::MigrateLayout {
             version: stored.version,
         });
+    };
+    let upgrade = old < (0, 6, 0);
+    if let Some(bps) = msg
+        .cover_share_bps
+        .or(upgrade.then_some(DEFAULT_COVER_SHARE_BPS))
+    {
+        validate_cover_share(bps)?;
+        config.cover_share_bps = bps;
     }
+    CONFIG.save(deps.storage, &config)?;
     cw2::set_contract_version(deps.storage, CONTRACT_NAME, CONTRACT_VERSION)?;
     Ok(Response::new())
 }
@@ -466,6 +488,12 @@ pub fn execute(
         ExecuteMsg::AcceptVault {} => vault::accept_vault(deps, env, info),
         ExecuteMsg::CancelVault {} => vault::cancel_vault(deps, info),
         ExecuteMsg::RetryVaultHook { id } => vault::retry_hook(deps, info, id),
+        ExecuteMsg::FundCover {} => cover::fund_cover(deps, info),
+        ExecuteMsg::ClaimCover {
+            did,
+            service_id,
+            denom,
+        } => cover::claim_cover(deps, env, info, did, service_id, denom),
     }
 }
 

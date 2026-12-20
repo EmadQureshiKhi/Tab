@@ -365,7 +365,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Pays deliveries `settled_seq + 1 ..= through_seq` of one tab. Anyone may pay; no ME ID read. Takes exactly the `due` for that range in `denom` (no coin when nothing is due); any other amount is refused with `funds_mismatch` naming the due, so a payment raced by another settle fails instead of overpaying. Nothing becomes prepaid credit (the `to_prepaid` of the result and event is always 0). In one message: the financed part goes to the vault (`on_settlement`), the protocol fee to the treasury, the rest to the service's collection address. Sets the response data to a `SettleResult`. Refreshing the limit cache never makes a settlement fail: if `tab_limit::credit_limit` refuses its input, the old cache value is kept.",
+      "description": "Pays deliveries `settled_seq + 1 ..= through_seq` of one tab. Anyone may pay; no ME ID read. Takes exactly the `due` for that range in `denom` (no coin when nothing is due); any other amount is refused with `funds_mismatch` naming the due, so a payment raced by another settle fails instead of overpaying. Nothing becomes prepaid credit (the `to_prepaid` of the result and event is always 0). In one message: the financed part goes to the vault (`on_settlement`); of the rest, what the cover pool paid the service on this tab goes back to the pool first (no fee on it), then the protocol fee (the pool keeps `cover_share_bps` of it, the treasury the rest), and the remainder to the service's collection address. Sets the response data to a `SettleResult`. Refreshing the limit cache never makes a settlement fail: if `tab_limit::credit_limit` refuses its input, the old cache value is kept.",
       "type": "object",
       "required": [
         "settle"
@@ -883,6 +883,50 @@
       "properties": {
         "cancel_vault": {
           "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Adds the attached coin to the cover pool of its denom, so the team (or anyone) can top it up. Exactly one coin, in a denom with credit terms. No ME ID read; nothing comes back out except through `claim_cover`.",
+      "type": "object",
+      "required": [
+        "fund_cover"
+      ],
+      "properties": {
+        "fund_cover": {
+          "type": "object",
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "description": "Pays a service from the cover pool for a tab its person has not paid. The service's operator or owner only, for a tab marked delinquent (`mark_delinquent`). It covers the tab's open deliveries up to the marked one that the vault did not finance, once every one of them is past its `dispute_by` (so none can still be disputed): it pays the service's collection address (its owner if that cannot be paid) `min(that amount, the denom's tier-two baseline) - covered`, at most the pool, where `covered` is what the pool already paid on the tab and has not had back. Nothing changes for the person: they still owe the whole due and stay delinquent until they settle past the mark. When they settle, the covered part goes back to the pool first and only the rest to the service (no protocol fee on the covered part). A covered tab cannot be financed until the pool has it all back. No ME ID read.",
+      "type": "object",
+      "required": [
+        "claim_cover"
+      ],
+      "properties": {
+        "claim_cover": {
+          "type": "object",
+          "required": [
+            "denom",
+            "did",
+            "service_id"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "did": {
+              "type": "string"
+            },
+            "service_id": {
+              "type": "string"
+            }
+          },
           "additionalProperties": false
         }
       },

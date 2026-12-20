@@ -11,9 +11,10 @@
 //! No step reads ME ID. A release pays the service's collection address
 //! minus the protocol fee, or the vault in full when the delivery was
 //! financed (held by the book for the vault if its hook fails). The book's
-//! bank balance in each denom equals `ESCROW` plus `HELD_FOR_VAULT`.
+//! bank balance in each denom equals `ESCROW` plus `HELD_FOR_VAULT` plus
+//! `COVER_POOL`.
 
-use cosmwasm_std::{Addr, DepsMut, Env, HexBinary, MessageInfo, Response, SubMsg};
+use cosmwasm_std::{Addr, DepsMut, Env, Event, HexBinary, MessageInfo, Response, SubMsg};
 use tab_types::book::{DeliveryState, DisputeResolver, DisputeStatus, VaultHookSource};
 use tab_types::common::is_hash;
 use tab_types::events::{key as k, kind};
@@ -22,7 +23,7 @@ use tab_types::MeMsg;
 use crate::emit::{flag, hex, Ev};
 use crate::error::ContractError;
 use crate::external;
-use crate::settlement::{fee_of, pay, payee, payout};
+use crate::settlement::{fee_of, pay, payee, payout, take_fee};
 use crate::state::{
     Config, DisputeRecord, CONFIG, DELIVERIES, DISPUTES, ESCROW, OWNERS, PERSON_DISPUTES,
     PERSON_OPEN, SERVICE_STATS, TABS,
@@ -146,18 +147,27 @@ fn advance(
     Ok(())
 }
 
+/// What ending a dispute sends: the payments and vault hooks, who received
+/// the escrow, and the events of the cover pool's share of the fee.
+struct Finished {
+    messages: Vec<SubMsg<MeMsg>>,
+    to: Addr,
+    events: Vec<Event>,
+}
+
 /// Ends a dispute: the escrow goes back to the owner (`for_owner`) or to the
-/// service (or the vault, for a financed delivery). Returns the payments and
-/// who received the escrow.
+/// service (or the vault, for a financed delivery).
+#[allow(clippy::too_many_arguments)]
 fn finish(
     deps: &mut DepsMut,
     env: &Env,
+    info: &MessageInfo,
     config: &Config,
     target: &Target,
     dispute: &mut DisputeRecord,
     for_owner: bool,
     by: DisputeResolver,
-) -> Result<(Vec<SubMsg<MeMsg>>, Addr), ContractError> {
+) -> Result<Finished, ContractError> {
     let amount = dispute.amount;
     let denom = target.denom.as_str();
     let tab_key = (target.did.as_str(), target.service_id.as_str(), denom);
@@ -169,6 +179,7 @@ fn finish(
 
     let mut payouts = vec![];
     let mut hooks = vec![];
+    let mut events = vec![];
     let to = if for_owner {
         let owner = OWNERS.load(deps.storage, &target.did)?;
         payouts.push(payout(&owner.main, amount, denom));
@@ -228,8 +239,10 @@ fn finish(
                 bill.collection,
             );
             let fee = fee_of(deps.api, config, &env.contract.address, &listed, amount);
-            payouts.push(payout(&config.treasury, fee, denom));
+            let (to_treasury, funded) = take_fee(deps.storage, config, denom, fee, &info.sender)?;
+            payouts.push(to_treasury);
             payouts.push(payout(&to, amount - fee, denom));
+            events.extend(funded);
             to
         };
         delivery.state = DeliveryState::Upheld;
@@ -254,7 +267,11 @@ fn finish(
         .map(SubMsg::new)
         .collect();
     messages.append(&mut hooks);
-    Ok((messages, to))
+    Ok(Finished {
+        messages,
+        to,
+        events,
+    })
 }
 
 pub fn open_dispute(
@@ -401,21 +418,25 @@ pub fn accept_dispute(mut deps: DepsMut, env: Env, info: MessageInfo, target: Ta
     require_status(&dispute, DisputeStatus::Open)?;
     within_deadline(&env, &dispute)?;
     require_service(&deps, &config, &target, &info.sender)?;
-    let (messages, _) = finish(
+    let done = finish(
         &mut deps,
         &env,
+        &info,
         &config,
         &target,
         &mut dispute,
         true,
         DisputeResolver::Service,
     )?;
-    Ok(Response::new().add_submessages(messages).add_event(
-        target
-            .event(kind::DISPUTE_ACCEPTED)
-            .a(k::AMOUNT, dispute.amount.to_string())
-            .done(),
-    ))
+    Ok(Response::new()
+        .add_submessages(done.messages)
+        .add_event(
+            target
+                .event(kind::DISPUTE_ACCEPTED)
+                .a(k::AMOUNT, dispute.amount.to_string())
+                .done(),
+        )
+        .add_events(done.events))
 }
 
 pub fn contest_dispute(
@@ -490,23 +511,27 @@ pub fn rule_dispute(
     let mut dispute = load(&deps, &target)?;
     require_status(&dispute, DisputeStatus::Escalated)?;
     within_deadline(&env, &dispute)?;
-    let (messages, to) = finish(
+    let done = finish(
         &mut deps,
         &env,
+        &info,
         &config,
         &target,
         &mut dispute,
         for_owner,
         DisputeResolver::Curation,
     )?;
-    Ok(Response::new().add_submessages(messages).add_event(
-        target
-            .event(kind::DISPUTE_RULED)
-            .a(k::FOR_OWNER, flag(for_owner))
-            .a(k::AMOUNT, dispute.amount.to_string())
-            .a(k::TO, &to)
-            .done(),
-    ))
+    Ok(Response::new()
+        .add_submessages(done.messages)
+        .add_event(
+            target
+                .event(kind::DISPUTE_RULED)
+                .a(k::FOR_OWNER, flag(for_owner))
+                .a(k::AMOUNT, dispute.amount.to_string())
+                .a(k::TO, &done.to)
+                .done(),
+        )
+        .add_events(done.events))
 }
 
 pub fn resolve_expired(mut deps: DepsMut, env: Env, info: MessageInfo, target: Target) -> Res {
@@ -529,21 +554,25 @@ pub fn resolve_expired(mut deps: DepsMut, env: Env, info: MessageInfo, target: T
             deadline: dispute.deadline,
         });
     }
-    let (messages, to) = finish(
+    let done = finish(
         &mut deps,
         &env,
+        &info,
         &config,
         &target,
         &mut dispute,
         for_owner,
         DisputeResolver::Deadline,
     )?;
-    Ok(Response::new().add_submessages(messages).add_event(
-        target
-            .event(kind::DISPUTE_EXPIRED)
-            .a(k::OUTCOME, if for_owner { "refunded" } else { "upheld" })
-            .a(k::AMOUNT, dispute.amount.to_string())
-            .a(k::TO, &to)
-            .done(),
-    ))
+    Ok(Response::new()
+        .add_submessages(done.messages)
+        .add_event(
+            target
+                .event(kind::DISPUTE_EXPIRED)
+                .a(k::OUTCOME, if for_owner { "refunded" } else { "upheld" })
+                .a(k::AMOUNT, dispute.amount.to_string())
+                .a(k::TO, &done.to)
+                .done(),
+        )
+        .add_events(done.events))
 }

@@ -112,6 +112,9 @@ pub mod kind {
     pub const ROUND_CLAIMED: &str = "tab_round_claimed";
     pub const VAULT_HOOK_HELD: &str = "tab_vault_hook_held";
     pub const VAULT_HOOK_DELIVERED: &str = "tab_vault_hook_delivered";
+    pub const COVER_FUNDED: &str = "tab_cover_funded";
+    pub const COVER_PAID: &str = "tab_cover_paid";
+    pub const COVER_REFILLED: &str = "tab_cover_refilled";
     pub const VAULT_RELEASED: &str = "tab_vault_released";
     pub const VAULT_REMOVAL_PROPOSED: &str = "tab_vault_removal_proposed";
     pub const VAULT_REMOVED: &str = "tab_vault_removed";
@@ -147,6 +150,7 @@ pub mod key {
     pub const CLAIM_HASH: &str = "claim_hash";
     pub const CODE: &str = "code";
     pub const COUNT: &str = "count";
+    pub const COVERED: &str = "covered";
     pub const CREATOR: &str = "creator";
     pub const CREATOR_DID: &str = "creator_did";
     pub const CURATED: &str = "curated";
@@ -642,7 +646,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::SETTLED,
         contract: BOOK,
-        doc: "A tab was paid through a sequence number.",
+        doc: "A tab was paid through a sequence number. On a covered tab the cover pool is paid back first (`tab_cover_refilled` follows), so `due` is `to_service + fee + to_vault` plus that part.",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),
@@ -651,7 +655,10 @@ pub const SPEC: &[EventSpec] = &[
             a(k::THROUGH_SEQ, "Last delivery paid."),
             a(k::DUE, "Amount due for the range."),
             a(k::TO_SERVICE, "Paid to the service's collection address."),
-            a(k::FEE, "Paid to the treasury."),
+            a(
+                k::FEE,
+                "The protocol fee: to the treasury, less the cover pool's share (`tab_cover_funded`).",
+            ),
             a(k::TO_VAULT, "Paid to the vault for financed deliveries."),
             a(
                 k::TO_PREPAID,
@@ -690,7 +697,10 @@ pub const SPEC: &[EventSpec] = &[
             a(k::SERVICE_ID, "The service."),
             a(k::DENOM, "The denom."),
             a(k::AMOUNT, "Amount paid."),
-            a(k::FEE, "Of which to the treasury."),
+            a(
+                k::FEE,
+                "Of which the protocol fee: to the treasury, less the cover pool's share.",
+            ),
         ],
     },
     EventSpec {
@@ -808,6 +818,50 @@ pub const SPEC: &[EventSpec] = &[
             a(k::ID, "The held hook."),
             a(k::VAULT, "The vault it went to."),
             a(k::AMOUNT, "Amount delivered."),
+        ],
+    },
+    // ------------------------------------------------------------- book: cover pool
+    EventSpec {
+        kind: kind::COVER_FUNDED,
+        contract: BOOK,
+        doc: "Money went into the cover pool of a denom: the pool's share of protocol fees (one event per denom and message), or a `fund_cover`.",
+        attrs: &[
+            a(k::DENOM, "The denom."),
+            a(k::AMOUNT, "Amount added."),
+            a(
+                k::SOURCE,
+                "`fee` (the pool's share of the protocol fees a settlement, prepay or dispute release took) or `fund` (`fund_cover`).",
+            ),
+            a(k::BY, "Who sent the message: the payer, the resolver, or the funder."),
+            a(k::POOL, "The pool in this denom afterwards."),
+        ],
+    },
+    EventSpec {
+        kind: kind::COVER_PAID,
+        contract: BOOK,
+        doc: "The cover pool paid a service for a delinquent tab (`claim_cover`); the person still owes it.",
+        attrs: &[
+            a(k::DID, "The person."),
+            a(k::SERVICE_ID, "The service."),
+            a(k::DENOM, "The denom."),
+            a(k::AMOUNT, "Amount paid to the service."),
+            a(k::TO, "The service's collection address, or its owner."),
+            a(k::COVERED, "What the pool has paid on this tab and not had back, afterwards."),
+            a(k::POOL, "The pool in this denom afterwards."),
+            a(k::BY, "The service's operator or owner who claimed it."),
+        ],
+    },
+    EventSpec {
+        kind: kind::COVER_REFILLED,
+        contract: BOOK,
+        doc: "A settlement of a covered tab paid the cover pool back first, right after its `tab_settled`.",
+        attrs: &[
+            a(k::DID, "The person."),
+            a(k::SERVICE_ID, "The service."),
+            a(k::DENOM, "The denom."),
+            a(k::AMOUNT, "Amount back to the pool (the settlement's `to_cover`)."),
+            a(k::COVERED, "What the pool is still owed on this tab."),
+            a(k::POOL, "The pool in this denom afterwards."),
         ],
     },
     // ------------------------------------------------------------- book: disputes
@@ -1461,6 +1515,9 @@ mod tests {
             kind::FINANCED,
             kind::VAULT_HOOK_HELD,
             kind::VAULT_HOOK_DELIVERED,
+            kind::COVER_FUNDED,
+            kind::COVER_PAID,
+            kind::COVER_REFILLED,
             kind::VAULT_RELEASED,
             kind::VAULT_REMOVAL_PROPOSED,
             kind::VAULT_REMOVED,

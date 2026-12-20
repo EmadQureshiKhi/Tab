@@ -274,3 +274,61 @@ fn the_bond_cap_bounds_the_ring_and_a_default_then_blocks_it() {
     }
     ring.t.check_invariants();
 }
+
+/// A person and the services they control can take from the cover pool at
+/// most what the person was allowed to owe: each service claims its tab's
+/// unpaid deliveries (at most the tier-two baseline per tab), the sum never
+/// passes the person's open total, which the limit bounded, no Bond is taken,
+/// and the person stays delinquent, every agent blocked, until they pay the
+/// pool back. Curation, which decides which services count, is the defence
+/// against rings with many IDs.
+#[test]
+fn a_ring_takes_from_the_cover_pool_at_most_what_the_person_could_owe() {
+    let (mut t, a) = Book::ready();
+    t.add_service(SERVICE_B, ServiceTier::Curated, BOND);
+    t.authorise(&a, SERVICE_B, 10 * MEC);
+    let team = t.chain.account("team");
+    t.chain.fund(&team, 10 * MEC, UMEC);
+    t.ok_with(&team, ExecuteMsg::FundCover {}, &umec(10 * MEC));
+    // The whole limit (the baseline, with no history), split over two tabs.
+    let half = (BASELINE / PRICE / 2) as u64;
+    let seq_a = t.deliver_ok(&a, SERVICE, half);
+    let seq_b = t.deliver_ok(&a, SERVICE_B, half);
+    assert_eq!(t.headroom(DID_TWO).headroom.u128(), 0);
+    assert_eq!(
+        t.deliver(&a, SERVICE, 1),
+        RejectCode::LimitExceeded.as_u16()
+    );
+    let open = t.headroom(DID_TWO).open.u128();
+    t.advance(SETTLEMENT_WINDOW + 1);
+    let keeper = t.chain.account("keeper");
+    for (service, seq) in [(SERVICE, seq_a), (SERVICE_B, seq_b)] {
+        t.ok(
+            &keeper,
+            ExecuteMsg::MarkDelinquent {
+                did: DID_TWO.into(),
+                service_id: service.into(),
+                denom: UMEC.into(),
+                seq,
+            },
+        );
+        let operator = t.operators[service].clone();
+        t.ok(
+            &operator,
+            ExecuteMsg::ClaimCover {
+                did: DID_TWO.into(),
+                service_id: service.into(),
+                denom: UMEC.into(),
+            },
+        );
+        assert!(t.tab(DID_TWO, service).covered.u128() <= BASELINE);
+    }
+    let taken = 10 * MEC - t.cover_pool(UMEC);
+    assert_eq!(taken, open, "the pool paid exactly what the person owes");
+    assert!(taken <= BASELINE);
+    assert_eq!(
+        t.deliver(&a, SERVICE, 1),
+        RejectCode::PersonDelinquent.as_u16()
+    );
+    t.check_invariants();
+}

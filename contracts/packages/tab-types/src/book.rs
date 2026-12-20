@@ -44,6 +44,9 @@ pub const HISTORY_RING: usize = tab_limit::MAX_HISTORY;
 /// face value it finances: 5000 (half). A vault can never take a settlement
 /// for deliveries it paid the service less than this for.
 pub const MIN_FINANCE_BPS: u16 = 5_000;
+/// The share of each protocol fee that fills the cover pool when `migrate`
+/// is not told otherwise: 5000 (half).
+pub const DEFAULT_COVER_SHARE_BPS: u16 = 5_000;
 
 #[cw_serde]
 pub struct InstantiateMsg {
@@ -64,6 +67,10 @@ pub struct InstantiateMsg {
     /// Fee on the service's share of settled, released and prepaid volume: 50.
     /// Financed volume pays no fee here: the vault receives its face value.
     pub protocol_fee_bps: u16,
+    /// Share of each protocol fee that fills the cover pool of its denom
+    /// instead of going to the treasury, 0 to 10000: 5000. Taken only in a
+    /// denom with credit terms (no cover is ever paid in another one).
+    pub cover_share_bps: u16,
     /// Oldest a claim may be when recorded: 300.
     pub claim_max_age_secs: u64,
     /// How long a service has to accept or contest a dispute: 24 h (120 s on testnet).
@@ -242,8 +249,12 @@ pub enum ExecuteMsg {
     /// `funds_mismatch` naming the due, so a payment raced by another settle
     /// fails instead of overpaying. Nothing becomes prepaid credit (the
     /// `to_prepaid` of the result and event is always 0). In one message: the
-    /// financed part goes to the vault (`on_settlement`), the protocol fee to
-    /// the treasury, the rest to the service's collection address. Sets the response data to a `SettleResult`.
+    /// financed part goes to the vault (`on_settlement`); of the rest, what
+    /// the cover pool paid the service on this tab goes back to the pool
+    /// first (no fee on it), then the protocol fee (the pool keeps
+    /// `cover_share_bps` of it, the treasury the rest), and the remainder to
+    /// the service's collection address. Sets the response data to a
+    /// `SettleResult`.
     /// Refreshing the limit cache never makes a settlement fail: if
     /// `tab_limit::credit_limit` refuses its input, the old cache value is kept.
     Settle {
@@ -388,6 +399,30 @@ pub enum ExecuteMsg {
     AcceptVault {},
     /// Withdraws a proposed vault before it is accepted. Curation only.
     CancelVault {},
+
+    // ------------------------------------------------------------- cover pool
+    /// Adds the attached coin to the cover pool of its denom, so the team (or
+    /// anyone) can top it up. Exactly one coin, in a denom with credit terms.
+    /// No ME ID read; nothing comes back out except through `claim_cover`.
+    FundCover {},
+    /// Pays a service from the cover pool for a tab its person has not paid.
+    /// The service's operator or owner only, for a tab marked delinquent
+    /// (`mark_delinquent`). It covers the tab's open deliveries up to the
+    /// marked one that the vault did not finance, once every one of them is
+    /// past its `dispute_by` (so none can still be disputed): it pays the
+    /// service's collection address (its owner if that cannot be paid)
+    /// `min(that amount, the denom's tier-two baseline) - covered`, at most
+    /// the pool, where `covered` is what the pool already paid on the tab and
+    /// has not had back. Nothing changes for the person: they still owe the
+    /// whole due and stay delinquent until they settle past the mark. When
+    /// they settle, the covered part goes back to the pool first and only the
+    /// rest to the service (no protocol fee on the covered part). A covered
+    /// tab cannot be financed until the pool has it all back. No ME ID read.
+    ClaimCover {
+        did: String,
+        service_id: String,
+        denom: String,
+    },
     /// Delivers money the book holds for the vault because a vault hook
     /// failed: sends the same hook again, with the money, to the vault in
     /// force now. Anyone. If the vault refuses again, nothing changes.
@@ -496,6 +531,26 @@ pub enum QueryMsg {
         start_after: Option<u64>,
         limit: Option<u32>,
     },
+    /// The cover pool in one denom (zero when it holds nothing).
+    #[returns(CoverPoolResponse)]
+    CoverPool { denom: String },
+}
+
+/// Taken by `migrate`. Every field may be left out.
+#[cw_serde]
+#[derive(Default)]
+pub struct MigrateMsg {
+    /// Sets `cover_share_bps` (0 to 10000). Left out: `DEFAULT_COVER_SHARE_BPS`
+    /// when migrating from before 0.6.0, unchanged otherwise.
+    pub cover_share_bps: Option<u16>,
+}
+
+#[cw_serde]
+pub struct CoverPoolResponse {
+    pub denom: String,
+    /// What the pool holds: fee shares, `fund_cover` and covered parts paid
+    /// back, minus what `claim_cover` paid out.
+    pub amount: Uint128,
 }
 
 /// Which vault hook a held payment belongs to.
@@ -539,6 +594,7 @@ pub struct ConfigResponse {
     /// A proposed vault waiting for `accept_vault`.
     pub pending_vault: Option<PendingVault>,
     pub protocol_fee_bps: u16,
+    pub cover_share_bps: u16,
     pub claim_max_age_secs: u64,
     pub response_window_secs: u64,
     pub escalation_window_secs: u64,
@@ -682,6 +738,9 @@ pub struct TabInfo {
     /// The vault that financed up to `financed_seq`; `None` for a tab never
     /// financed, or financed before tab-book 0.5.0 (by the vault in force).
     pub financed_by: Option<Addr>,
+    /// What the cover pool paid the service on this tab (`claim_cover`) and
+    /// has not had back yet; the next settlements repay it first.
+    pub covered: Uint128,
 }
 
 #[cw_serde]
@@ -947,10 +1006,13 @@ pub struct Settlement {
     pub due: Uint128,
     /// To the service's collection address.
     pub to_service: Uint128,
-    /// To the treasury.
+    /// The protocol fee: to the treasury, less the cover pool's share of it.
     pub fee: Uint128,
     /// To the vault, for financed deliveries.
     pub to_vault: Uint128,
+    /// Back to the cover pool: the part of the due it had paid the service
+    /// (`claim_cover`). `due = to_service + fee + to_vault + to_cover`.
+    pub to_cover: Uint128,
     /// Always 0 since tab-book 0.4.0 (settle takes exactly the due); before,
     /// a surplus kept as prepaid credit on the tab.
     pub to_prepaid: Uint128,

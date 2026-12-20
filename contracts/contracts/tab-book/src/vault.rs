@@ -190,6 +190,11 @@ pub fn set_financed(
     if through_seq <= floor {
         return Err(ContractError::FinanceRange { through_seq, floor });
     }
+    // The cover pool paid the service for part of this tab: financing it now
+    // would pay the service twice and take the settlement the pool is owed.
+    if !tab.covered.is_zero() {
+        return Err(ContractError::CoveredTab {});
+    }
     // The face newly financed: what is open, undisputed and not prepaid in
     // `floor + 1 ..= through_seq` (`financed` covers the range up to the
     // current `financed_seq`).

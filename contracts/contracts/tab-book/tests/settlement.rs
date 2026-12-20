@@ -49,8 +49,14 @@ fn settle_pays_the_service_and_the_treasury_and_records_history() {
     let (res, result) = t.settle(&payer, DID_TWO, SERVICE, 3, due);
 
     assert_eq!(t.balance(&t.collection.clone()) - before.0, due - fee(due));
-    assert_eq!(t.balance(&t.treasury.clone()) - before.1, fee(due));
-    assert_eq!(t.balance(&t.book.clone()), 0);
+    assert_eq!(
+        t.balance(&t.treasury.clone()) - before.1,
+        treasury_part(fee(due))
+    );
+    assert_eq!(
+        t.balance(&t.book.clone()),
+        fee(due) - treasury_part(fee(due))
+    );
     assert_eq!(t.balance(&payer), MEC - due);
 
     let s = &result.settlements[0];
@@ -506,7 +512,7 @@ fn settle_batch_pays_several_tabs_and_refreshes_each_cache_once() {
         t.balance(&collection_b) - before.1,
         3 * PRICE - fee(3 * PRICE)
     );
-    assert_eq!(t.balance(&t.book.clone()), 0);
+    assert_eq!(t.balance(&t.book.clone()), t.cover_pool(UMEC));
     t.check_invariants();
 }
 
@@ -577,8 +583,11 @@ fn prepay_forwards_minus_the_fee_and_stores_nothing() {
     );
     assert_eq!(t.chain.dids.reads(), 0);
     assert_eq!(t.balance(&collection) - before.0, MEC - fee(MEC));
-    assert_eq!(t.balance(&treasury) - before.1, fee(MEC));
-    assert_eq!(t.balance(&t.book.clone()), 0);
+    assert_eq!(t.balance(&treasury) - before.1, treasury_part(fee(MEC)));
+    assert_eq!(
+        t.balance(&t.book.clone()),
+        fee(MEC) - treasury_part(fee(MEC))
+    );
     let e = one(&res, kind::PREPAID);
     assert_eq!(attr(e, k::REF), "x402:abc-1");
     assert_eq!(attr(e, k::PAYER), payer.as_str());
@@ -1197,7 +1206,7 @@ fn settling_a_financed_tab_pays_the_vault_its_face_value() {
         (paid - 2 * PRICE) - fee(paid - 2 * PRICE)
     );
     assert_eq!(t.balance(&t.vault.clone()), 3 * PRICE);
-    assert_eq!(t.balance(&t.book.clone()), 0);
+    assert_eq!(t.balance(&t.book.clone()), t.cover_pool(UMEC));
     t.check_invariants();
 }
 

@@ -437,7 +437,7 @@ fn rule_for_the_service_releases_the_escrow_minus_the_fee() {
     assert_eq!(attr(e, k::FOR_OWNER), "false");
     assert_eq!(attr(e, k::TO), collection.as_str());
     assert_eq!(t.balance(&collection) - before.0, PRICE - fee(PRICE));
-    assert_eq!(t.balance(&treasury) - before.1, fee(PRICE));
+    assert_eq!(t.balance(&treasury) - before.1, treasury_part(fee(PRICE)));
     assert_eq!(t.dispute(DID_TWO, SERVICE, 5).status, DisputeStatus::Upheld);
     assert_eq!(
         t.deliveries(DID_TWO, SERVICE)[4].state,
@@ -663,7 +663,7 @@ fn a_dispute_reaches_each_terminal_state() {
         (3, 3, 0)
     );
     assert_eq!(t.escrow(UMEC), 0);
-    assert_eq!(t.balance(&t.book.clone()), 0);
+    assert_eq!(t.balance(&t.book.clone()), t.cover_pool(UMEC));
     assert!(t.tab(DID_TWO, SERVICE).open.u128() == 94 * PRICE);
     t.check_invariants();
 }

@@ -34,6 +34,7 @@ fn config(protocol_fee_bps: u16) -> Config {
         treasury: Addr::unchecked("treasury"),
         vault: None,
         protocol_fee_bps,
+        cover_share_bps: 0,
         claim_max_age_secs: 0,
         response_window_secs: 0,
         escalation_window_secs: 0,
