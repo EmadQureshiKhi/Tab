@@ -71,10 +71,11 @@ The probe, stored before the launch from the same reproducible artifact as testn
 - **Curation** (the 2 of 3 multisig) can queue a service's tier and pause, the registry's timelock and maximum settlement window, a curation handover, the list of Tab contracts and migrations; it rules escalated disputes and proposes the vault.
   Every curation change waits the same timelock as everyone else's.
   The wait is there so that nothing changes by surprise: each change is public on chain for 48 hours on mainnet before it applies, so people and services have time to react, and curation can tune the wait itself through the same queue.
-- **The registry is the wasm admin** of every Tab contract and of itself, so a migration is a `migrate` change in its queue, visible to everyone before it can apply.
+- **The registry is the wasm admin** of itself, tab-book, tab-bond, tab-rounds and, on testnet, tab-vault, so a migration is a `migrate` change in its queue, visible to everyone before it can apply.
+  Curation has no admin, and the probe's admin is the deployer key.
   A migration waits the registry's migrate delay, fixed at instantiation (35 days on mainnet, 1,800 s on testnet); lowering the timelock never shortens it.
   The bond refuses a withdrawal notice and the book dispute windows that do not fit under it, and a round holds its pool at most 28 days, under the mainnet delay, so whoever starts leaving when a migration is queued is out before it lands (on testnet a round can outlast the short delay).
-- **Upgrades can be renounced for good.** Curation's timelocked `renounce_upgrades` clears the wasm admin of every Tab contract and of the registry; from then on nothing can migrate them, and every exit keeps working.
+- **Upgrades can be renounced for good.** Curation's timelocked `renounce_upgrades` clears the wasm admin of every Tab contract the registry lists and of the registry itself; from then on nothing can migrate them, and every exit keeps working.
 - **Coins reach a Tab contract only as the funds of one of its messages.** A plain bank send to a Tab contract is not recoverable: no message returns it, and there is deliberately no sweep.
 - **Nobody** can move a Bond except the vault (phase two, to cover a realised loss on what it advanced), and nobody can pay a round line twice or charge an agent without its signed claim.
 
