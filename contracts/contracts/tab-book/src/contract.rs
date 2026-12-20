@@ -289,8 +289,8 @@ pub fn execute(
             expiry,
             label,
         } => owners::update_agent(deps, env, info, agent, caps, expiry, label),
-        ExecuteMsg::RevokeAgent { agent } => owners::revoke_agent(deps, info, agent),
-        ExecuteMsg::Freeze { did } => owners::freeze(deps, info, did),
+        ExecuteMsg::RevokeAgent { agent } => owners::revoke_agent(deps, env, info, agent),
+        ExecuteMsg::Freeze { did } => owners::freeze(deps, env, info, did),
         ExecuteMsg::Unfreeze {} => owners::unfreeze(deps, info),
         ExecuteMsg::RemoveCounterparty { denom, service_id } => {
             owners::remove_counterparty(deps, env, info, denom, service_id)

@@ -185,10 +185,17 @@ pub enum ExecuteMsg {
         label: Option<String>,
     },
     /// Revokes an agent at once and for good; a new key is a new agent. Owner;
-    /// no ME ID read.
+    /// no ME ID read. The book stores when (`revoked_at`): a call the agent's
+    /// claim was issued for before that moment is still recorded while the
+    /// claim is fresh (`claim_max_age_secs`), so a service never loses work it
+    /// delivered; a later claim is refused (`agent_revoked`). So a revoked key
+    /// can only add claims dated before its revocation, for up to the claim
+    /// age after it.
     RevokeAgent { agent: String },
     /// Stops every agent of a person. `did: None` freezes the sender's own DID
     /// (owner); `Some(did)` lets that DID's guardian freeze it. No ME ID read.
+    /// As with `revoke_agent`, claims issued before the freeze (`frozen_at`)
+    /// are still recorded while fresh; later ones are refused (`owner_frozen`).
     Freeze { did: Option<String> },
     /// Lifts a freeze. Owner only (never the guardian); reads ME ID live.
     Unfreeze {},
@@ -198,7 +205,9 @@ pub enum ExecuteMsg {
     /// service in `denom` (a removed service bills nothing, so the credit
     /// would lie dormant),
     /// while a live (unrevoked, unexpired) agent of theirs holds an unexpired
-    /// authorisation for it, or while the history ring holds a settlement with
+    /// authorisation for it, within the claim age after any of their agents
+    /// was revoked (its last claims may still be recorded), or while the
+    /// history ring holds a settlement with
     /// it that can count toward the limit (curated, bonded, on time, after a
     /// delivery). An agent that authorises the service again adds it back; a
     /// service not in the list bills nothing (`authorisation_missing`).
@@ -596,6 +605,10 @@ pub struct Owner {
     pub registered_at: u64,
     /// Tabs currently marked delinquent; any above zero blocks every agent.
     pub delinquent_tabs: u32,
+    /// When the owner was frozen (0.6.0); `None` while not frozen, or for a
+    /// freeze from before 0.6.0. Claims issued before it are still recorded
+    /// while fresh.
+    pub frozen_at: Option<u64>,
 }
 
 #[cw_serde]
@@ -622,6 +635,9 @@ pub struct AgentInfo {
     pub expiry: u64,
     pub revoked: bool,
     pub added_at: u64,
+    /// When it was revoked (0.6.0); `None` while live, or for an agent revoked
+    /// before 0.6.0. Claims issued before it are still recorded while fresh.
+    pub revoked_at: Option<u64>,
 }
 
 #[cw_serde]

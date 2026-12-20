@@ -124,7 +124,7 @@ This file is the overview; the doc comments are the detail.
 | `revoke_agent` | The owner | No | None |
 | `freeze` | The owner (`did: None`) or that DID's guardian (`did: Some`) | No | None |
 | `unfreeze` | The owner, never the guardian | Yes (owner) | None |
-| `remove_counterparty` | The owner, for a service with no unsettled delivery, open dispute or prepaid credit in that denom, no live agent's unexpired authorisation, and no history record that can count toward the limit | No | None |
+| `remove_counterparty` | The owner, for a service with no unsettled delivery, open dispute or prepaid credit in that denom, no live agent's unexpired authorisation, no agent revoked within the claim age, and no history record that can count toward the limit | No | None |
 | `authorise` | An agent | Yes (its owner) | None |
 | `revoke_authorisation` | The agent | No | None |
 | `set_delegate` | An agent | No | None |
@@ -168,6 +168,10 @@ This file is the overview; the doc comments are the detail.
 - An owner's `main` address is fixed at registration.
   If the person's ME ID moves to another main address, owner actions that read ME ID are refused while agents keep working within their caps until they expire, the guardian can still freeze and anyone can still settle; moving an owner record needs a migration.
 - Agents are 33-byte compressed secp256k1 keys; the book derives the address (`bech32("me", RIPEMD-160(SHA-256(pubkey)))`) and refuses a mismatch; an address is an agent of one DID only, ever, and revocation is final.
+- A call served before its agent was revoked, or before its owner froze, is still recorded (since 0.6.0): the book stores the moment of the revocation (`revoked_at` on the agent) and of the freeze (`frozen_at` on the owner, cleared by `unfreeze`), and `record_deliveries` accepts an item whose claim was issued strictly before that moment and is still within `claim_max_age_secs`; a claim issued at or after it is refused as before (`agent_revoked`, `owner_frozen`).
+  The bound: a revoked or stolen key can only add claims dated before its revocation, and only for up to the claim age (300 s) after it; every other check (caps, authorisation, limit, delinquency) still applies.
+  A revocation or freeze stored before 0.6.0 has no moment and refuses every claim, as then.
+  `remove_counterparty` is refused within the claim age after any of the owner's agents was revoked, so a service such a claim names is still a counterparty when it lands.
 - `record_deliveries` takes up to 50 items; each is checked in reject-code order and a failing item is skipped with `tab_delivery_rejected` while the rest apply.
 - An ME ID read that fails other than "not found" aborts the whole `record_deliveries` or `pay` call, so an outage never charges, refuses or skips anyone; the gateway and keeper retry, in smaller batches if needed.
 - `settle_batch` refreshes each person's limit cache once per denom, not once per item.
@@ -430,9 +434,9 @@ Numbers never change; new codes go at the end.
 | Code | Reason | Meaning |
 |---|---|---|
 | 1 | `agent_unknown` | No agent at this address |
-| 2 | `agent_revoked` | The agent was revoked |
+| 2 | `agent_revoked` | The agent was revoked, and the claim was not issued before the revocation |
 | 3 | `agent_expired` | The agent's expiry has passed |
-| 4 | `owner_frozen` | The owner is frozen |
+| 4 | `owner_frozen` | The owner is frozen, and the claim was not issued before the freeze |
 | 5 | `owner_no_me_id` | The owner's main address has no ME ID any more |
 | 6 | `owner_inactive` | The owner's ME ID is inactive or at KYC level 0 |
 | 7 | `person_delinquent` | The person has an unsettled delinquent delivery |

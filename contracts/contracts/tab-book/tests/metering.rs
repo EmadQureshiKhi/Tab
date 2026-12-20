@@ -7,9 +7,12 @@ use common::*;
 use cosmwasm_std::{Binary, HexBinary, Uint128};
 use cw_utils::PaymentError;
 use sha2::{Digest, Sha256};
+use tab_book::state::{AGENTS, OWNERS};
 use tab_book::ContractError;
 use tab_testing::{DidRecord, HOME_REGION, INVALID_ADDRESS_ERROR, MEC, UMEC};
-use tab_types::book::{AgentCap, DeliveryItem, DeliveryState, ExecuteMsg, NonceResponse, QueryMsg};
+use tab_types::book::{
+    AgentCap, AgentResponse, DeliveryItem, DeliveryState, ExecuteMsg, NonceResponse, QueryMsg,
+};
 use tab_types::claim::{claim_bytes, Claim};
 use tab_types::codes::RejectCode;
 use tab_types::events::{key as k, kind};
@@ -437,10 +440,104 @@ fn rejects_unknown_revoked_and_expired_agents() {
             agent: a.addr.to_string(),
         },
     );
-    // Revoked comes before stale, wrong price and bad nonce.
+    // Revoked comes before stale, wrong price and bad nonce, for a claim
+    // issued after the revocation (one issued before it is still recorded
+    // while fresh: see `a_claim_issued_before_a_revocation_is_recorded_while_fresh`).
+    let revoked_at = t.now();
+    t.advance(CLAIM_MAX_AGE + 10);
     let mut item = t.item(&a, SERVICE, 1, PRICE + 1, 0);
-    item.issued_at = 1;
+    item.issued_at = revoked_at + 1;
     assert_eq!(t.record_code(item), code(RejectCode::AgentRevoked));
+}
+
+// ------------------------------------------------------------------ calls served before a stop
+
+/// A call served before its agent was revoked is still recorded while its
+/// claim is fresh; one signed at or after the revocation is refused.
+#[test]
+fn a_claim_issued_before_a_revocation_is_recorded_while_fresh() {
+    let (mut t, a) = Book::ready();
+    let owner = t.owner_two();
+    let served = t.item(&a, SERVICE, 1, PRICE, 1);
+    let late = t.item(&a, SERVICE, 1, PRICE, 2);
+    t.advance(10);
+    let res = t.ok(
+        &owner,
+        ExecuteMsg::RevokeAgent {
+            agent: a.addr.to_string(),
+        },
+    );
+    let revoked_at = t.now();
+    one(&res, kind::AGENT_REVOKED);
+    let info: AgentResponse = t.query(&QueryMsg::Agent {
+        agent: a.addr.to_string(),
+    });
+    assert_eq!(info.agent.revoked_at, Some(revoked_at));
+    let at_revocation = t.item(&a, SERVICE, 1, PRICE, 3);
+    t.advance(20);
+    assert_eq!(t.record_code(served), 0);
+    assert_eq!(t.record_code(at_revocation), code(RejectCode::AgentRevoked));
+    // Fresh means within the claim age of signing, whenever the revocation was.
+    t.advance(CLAIM_MAX_AGE);
+    assert_eq!(t.record_code(late), code(RejectCode::ClaimStale));
+    t.check_invariants();
+}
+
+/// A call served before the owner froze is still recorded while fresh; one
+/// signed at or after the freeze is refused, and unfreezing clears the moment.
+#[test]
+fn a_claim_issued_before_a_freeze_is_recorded_while_fresh() {
+    let (mut t, a) = Book::ready();
+    let owner = t.owner_two();
+    let served = t.item(&a, SERVICE, 1, PRICE, 1);
+    t.advance(10);
+    t.ok(&owner, ExecuteMsg::Freeze { did: None });
+    let frozen_at = t.now();
+    let after = t.item(&a, SERVICE, 1, PRICE, 2);
+    assert_eq!(t.owner(DID_TWO).frozen_at, Some(frozen_at));
+    t.advance(20);
+    assert_eq!(t.record_code(after.clone()), code(RejectCode::OwnerFrozen));
+    assert_eq!(t.record_code(served), 0);
+    t.ok(&owner, ExecuteMsg::Unfreeze {});
+    assert_eq!(t.owner(DID_TWO).frozen_at, None);
+    // Frozen again later: the claim signed during the first freeze is now
+    // before the second one, and still fresh.
+    t.ok(&owner, ExecuteMsg::Freeze { did: None });
+    assert_eq!(t.record_code(after), 0);
+    t.check_invariants();
+}
+
+/// A revocation or freeze stored before 0.6.0 has no moment: every claim is
+/// refused, as then.
+#[test]
+fn a_stop_from_before_0_6_0_refuses_every_claim() {
+    let (mut t, a) = Book::ready();
+    let owner = t.owner_two();
+    let served = t.item(&a, SERVICE, 1, PRICE, 1);
+    t.advance(10);
+    t.ok(&owner, ExecuteMsg::Freeze { did: None });
+    let book = t.book.clone();
+    {
+        let mut storage = t.chain.app.contract_storage_mut(&book);
+        let mut record = OWNERS.load(&*storage, DID_TWO).unwrap();
+        record.frozen_at = None;
+        OWNERS.save(&mut *storage, DID_TWO, &record).unwrap();
+    }
+    assert_eq!(t.record_code(served.clone()), code(RejectCode::OwnerFrozen));
+    t.ok(&owner, ExecuteMsg::Unfreeze {});
+    t.ok(
+        &owner,
+        ExecuteMsg::RevokeAgent {
+            agent: a.addr.to_string(),
+        },
+    );
+    {
+        let mut storage = t.chain.app.contract_storage_mut(&book);
+        let mut record = AGENTS.load(&*storage, &a.addr).unwrap();
+        record.revoked_at = None;
+        AGENTS.save(&mut *storage, &a.addr, &record).unwrap();
+    }
+    assert_eq!(t.record_code(served), code(RejectCode::AgentRevoked));
 }
 
 #[test]

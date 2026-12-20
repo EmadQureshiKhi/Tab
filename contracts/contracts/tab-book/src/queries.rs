@@ -223,6 +223,7 @@ fn owner(deps: Deps, did: &str) -> StdResult<OwnerResponse> {
             frozen: record.frozen,
             registered_at: record.registered_at,
             delinquent_tabs: record.delinquent_tabs,
+            frozen_at: record.frozen_at,
         },
     })
 }
@@ -250,6 +251,7 @@ fn agent_info(storage: &dyn Storage, address: Addr, record: AgentRecord) -> StdR
         expiry: record.expiry,
         revoked: record.revoked,
         added_at: record.added_at,
+        revoked_at: record.revoked_at,
     })
 }
 

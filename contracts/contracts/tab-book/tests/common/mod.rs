@@ -849,6 +849,12 @@ impl Book {
         })
     }
 
+    /// The stored owner record, fields the query does not show included.
+    pub fn owner_record(&self, did: &str) -> tab_book::state::OwnerRecord {
+        let storage = self.chain.app.contract_storage(&self.book);
+        tab_book::state::OWNERS.load(&*storage, did).unwrap()
+    }
+
     pub fn owner(&self, did: &str) -> tab_types::book::Owner {
         let res: OwnerResponse = self.query(&QueryMsg::Owner {
             did: did.to_string(),

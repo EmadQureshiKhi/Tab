@@ -20,11 +20,13 @@ use std::fmt;
 pub enum RejectCode {
     /// No agent is registered at this address.
     AgentUnknown = 1,
-    /// The agent was revoked by its owner.
+    /// The agent was revoked by its owner, and the claim was not issued
+    /// before the revocation (claims issued before it are recorded while fresh).
     AgentRevoked = 2,
     /// The agent's expiry has passed.
     AgentExpired = 3,
-    /// The agent's owner is frozen.
+    /// The agent's owner is frozen, and the claim was not issued before the
+    /// freeze (claims issued before it are recorded while fresh).
     OwnerFrozen = 4,
     /// The owner's main address has no ME ID any more (code 111 on the live read).
     OwnerNoMeId = 5,

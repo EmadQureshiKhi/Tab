@@ -185,6 +185,9 @@ fn an_owner_frees_slots_a_stolen_key_filled_with_junk() {
     let b = agent("second key");
     t.add_agent(&owner, &b, 100 * MEC);
     t.add_service("good.svc", ServiceTier::Curated, BOND);
+    // The stolen key's last claims may land for the claim age after its
+    // revocation, so its services stay that long.
+    t.advance(CLAIM_MAX_AGE + 1);
     let expiry = t.now() + 1_000;
     let authorise = ExecuteMsg::Authorise {
         service_id: "good.svc".into(),
@@ -284,6 +287,8 @@ fn dust_settlements_with_junk_services_do_not_pin_their_slots() {
         },
     );
     // Uncurated, unbonded dust never counts toward the limit, so it goes.
+    // Removal waits the claim age after the revocation.
+    t.advance(CLAIM_MAX_AGE + 1);
     let res = t.ok(&owner, remove_msg("junk.00"));
     assert_eq!(
         attr(one(&res, kind::COUNTERPARTY_REMOVED), k::SERVICE_ID),
@@ -352,6 +357,43 @@ fn a_live_authorisation_keeps_its_counterparty_and_a_listed_service_alone_bills(
     // Authorising again lists it again, and it bills.
     t.authorise(&a, SERVICE_B, 10 * MEC);
     assert_eq!(t.deliver(&a, SERVICE_B, 1), 0);
+    t.check_invariants();
+}
+
+/// A revoked agent's claims issued before its revocation are still recorded
+/// for up to the claim age after it, so its services stay counterparties
+/// that long: removing one waits until no such claim can arrive.
+#[test]
+fn a_counterparty_stays_for_the_claim_age_after_a_revocation() {
+    let (mut t, a) = Book::ready();
+    t.add_service(SERVICE_B, ServiceTier::Curated, BOND);
+    t.authorise(&a, SERVICE_B, 10 * MEC);
+    let nonce = t.next_nonce(&a, SERVICE_B);
+    let served = t.item(&a, SERVICE_B, 1, PRICE, nonce);
+    t.advance(5);
+    let owner = t.owner_two();
+    t.ok(
+        &owner,
+        ExecuteMsg::RevokeAgent {
+            agent: a.addr.to_string(),
+        },
+    );
+    assert_eq!(t.owner_record(DID_TWO).last_revoked_at, Some(t.now()));
+    t.advance(CLAIM_MAX_AGE - 5);
+    assert!(matches!(
+        t.err(&owner, remove_msg(SERVICE_B)),
+        ContractError::CounterpartyInUse { .. }
+    ));
+    // The call served before the revocation lands, and is settled.
+    let operator = t.operators[SERVICE_B].clone();
+    let (_, result) = t.record_as(&operator, vec![served]);
+    assert_eq!(result.recorded.len(), 1);
+    let seq = result.recorded[0].seq;
+    let due = t.due(DID_TWO, SERVICE_B, seq).due.u128();
+    t.settle(&owner, DID_TWO, SERVICE_B, seq, due);
+    // Once no claim from before the revocation can still be fresh, it can go.
+    t.advance(6);
+    t.ok(&owner, remove_msg(SERVICE_B));
     t.check_invariants();
 }
 

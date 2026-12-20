@@ -167,6 +167,8 @@ pub fn register_owner(deps: DepsMut, env: Env, info: MessageInfo, guardian: Opti
         frozen: false,
         registered_at: env.block.time.seconds(),
         delinquent_tabs: 0,
+        frozen_at: None,
+        last_revoked_at: None,
     };
     OWNERS.save(deps.storage, &id.did, &owner)?;
     OWNER_BY_ADDR.save(deps.storage, &sender, &id.did)?;
@@ -275,6 +277,7 @@ pub fn add_agent(deps: DepsMut, env: Env, info: MessageInfo, new: NewAgent) -> R
         expiry,
         revoked: false,
         added_at: env.block.time.seconds(),
+        revoked_at: None,
     };
     AGENTS.save(deps.storage, &agent, &record)?;
     AGENTS_BY_DID.save(deps.storage, (&did, &agent), &Empty {})?;
@@ -326,9 +329,9 @@ pub fn update_agent(
     ))
 }
 
-pub fn revoke_agent(deps: DepsMut, info: MessageInfo, agent: String) -> Res {
+pub fn revoke_agent(deps: DepsMut, env: Env, info: MessageInfo, agent: String) -> Res {
     cw_utils::nonpayable(&info)?;
-    let (did, _) = owner_of(deps.storage, &info.sender)?;
+    let (did, mut owner) = owner_of(deps.storage, &info.sender)?;
     let agent = deps.api.addr_validate(&agent)?;
     let mut record = agent_of(deps.storage, &did, &agent)?;
     if record.revoked {
@@ -336,8 +339,12 @@ pub fn revoke_agent(deps: DepsMut, info: MessageInfo, agent: String) -> Res {
             agent: agent.to_string(),
         });
     }
+    let now = env.block.time.seconds();
     record.revoked = true;
+    record.revoked_at = Some(now);
+    owner.last_revoked_at = Some(now);
     AGENTS.save(deps.storage, &agent, &record)?;
+    OWNERS.save(deps.storage, &did, &owner)?;
     LIVE_AGENTS.remove(deps.storage, (&did, &agent));
     Ok(Response::new().add_event(
         Ev::new(kind::AGENT_REVOKED)
@@ -347,7 +354,7 @@ pub fn revoke_agent(deps: DepsMut, info: MessageInfo, agent: String) -> Res {
     ))
 }
 
-pub fn freeze(deps: DepsMut, info: MessageInfo, did: Option<String>) -> Res {
+pub fn freeze(deps: DepsMut, env: Env, info: MessageInfo, did: Option<String>) -> Res {
     cw_utils::nonpayable(&info)?;
     let (did, mut owner) = match did {
         None => owner_of(deps.storage, &info.sender)?,
@@ -369,6 +376,7 @@ pub fn freeze(deps: DepsMut, info: MessageInfo, did: Option<String>) -> Res {
         return Err(ContractError::AlreadyFrozen {});
     }
     owner.frozen = true;
+    owner.frozen_at = Some(env.block.time.seconds());
     OWNERS.save(deps.storage, &did, &owner)?;
     Ok(Response::new().add_event(
         Ev::new(kind::FROZEN)
@@ -387,6 +395,7 @@ pub fn unfreeze(deps: DepsMut, info: MessageInfo) -> Res {
     let mut cache = MeIdCache::new();
     require_eligible_owner(&mut cache, &deps.querier, &did, &owner.main)?;
     owner.frozen = false;
+    owner.frozen_at = None;
     OWNERS.save(deps.storage, &did, &owner)?;
     Ok(Response::new().add_event(Ev::new(kind::UNFROZEN).a(k::DID, &did).done()))
 }
@@ -402,7 +411,7 @@ pub fn remove_counterparty(
     service_id: String,
 ) -> Res {
     cw_utils::nonpayable(&info)?;
-    let (did, _) = owner_of(deps.storage, &info.sender)?;
+    let (did, owner) = owner_of(deps.storage, &info.sender)?;
     let mut list = counterparties(deps.storage, &did, &denom)?;
     let Some(position) = list.iter().position(|s| *s == service_id) else {
         return Err(ContractError::CounterpartyUnknown { service_id, denom });
@@ -422,10 +431,19 @@ pub fn remove_counterparty(
             return Err(in_use("the tab holds prepaid credit"));
         }
     }
-    // No live agent of the person may still be able to bill it (a revoked or
-    // expired agent never bills again, whatever it authorised). Only
-    // unrevoked agents are read, at most `MAX_LIVE_AGENTS`.
+    // No live agent of the person may still be able to bill it (an expired
+    // agent never bills again, whatever it authorised). A revoked agent's
+    // claims issued before its revocation are still recorded for up to the
+    // claim age after it, so removal waits that long after any revocation.
+    // Only unrevoked agents are read, at most `MAX_LIVE_AGENTS`.
     let now = env.block.time.seconds();
+    let max_age = CONFIG.load(deps.storage)?.claim_max_age_secs;
+    if owner
+        .last_revoked_at
+        .is_some_and(|at| now <= at.saturating_add(max_age))
+    {
+        return Err(in_use("an agent was revoked within the claim age"));
+    }
     let agents: Vec<Addr> = LIVE_AGENTS
         .prefix(&did)
         .keys(deps.storage, None, None, Order::Ascending)

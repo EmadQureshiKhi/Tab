@@ -174,6 +174,12 @@ pub fn record_deliveries(
         .set_data(to_json_binary(&result)?))
 }
 
+/// Whether a claim issued at `issued_at` came strictly before a stop at
+/// `stopped_at`; a stop with no recorded moment (before 0.6.0) is before every claim.
+fn before(issued_at: u64, stopped_at: Option<u64>) -> bool {
+    stopped_at.is_some_and(|at| issued_at < at)
+}
+
 /// Checks one item in reject-code order and records it if every check passes.
 /// The outer error aborts the whole message; the inner one skips this item.
 fn meter_one(
@@ -192,7 +198,11 @@ fn meter_one(
     let Some(record) = AGENTS.may_load(deps.storage, &agent)? else {
         return Ok(Err(AgentUnknown));
     };
-    if record.revoked {
+    // A claim issued before the agent was revoked, or before its owner froze,
+    // is still recorded while it is fresh (11): the service served it in good
+    // faith. So a revoked key can only add claims dated before its revocation,
+    // and only for up to the claim age after it.
+    if record.revoked && !before(item.issued_at, record.revoked_at) {
         return Ok(Err(AgentRevoked));
     }
     if now >= record.expiry {
@@ -202,7 +212,7 @@ fn meter_one(
 
     // 4 to 7: the owner and the person, with one live ME ID read per execute.
     let owner = OWNERS.load(deps.storage, did)?;
-    if owner.frozen {
+    if owner.frozen && !before(item.issued_at, owner.frozen_at) {
         return Ok(Err(OwnerFrozen));
     }
     let tier = match owner_tier(&mut m.ids, &deps.querier, did, &owner.main)? {
