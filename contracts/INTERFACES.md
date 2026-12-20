@@ -125,7 +125,7 @@ This file is the overview; the doc comments are the detail.
 | `freeze` | The owner (`did: None`) or that DID's guardian (`did: Some`) | No | None |
 | `unfreeze` | The owner, never the guardian | Yes (owner) | None |
 | `remove_counterparty` | The owner, for a service with no unsettled delivery, open dispute or prepaid credit in that denom, no live agent's unexpired authorisation, no agent revoked within the claim age, and no history record that can count toward the limit | No | None |
-| `authorise` | An agent | Yes (its owner) | None |
+| `authorise` | An agent, for a service its owner allows it (any, unless the owner listed services) | Yes (its owner) | None |
 | `revoke_authorisation` | The agent | No | None |
 | `set_delegate` | An agent | No | None |
 | `revoke_delegate` | The agent | No | None |
@@ -168,6 +168,10 @@ This file is the overview; the doc comments are the detail.
 - An owner's `main` address is fixed at registration.
   If the person's ME ID moves to another main address, owner actions that read ME ID are refused while agents keep working within their caps until they expire, the guardian can still freeze and anyone can still settle; moving an owner record needs a migration.
 - Agents are 33-byte compressed secp256k1 keys; the book derives the address (`bech32("me", RIPEMD-160(SHA-256(pubkey)))`) and refuses a mismatch; an address is an agent of one DID only, ever, and revocation is final.
+- An owner may name the services an agent may authorise (since 0.6.0): `services` on `add_agent` and `update_agent` is `any` (also when left out of `add_agent`) or `only` with 1 to 32 distinct service ids; on `update_agent`, leaving it out keeps the list and `any` clears it.
+  `authorise` for a service outside the list is refused (`service_not_allowed`), and `record_deliveries` records nothing through an authorisation the list leaves out (`authorisation_missing`), so narrowing the list stops that billing at once and a stolen agent key can bill only the listed services, up to its caps.
+  The `agent` and `agents` queries show the list (`services`, `None` for any); `tab_agent_services` follows `tab_agent_added` or `tab_agent_updated` whenever the message named the services.
+  Agents added before 0.6.0 may authorise any service.
 - A call served before its agent was revoked, or before its owner froze, is still recorded (since 0.6.0): the book stores the moment of the revocation (`revoked_at` on the agent) and of the freeze (`frozen_at` on the owner, cleared by `unfreeze`), and `record_deliveries` accepts an item whose claim was issued strictly before that moment and is still within `claim_max_age_secs`; a claim issued at or after it is refused as before (`agent_revoked`, `owner_frozen`).
   The bound: a revoked or stolen key can only add claims dated before its revocation, and only for up to the claim age (300 s) after it; every other check (caps, authorisation, limit, delinquency) still applies.
   A revocation or freeze stored before 0.6.0 has no moment and refuses every claim, as then.
@@ -465,6 +469,6 @@ Contract tests run `tab_types::events::check` on what they emit, and the test ha
 
 - Registry: `service_registered`, `change_queued`, `change_applied`, `change_cancelled`, `change_dropped`, `service_tier`, `service_paused`, `upgrades_renounced`.
 - Bond: `bond_deposited`, `bond_withdraw_requested`, `bond_withdraw_cancelled`, `bond_withdrawn`, `bond_taken`, `vault_set`, `vault_proposed`, `vault_proposal_cancelled`, `vault_released`, `vault_removal_proposed`, `vault_removed`.
-- Book: `owner_registered`, `guardian_set`, `agent_added`, `agent_updated`, `agent_revoked`, `frozen`, `unfrozen`, `authorised`, `authorisation_revoked`, `delegate_set`, `delegate_revoked`, `counterparty_removed`, `delivery_recorded`, `delivery_rejected`, `settled`, `history_recorded`, `prepaid`, `delinquent_marked`, `delinquent_cleared`, `limit_refreshed`, `credit_returned`, `financed`, `vault_hook_held`, `vault_hook_delivered`, `dispute_opened`, `dispute_accepted`, `dispute_contested`, `dispute_escalated`, `dispute_ruled`, `dispute_expired`, `vault_proposed`, `vault_proposal_cancelled`, `vault_set`.
+- Book: `owner_registered`, `guardian_set`, `agent_added`, `agent_updated`, `agent_services`, `agent_revoked`, `frozen`, `unfrozen`, `authorised`, `authorisation_revoked`, `delegate_set`, `delegate_revoked`, `counterparty_removed`, `delivery_recorded`, `delivery_rejected`, `settled`, `history_recorded`, `prepaid`, `delinquent_marked`, `delinquent_cleared`, `limit_refreshed`, `credit_returned`, `financed`, `vault_hook_held`, `vault_hook_delivered`, `dispute_opened`, `dispute_accepted`, `dispute_contested`, `dispute_escalated`, `dispute_ruled`, `dispute_expired`, `vault_proposed`, `vault_proposal_cancelled`, `vault_set`.
 - Rounds: `round_created`, `round_mode`, `round_funded`, `split_proposed`, `lines_appended`, `split_sealed`, `tree_sealed`, `split_approved`, `approval_revoked`, `approval_dropped`, `round_paid`, `round_claimed`, `line_paid`, `line_skipped`, `round_closed`, `round_cancelled`.
 - Vault: `vault_deposited`, `vault_redeem_requested`, `vault_queue_filled`, `vault_withdrawn`, `vault_recovery_claimed`, `vault_advanced`, `vault_collected`, `vault_loss`, `vault_service_paid`, `vault_params_proposed`, `vault_params_set`, `vault_params_cancelled`.

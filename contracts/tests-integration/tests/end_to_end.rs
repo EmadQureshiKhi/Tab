@@ -68,6 +68,7 @@ fn the_end_to_end_path() {
             expiry: world.now() + YEAR,
             label: "research bot".into(),
             signature: wrong,
+            services: None,
         },
         &[],
     );

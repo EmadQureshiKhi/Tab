@@ -120,6 +120,15 @@ pub struct AgentCap {
     pub max_spend: Uint128,
 }
 
+/// Which services an agent may authorise (0.6.0).
+#[cw_serde]
+pub enum AgentServices {
+    /// Any service, as when the field is left out.
+    Any {},
+    /// Only these: 1 to 32 distinct service ids.
+    Only { service_ids: Vec<String> },
+}
+
 /// One metered delivery, as the service's operator submits it.
 #[cw_serde]
 pub struct DeliveryItem {
@@ -175,14 +184,24 @@ pub enum ExecuteMsg {
         /// `claim::add_agent_digest(chain id, book address, owner DID)`, so a
         /// key is added only with its holder's consent.
         signature: Binary,
+        /// The services the agent may authorise (0.6.0); left out or `any`,
+        /// any service. `authorise` for a service outside the list is refused
+        /// (`service_not_allowed`), and the book records nothing for one
+        /// (`authorisation_missing`), so a stolen key bills only the listed
+        /// services. Leave the field out when talking to a book before 0.6.0.
+        services: Option<AgentServices>,
     },
-    /// Changes an unrevoked agent's caps, expiry or label; `None` keeps a field.
-    /// Owner; reads ME ID live. A cap below what was already spent just stops spending.
+    /// Changes an unrevoked agent's caps, expiry, label or allowed services;
+    /// `None` keeps a field (`services: any` clears the list). Owner; reads ME
+    /// ID live. A cap below what was already spent just stops spending. A
+    /// narrower list applies at once: a listed authorisation it leaves out
+    /// records nothing more.
     UpdateAgent {
         agent: String,
         caps: Option<Vec<AgentCap>>,
         expiry: Option<u64>,
         label: Option<String>,
+        services: Option<AgentServices>,
     },
     /// Revokes an agent at once and for good; a new key is a new agent. Owner;
     /// no ME ID read. The book stores when (`revoked_at`): a call the agent's
@@ -638,6 +657,8 @@ pub struct AgentInfo {
     /// When it was revoked (0.6.0); `None` while live, or for an agent revoked
     /// before 0.6.0. Claims issued before it are still recorded while fresh.
     pub revoked_at: Option<u64>,
+    /// The services it may authorise (0.6.0); `None` means any.
+    pub services: Option<Vec<String>>,
 }
 
 #[cw_serde]

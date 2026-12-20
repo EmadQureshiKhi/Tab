@@ -1525,12 +1525,14 @@ fn every_message_that_takes_no_funds_refuses_attached_coins() {
             expiry: u64::MAX,
             label: "careless".into(),
             signature: Binary::from([0u8; 64]),
+            services: None,
         },
         bookmsg::ExecuteMsg::UpdateAgent {
             agent: s.agent.addr.to_string(),
             caps: None,
             expiry: None,
             label: None,
+            services: None,
         },
         bookmsg::ExecuteMsg::SetDelegate {
             pubkey: s.agent.pubkey.clone(),

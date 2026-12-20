@@ -270,6 +270,7 @@ pub fn execute(
             expiry,
             label,
             signature,
+            services,
         } => owners::add_agent(
             deps,
             env,
@@ -281,6 +282,7 @@ pub fn execute(
                 expiry,
                 label,
                 signature,
+                services,
             },
         ),
         ExecuteMsg::UpdateAgent {
@@ -288,7 +290,19 @@ pub fn execute(
             caps,
             expiry,
             label,
-        } => owners::update_agent(deps, env, info, agent, caps, expiry, label),
+            services,
+        } => owners::update_agent(
+            deps,
+            env,
+            info,
+            agent,
+            owners::AgentChange {
+                caps,
+                expiry,
+                label,
+                services,
+            },
+        ),
         ExecuteMsg::RevokeAgent { agent } => owners::revoke_agent(deps, env, info, agent),
         ExecuteMsg::Freeze { did } => owners::freeze(deps, env, info, did),
         ExecuteMsg::Unfreeze {} => owners::unfreeze(deps, info),

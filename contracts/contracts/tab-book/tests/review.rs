@@ -682,6 +682,7 @@ fn an_agent_is_added_only_with_its_keys_consent() {
         expiry,
         label: String::new(),
         signature,
+        services: None,
     };
     let other = agent("someone else");
     for wrong in [

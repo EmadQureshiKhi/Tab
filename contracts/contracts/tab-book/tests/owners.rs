@@ -11,8 +11,10 @@ use tab_book::contract;
 use tab_book::ContractError;
 use tab_testing::{DidRecord, HOME_REGION, INVALID_ADDRESS_ERROR, MEC, UMEC};
 use tab_types::book::{
-    AgentCap, AuthorisationsResponse, DelegatesResponse, ExecuteMsg, InstantiateMsg, QueryMsg,
+    AgentCap, AgentServices, AuthorisationsResponse, DelegatesResponse, ExecuteMsg, InstantiateMsg,
+    QueryMsg,
 };
+use tab_types::codes::RejectCode;
 use tab_types::events::{key as k, kind};
 use tab_types::registry::ServiceTier;
 
@@ -42,6 +44,7 @@ fn add_msg(a: &Agent, did: &str, caps: Vec<AgentCap>, expiry: u64, label: &str) 
         caps,
         expiry,
         label: label.to_string(),
+        services: None,
     }
 }
 
@@ -434,6 +437,7 @@ fn add_agent_matches_the_golden_key_to_address_vectors() {
                 expiry,
                 label: String::new(),
                 signature: consent(key, DID_TWO),
+                services: None,
             },
         );
     }
@@ -456,6 +460,7 @@ fn add_agent_refuses_a_key_that_is_not_the_address() {
             expiry,
             label: String::new(),
             signature: consent(&b.key, DID_TWO),
+            services: None,
         },
     );
     assert_eq!(
@@ -476,6 +481,7 @@ fn add_agent_refuses_a_key_that_is_not_the_address() {
                     expiry,
                     label: String::new(),
                     signature: Binary::default(),
+                    services: None,
                 }
             ),
             ContractError::InvalidPubkey { .. }
@@ -531,6 +537,7 @@ fn add_agent_validates_its_fields() {
                 expiry,
                 label: String::new(),
                 signature: Binary::default(),
+                services: None,
             }
         ),
         ContractError::Std(_)
@@ -642,6 +649,7 @@ fn update_agent_changes_only_the_given_fields() {
             caps: None,
             expiry: Some(expiry),
             label: None,
+            services: None,
         },
     );
     assert_eq!(t.chain.dids.reads_of(&owner), 1);
@@ -660,6 +668,7 @@ fn update_agent_changes_only_the_given_fields() {
             caps: Some(vec![cap(UMEC, 3)]),
             expiry: None,
             label: Some(String::new()),
+            services: None,
         },
     );
     let e = one(&res, kind::AGENT_UPDATED);
@@ -679,6 +688,7 @@ fn update_agent_refusals() {
             caps,
             expiry,
             label,
+            services: None,
         }
     };
     assert_eq!(
@@ -714,7 +724,8 @@ fn update_agent_refusals() {
                 agent: stranger_key.addr.to_string(),
                 caps: None,
                 expiry: None,
-                label: None
+                label: None,
+                services: None,
             }
         ),
         ContractError::AgentUnknown {
@@ -1328,4 +1339,160 @@ fn every_owner_message_refuses_funds() {
             ContractError::Payment(PaymentError::NonPayable {})
         );
     }
+}
+
+// ------------------------------------------------------------------ the services an agent may authorise
+
+fn only(ids: &[&str]) -> Option<AgentServices> {
+    Some(AgentServices::Only {
+        service_ids: ids.iter().map(|s| s.to_string()).collect(),
+    })
+}
+
+fn update_services(a: &Agent, services: Option<AgentServices>) -> ExecuteMsg {
+    ExecuteMsg::UpdateAgent {
+        agent: a.addr.to_string(),
+        caps: None,
+        expiry: None,
+        label: None,
+        services,
+    }
+}
+
+fn agent_services(t: &Book, a: &Agent) -> Option<Vec<String>> {
+    let info: tab_types::book::AgentResponse = t.query(&QueryMsg::Agent {
+        agent: a.addr.to_string(),
+    });
+    info.agent.services
+}
+
+/// An agent added with a list may authorise only those services, so a
+/// stolen key cannot open a tab anywhere else.
+#[test]
+fn an_agent_with_a_service_list_authorises_only_those() {
+    let mut t = Book::new();
+    t.add_service(SERVICE_B, ServiceTier::Curated, BOND);
+    let owner = t.owner_two();
+    t.register(&owner);
+    let a = agent(AGENT_SEED);
+    let expiry = t.now() + YEAR;
+    let ExecuteMsg::AddAgent {
+        signature,
+        agent: address,
+        pubkey,
+        caps,
+        label,
+        ..
+    } = add_msg(&a, DID_TWO, vec![cap(UMEC, MEC)], expiry, "scoped")
+    else {
+        unreachable!()
+    };
+    let res = t.ok(
+        &owner,
+        ExecuteMsg::AddAgent {
+            signature,
+            agent: address,
+            pubkey,
+            caps,
+            expiry,
+            label,
+            services: only(&[SERVICE]),
+        },
+    );
+    let e = one(&res, kind::AGENT_SERVICES);
+    assert_eq!(attr(e, k::DID), DID_TWO);
+    assert_eq!(attr(e, k::AGENT), a.addr.as_str());
+    assert_eq!(attr(e, k::SERVICES), SERVICE);
+    assert_eq!(agent_services(&t, &a), Some(vec![SERVICE.to_string()]));
+    t.authorise(&a, SERVICE, MEC);
+    let expiry = t.now() + YEAR;
+    assert_eq!(
+        t.err(
+            &a.addr,
+            ExecuteMsg::Authorise {
+                service_id: SERVICE_B.into(),
+                denom: UMEC.into(),
+                max: Uint128::new(MEC),
+                expiry,
+            },
+        ),
+        ContractError::ServiceNotAllowed {
+            service_id: SERVICE_B.into()
+        }
+    );
+    // An agent added without a list may authorise any service, as before.
+    let b = agent("unscoped key");
+    let res = t.add_agent(&owner, &b, MEC);
+    assert!(res
+        .events
+        .iter()
+        .all(|e| e.ty != format!("wasm-{}", kind::AGENT_SERVICES)));
+    assert_eq!(agent_services(&t, &b), None);
+    t.authorise(&b, SERVICE_B, MEC);
+}
+
+/// `update_agent` keeps, sets or clears the list, and a narrower list stops
+/// billing through an authorisation it leaves out at once.
+#[test]
+fn update_agent_sets_and_clears_the_list_and_a_narrower_list_applies_at_once() {
+    let (mut t, a) = Book::ready();
+    t.add_service(SERVICE_B, ServiceTier::Curated, BOND);
+    t.authorise(&a, SERVICE_B, 10 * MEC);
+    let owner = t.owner_two();
+    let res = t.ok(&owner, update_services(&a, only(&[SERVICE])));
+    assert_eq!(attr(one(&res, kind::AGENT_SERVICES), k::SERVICES), SERVICE);
+    assert_eq!(
+        t.deliver(&a, SERVICE_B, 1),
+        RejectCode::AuthorisationMissing.as_u16()
+    );
+    assert_eq!(t.deliver(&a, SERVICE, 1), 0);
+    // Left out: the list stays, and no services event.
+    let res = t.ok(
+        &owner,
+        ExecuteMsg::UpdateAgent {
+            agent: a.addr.to_string(),
+            caps: None,
+            expiry: None,
+            label: Some("renamed".into()),
+            services: None,
+        },
+    );
+    assert!(res
+        .events
+        .iter()
+        .all(|e| e.ty != format!("wasm-{}", kind::AGENT_SERVICES)));
+    assert_eq!(agent_services(&t, &a), Some(vec![SERVICE.to_string()]));
+    // `any` clears it, and the authorisation bills again.
+    let res = t.ok(&owner, update_services(&a, Some(AgentServices::Any {})));
+    assert_eq!(attr(one(&res, kind::AGENT_SERVICES), k::SERVICES), "any");
+    assert_eq!(agent_services(&t, &a), None);
+    assert_eq!(t.deliver(&a, SERVICE_B, 1), 0);
+    let res = t.ok(&owner, update_services(&a, only(&[SERVICE, SERVICE_B])));
+    assert_eq!(
+        attr(one(&res, kind::AGENT_SERVICES), k::SERVICES),
+        format!("{SERVICE},{SERVICE_B}")
+    );
+    t.check_invariants();
+}
+
+#[test]
+fn a_service_list_names_one_to_32_distinct_valid_ids() {
+    let (mut t, a) = Book::ready();
+    let owner = t.owner_two();
+    let invalid = ContractError::InvalidServices { max: 32 };
+    assert_eq!(t.err(&owner, update_services(&a, only(&[]))), invalid);
+    assert_eq!(
+        t.err(&owner, update_services(&a, only(&[SERVICE, SERVICE]))),
+        invalid
+    );
+    let many: Vec<String> = (0..33).map(|i| format!("svc.{i:02}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    assert_eq!(t.err(&owner, update_services(&a, only(&many))), invalid);
+    t.ok(&owner, update_services(&a, only(&many[..32])));
+    assert_eq!(
+        t.err(&owner, update_services(&a, only(&["Not A Service"]))),
+        ContractError::InvalidServiceId {
+            service_id: "Not A Service".into()
+        }
+    );
 }

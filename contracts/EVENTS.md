@@ -245,6 +245,17 @@ An owner changed an agent's caps, expiry or label.
 | `expiry` | The expiry after. |
 | `caps` | Caps after, as `denom:max_spend`, comma-separated. |
 
+## `tab_agent_services`
+
+Emitted by tab-book.
+An owner set which services an agent may authorise (0.6.0), right after `tab_agent_added` or `tab_agent_updated` when the message named them; an agent with no such event may authorise any service.
+
+| Attribute | Meaning |
+|---|---|
+| `did` | The owner. |
+| `agent` | The agent address. |
+| `services` | The service ids it may authorise, comma-separated, or `any`. |
+
 ## `tab_agent_revoked`
 
 Emitted by tab-book.

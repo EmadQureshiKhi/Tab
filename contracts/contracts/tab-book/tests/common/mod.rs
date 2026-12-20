@@ -611,6 +611,7 @@ impl Book {
                 expiry,
                 label: "research bot".to_string(),
                 signature,
+                services: None,
             },
         )
     }

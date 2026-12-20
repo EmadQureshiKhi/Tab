@@ -118,6 +118,12 @@ pub enum ContractError {
     #[error("at most {max} counterparties per person and denom")]
     TooManyCounterparties { max: usize },
 
+    #[error("an agent's services are 1 to {max} distinct service ids, or any")]
+    InvalidServices { max: usize },
+
+    #[error("this agent may not authorise {service_id}: its owner listed the services it may")]
+    ServiceNotAllowed { service_id: String },
+
     #[error("no authorisation for {service_id} in {denom}")]
     AuthorisationUnknown { service_id: String, denom: String },
 

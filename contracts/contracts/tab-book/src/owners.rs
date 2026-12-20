@@ -9,7 +9,8 @@ use cosmwasm_std::{
 };
 use me_id::{Lookup, MeIdCache, Tier};
 use tab_types::book::{
-    AgentCap, MAX_AGENT_CAPS, MAX_COUNTERPARTIES, MAX_DELEGATES_PER_AGENT, MAX_LIVE_AGENTS,
+    AgentCap, AgentServices, MAX_AGENT_CAPS, MAX_COUNTERPARTIES, MAX_DELEGATES_PER_AGENT,
+    MAX_LIVE_AGENTS,
 };
 use tab_types::claim::{add_agent_digest, secp256k1_canonical_address};
 use tab_types::common::{is_valid_denom, is_valid_service_id, is_valid_text, LABEL_MAX_LEN};
@@ -125,6 +126,51 @@ fn caps_text(caps: &[AgentCap]) -> String {
         .join(",")
 }
 
+/// The stored list for `services`: `None` for any, or 1 to 32 distinct valid ids.
+fn service_list(services: AgentServices) -> Result<Option<Vec<String>>, ContractError> {
+    let AgentServices::Only { service_ids } = services else {
+        return Ok(None);
+    };
+    if service_ids.is_empty() || service_ids.len() > MAX_COUNTERPARTIES {
+        return Err(ContractError::InvalidServices {
+            max: MAX_COUNTERPARTIES,
+        });
+    }
+    for (i, id) in service_ids.iter().enumerate() {
+        if !is_valid_service_id(id) {
+            return Err(ContractError::InvalidServiceId {
+                service_id: id.clone(),
+            });
+        }
+        if service_ids[..i].contains(id) {
+            return Err(ContractError::InvalidServices {
+                max: MAX_COUNTERPARTIES,
+            });
+        }
+    }
+    Ok(Some(service_ids))
+}
+
+/// Whether `agent` may authorise, and bill through, `service_id`.
+pub(crate) fn allowed(agent: &AgentRecord, service_id: &str) -> bool {
+    agent
+        .services
+        .as_ref()
+        .map_or(true, |list| list.iter().any(|s| s == service_id))
+}
+
+/// The `tab_agent_services` event for an agent's list.
+fn services_event(did: &str, agent: &Addr, services: &Option<Vec<String>>) -> cosmwasm_std::Event {
+    Ev::new(kind::AGENT_SERVICES)
+        .a(k::DID, did)
+        .a(k::AGENT, agent)
+        .a(
+            k::SERVICES,
+            services.as_ref().map_or("any".to_string(), |l| l.join(",")),
+        )
+        .done()
+}
+
 fn validate_pubkey(pubkey: &[u8]) -> Result<cosmwasm_std::CanonicalAddr, ContractError> {
     secp256k1_canonical_address(pubkey).map_err(|e| ContractError::InvalidPubkey {
         reason: e.to_string(),
@@ -206,6 +252,15 @@ pub struct NewAgent {
     pub expiry: u64,
     pub label: String,
     pub signature: Binary,
+    pub services: Option<AgentServices>,
+}
+
+/// The changes `update_agent` makes; `None` keeps a field.
+pub struct AgentChange {
+    pub caps: Option<Vec<AgentCap>>,
+    pub expiry: Option<u64>,
+    pub label: Option<String>,
+    pub services: Option<AgentServices>,
 }
 
 pub fn add_agent(deps: DepsMut, env: Env, info: MessageInfo, new: NewAgent) -> Res {
@@ -217,6 +272,7 @@ pub fn add_agent(deps: DepsMut, env: Env, info: MessageInfo, new: NewAgent) -> R
         expiry,
         label,
         signature,
+        services,
     } = new;
     let (did, owner) = owner_of(deps.storage, &info.sender)?;
     let mut cache = MeIdCache::new();
@@ -251,6 +307,8 @@ pub fn add_agent(deps: DepsMut, env: Env, info: MessageInfo, new: NewAgent) -> R
     future(&env, expiry)?;
     validate_caps(&caps)?;
     validate_label(&label)?;
+    let named = services.is_some();
+    let services = services.map(service_list).transpose()?.flatten();
     let live = LIVE_AGENTS
         .prefix(&did)
         .keys(deps.storage, None, None, Order::Ascending)
@@ -278,11 +336,16 @@ pub fn add_agent(deps: DepsMut, env: Env, info: MessageInfo, new: NewAgent) -> R
         revoked: false,
         added_at: env.block.time.seconds(),
         revoked_at: None,
+        services,
     };
     AGENTS.save(deps.storage, &agent, &record)?;
     AGENTS_BY_DID.save(deps.storage, (&did, &agent), &Empty {})?;
     LIVE_AGENTS.save(deps.storage, (&did, &agent), &Empty {})?;
-    Ok(Response::new().add_event(event))
+    let mut res = Response::new().add_event(event);
+    if named {
+        res = res.add_event(services_event(&did, &agent, &record.services));
+    }
+    Ok(res)
 }
 
 pub fn update_agent(
@@ -290,10 +353,14 @@ pub fn update_agent(
     env: Env,
     info: MessageInfo,
     agent: String,
-    caps: Option<Vec<AgentCap>>,
-    expiry: Option<u64>,
-    label: Option<String>,
+    change: AgentChange,
 ) -> Res {
+    let AgentChange {
+        caps,
+        expiry,
+        label,
+        services,
+    } = change;
     cw_utils::nonpayable(&info)?;
     let (did, owner) = owner_of(deps.storage, &info.sender)?;
     let mut cache = MeIdCache::new();
@@ -317,8 +384,12 @@ pub fn update_agent(
         validate_label(&label)?;
         record.label = label;
     }
+    let named = services.is_some();
+    if let Some(services) = services {
+        record.services = service_list(services)?;
+    }
     AGENTS.save(deps.storage, &agent, &record)?;
-    Ok(Response::new().add_event(
+    let mut res = Response::new().add_event(
         Ev::new(kind::AGENT_UPDATED)
             .a(k::DID, &did)
             .a(k::AGENT, &agent)
@@ -326,7 +397,11 @@ pub fn update_agent(
             .a(k::EXPIRY, record.expiry.to_string())
             .a(k::CAPS, caps_text(&record.caps))
             .done(),
-    ))
+    );
+    if named {
+        res = res.add_event(services_event(&did, &agent, &record.services));
+    }
+    Ok(res)
 }
 
 pub fn revoke_agent(deps: DepsMut, env: Env, info: MessageInfo, agent: String) -> Res {
@@ -506,6 +581,9 @@ pub fn authorise(
     require_eligible_owner(&mut cache, &deps.querier, &record.did, &owner.main)?;
     if !is_valid_service_id(&service_id) {
         return Err(ContractError::InvalidServiceId { service_id });
+    }
+    if !allowed(&record, &service_id) {
+        return Err(ContractError::ServiceNotAllowed { service_id });
     }
     if !is_valid_denom(&denom) {
         return Err(ContractError::InvalidDenom { denom });

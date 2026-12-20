@@ -427,6 +427,7 @@ fn rejects_unknown_revoked_and_expired_agents() {
             }],
             expiry,
             label: String::new(),
+            services: None,
         },
     );
     t.authorise(&short, SERVICE, MEC);
@@ -798,6 +799,7 @@ fn rejects_past_the_cap_and_the_authorisation() {
             caps: vec![],
             expiry,
             label: String::new(),
+            services: None,
         },
     );
     t.authorise(&b, SERVICE, MEC);

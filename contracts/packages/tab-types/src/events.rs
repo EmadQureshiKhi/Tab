@@ -71,6 +71,7 @@ pub mod kind {
     pub const GUARDIAN_SET: &str = "tab_guardian_set";
     pub const AGENT_ADDED: &str = "tab_agent_added";
     pub const AGENT_UPDATED: &str = "tab_agent_updated";
+    pub const AGENT_SERVICES: &str = "tab_agent_services";
     pub const AGENT_REVOKED: &str = "tab_agent_revoked";
     pub const FROZEN: &str = "tab_frozen";
     pub const UNFROZEN: &str = "tab_unfrozen";
@@ -211,6 +212,7 @@ pub mod key {
     pub const ROUND_ID: &str = "round_id";
     pub const SEQ: &str = "seq";
     pub const SERVICE_ID: &str = "service_id";
+    pub const SERVICES: &str = "services";
     pub const SETTLEMENT_WINDOW_SECS: &str = "settlement_window_secs";
     pub const SKIPPED: &str = "skipped";
     pub const SKIPPED_AMOUNT: &str = "skipped_amount";
@@ -518,6 +520,19 @@ pub const SPEC: &[EventSpec] = &[
             a(
                 k::CAPS,
                 "Caps after, as `denom:max_spend`, comma-separated.",
+            ),
+        ],
+    },
+    EventSpec {
+        kind: kind::AGENT_SERVICES,
+        contract: BOOK,
+        doc: "An owner set which services an agent may authorise (0.6.0), right after `tab_agent_added` or `tab_agent_updated` when the message named them; an agent with no such event may authorise any service.",
+        attrs: &[
+            a(k::DID, "The owner."),
+            a(k::AGENT, "The agent address."),
+            a(
+                k::SERVICES,
+                "The service ids it may authorise, comma-separated, or `any`.",
             ),
         ],
     },
@@ -1417,6 +1432,7 @@ mod tests {
             kind::OWNER_REGISTERED,
             kind::AGENT_ADDED,
             kind::AGENT_UPDATED,
+            kind::AGENT_SERVICES,
             kind::AGENT_REVOKED,
             kind::FROZEN,
             kind::UNFROZEN,

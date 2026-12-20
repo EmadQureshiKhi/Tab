@@ -37,6 +37,7 @@ use crate::emit::{hex, Ev};
 use crate::error::ContractError;
 use crate::external::{self, Billing, Service};
 use crate::identity::owner_tier;
+use crate::owners::allowed;
 use crate::state::{
     Config, DeliveryRecord, TabRecord, AGENTS, AGENT_SPENT, AUTHS, CONFIG, DELEGATES, DELIVERIES,
     LIMIT_CACHE, NEXT_TAB_ID, NONCES, OWNERS, PERSON_DISPUTES, PERSON_OPEN, TABS,
@@ -312,8 +313,9 @@ fn meter_one(
     // Defence in depth: a service the person no longer counts as a
     // counterparty bills nothing, so every service with history or an open
     // tab stays in the list (reported as a missing authorisation).
+    // An owner who lists an agent's services narrows it at once.
     let listed = credit::counterparties(deps.storage, did, &item.denom)?;
-    if !listed.iter().any(|s| *s == item.service_id) {
+    if !listed.iter().any(|s| *s == item.service_id) || !allowed(&record, &item.service_id) {
         return Ok(Err(AuthorisationMissing));
     }
     if now >= auth.expiry {

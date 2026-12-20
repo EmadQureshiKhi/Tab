@@ -252,6 +252,7 @@ fn agent_info(storage: &dyn Storage, address: Addr, record: AgentRecord) -> StdR
         revoked: record.revoked,
         added_at: record.added_at,
         revoked_at: record.revoked_at,
+        services: record.services,
     })
 }
 

@@ -69,6 +69,10 @@ pub struct AgentRecord {
     /// claims are all refused.
     #[serde(default)]
     pub revoked_at: Option<u64>,
+    /// The services it may authorise (0.6.0); `None` (and every agent added
+    /// before) means any.
+    #[serde(default)]
+    pub services: Option<Vec<String>>,
 }
 
 #[cw_serde]
