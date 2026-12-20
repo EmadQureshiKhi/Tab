@@ -8,6 +8,9 @@
 #  1. Rust 1.81.0 only: newer compilers emit bulk-memory and reference-types
 #     instructions that wasmvm 1.4.1 rejects.
 #  2. wasm-opt -Oz with --signext-lowering, so no sign-extension ops remain.
+#     tab-book, the largest, also builds its dependencies at opt-level "z"
+#     (contracts/Cargo.toml sets it for tab-book's own crate): see
+#     SIZE_DEPS_CONTRACTS below.
 #  3. No float instruction may remain: the chain refuses the upload
 #     ("Float operator detected"), so the build fails here instead.
 #  4. cosmwasm-check 1.5.8 against the chain's capability set (up to cosmwasm_1_4).
@@ -142,14 +145,35 @@ fi
 
 mkdir -p "$ARTIFACTS"
 
+# Contracts whose dependencies (crates.io and our own packages) build at
+# opt-level "z" as well, through cargo --config for that build only, so every
+# other contract keeps its bytes and its gas. tab-book needs it to stay under
+# wasmd's 819,200-byte upload limit: with its dependencies at opt-level 3 it
+# was 831,221 bytes, at "z" 825,960 (contract version 2, before any feature
+# was cut). The setting is part of the build, so it is as reproducible as the
+# rest; it costs some gas in those dependencies' code.
+SIZE_DEPS_CONTRACTS=(tab-book)
+SIZE_DEPS_PACKAGES=('"*"' tab-types tab-limit me-id)
+size_deps_config() {
+  local contract="$1" wanted package
+  for wanted in "${SIZE_DEPS_CONTRACTS[@]}"; do
+    [ "$wanted" = "$contract" ] || continue
+    for package in "${SIZE_DEPS_PACKAGES[@]}"; do
+      printf '%s\n' --config "profile.release.package.$package.opt-level=\"z\""
+    done
+  done
+}
+
 for name in "${names[@]}"; do
   [ -f "$CONTRACTS_DIR/contracts/$name/Cargo.toml" ] || fail "no contract named $name"
   lib="${name//-/_}"
   echo "==> $name"
   (
     cd "$CONTRACTS_DIR"
+    extra=()
+    while IFS= read -r arg; do extra+=("$arg"); done < <(size_deps_config "$name")
     cargo "+$TOOLCHAIN" build -q --release --locked --lib \
-      --target wasm32-unknown-unknown -p "$name" -j "$JOBS"
+      --target wasm32-unknown-unknown -p "$name" -j "$JOBS" "${extra[@]+"${extra[@]}"}"
   )
   optimise_and_check "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/$lib.wasm" "$ARTIFACTS/$lib.wasm"
 done
