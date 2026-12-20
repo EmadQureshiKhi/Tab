@@ -60,7 +60,7 @@ export function createChainClock(source: BlockStatusSource, localNowMs: () => nu
 /** The contract's claim window. */
 export const CLAIM_MAX_AGE_SECS = 300;
 export const CLAIM_MAX_FUTURE_SECS = 60;
-/** Two ME blocks of slack beyond the flush interval. */
+/** About three ME blocks (some 5 s each) of slack beyond the flush interval. */
 export const RECORD_SLACK_SECS = 15;
 
 /** How old and how far ahead a claim may be when the gateway serves it. */

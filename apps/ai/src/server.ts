@@ -38,10 +38,11 @@ export const MAX_BODY_BYTES = 512 * 1024;
 /** Largest task-record file of a lines-mode draft (at most 200 payees), in characters. */
 export const MAX_CSV_CHARS = 256 * 1024;
 /**
- * Largest task-record file of a Merkle-mode draft, in characters: 5,000
- * records, each a 43-character address plus a name, a role, a task note and
- * figures, run to about 150 to 400 characters a record, past the lines-mode
- * cap; 2 MiB leaves room without letting one request hold the service.
+ * Largest task-record file of a Merkle-mode draft, in characters: up to 4,999
+ * records (the CSV reader's 5,000 rows, header included), each a 41-character
+ * address plus a name, a role, a task note and figures, run to about 150 to
+ * 400 characters a record, past the lines-mode cap; 2 MiB leaves room without
+ * letting one request hold the service.
  */
 export const MAX_MERKLE_CSV_CHARS = 2 * 1024 * 1024;
 /** Largest `/draft` body: the Merkle-mode records plus JSON quoting. */
@@ -54,7 +55,7 @@ export interface AiAppOptions {
   readonly explainer: ExplainDeps;
   readonly log: Logger;
   readonly version?: string | undefined;
-  /** CORS, rate limit and bearer token for `/draft` and `/explain`. */
+  /** CORS, rate limit, bearer token and daily ceiling for `/draft` and `/explain`. */
   readonly guard: GuardOptions;
 }
 

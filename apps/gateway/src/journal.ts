@@ -2,9 +2,11 @@
  * The unbilled calls on disk, so a gateway that dies between serving a call
  * and recording it still bills the call when it starts again.
  *
- * The queue holds a served call for at most one flush (10 seconds). Every time
- * the queue changes, the whole of it is written to this process's own file
- * under the data directory: it is small (a batch or two), so one short write
+ * The queue holds a served call for one flush interval (10 seconds by default),
+ * or up to a minute longer when a daily fee budget is set and a quarter of it
+ * is spent (`holdFor` in assemble.ts). Every time the queue changes, the whole
+ * of it is written to this process's own file under the data directory: it is
+ * small (a batch or two), so one short write
  * is simpler than a log to compact, and a torn write leaves the last good file
  * in place (written aside, then renamed).
  *
