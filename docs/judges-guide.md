@@ -22,6 +22,7 @@ Owners on mainnet are real people, so mainnet shows no one's account: its Home s
 1. Read the pitch and "How it works" in the [README](../README.md).
 2. Open the README's [Where Tab runs](../README.md#where-tab-runs) tables and [RUN_RECORDS.md](../RUN_RECORDS.md): every contract and transaction, per network, with explorer links.
 3. Run `node scripts/verify.mjs --chain` on a full clone: it reads every deployed contract's code hash, admin and config back from chain and checks every recorded transaction, and needs only Node 22, git and the full history (each code is checked against its recorded line of `deploy/checksums.txt`), no key and nothing installed.
+   The mainnet node is one plain-HTTP address and each read is retried for about a minute; if a check still fails with HTTP 0, the node did not answer, so run the command again.
 4. In the run records, open "register_owner owner-a" and the refused "register_owner refused without an ME ID": the contract read ME ID inside each transaction, and accepted one and refused the other.
    The whole end-to-end run is there, among 367 testnet transactions: owners, agents, metered calls, a 402 and prepay, settlement, both dispute endings, delinquency and its clearing, a payout round, credit growth and the registry's timelocked upgrade.
 5. Read `contracts/packages/me-id/src` for the on-chain `Did` query, and `contracts/INTERFACES.md` for who may send what.
@@ -121,7 +122,7 @@ The hosted AI service drafted mainnet round 1's split; in step 2 it runs live fo
 6. Do: close; see: `tab_round_closed` with what returned to the refund address; paid plus skipped plus refunded equals the pool.
 7. Do: open `/receipts/<payee address>`; see: the payment and the round it came from.
 
-A Merkle-mode round is also on chain (`deploy/records/testnet-merkle-round.json`, rows "testnet-merkle-round.json" in the [run records](../RUN_RECORDS.md#testnet-mechain_400-1)), on tab-rounds 0.3.0 (code 170):
+A Merkle-mode round is also on chain (`deploy/records/testnet-merkle-round.json`, rows marked (testnet-merkle-round) in the [run records](../RUN_RECORDS.md#testnet-mechain_400-1)), on tab-rounds 0.3.0 (code 170):
 round 5 in `me_earth` with `min_kyc` 2 and a 0.005 MEC pool; a tree of four roster payees at 0.001 MEC built with `@tabai/shared` and its root sealed (`seal_tree`); the tree published to the hosted indexer (`GET /rounds/5/tree`); approver-1's approval, then approver-2's approval and one `claim` of all four leaves with proofs in the same transaction, paying three and skipping payee-1 (KYC level 1) for `kyc`; and `close_round` after `pay_by`, returning 0.002 MEC to the creator.
 The query `{"claims":{"round_id":5}}` on tab-rounds shows each leaf's state.
 In the app, `/receipts/me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc` (owner-b) shows round 5's leaf paid with its claim transaction, and `/receipts/me1cnccjxcyc88rkxllta63kxn5qpykm36uxzpz5n` (payee-1) shows its leaf skipped for `kyc`.
@@ -147,7 +148,7 @@ Escalation and curation rulings also ran on testnet once each way (refund and re
 - A code hash: `GET <REST>/cosmwasm/wasm/v1/code/<code id>` and compare `data_hash` (upper case) with `deploy/checksums.txt` (lower case): the registry's current code 162 matches `tab_registry.wasm`.
   For the probe or a superseded code, `bash contracts/scripts/rebuild-code.sh 8` (any earlier code id) rebuilds it from its source and compares it with the chain.
 - A contract's history: `GET <REST>/cosmwasm/wasm/v1/contract/<address>/history` shows the registry's init at code 139 and its migrations, each made by the registry itself.
-- Owner-a's credit limit: query tab-book with `{"credit_limit":{"did":"2612138641529","denom":"umec"}}`; it read 0.1425 MEC before the growth run and 0.4125 MEC after.
+- Owner-a's credit limit: query tab-book with `{"credit_limit":{"did":"2612138641529","denom":"umec"}}`; it read 0.1425 MEC before the growth run and 0.4125 MEC after (`deploy/records/testnet-credit-growth.json`); later settlements move the live answer.
 - An ME ID: `GET <REST>/metaearth/did/did?address=<address>`.
 - Rebuild the wasm yourself: `contracts/scripts/build-in-docker.sh --check` gives the same bytes on any host.
 - Testnet REST is https://beta-hub-1317.explorer-testnet.me; mainnet REST is http://118.175.0.247:11317.
@@ -162,7 +163,7 @@ Escalation and curation rulings also ran on testnet once each way (refund and re
 | tab-book holds its invariants under random operation sequences | tab-book's randomised invariant runs |
 | The credit limit is pure, integer, and agrees across languages | `contracts/packages/tab-limit` (property tests, 106 golden vectors) and its TypeScript port in `packages/chain/src/limit` held to the same vectors |
 | The tests behave like ME Network | `contracts/packages/tab-testing`: the chain's exact ME ID error texts, `multi_send`, blocked module accounts, wasmd 0.43 event rules |
-| Builds are reproducible | `contracts/scripts/build.sh` and `deploy/checksums.txt`; CI rebuilds and checks them in pinned Linux on every push (`contracts-reproducible`) |
+| Builds are reproducible | `contracts/scripts/build.sh` and `deploy/checksums.txt`; CI rebuilds and checks them in pinned Linux on every push to main and every pull request (`contracts-reproducible`) |
 | One transaction pipeline for both ME key styles | `packages/chain/src/tx` (`MeSigningClient`), live testnet checks in `packages/chain/test/live` |
 | Nothing off chain is trusted for money | Gateway, indexer, keeper and AI service each re-checked by the contract (see the README's architecture tables) |
 | Quality gates | `pnpm verify` (keyless): build, typecheck, lint, every test, the contract tests, the chain read-back and the run records |
@@ -201,7 +202,7 @@ On chain ([run records](../RUN_RECORDS.md#testnet-mechain_400-1)): `register_own
 |---|---|
 | Agent-signed claims verified on chain with rising nonces | `tab_types::claim`, reject codes 11 to 15 |
 | A recomputable credit limit with anti-collusion bounds | `tab-limit`: three counterparties, 25% concentration, 95% Bond cap, age ramp, on-time only; on chain owner-a's limit rose from 0.1425 to 0.4125 MEC over the 30-minute ramp, first held by 95% of the Bonds and then by baseline plus growth, each snapshot recomputed in TypeScript and matching the book (`deploy/records/testnet-credit-growth.json`) |
-| Disputes with escrow where silence favours the payer | tab-book disputes, [Disputes](../apps/docs/content/docs/concepts/disputes.mdx) |
+| Disputes with escrow where a silent service or curation refunds the payer | tab-book disputes, [Disputes](../apps/docs/content/docs/concepts/disputes.mdx) |
 | Payouts that reach only verified people of one region | tab-rounds' re-read of every payee at `pay` |
 | An AI that drafts but never decides | `apps/ai` checks every address, ME ID and the total in code, and the amounts themselves when the rule is equal shares; the creator compares each amount with that person's records beside it; approvers sign the split hash |
 
