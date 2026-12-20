@@ -29,6 +29,7 @@ On mainnet Tab's owner registered, added an agent and ran a payout round to its 
 - [Roadmap](README.md#roadmap): what comes next, the known points of the mainnet beta (who owns the services, who the stewards are, where the fee goes) and what the next contract version changes
 - [Judges' guide](docs/judges-guide.md): step-by-step walkthroughs and the evidence for each criterion
 - [Run records](RUN_RECORDS.md): every transaction Tab made on testnet and mainnet, with explorer links; the contract addresses are in the README
+- [Tab on chain](docs/on-chain.md): what each mainnet transaction did, who signed it, and how the testnet contracts were upgraded
 - [Security](SECURITY.md): reporting, verifying the deployed code, reviews and findings, and automated analysis
 
 ## Optional

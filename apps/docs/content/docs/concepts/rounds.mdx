@@ -13,7 +13,8 @@ The AI never decides who is paid, and the contract never judges whether the work
    The creator and every approver need an active ME ID at level 1 or more, in any region, and each approver is pinned to the DID read then.
 2. **Fund.** Anyone may add to the pool with `fund` before quorum; whatever is not paid goes back to `refund_to`.
 3. **Draft.** The creator pastes task records into the app, and the AI service drafts lines of address, amount and reason.
-   Code then checks every line: whole numbers, the exact pool total, valid `me1` addresses, no duplicates and each payee's ME ID, region and level; a line that fails is flagged and left out.
+   Code then checks every line: whole numbers, the exact pool total, valid `me1` addresses that are in the records, no duplicates and each payee's ME ID, region and level; a line that fails is flagged and left out.
+   The amounts are the AI's suggestion: code can check them alone only when the rule is equal shares, so the app shows each payee's own records beside their amount for the creator to compare before proposing.
 4. **Propose, append and seal.** `propose_split` opens a version, `append_lines` adds up to 50 lines per call (each payee's ME ID read as it lands), and `seal_split` fixes the split hash once the total fits the pool.
    A round in this mode (`lines`, the default) holds up to 200 lines; larger rounds use Merkle mode, below.
 5. **Approve.** Each approver sends `approve_split` with the exact split hash, so an approval can never move to another split.

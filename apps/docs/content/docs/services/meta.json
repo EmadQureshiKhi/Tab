@@ -1,4 +1,4 @@
 {
   "title": "For services",
-  "pages": ["register", "pricing", "bond", "gateway", "tab-services"]
+  "pages": ["bill-your-api", "register", "pricing", "bond", "gateway", "tab-services"]
 }

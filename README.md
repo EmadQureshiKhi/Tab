@@ -19,7 +19,7 @@
   <a href="SECURITY.md#coverage"><img alt="Contract line coverage 98.3%" src="https://img.shields.io/badge/contract%20coverage-98.3%25-2E7D32?style=flat-square"></a>
   <a href="SECURITY.md"><img alt="Kani: 10 proofs" src="https://img.shields.io/badge/Kani-10%20proofs-2E7D32?style=flat-square"></a>
   <a href="SECURITY.md#verifying-the-deployed-code"><img alt="Reproducible wasm" src="https://img.shields.io/badge/wasm-reproducible-2E7D32?style=flat-square"></a>
-  <a href="RUN_RECORDS.md"><img alt="427 on-chain transactions" src="https://img.shields.io/badge/run%20records-427%20transactions-0B6B62?style=flat-square"></a>
+  <a href="docs/on-chain.md"><img alt="60 mainnet transactions" src="https://img.shields.io/badge/mainnet-60%20transactions-0B6B62?style=flat-square"></a>
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-43434E?style=flat-square"></a>
 </p>
 
@@ -47,13 +47,13 @@ It signs each metering claim with a capped, revocable key of its own, needs no b
 
 ### Live on mainnet
 
-Tab's five contracts (tab-book, tab-registry, tab-bond, tab-rounds and the curation multisig) run on ME Network mainnet as codes 9 to 13, stored on 2026-12-15, each code hash equal to the reproducible build of this repository ([the mainnet tables](#mainnet-me-chain)).
-Tab's owner and service owner signed every human step of the launch in ME Pass on two phones, with real MEC and USDT: an owner and an agent registered, three services registered, a Merkle payout round from its creation to its two approvals, one `settle_batch` across three services, a disputed charge refunded, a USDT Bond and a USDT settlement, and a Bond withdrawal request.
-All 60 mainnet transactions and 367 testnet transactions are in [RUN_RECORDS.md](RUN_RECORDS.md), each with its explorer link.
+Tab's five contracts run on ME Network mainnet as codes 9 to 13, each equal to the reproducible build of this repository.
+On mainnet, 21 transactions were signed by a person in ME Pass on a phone, with real MEC and USDT: registering, adding an agent, settling, disputing a charge, and creating and approving a payout round ([each step](docs/on-chain.md)).
+Tab's own tooling made the rest, 427 on both networks in all: deployment, the end-to-end run and the tests that were meant to be refused ([run records](RUN_RECORDS.md)).
 
 ### Try it in two minutes
 
-1. Open https://tab-on-me-app.vercel.app/home with no wallet: Home, Charges, Agents and Identity show Tab's own testnet account, read live from the chain, and every button opens the sheet its owner would read before signing.
+1. Open https://tab-on-me-app.vercel.app/home with no wallet: Home, Charges, Agents and Identity show Tab's own testnet account, read live from the chain, and *Try signing* opens the sheet a person reads before they sign.
    Inside ME Pass Tab runs as a mini program (ask the team for experience access).
 2. Want to sign, with no ME ID of your own?
    Two testnet judge wallets with verified test ME IDs and test MEC ship in the submission folder ([how to use them](docs/judges-guide.md#judge-wallets-sign-without-your-own-me-id)).
@@ -62,7 +62,7 @@ All 60 mainnet transactions and 367 testnet transactions are in [RUN_RECORDS.md]
 
 ## Contents
 
-- [Why Tab](#why-tab)
+- [Why Tab](#why-tab) and [how it differs](#how-tab-differs)
 - [Use cases](#use-cases)
 - [How it works](#how-it-works)
 - [Where Tab runs](#where-tab-runs)
@@ -89,9 +89,29 @@ All 60 mainnet transactions and 367 testnet transactions are in [RUN_RECORDS.md]
 
 A verified ME ID proves a real person, not that they will pay: only KYC level 2 opens credit at all, and it starts at 0.05 MEC (or 0.5 USDT), growing only with on-time settlements to bonded services over a 30-day ramp, up to 1 MEC (10 USDT).
 
+### How Tab differs
+
+| Another way to pay for agents | What it leaves open | What Tab does |
+|---|---|---|
+| Give the agent a funded wallet with a spending cap | Money sits with the agent before any work is done, and a wrong charge is gone | The agent holds nothing; the person pays after delivery, and can dispute a charge first |
+| Pay for each call as it happens | One payment, fee and signature per call, and the agent still needs a balance | Calls go on one tab per service, and one message settles them all |
+| Borrow from a lending pool and repay | Someone must fund the pool, and a loan says nothing about what was bought | No lender and no interest: the credit is the service's own, one signed claim per call, with the price fixed on chain |
+| An invoice between companies | Contracts, accounts and credit checks before the first call | A verified ME ID is enough to start, with a small limit that grows by paying on time |
+
+A prefunded key can stop an agent from overspending.
+It cannot say who is behind the agent, carry what they owe to their next key, or give a refund.
+
 ## Use cases
 
-Tab is one set of rails (serve now, a verified person pays later) that the Meta Earth community can put to work in several ways.
+| Who | What they do with Tab |
+|---|---|
+| A person who runs agents | Gives agents paid tools without funding them, under one limit, with one place to stop them |
+| A builder with an API, an MCP server, a model or a data feed | Gets paid per call by verified humans' agents, with disputes and credit handled by the contract |
+| A community on ME Network | Pays its helpers each month: an AI drafts the split, organisers approve it, the contract pays verified members of the region |
+| Infrastructure on ME Network | Charges per request for node access, indexing or data, and reuses Tab's ME ID, signing and explaining libraries |
+
+<details>
+<summary><b>More use cases</b>, group by group</summary>
 
 **For a person who runs agents**
 
@@ -130,6 +150,8 @@ Tab is one set of rails (serve now, a verified person pays later) that the Meta 
 Beyond these: pay-per-use compute and storage, agent-to-agent markets where one agent's service is another agent's tab, cover pools backed by service Bonds, regional treasuries that pay stipends through rounds, and any product that needs "serve now, a verified person pays later" on ME Network.
 Each one is a service registration and a price list away.
 
+</details>
+
 ## How it works
 
 <p align="center">
@@ -147,7 +169,7 @@ Each one is a service registration and a price list away.
 - **Disputes.** Inside the dispute window the owner flags one specific charge and its amount goes to escrow.
   The service accepts (refund) or contests; the owner may escalate to the curation multisig; whoever stays silent past a deadline loses, and silence favours the payer.
 - **Rounds.** The same rails run community payout rounds.
-  An AI drafts a split from task records, code checks every line, a quorum of verified approvers approves that exact split by its hash, and the contract pays only active ME IDs of the round's region.
+  An AI suggests a split from task records, code checks every address, ME ID and the total, the creator compares each amount with the records beside it, a quorum of verified approvers approves that exact split by its hash, and the contract pays only active ME IDs of the round's region.
   Merkle mode lets a round pay thousands of payees, each claiming with a proof.
   The AI never decides who is paid, and the contract never judges whether the work was real.
 
@@ -167,12 +189,11 @@ A settle above the budget, a message that is not a settlement and a settle after
 
 ### Mainnet (`me-chain`)
 
-Tab is live on ME Network mainnet.
-Its five contracts were stored and instantiated on 2026-12-15 by one batch approved by its id before it was sent, each code hash equal to its line in `deploy/checksums.txt`, the reproducible build of this repository.
-Tab's owner then registered, added an agent and opened a payout round from a phone, signing every step inside the ME Pass mini program with real MEC.
-Tab's service owner registered three paid services and gave the round its second approval from another phone, also in ME Pass.
-Round 1 then paid both of its lines on mainnet and closed.
-The owner then ran Tab end to end with real money: an agent billed on credit by three services, every tab settled in one transaction, a charge disputed and refunded, and a USDT Bond and a USDT settlement.
+Tab is live on ME Network mainnet: five contracts, stored and set up on 2026-12-15 by one batch approved by its id, each code hash equal to its line in `deploy/checksums.txt`.
+The launch then ran end to end with real money: an owner registered and added an agent, three services were registered, bonded and listed, calls were billed on credit and settled in MEC and in USDT, a charge was disputed and refunded, and a payout round was created, approved and paid.
+Each person's step was signed in ME Pass on a phone.
+
+**[Every mainnet step, with its explorer link](docs/on-chain.md)**
 
 | Contract | Code | Address |
 |---|---|---|
@@ -184,52 +205,6 @@ The owner then ran Tab end to end with real money: an agent billed on credit by 
 | `tab-probe` | 8 | [`me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj`](https://explorer.mec.me/en-US/accountDetails/me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj) |
 
 The registry is the wasm admin of every Tab contract and itself, so an upgrade goes through the curation multisig and the registry's timelock.
-
-| Signed in ME Pass by Tab's owner | What it did | Transaction |
-|---|---|---|
-| Register as an owner | `tab-book` read the signer's ME ID inside the transaction (KYC level 2, region `pak`) and registered the owner | [EFE8FA7C...6BF9](https://explorer.mec.me/en-US/transactions/EFE8FA7CD7C786E7887DEC83664BA6E9A120C7738CF3F978587A806A2C616BF9) |
-| Add an agent | The agent key's consent signature checked on chain; a 0.06 MEC cap | [FC5C72B6...E598](https://explorer.mec.me/en-US/transactions/FC5C72B6AF50E0B9529B88797DEBC47F7428E6B8FE280DE4DF0D06CD826FE598) |
-| Give the agent a USDT cap | The agent's caps became 0.06 MEC and 0.5 USDT; the second save left them the same | [03C6AC7B...E166](https://explorer.mec.me/en-US/transactions/03C6AC7B47603BD03CB1D9DE0CEDFDE0B23D013269E21048A49D02651E4DE166), [0A9600E6...821D](https://explorer.mec.me/en-US/transactions/0A9600E6FE373E53D28A1D4CA0CFDBD234ED2DEB512B918792856DD69AD8821D) |
-| Create a payout round | Round 1, Merkle mode, region `pak`, a 0.002 MEC pool held by `tab-rounds`, two approvers | [ABF2DD26...2C00](https://explorer.mec.me/en-US/transactions/ABF2DD2685510B9A8B63BA7CBF0DEEAA19859E61AEB6076FC52A62D25B3D2C00) |
-| Propose the split | The split drafted by Tab's mainnet AI service from the round's records, with both hashes on chain | [F882AB5B...6632](https://explorer.mec.me/en-US/transactions/F882AB5BCEC97859B13642CC25F74A5625D290779C0F16046CB73D7870DA6632) |
-| Seal the tree | The Merkle root of 2 lines totalling 0.002 MEC; the tree is published to Tab's mainnet indexer, and every device rebuilds it and checks it against the root | [3DD04358...8684](https://explorer.mec.me/en-US/transactions/3DD043588D90095D2C77E158988BDA6F26CEAA98CF25C4C7B5E351B6632C8684) |
-| Approve the split | The first of two approvals, after the phone rebuilt the tree and checked it against the root | [55B26314...8CEC](https://explorer.mec.me/en-US/transactions/55B26314194496B716FA7BB6DF795FEAB02C58D7FEDDADF68341CA33B5638CEC) |
-| Settle everything due | One `settle_batch` paid the owner's tabs with all three services, 0.025 MEC; 0.5% went to the protocol treasury | [D3575936...A5A0](https://explorer.mec.me/en-US/transactions/D3575936D7EE011A3127D8F1D7625140B865E83340D7BE6E0243F27DEFF5A5A0) |
-| Dispute a charge | A second `tab.grants` call disputed, its 0.01 MEC held in escrow by `tab-book` | [2E34B7E9...9198](https://explorer.mec.me/en-US/transactions/2E34B7E9125433ADADD49560C4E5B8307AB5BF292D00A1F03A7D9DD235399198) |
-| Add a USDT Bond | 2.5 USDT into the Bond of `tab.explain`, the mainnet minimum | [0A2E335B...D501](https://explorer.mec.me/en-US/transactions/0A2E335B1B503335EB2FCEC398B5C7C2D68D378D8913CEF567FD3C3ECADED501) |
-| Settle in USDT | Two `tab.explain` calls billed in USDT, 0.2 USDT, settled | [34AFAE5C...C683](https://explorer.mec.me/en-US/transactions/34AFAE5CE477652FCC48DD8100E5D372B95017E5BE766318775EBC4F8821C683) |
-
-| Signed in ME Pass by Tab's service owner | What it did | Transaction |
-|---|---|---|
-| Register `tab.grants` | `tab-registry` read the signer's ME ID inside the transaction and registered the service with its price list, collection address and 48-hour windows | [A80CE0D3...AD77](https://explorer.mec.me/en-US/transactions/A80CE0D3144C3ACB1FADBCF34BFB4B5685E38D4C32060E0A6CAE33050A65AD77) |
-| Register `tab.watch` | The same, for the second service | [67F3EF0E...FDA7](https://explorer.mec.me/en-US/transactions/67F3EF0EE68F21DA1F85BC950F3049478A0C7FE72C1423C9BB1C3D706C3AFDA7) |
-| Register `tab.explain` | The same, for the third service | [EE694AAB...EE7B](https://explorer.mec.me/en-US/transactions/EE694AAB7ED6ACE8AB4D5A7D9D882F0402705D12A1EC9EEFA28962B2AD78EE7B) |
-| Approve the split | The second of two approvals, after this phone also rebuilt the tree and checked it against the root; the round reached its quorum | [477B1089...84D1](https://explorer.mec.me/en-US/transactions/477B10891FBCD0B1B6530D11781714063586A1AA79F9D589BFD89ED1554584D1) |
-| Ask for a Bond back | The whole 0.25 MEC Bond of `tab.watch` left the free Bond at once and went under the 11.5-day notice, which outlasts every settlement and dispute window; it can be withdrawn from 2026-12-27 12:05 UTC | [88F210E0...EBE4](https://explorer.mec.me/en-US/transactions/88F210E0512D3EDCD09F79462E5E0A2CD7F8505529443D9E2E0833EFB8B7EBE4) |
-
-| Sent by Tab's launch script | What it did | Transaction |
-|---|---|---|
-| Claim round 1 | Both leaves proved against the sealed root in one call; the contract read each payee's ME ID again and paid 0.001 MEC to each | [23F5BD40...8C18](https://explorer.mec.me/en-US/transactions/23F5BD40348408E7413F73517E3A6A1E8F2AD34284AA52836BFD8F25CBFF8C18) |
-| Close round 1 | Every leaf paid, nothing skipped, nothing left to return | [499C2C9E...F0C9](https://explorer.mec.me/en-US/transactions/499C2C9EFBDFDB04BC3D835EBAE7BA84D9BC0EA6D45DFA566940F3D81E49F0C9) |
-| Post three Bonds | 0.25 MEC each into `tab-bond` for `tab.explain`, `tab.watch` and `tab.grants`, the mainnet minimum | [E577AFAD...2FE6](https://explorer.mec.me/en-US/transactions/E577AFAD410420727590435AD1F85DECB0DB512C413872F3686E92A81D282FE6), [5414C225...0171](https://explorer.mec.me/en-US/transactions/5414C225923F22518D2A1B500771461172DB9E923DD4018770EAE2D72C4E0171), [C0F1C2BC...F625](https://explorer.mec.me/en-US/transactions/C0F1C2BCDBF1E71552189D81776BB16249B1FE9ACCEEF7C4F93024398690F625) |
-| Curate the services | Two of three stewards proposed, voted and executed one curation proposal that queues each service's tier in the registry's timelock | [E23E8596...E5B0](https://explorer.mec.me/en-US/transactions/E23E8596304EE67D4E329F7D4DE7045889F38B825DED6F7A84ECEC229573E5B0), [C3AEEA32...E078](https://explorer.mec.me/en-US/transactions/C3AEEA32AA6141936C0B8AC74BFDFED78510BBB38723F943A8FAE0978DE6E078), [9D83195C...4523](https://explorer.mec.me/en-US/transactions/9D83195CEC90C7C0B976D96F610FD50B69F5B197DF31B98CD279ACE0DE7D4523) |
-| Apply the curated tiers | After the registry's 1-hour timelock, each queued change applied; all three services are listed as curated, each with its Bond | [5BBFC8BD...697E](https://explorer.mec.me/en-US/transactions/5BBFC8BDCD906D20D01895529C3DD101D88295539C9931D9C8C5FF4CFB48697E), [E2498A05...9F0E](https://explorer.mec.me/en-US/transactions/E2498A05F7BE026C590892DCC4DED6F6B480547AE715819DB8D1A4C3BB559F0E), [23C3515E...A343](https://explorer.mec.me/en-US/transactions/23C3515EBE24ACC6F1771BE8BC6A318E9BE517406ABD09C622DE0434ACA5A343) |
-| Raise the timelock | The curation multisig raised the registry's timelock from the launch's 1 hour to 48 hours; every later change to a service, a price or a contract now waits two days | [9B5AD7D1...C188](https://explorer.mec.me/en-US/transactions/9B5AD7D1EB742E8AED2D07228757B0C0FC35C19762F0748AFE0621A5247CC188), [CAD97BEE...FB74](https://explorer.mec.me/en-US/transactions/CAD97BEEB9C0355A86642A29ECA725AAE60CFF50B5DD0CD5A9710D3662F1FB74), [617E8CF1...1BD6](https://explorer.mec.me/en-US/transactions/617E8CF1C6FDAD9107C5067C5F08A37FF6BCB09C318914976837433B70251BD6), [A12689EA...CF4E](https://explorer.mec.me/en-US/transactions/A12689EA03F2A0F62D1807BD2EDBFF023DD1E96FFDA1CF43152BC5B955A3CF4E) |
-| Authorise the agent | The owner's agent signed its authorisation with each service, in MEC and then in USDT, within its caps | [C8EBFDD3...E5E3](https://explorer.mec.me/en-US/transactions/C8EBFDD3E264D055814155EB0F8E1EA152ADA3044780504935F78323227FE5E3), [C59C31A5...8B9F](https://explorer.mec.me/en-US/transactions/C59C31A51196F18A183C5A5E19398763B232B5E8F1E6C1ED67FD4FDB0DD88B9F), [AD41211A...26B6](https://explorer.mec.me/en-US/transactions/AD41211AFD258951C08CE667D3179629851339CE06F55CF576E28FC2E40F26B6), [CC7CDCDB...C01B](https://explorer.mec.me/en-US/transactions/CC7CDCDB14655BC7D161E1D944AC393065AD9CA1A870B0CBF8B05C8470D0C01B) |
-| Bill the calls | The services' operator recorded each delivered call; `tab-book` read the owner's ME ID for every item and charged it on credit | [C7CD3A55...9DFF](https://explorer.mec.me/en-US/transactions/C7CD3A55CF44240AD3E2C62110D1F3F80CE2A2AAD65AA01157ADB4374FC39DFF), [1557CBDC...B2FD](https://explorer.mec.me/en-US/transactions/1557CBDC1824307BAB115394A324CF8B28567BB052299E5C972C0459590FB2FD), [B42E51C2...5180](https://explorer.mec.me/en-US/transactions/B42E51C26C62FACE55F39A9C616F0447AC13944E23CC448269FE5B0B4A285180) |
-| Accept the dispute | The service accepted, and `tab-book` returned the 0.01 MEC escrow to the owner at once | [DA515E5C...6773](https://explorer.mec.me/en-US/transactions/DA515E5CD42AAE023B67B5DACE8CD6AE8EDA9AC6BD7EE78E72C7DF90A5A36773) |
-
-Every launch transaction, scripted or signed in ME Pass, is in [RUN_RECORDS.md](RUN_RECORDS.md#mainnet-me-chain), each with its explorer link.
-Before the launch, Tab's probe proved the ME ID read and ME Pass signing on mainnet:
-
-| Step | What it shows | Transaction |
-|---|---|---|
-| Store the probe (code 8) | The on-chain code hash is `1cd9535f...`; `bash contracts/scripts/rebuild-code.sh 8` rebuilds it from its source and compares the two | [BDF527BE...5F7C](https://explorer.mec.me/en-US/transactions/BDF527BE951A2006B6CD7BC333EE848C269B10EAA791914213F317A1A3B25F7C) |
-| Instantiate the probe | The contract at [me1tqwwy...hkcj](https://explorer.mec.me/en-US/accountDetails/me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj) | [BF47E9EB...3F4D](https://explorer.mec.me/en-US/transactions/BF47E9EB6B9ABB7387AFFB558AD8E7EF106ADF46EE0E0736C2907B2B648C3F4D) |
-| `whoami` signed on mainnet | A contract reads the signer's ME ID through the `Did` query inside a transaction; mainnet answers "not found" with the same `did` code 111 as testnet | [1C4CAE1B...1BA9](https://explorer.mec.me/en-US/transactions/1C4CAE1B0762B77A011D342321C3E80C18C27B9B0039A15FB232792FAE6F1BA9) |
-| `whoami` signed inside ME Pass on a phone | ME Pass's `sendAuthSign` returned the signed bytes; Tab checked they were exactly the requested call and broadcast them; the contract found the signer's real ME ID: KYC level 2, region `pak`, tier 2 | [ED445DDD...260A](https://explorer.mec.me/en-US/transactions/ED445DDDD64F92F025467F82D05C513CF1C0715631186E9E0D2DD66B99DB260A) |
-| The app sends ME Pass-signed calls itself | Inside the ME Pass mini program the app checked each signed transaction against the requested call, broadcast it once and tracked it to final; each read the signer's ME ID (tier 2) | [4848AD3F...D1CD](https://explorer.mec.me/en-US/transactions/4848AD3FB1F0D3759A701D874F212D79DA200E8CCD5D65827D01BF9EC12DD1CD), [EEDCE1D6...0584](https://explorer.mec.me/en-US/transactions/EEDCE1D67648896842AF2563FD576CD45A0A8FAFA7AEADA60FB99D34904D0584), [096E7914...D349](https://explorer.mec.me/en-US/transactions/096E79141B46C924FD1F779E1FFEDAD7AE62C86A0B5FBDD968FDE7C51DF1D349) |
-| `whois` query of Tab's owner's ME ID | The contract reads a real advanced-verified ME ID on mainnet: active, KYC level 2, tier 2 | read-only: query the probe's `{"whois":{"address":"<address>"}}` over mainnet REST ([judges' guide, section F](docs/judges-guide.md#f-check-it-yourself-on-chain)) |
 
 Every mainnet batch is printed with its id before it is sent, and `deploy/probe.mjs` and `deploy/mainnet.mjs` send only with `--approved-batch <id>` from the owner; `pnpm verify:chain` re-checks every mainnet transaction and code hash.
 
@@ -270,40 +245,19 @@ The registry is the wasm admin of every Tab contract and of itself, and curation
 
 Every address, code id, parameter and transaction is in `deploy/records/testnet-contracts.json`, and every transaction is listed in [RUN_RECORDS.md](RUN_RECORDS.md).
 
-<details>
-<summary><b>How the testnet contracts were upgraded</b>: every move through curation and the timelock</summary>
-
-The contracts were first instantiated from codes 138 (rounds), 139 (registry), 140 (bond) and 141 (book).
-Each later code arrived the way the design allows: curation (2 of 3) queued the registry's own timelocked `migrate`, it applied after the delay, and the read-back found the same admin and config.
-
-- The registry moved to code 142, which lists every Tab contract in its genesis `tab_contracts` by its predicted instantiate2 address, then to 143 with tab-book to 144 after a fix round.
-- The audit's fixes moved all four contracts in one proposal, registry last (book 156, bond 158, rounds 161, registry 162); from then on every migration waits the registry's fixed migrate delay.
-- Tab Vault moved book and bond to 164 and 165 and then, with the vault, to the hardening codes 167, 168 and 169.
-- tab-rounds moved to 0.3.0 with Merkle mode (code 170), and a Merkle round ran on it.
-
-Tab's paid services are registered, curated and bonded (0.05 MEC each for `tab.explain`, `tab.watch` and `tab.grants`; 0.15 MEC for `tab.demo.c`).
-A full Bond exit ran in the app: the services key took the whole 0.15 MEC Bond of `tab.demo.b` back with a withdrawal request, the 840-second testnet notice counting down on the service page, and the withdrawal (`deploy/records/testnet-bond-exit.json`).
-Testnet runs on demonstration parameters (windows in minutes and a 30-minute credit ramp), so the whole life of a tab fits in a demonstration.
-
-</details>
-
 Gas was measured on the end-to-end run's own transactions: `record_deliveries` of 1, 20 and 50 items at 413,587, 2,319,461 and 5,355,577 gas, `settle` 553,311, `settle_batch` of 5 tabs 1,095,324, and a `whoami` that finds an ME ID 179,329.
 A batch of 50 deliveries costs about 107,000 gas per item against about 414,000 for one alone, which is why the gateway records in batches; the full table is on the docs' [Deploy](https://tab-on-me-docs.vercel.app/operations/deploy#measured-gas) page.
 
 ### Hosted
 
-| Part | Where |
-|---|---|
-| Web app and ME Pass mini program | https://tab-on-me-app.vercel.app |
-| Docs | https://tab-on-me-docs.vercel.app |
-| Gateway with Tab's paid services, testnet | https://tab-gateway-636748575515.asia-southeast1.run.app (`/services`, `/health`) |
-| Gateway with Tab's paid services, mainnet | https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app (`/services`, `/health`) |
-| Indexer read API, testnet | https://tab-indexer-636748575515.asia-southeast1.run.app (`/health`) |
-| Indexer read API, mainnet | https://tab-indexer-mainnet-636748575515.asia-southeast1.run.app (`/health`) |
-| Keeper, testnet | https://tab-keeper-636748575515.asia-southeast1.run.app (`/health`) |
-| Keeper, mainnet | https://tab-keeper-mainnet-636748575515.asia-southeast1.run.app (`/health`) |
-| AI service (Claude), testnet | https://tab-ai-636748575515.asia-southeast1.run.app (`/health`) |
-| AI service (Claude), mainnet | https://tab-ai-mainnet-636748575515.asia-southeast1.run.app (`/health`) |
+| Part | Testnet | Mainnet |
+|---|---|---|
+| Web app and ME Pass mini program | https://tab-on-me-app.vercel.app | the same, by its network switch |
+| Docs | https://tab-on-me-docs.vercel.app | the same |
+| Gateway with Tab's paid services | [tab-gateway](https://tab-gateway-636748575515.asia-southeast1.run.app/services) | [tab-gateway-mainnet](https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app/services) |
+| Indexer read API | [tab-indexer](https://tab-indexer-636748575515.asia-southeast1.run.app/health) | [tab-indexer-mainnet](https://tab-indexer-mainnet-636748575515.asia-southeast1.run.app/health) |
+| Keeper | [tab-keeper](https://tab-keeper-636748575515.asia-southeast1.run.app/health) | [tab-keeper-mainnet](https://tab-keeper-mainnet-636748575515.asia-southeast1.run.app/health) |
+| AI service (Claude) | [tab-ai](https://tab-ai-636748575515.asia-southeast1.run.app/health) | [tab-ai-mainnet](https://tab-ai-mainnet-636748575515.asia-southeast1.run.app/health) |
 
 The back end runs on Google Cloud Run in asia-southeast1, one set against the testnet contracts and one against the mainnet contracts; `deploy/hosting/gcp.json` and `deploy/hosting/vercel-projects.json` hold every URL.
 The mainnet gateway and keeper each sign with their own key under a hard daily fee budget of 0.01 MEC, read back from the chain: past it they refuse to sign.
@@ -322,17 +276,16 @@ Each reads ME Network read-only (testnet or mainnet, `"network"` in the call) an
 | `tab.grants` | Every standing permission an address has given or holds: authz grants and fee allowances with their limits, expiries and risk, and the services a Tab agent key lets bill it | `grants.review` 0.01 MEC |
 
 `watch.bridge` reads mainnet's bridge (`"network": "mainnet"`), where it was checked against live transfers; the testnet bridge lists no tokens.
-Records: `deploy/records/testnet-services.json` (registration, Bonds, curation) and `deploy/records/testnet-services-calls.json` (one paid call per tool, the gateway's `record_deliveries`, and the settlement).
-On mainnet: `deploy/records/mainnet-launch.json` (registrations, Bonds and curation in its services batch; the agent's paid calls, settlement and dispute in its owner and usdt batches).
+Every registration, Bond and paid call behind them is in `deploy/records/`.
 
 ## Security
 
 Only the contracts hold or move money, and they were built to be checked.
 The full record, with every finding and its fix, is [SECURITY.md](SECURITY.md).
 
-- **Audited and fixed.** An internal audit with a funds-exit matrix over every state, four reviews of Tab Vault, a review of Merkle rounds and a hardening round; every finding was reproduced by a failing test first, then fixed.
+- **Reviewed and fixed.** An internal audit with a funds-exit matrix over every state, four reviews of Tab Vault, a review of Merkle rounds and a hardening round; every finding was reproduced by a failing test first, then fixed.
 - **No locked funds.** Settling, refunds, Bond withdrawals and round refunds never read ME ID or depend on an off-chain party, so money can always leave the way it should.
-- **Proofs and tests.** 10 Kani proofs on the credit formula, mutation testing, and about 98% line coverage of the core contract crates, with randomised invariant runs on tab-book.
+- **Proofs and tests.** 712 contract tests with randomised runs on tab-book, line coverage measured by CI on every push (98.3% of the core crates), 10 Kani proofs on the arithmetic under the credit formula, and mutation testing run by hand with the commands in [SECURITY.md](SECURITY.md#mutation-testing).
 - **Reproducible bytes.** `scripts/build.sh` gives the same wasm on macOS and Linux, `scripts/verify-onchain-code.mjs` checks every stored code against its recorded hash, and `scripts/rebuild-code.sh <code id>` rebuilds any earlier code from its source.
 - **Slow, visible upgrades.** Upgrades pass curation (2 of 3) and the registry's timelock, then wait a fixed migrate delay longer than every exit; `renounce_upgrades` ends upgrades for good.
 - **Private by default.** Tab reads only whether an ME ID is active, its KYC level and its region, never a name or a document, and the app carries no analytics or trackers ([Privacy](https://tab-on-me-docs.vercel.app/privacy)).
@@ -371,7 +324,7 @@ The full interface is [contracts/INTERFACES.md](contracts/INTERFACES.md); every 
 | `apps/services` | Tab's own paid services: transaction explainer, transaction and bridge watcher, ME ID check (testnet), authorisation reviewer | They only read the chain and answer calls |
 | `apps/indexer` | Folds every Tab event into Postgres and serves a read API; serves a credit figure only when its TypeScript port of the limit matches the contract's own query at the same height | Read only |
 | `apps/keeper` | Sends the permissionless calls that keep deadlines: `resolve_expired`, `mark_delinquent`, round `pay` and `close_round`, `refresh_limit`; pauses its delinquency marks after a chain halt | Each call is open to anyone and re-judged on chain |
-| `apps/ai` | Drafts a round's split from a task-record CSV with Claude, then checks every line in code (integers, exact pool total, addresses, duplicates, each payee's ME ID); a one-paragraph summary for the sign sheet, shown only after the explainer's own check accepts it | Its output is a proposal the creator reviews; approvers sign the exact hash; the contract re-reads every payee |
+| `apps/ai` | Drafts a round's split from a task-record CSV with Claude, then checks in code that the amounts are whole and add up to the pool, that each address is in the records and listed once, and each payee's ME ID; the amounts themselves are for people to judge; a one-paragraph summary for the sign sheet, shown only after the explainer's own check accepts it | Its output is a proposal the creator reviews; approvers sign the exact hash; the contract re-reads every payee |
 | `apps/app` | The mobile-first web app and ME Pass mini program, with the explain-before-you-sign sheet before every signature | The person signs in their own wallet |
 | `packages/sdk` | The MCP server, the `tab` CLI, the 402 client and the server plugin | The agent's key is capped and revocable, and it is never the owner's key |
 | `packages/explain` | The deterministic explainer behind the sheet: every execute message of the contracts in plain words, with each recipient's ME ID | It renders; it signs nothing |
@@ -458,6 +411,17 @@ node packages/sdk/bin/tab.mjs mcp                              # the MCP server
 The four tools are `tab_discover`, `tab_status`, `tab_call` and `tab_settle`; [SKILL.md](SKILL.md) is the agent's guide to them, and [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt) describe Tab for models.
 The SDK runs from this checkout; pack it and `npx -y --package=./tabai-sdk-0.1.0.tgz tab mcp` runs the same server from the tarball.
 
+### Bill your own API
+
+Four steps put an existing HTTP API on Tab; the [full guide](https://tab-on-me-docs.vercel.app/services/bill-your-api) has every field.
+
+1. **Register it** in the app under Services: an id, a price per call, and the address that gets paid.
+2. **Post a Bond**, so your callers can buy on credit (0.01 MEC on testnet, 0.25 MEC on mainnet; you can take it back).
+3. **Describe it** in a services file: `{"serviceId": "my.api", "port": 8080, "tools": [{"tool": "lookup", "unitPrice": "500000", ...}]}`.
+4. **Run the gateway** in front of it: `GATEWAY_SERVICES_FILE=my-services.json pnpm --filter @tabai/gateway start`.
+
+Your API keeps its code: the gateway checks each agent's signed claim and the person's limit, calls your API, and bills the call only if it answered.
+
 <details>
 <summary><b>Contracts</b>: test, lint and build the wasm</summary>
 
@@ -481,46 +445,18 @@ The docs' [Getting started](https://tab-on-me-docs.vercel.app/getting-started#ru
 
 </details>
 
-<details>
-<summary><b>Deploy and run on testnet</b></summary>
-
-```bash
-cd deploy && pnpm install --ignore-workspace         # the deploy tooling is a standalone package
-node deploy.mjs --network testnet --dry-run          # what would be stored, instantiated and changed
-node deploy.mjs --network testnet                    # store, instantiate (instantiate2, fixed salts), list the Tab contracts, read back
-node deploy.mjs --network testnet --services         # register, bond and curate the services in apps/services/services.json
-node upgrade.mjs --network testnet --contract tab-registry --reason "<why>"   # new code through curation and the timelock
-cd .. && node scripts/e2e-testnet.mjs                # the whole end-to-end run
-node scripts/credit-growth-testnet.mjs               # on-time settlements raising the limit through the ramp
-node scripts/services-testnet.mjs                    # one paid call per tool of Tab's services, then a settlement
-```
-
-Each script records every transaction in `deploy/records/` and never sends one twice.
-
-</details>
+Deploying to testnet, the end-to-end run and the upgrade path are on the docs' [Deploy](https://tab-on-me-docs.vercel.app/operations/deploy) page.
 
 ## Judges' guide
 
-The long form, with every screen and transaction to expect, is [docs/judges-guide.md](docs/judges-guide.md).
-
-No ME ID of your own?
-The submission folder holds two ready testnet judge wallets with verified test ME IDs and test MEC ([how to use them](docs/judges-guide.md#judge-wallets-sign-without-your-own-me-id)).
-
-1. **Open the app** at https://tab-on-me-app.vercel.app/home with no wallet to look around a live testnet account; then connect a testnet wallet and open *Your ME ID*: your ME ID is read live from chain.
-2. **Register and add an agent**: read the sheet before signing, then watch the transaction move from pending to included to final.
-3. **Charges and settlement**: `/home` and `/charges` show the credit limit, headroom per coin, open tabs and every delivery in plain words; *Settle everything due* pays them in one `settle_batch`.
-4. **Run the agent**: `node scripts/demo-agent.mjs` drives the MCP agent through discovery, calls on credit, a 402 with a prepay offer, and settlement.
-5. **A payout round**: `/rounds/new` creates a round, the AI drafts a split, approvers approve its hash, and the contract pays only verified payees of the round's region.
-6. **Inside ME Pass**: open Tab as a mini program (ask the team for experience access), then *Test this wallet* signs a mainnet `whoami` that reads your ME ID inside the transaction.
-
-The judges' guide maps each criterion to its evidence in the repository and on chain ([Criteria and evidence](docs/judges-guide.md#criteria-and-evidence)): the contracts, tests, proofs and reproducible builds for Technical; the on-chain `Did` read, `multi_send`, feegrant, authz and the ME Pass mini program for Use of ME Network; post-paid metering, settle by anyone and community rounds for Product value; agent-signed claims, the recomputable credit limit, escrowed disputes and Merkle rounds for Innovation; and the explain sheet, tracking to final and the mobile-first screens for UX.
+[docs/judges-guide.md](docs/judges-guide.md) walks through every part of Tab as "do this, see that", and maps [each criterion to its evidence](docs/judges-guide.md#criteria-and-evidence).
+It starts with a tour that needs no wallet, and says how to use the two [testnet judge wallets](docs/judges-guide.md#judge-wallets-sign-without-your-own-me-id) in the submission folder.
 
 ## Run records
 
-[RUN_RECORDS.md](RUN_RECORDS.md) lists every contract and transaction Tab's tooling made, per network, with explorer links: 367 on testnet and 60 on mainnet, each re-checked on chain by `pnpm verify:chain`.
-It is generated from `deploy/records/*.json` by `pnpm run-records`, and the app shows the same records at `/records`.
-On testnet the records cover every deployment and upgrade, the whole end-to-end run (owners, agents, metered calls to a 402 and a prepay, `settle` and `settle_batch`, every dispute ending, a revoked agent, delinquency and its clearing, prepaid calls for a level-1 person, payout rounds in both modes and region refusals), credit growth from 0.1425 to 0.4125 MEC, Tab's paid services, delegated settlement, Keplr signing from an EVM-style address, the Bond exit and Tab Vault's run.
-On mainnet they cover the probe, four ME Pass-signed `whoami` calls, the deploy batch, the owner's registration and agent, the three services, round 1 from creation to close, the `settle_batch`, the refunded dispute, the USDT Bond and settlement, the Bond exit request and the registry's timelock raised to 48 hours (`deploy/records/mainnet-launch.json`).
+[RUN_RECORDS.md](RUN_RECORDS.md) lists every transaction Tab's tooling made, 367 on testnet and 60 on mainnet, with explorer links, and the app shows the same list at `/records`.
+It is generated from `deploy/records/*.json` by `pnpm run-records`, and `pnpm verify:chain` re-checks each one on chain.
+What the mainnet ones did is in [Tab on chain](docs/on-chain.md).
 
 ## Roadmap
 

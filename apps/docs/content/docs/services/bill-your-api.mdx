@@ -1,0 +1,70 @@
+---
+title: "Bill your own API"
+description: "Put an existing HTTP API on Tab in four steps: register, bond, describe, run the gateway."
+---
+
+Any HTTP API that takes a JSON `POST` and answers it can be sold per call on Tab, with no change to its code.
+Try it on testnet first: the parameters are in minutes and the MEC is free.
+
+## 1. Register the service
+
+In the app, open **Services**, press **Register a service**, and give it an id, a price for each tool, the address that gets paid, and the address of the key that will record calls (the operator).
+You sign once, from the address that holds your ME ID; the sheet shows every field first.
+[Register a service](/services/register) has the message itself.
+
+Use a separate key for the operator: it only records calls and pays the network fee for that, and it never receives your money.
+
+## 2. Post a Bond
+
+On the service's page, press the Bond button: at least 0.01 MEC on testnet, 0.25 MEC on mainnet.
+The Bond is what lets your callers buy on credit; without one you can still sell prepaid calls.
+It stays yours, and you can take it back after the notice period ([Bond](/services/bond)).
+
+## 3. Describe it for the gateway
+
+Save this as `my-services.json`, with the same id, tools and prices you registered:
+
+```json
+{
+  "denom": "umec",
+  "settlementWindowSecs": 300,
+  "disputeWindowSecs": 240,
+  "services": [
+    {
+      "serviceId": "my.api",
+      "name": "My API",
+      "description": "What an agent gets from it, in one sentence.",
+      "port": 8080,
+      "tools": [
+        { "tool": "lookup", "unitPrice": "500000", "description": "Send {\"q\": \"...\"}; get the matching records." }
+      ]
+    }
+  ]
+}
+```
+
+`unitPrice` is in base units: 500,000 umec is 0.005 MEC.
+The gateway calls your API at `POST http://127.0.0.1:8080/lookup` with the caller's body.
+
+## 4. Run the gateway in front of it
+
+From a checkout of the repository, after `pnpm install && pnpm build`:
+
+```bash
+export ME_CHAIN_ID=mechain_400-1
+export TAB_BOOK_ADDRESS=me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq
+export TAB_REGISTRY_ADDRESS=me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0
+export GATEWAY_SERVICES_FILE=$PWD/my-services.json
+export GATEWAY_OPERATOR_MNEMONIC_FILE=/path/to/operator.mnemonic   # mode 600
+pnpm --filter @tabai/gateway start
+```
+
+For each call the gateway checks the agent's signed claim, its cap and the person's limit, calls your API, and bills the call only if it answered.
+It records calls in batches every 10 seconds, and keeps unbilled ones on disk in case it stops.
+
+## What happens next
+
+- **An agent finds you** through your gateway's `/services` list and calls you with `tab_call` ([MCP server](/agents/mcp)).
+- **You are paid** when the person settles, straight to your collection address, less the 0.5% protocol fee.
+- **A disputed call** shows on your service's page: accept it to refund, or contest it ([Disputes](/concepts/disputes)).
+- **Credit growth.** Paying a service on time raises a person's limit once curation has listed that service and it holds at least the minimum Bond.

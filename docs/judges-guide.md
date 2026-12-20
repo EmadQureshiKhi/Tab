@@ -10,9 +10,10 @@ With no wallet connected, Home, Charges, Agents and Identity show Tab's own test
 Owners on mainnet are real people, so mainnet shows no one's account: it points to this example and to the [run records](https://tab-on-me-app.vercel.app/records).
 
 1. **Home**: the credit limit, what is owed and the agents, for a verified test ME ID.
+   Press *Try signing* (it is on every one of these pages): the sheet shows a real message's amount in words, who receives it, a warning and the fee, and with no wallet nothing can be sent.
 2. **Charges**: every call the agents were billed for, with the disputed and refunded ones.
 3. **Agents**: open one to see its spending against each cap, and press *Freeze all my agents*.
-   The sheet that opens is the one the owner reads before signing, built from the live chain; with no wallet it is a preview, and nothing can be sent.
+   The sheet is built from the live chain for this account, as its owner would read it.
 4. **Identity**: the ME ID card the contracts read: KYC level, region and Tab's tier.
 
 ## Five minutes first
@@ -201,7 +202,7 @@ On chain ([run records](../RUN_RECORDS.md#testnet-mechain_400-1)): `register_own
 | A recomputable credit limit with anti-collusion bounds | `tab-limit`: three counterparties, 25% concentration, 95% Bond cap, age ramp, on-time only; on chain owner-a's limit rose from 0.1425 to 0.4125 MEC over the 30-minute ramp, first held by 95% of the Bonds and then by baseline plus growth, each snapshot recomputed in TypeScript and matching the book (`deploy/records/testnet-credit-growth.json`) |
 | Disputes with escrow where silence favours the payer | tab-book disputes, [Disputes](../apps/docs/content/docs/concepts/disputes.mdx) |
 | Payouts that reach only verified people of one region | tab-rounds' re-read of every payee at `pay` |
-| An AI that drafts but never decides | `apps/ai` checks every line in code; approvers sign the split hash |
+| An AI that drafts but never decides | `apps/ai` checks every address, ME ID and the total in code, and the amounts themselves when the rule is equal shares; the creator compares each amount with that person's records beside it; approvers sign the split hash |
 
 ### UX (10)
 
