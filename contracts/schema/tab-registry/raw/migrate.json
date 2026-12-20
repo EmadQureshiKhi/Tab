@@ -1,10 +1,18 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "MigrateMsg",
-  "description": "The registry's migrate message. Migrating from 0.1.x, which had no migrate delay, must set `migrate_delay_secs` (same rules as at instantiation); from 0.2.0 on it must be `None`, since the delay never changes.",
+  "description": "The registry's migrate message. Each field sets a value that is fixed for good once set, so it is given exactly when migrating from a version that had none, and must be `None` from then on: - `migrate_delay_secs`: from 0.1.x (same rules as at instantiation); - `min_timelock_secs`: from 0.1.x and 0.2.x, from 1 to the stored timelock (a floor above the timelock in force is refused).",
   "type": "object",
   "properties": {
     "migrate_delay_secs": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    },
+    "min_timelock_secs": {
       "type": [
         "integer",
         "null"

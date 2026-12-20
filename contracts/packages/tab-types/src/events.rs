@@ -67,6 +67,7 @@ pub mod kind {
     pub const VAULT_PROPOSED: &str = "tab_vault_proposed";
     pub const VAULT_PROPOSAL_CANCELLED: &str = "tab_vault_proposal_cancelled";
     pub const COUNTERPARTY_REMOVED: &str = "tab_counterparty_removed";
+    pub const BOOK_TERMS_SET: &str = "tab_book_terms_set";
     pub const OWNER_REGISTERED: &str = "tab_owner_registered";
     pub const GUARDIAN_SET: &str = "tab_guardian_set";
     pub const AGENT_ADDED: &str = "tab_agent_added";
@@ -219,6 +220,7 @@ pub mod key {
     pub const SPLIT_VERSION: &str = "split_version";
     pub const SUPERSEDED_BY: &str = "superseded_by";
     pub const TARGET: &str = "target";
+    pub const TERMS: &str = "terms";
     pub const THROUGH_SEQ: &str = "through_seq";
     pub const TIER: &str = "tier";
     pub const TO: &str = "to";
@@ -890,6 +892,15 @@ pub const SPEC: &[EventSpec] = &[
             a(k::TO, "Who received it."),
         ],
     },
+    EventSpec {
+        kind: kind::BOOK_TERMS_SET,
+        contract: BOOK,
+        doc: "The book's terms changed: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values.",
+        attrs: &[a(
+            k::TERMS,
+            "The terms that were set, comma-separated in `BookTerms` field order, such as `treasury,protocol_fee_bps`.",
+        )],
+    },
     // ------------------------------------------------------------- rounds
     EventSpec {
         kind: kind::ROUND_CREATED,
@@ -1456,6 +1467,7 @@ mod tests {
             kind::TREE_SEALED,
             kind::ROUND_CLAIMED,
             kind::FINANCED,
+            kind::BOOK_TERMS_SET,
             kind::VAULT_HOOK_HELD,
             kind::VAULT_HOOK_DELIVERED,
             kind::VAULT_RELEASED,

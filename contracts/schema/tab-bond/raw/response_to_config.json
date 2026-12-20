@@ -3,11 +3,18 @@
   "title": "ConfigResponse",
   "type": "object",
   "required": [
+    "credit_grace_secs",
     "notice_secs",
     "registry",
     "retiring"
   ],
   "properties": {
+    "credit_grace_secs": {
+      "description": "How long a requested withdrawal keeps counting toward credit.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0.0
+    },
     "notice_secs": {
       "type": "integer",
       "format": "uint64",

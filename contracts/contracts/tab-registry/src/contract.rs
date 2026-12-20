@@ -1,11 +1,13 @@
 #[cfg(not(feature = "library"))]
 use cosmwasm_std::entry_point;
 use cosmwasm_std::{
-    Addr, Binary, Deps, DepsMut, Empty, Env, Event, MessageInfo, Order, OverflowError,
-    OverflowOperation, Response, StdResult, Storage, Uint128, WasmMsg,
+    to_json_binary, Addr, Binary, Deps, DepsMut, Empty, Env, Event, MessageInfo, Order,
+    OverflowError, OverflowOperation, Response, StdResult, Storage, Uint128, WasmMsg,
 };
 use cw_storage_plus::Bound;
 use me_id::{Lookup, MeId, Tier};
+use tab_types::book;
+use tab_types::book_terms::BookTerms;
 use tab_types::common::is_valid_service_id;
 use tab_types::events::{self, key, kind, or_none, NONE};
 use tab_types::registry::{
@@ -26,6 +28,24 @@ pub const CONTRACT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// The `target` attribute of a config change.
 pub const CONFIG_TARGET: &str = "config";
+
+/// The cw2 name a `set_book_terms` target must carry.
+pub const BOOK_CONTRACT_NAME: &str = "tab-book";
+
+/// tab-book's `set_terms` and `config`, as `tab_types::book::ExecuteMsg`
+/// and `QueryMsg` serialise them; written out here so the registry carries
+/// no serialiser for the book's other messages.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum BookExecuteMsg<'a> {
+    SetTerms { terms: &'a book::InstantiateMsg },
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum BookQueryMsg {
+    Config {},
+}
 
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn instantiate(
@@ -358,6 +378,8 @@ enum ConfigPlan {
     Curation(Addr),
     TabContracts(Vec<Addr>),
     Migrate(WasmMsg),
+    /// The `set_terms` to send the book.
+    BookTerms(WasmMsg),
     /// The admins to clear, and the addresses cleared.
     Renounce(Vec<WasmMsg>, Vec<String>),
 }
@@ -428,6 +450,7 @@ fn plan_service_change(
         | Change::SetCuration { .. }
         | Change::SetTabContracts { .. }
         | Change::Migrate { .. }
+        | Change::SetBookTerms { .. }
         | Change::RenounceUpgrades {} => Err(wrong_target(change)),
     }
 }
@@ -493,6 +516,7 @@ fn plan_config_change(
                 msg: msg.clone(),
             }))
         }
+        Change::SetBookTerms { book, terms } => book_terms_plan(deps, config, book, terms),
         Change::RenounceUpgrades {} => {
             if config.upgrades_renounced {
                 return Err(ContractError::UpgradesRenounced);
@@ -505,6 +529,95 @@ fn plan_config_change(
         | Change::SetOperator { .. }
         | Change::SetTier { .. }
         | Change::SetPaused { .. } => Err(wrong_target(change)),
+    }
+}
+
+/// A terms change for a listed tab-book: at least one term, each meeting its
+/// own rule. The book gets every term at once, its current ones read now
+/// with the change's in their place, and checks them as at instantiation and
+/// against the terms they replace, refusing (failing the apply) if they do
+/// not fit.
+fn book_terms_plan(
+    deps: Deps,
+    config: &Config,
+    book: &str,
+    terms: &BookTerms,
+) -> Result<ConfigPlan, ContractError> {
+    if terms.is_empty() {
+        return Err(ContractError::NoBookTerms);
+    }
+    terms
+        .check(deps.api)
+        .map_err(|err| ContractError::InvalidBookTerms {
+            reason: err.to_string(),
+        })?;
+    let address = validate::addr(deps.api, "book", book)?;
+    if !config.tab_contracts.contains(&address) {
+        return Err(ContractError::NotTabContract {
+            address: address.into_string(),
+        });
+    }
+    match cw2::query_contract_info(&deps.querier, &address) {
+        Ok(version) if version.contract == BOOK_CONTRACT_NAME => {}
+        _ => {
+            return Err(ContractError::NotTheBook {
+                address: address.into_string(),
+            })
+        }
+    }
+    let current: book::ConfigResponse = deps
+        .querier
+        .query_wasm_smart(&address, &BookQueryMsg::Config {})?;
+    let whole = whole_terms(current, &config.curation, terms);
+    Ok(ConfigPlan::BookTerms(WasmMsg::Execute {
+        contract_addr: address.into_string(),
+        msg: to_json_binary(&BookExecuteMsg::SetTerms { terms: &whole })?,
+        funds: vec![],
+    }))
+}
+
+/// The book's terms after the change: its current terms (`current`, its
+/// `config` answer), each term the change sets in place of the old one, and
+/// each credit entry the change lists replacing that denom's or added.
+fn whole_terms(
+    current: book::ConfigResponse,
+    curation: &Addr,
+    terms: &BookTerms,
+) -> book::InstantiateMsg {
+    let mut credit = current.credit;
+    for entry in terms.credit.iter().flatten() {
+        match credit.iter_mut().find(|old| old.denom == entry.denom) {
+            Some(old) => *old = entry.clone(),
+            None => credit.push(entry.clone()),
+        }
+    }
+    let or = |new: Option<u64>, old: u64| new.unwrap_or(old);
+    book::InstantiateMsg {
+        registry: current.registry.into_string(),
+        bond: current.bond.into_string(),
+        curation: curation.to_string(),
+        treasury: terms
+            .treasury
+            .clone()
+            .unwrap_or_else(|| current.treasury.into_string()),
+        protocol_fee_bps: terms.protocol_fee_bps.unwrap_or(current.protocol_fee_bps),
+        claim_max_age_secs: or(terms.claim_max_age_secs, current.claim_max_age_secs),
+        response_window_secs: or(terms.response_window_secs, current.response_window_secs),
+        escalation_window_secs: or(terms.escalation_window_secs, current.escalation_window_secs),
+        ruling_window_secs: or(terms.ruling_window_secs, current.ruling_window_secs),
+        dispute_cap_bps: terms.dispute_cap_bps.unwrap_or(current.dispute_cap_bps),
+        max_open_disputes: terms.max_open_disputes.unwrap_or(current.max_open_disputes),
+        credit,
+        growth_factor_bps: terms.growth_factor_bps.unwrap_or(current.growth_factor_bps),
+        ramp_secs: or(terms.ramp_secs, current.ramp_secs),
+        min_settlement_window_secs: or(
+            terms.min_settlement_window_secs,
+            current.min_settlement_window_secs,
+        ),
+        min_dispute_window_secs: or(
+            terms.min_dispute_window_secs,
+            current.min_dispute_window_secs,
+        ),
     }
 }
 
@@ -820,7 +933,9 @@ fn apply_change(deps: DepsMut, env: Env, change_id: u64) -> Result<Response, Con
                 ConfigPlan::MaxSettlementWindow(secs) => config.max_settlement_window_secs = secs,
                 ConfigPlan::Curation(curation) => config.curation = curation,
                 ConfigPlan::TabContracts(contracts) => config.tab_contracts = contracts,
-                ConfigPlan::Migrate(msg) => response = response.add_message(msg),
+                ConfigPlan::Migrate(msg) | ConfigPlan::BookTerms(msg) => {
+                    response = response.add_message(msg)
+                }
                 ConfigPlan::Renounce(clears, cleared) => {
                     config.upgrades_renounced = true;
                     response = response.add_messages(clears);
@@ -1012,6 +1127,40 @@ mod tests {
     use cosmwasm_std::testing::{mock_dependencies, mock_env};
 
     use super::*;
+
+    /// The registry's own `set_terms` and `config` are exactly the book's.
+    #[test]
+    fn the_book_messages_are_the_books_own() {
+        let terms = book::InstantiateMsg {
+            registry: "me1registry".into(),
+            bond: "me1bond".into(),
+            curation: "me1curation".into(),
+            treasury: "me1treasury".into(),
+            protocol_fee_bps: 50,
+            claim_max_age_secs: 300,
+            response_window_secs: 120,
+            escalation_window_secs: 120,
+            ruling_window_secs: 300,
+            dispute_cap_bps: 2_000,
+            max_open_disputes: 16,
+            credit: vec![],
+            growth_factor_bps: 5_000,
+            ramp_secs: 1_800,
+            min_settlement_window_secs: 300,
+            min_dispute_window_secs: 240,
+        };
+        assert_eq!(
+            to_json_binary(&BookExecuteMsg::SetTerms { terms: &terms }).unwrap(),
+            to_json_binary(&book::ExecuteMsg::SetTerms {
+                terms: terms.clone()
+            })
+            .unwrap()
+        );
+        assert_eq!(
+            to_json_binary(&BookQueryMsg::Config {}).unwrap(),
+            to_json_binary(&book::QueryMsg::Config {}).unwrap()
+        );
+    }
 
     #[test]
     fn migrate_refuses_another_contract_and_a_newer_version() {

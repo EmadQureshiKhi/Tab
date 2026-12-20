@@ -627,6 +627,15 @@ A dispute deadline passed and its default outcome applied; a refund also returns
 | `amount` | Amount moved. |
 | `to` | Who received it. |
 
+## `tab_book_terms_set`
+
+Emitted by tab-book.
+The book's terms changed: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values.
+
+| Attribute | Meaning |
+|---|---|
+| `terms` | The terms that were set, comma-separated in `BookTerms` field order, such as `treasury,protocol_fee_bps`. |
+
 ## `tab_round_created`
 
 Emitted by tab-rounds.

@@ -7,6 +7,7 @@
 //!   cache and the vault hooks.
 //! - `disputes`: escrowed disputes and their deadlines.
 //! - `vault`: the vault address, proposed by curation and accepted after a delay.
+//! - `terms`: the terms curation changes through the registry's timelock.
 //! - `queries`: every query in the interface.
 //!
 //! Curation is never stored here: every curation-only action reads it live
@@ -36,6 +37,7 @@ pub mod owners;
 pub mod queries;
 pub mod settlement;
 pub mod state;
+mod terms;
 pub mod vault;
 
 pub use crate::error::ContractError;

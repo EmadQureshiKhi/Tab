@@ -1,7 +1,17 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "MigrateMsg",
-  "description": "Every Tab contract takes this empty message on migration.",
+  "description": "The bond's migrate message. `credit_grace_secs` is fixed for good once set: migrating from before 0.4.0 must give it (same rules as at instantiation), and from 0.4.0 on it must be `None`.",
   "type": "object",
+  "properties": {
+    "credit_grace_secs": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "minimum": 0.0
+    }
+  },
   "additionalProperties": false
 }

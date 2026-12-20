@@ -10,6 +10,7 @@
       "curation",
       "max_settlement_window_secs",
       "migrate_delay_secs",
+      "min_timelock_secs",
       "tab_contracts",
       "timelock_secs"
     ],
@@ -30,6 +31,12 @@
         "format": "uint64",
         "minimum": 0.0
       },
+      "min_timelock_secs": {
+        "description": "Lowest timelock `set_timelock` may set, fixed here for good: no change lowers it, so even a curation that sets the timelock as low as it can still gives everyone this much warning of every later change. From 1 to `timelock_secs`: 24 h on mainnet, 60 s on testnet.",
+        "type": "integer",
+        "format": "uint64",
+        "minimum": 0.0
+      },
       "tab_contracts": {
         "description": "The Tab contracts from genesis, validated as `set_tab_contracts` is except that an entry need not hold a contract yet: bond and book read the registry's config when they are instantiated, so the deploy lists their predicted instantiate2 addresses here. May be empty. Every entry guards collections from the first block.",
         "type": "array",
@@ -38,7 +45,7 @@
         }
       },
       "timelock_secs": {
-        "description": "Delay between queueing and applying a change: 48 h in production (1 h at mainnet launch), 120 s on testnet. From 1 to `MAX_TIMELOCK_SECS`.",
+        "description": "Delay between queueing and applying a change: 48 h in production (1 h at mainnet launch), 120 s on testnet. From `min_timelock_secs` to `MAX_TIMELOCK_SECS`.",
         "type": "integer",
         "format": "uint64",
         "minimum": 0.0
@@ -206,6 +213,129 @@
         "description": "Bytes, base64-encoded.",
         "type": "string"
       },
+      "BookTerms": {
+        "description": "The terms of tab-book curation can change; each `None` keeps the term. Each term follows the rule instantiation applies to it (see the `book::InstantiateMsg` field of the same name); tab-book checks it again.",
+        "type": "object",
+        "properties": {
+          "claim_max_age_secs": {
+            "description": "Above zero.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0.0
+          },
+          "credit": {
+            "description": "Credit terms per denom: each entry replaces that denom's terms, or adds the denom, and denoms not listed keep theirs (a ceiling of zero ends a denom's credit). Each entry has a valid denom listed once, a baseline at most its ceiling and a `min_bond` above zero. A cached limit computed before the change is recomputed at its next use.",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/definitions/DenomCredit"
+            }
+          },
+          "dispute_cap_bps": {
+            "description": "At most [`MAX_DISPUTE_CAP_BPS`]; binds disputes opened from then on.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "escalation_window_secs": {
+            "description": "Above zero; as `response_window_secs`.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0.0
+          },
+          "growth_factor_bps": {
+            "description": "At most 10000, as `tab_limit::validate_params` checks it.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "max_open_disputes": {
+            "description": "From 1 to [`MAX_OPEN_DISPUTES_LIMIT`]; binds disputes opened from then on.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint32",
+            "minimum": 0.0
+          },
+          "min_dispute_window_secs": {
+            "description": "Above zero; binds deliveries recorded from then on.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0.0
+          },
+          "min_settlement_window_secs": {
+            "description": "Above zero and at least `min_dispute_window_secs`; binds deliveries recorded from then on.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0.0
+          },
+          "protocol_fee_bps": {
+            "description": "At most [`MAX_PROTOCOL_FEE_BPS`]; applies to every payment from then on, of deliveries recorded before included.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint16",
+            "minimum": 0.0
+          },
+          "ramp_secs": {
+            "description": "A positive multiple of 30, as `tab_limit::validate_params` checks it.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0.0
+          },
+          "response_window_secs": {
+            "description": "Above zero; applies to each dispute stage that starts from then on.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0.0
+          },
+          "ruling_window_secs": {
+            "description": "Above zero; as `response_window_secs`.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0.0
+          },
+          "treasury": {
+            "description": "Receives the protocol fee from the next payment on: a valid address, never a blocked module account or a Tab contract.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "Change": {
         "description": "A queued change. Service changes are proposed by the service owner, except `set_tier` and `set_paused`, which only curation proposes; config changes only by curation.",
         "oneOf": [
@@ -360,7 +490,7 @@
             "additionalProperties": false
           },
           {
-            "description": "New timelock (config target); curation only; 1 to `MAX_TIMELOCK_SECS`. Changes already queued keep their `eta`.",
+            "description": "New timelock (config target); curation only; from `min_timelock_secs` to `MAX_TIMELOCK_SECS`, checked when queued and again when applied (so a change queued before the floor existed cannot go under it). Changes already queued keep their `eta`.",
             "type": "object",
             "required": [
               "set_timelock"
@@ -487,7 +617,33 @@
             "additionalProperties": false
           },
           {
-            "description": "Makes every Tab contract immutable, for good (config target); curation only; waits the timelock. When applied, the registry clears the wasm admin of every listed Tab contract and its own (it is the admin of each), so nothing can migrate any of them again, and from then on every `migrate` is refused, when queued and when applied (one queued earlier included). Refused once applied, and refused while a listed address holds no contract or has a wasm admin other than the registry, so it never leaves a contract that someone could still migrate. Exits need no migration, so they all keep working.",
+            "description": "Changes tab-book's terms (config target); curation only; waits the timelock like every change. `book` is a listed Tab contract whose cw2 name is `tab-book`, and `terms` sets at least one term, each meeting its own rule (`BookTerms::check`), checked when queued and again when applied. When applied, the registry reads the book's `config` and sends it `book::ExecuteMsg::SetTerms` with every term, the change's in place of the book's current ones; the book accepts it only from its registry, checks it as at instantiation and against the terms it replaces, and refuses it otherwise (failing the apply, so the change stays queued). Applying drops every earlier queued `set_book_terms` for the same book, even one setting other terms: queue every term a change needs in one change. Unaffected by `renounce_upgrades`: terms are not code.",
+            "type": "object",
+            "required": [
+              "set_book_terms"
+            ],
+            "properties": {
+              "set_book_terms": {
+                "type": "object",
+                "required": [
+                  "book",
+                  "terms"
+                ],
+                "properties": {
+                  "book": {
+                    "type": "string"
+                  },
+                  "terms": {
+                    "$ref": "#/definitions/BookTerms"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "description": "Makes every Tab contract's code immutable, for good (config target); curation only; waits the timelock. The book's terms stay changeable through `set_book_terms`, and every other config change keeps working. When applied, the registry clears the wasm admin of every listed Tab contract and its own (it is the admin of each), so nothing can migrate any of them again, and from then on every `migrate` is refused, when queued and when applied (one queued earlier included). Refused once applied, and refused while a listed address holds no contract or has a wasm admin other than the registry, so it never leaves a contract that someone could still migrate. Exits need no migration, so they all keep working.",
             "type": "object",
             "required": [
               "renounce_upgrades"
@@ -554,6 +710,70 @@
           },
           "denom": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreditTerms": {
+        "description": "Baseline and ceiling for one tier and denom.",
+        "type": "object",
+        "required": [
+          "baseline",
+          "ceiling"
+        ],
+        "properties": {
+          "baseline": {
+            "description": "Credit before any history, in base units.",
+            "allOf": [
+              {
+                "$ref": "#/definitions/Uint128"
+              }
+            ]
+          },
+          "ceiling": {
+            "description": "The most credit this tier may ever have, in base units.",
+            "allOf": [
+              {
+                "$ref": "#/definitions/Uint128"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DenomCredit": {
+        "description": "Credit terms for tier 2 in one denom.",
+        "type": "object",
+        "required": [
+          "denom",
+          "tier_two"
+        ],
+        "properties": {
+          "denom": {
+            "type": "string"
+          },
+          "min_bond": {
+            "description": "Least free Bond in this denom a service must hold when it is paid for the settlement to count as bonded (and so toward the limit at all): a quarter of the tier-2 ceiling in production. Above zero at instantiation; zero only in a book migrated from before 0.5.0, where it means one base unit, the earlier rule.",
+            "default": "0",
+            "allOf": [
+              {
+                "$ref": "#/definitions/Uint128"
+              }
+            ]
+          },
+          "min_counterparty_contribution": {
+            "description": "Weighted on-time volume a counterparty needs to count toward the three-counterparty minimum; `None` means 10% of the tier-2 baseline.",
+            "anyOf": [
+              {
+                "$ref": "#/definitions/Uint128"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tier_two": {
+            "$ref": "#/definitions/CreditTerms"
           }
         },
         "additionalProperties": false
@@ -887,10 +1107,18 @@
   "migrate": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "MigrateMsg",
-    "description": "The registry's migrate message. Migrating from 0.1.x, which had no migrate delay, must set `migrate_delay_secs` (same rules as at instantiation); from 0.2.0 on it must be `None`, since the delay never changes.",
+    "description": "The registry's migrate message. Each field sets a value that is fixed for good once set, so it is given exactly when migrating from a version that had none, and must be `None` from then on: - `migrate_delay_secs`: from 0.1.x (same rules as at instantiation); - `min_timelock_secs`: from 0.1.x and 0.2.x, from 1 to the stored timelock (a floor above the timelock in force is refused).",
     "type": "object",
     "properties": {
       "migrate_delay_secs": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "format": "uint64",
+        "minimum": 0.0
+      },
+      "min_timelock_secs": {
         "type": [
           "integer",
           "null"
@@ -1093,6 +1321,7 @@
         "curation",
         "max_settlement_window_secs",
         "migrate_delay_secs",
+        "min_timelock_secs",
         "tab_contracts",
         "timelock_secs",
         "upgrades_renounced"
@@ -1108,6 +1337,12 @@
         },
         "migrate_delay_secs": {
           "description": "Least delay of a `migrate`, fixed at instantiation.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "min_timelock_secs": {
+          "description": "Lowest timelock `set_timelock` may set; fixed for good.",
           "type": "integer",
           "format": "uint64",
           "minimum": 0.0
@@ -1158,6 +1393,129 @@
         "Binary": {
           "description": "Bytes, base64-encoded.",
           "type": "string"
+        },
+        "BookTerms": {
+          "description": "The terms of tab-book curation can change; each `None` keeps the term. Each term follows the rule instantiation applies to it (see the `book::InstantiateMsg` field of the same name); tab-book checks it again.",
+          "type": "object",
+          "properties": {
+            "claim_max_age_secs": {
+              "description": "Above zero.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "credit": {
+              "description": "Credit terms per denom: each entry replaces that denom's terms, or adds the denom, and denoms not listed keep theirs (a ceiling of zero ends a denom's credit). Each entry has a valid denom listed once, a baseline at most its ceiling and a `min_bond` above zero. A cached limit computed before the change is recomputed at its next use.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/definitions/DenomCredit"
+              }
+            },
+            "dispute_cap_bps": {
+              "description": "At most [`MAX_DISPUTE_CAP_BPS`]; binds disputes opened from then on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint16",
+              "minimum": 0.0
+            },
+            "escalation_window_secs": {
+              "description": "Above zero; as `response_window_secs`.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "growth_factor_bps": {
+              "description": "At most 10000, as `tab_limit::validate_params` checks it.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "max_open_disputes": {
+              "description": "From 1 to [`MAX_OPEN_DISPUTES_LIMIT`]; binds disputes opened from then on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "min_dispute_window_secs": {
+              "description": "Above zero; binds deliveries recorded from then on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "min_settlement_window_secs": {
+              "description": "Above zero and at least `min_dispute_window_secs`; binds deliveries recorded from then on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "protocol_fee_bps": {
+              "description": "At most [`MAX_PROTOCOL_FEE_BPS`]; applies to every payment from then on, of deliveries recorded before included.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint16",
+              "minimum": 0.0
+            },
+            "ramp_secs": {
+              "description": "A positive multiple of 30, as `tab_limit::validate_params` checks it.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "response_window_secs": {
+              "description": "Above zero; applies to each dispute stage that starts from then on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "ruling_window_secs": {
+              "description": "Above zero; as `response_window_secs`.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "treasury": {
+              "description": "Receives the protocol fee from the next payment on: a valid address, never a blocked module account or a Tab contract.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
         },
         "Change": {
           "description": "A queued change. Service changes are proposed by the service owner, except `set_tier` and `set_paused`, which only curation proposes; config changes only by curation.",
@@ -1313,7 +1671,7 @@
               "additionalProperties": false
             },
             {
-              "description": "New timelock (config target); curation only; 1 to `MAX_TIMELOCK_SECS`. Changes already queued keep their `eta`.",
+              "description": "New timelock (config target); curation only; from `min_timelock_secs` to `MAX_TIMELOCK_SECS`, checked when queued and again when applied (so a change queued before the floor existed cannot go under it). Changes already queued keep their `eta`.",
               "type": "object",
               "required": [
                 "set_timelock"
@@ -1440,7 +1798,33 @@
               "additionalProperties": false
             },
             {
-              "description": "Makes every Tab contract immutable, for good (config target); curation only; waits the timelock. When applied, the registry clears the wasm admin of every listed Tab contract and its own (it is the admin of each), so nothing can migrate any of them again, and from then on every `migrate` is refused, when queued and when applied (one queued earlier included). Refused once applied, and refused while a listed address holds no contract or has a wasm admin other than the registry, so it never leaves a contract that someone could still migrate. Exits need no migration, so they all keep working.",
+              "description": "Changes tab-book's terms (config target); curation only; waits the timelock like every change. `book` is a listed Tab contract whose cw2 name is `tab-book`, and `terms` sets at least one term, each meeting its own rule (`BookTerms::check`), checked when queued and again when applied. When applied, the registry reads the book's `config` and sends it `book::ExecuteMsg::SetTerms` with every term, the change's in place of the book's current ones; the book accepts it only from its registry, checks it as at instantiation and against the terms it replaces, and refuses it otherwise (failing the apply, so the change stays queued). Applying drops every earlier queued `set_book_terms` for the same book, even one setting other terms: queue every term a change needs in one change. Unaffected by `renounce_upgrades`: terms are not code.",
+              "type": "object",
+              "required": [
+                "set_book_terms"
+              ],
+              "properties": {
+                "set_book_terms": {
+                  "type": "object",
+                  "required": [
+                    "book",
+                    "terms"
+                  ],
+                  "properties": {
+                    "book": {
+                      "type": "string"
+                    },
+                    "terms": {
+                      "$ref": "#/definitions/BookTerms"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "description": "Makes every Tab contract's code immutable, for good (config target); curation only; waits the timelock. The book's terms stay changeable through `set_book_terms`, and every other config change keeps working. When applied, the registry clears the wasm admin of every listed Tab contract and its own (it is the admin of each), so nothing can migrate any of them again, and from then on every `migrate` is refused, when queued and when applied (one queued earlier included). Refused once applied, and refused while a listed address holds no contract or has a wasm admin other than the registry, so it never leaves a contract that someone could still migrate. Exits need no migration, so they all keep working.",
               "type": "object",
               "required": [
                 "renounce_upgrades"
@@ -1507,6 +1891,70 @@
             },
             "denom": {
               "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "CreditTerms": {
+          "description": "Baseline and ceiling for one tier and denom.",
+          "type": "object",
+          "required": [
+            "baseline",
+            "ceiling"
+          ],
+          "properties": {
+            "baseline": {
+              "description": "Credit before any history, in base units.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "ceiling": {
+              "description": "The most credit this tier may ever have, in base units.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "DenomCredit": {
+          "description": "Credit terms for tier 2 in one denom.",
+          "type": "object",
+          "required": [
+            "denom",
+            "tier_two"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "min_bond": {
+              "description": "Least free Bond in this denom a service must hold when it is paid for the settlement to count as bonded (and so toward the limit at all): a quarter of the tier-2 ceiling in production. Above zero at instantiation; zero only in a book migrated from before 0.5.0, where it means one base unit, the earlier rule.",
+              "default": "0",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "min_counterparty_contribution": {
+              "description": "Weighted on-time volume a counterparty needs to count toward the three-counterparty minimum; `None` means 10% of the tier-2 baseline.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tier_two": {
+              "$ref": "#/definitions/CreditTerms"
             }
           },
           "additionalProperties": false
@@ -1633,6 +2081,129 @@
           "description": "Bytes, base64-encoded.",
           "type": "string"
         },
+        "BookTerms": {
+          "description": "The terms of tab-book curation can change; each `None` keeps the term. Each term follows the rule instantiation applies to it (see the `book::InstantiateMsg` field of the same name); tab-book checks it again.",
+          "type": "object",
+          "properties": {
+            "claim_max_age_secs": {
+              "description": "Above zero.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "credit": {
+              "description": "Credit terms per denom: each entry replaces that denom's terms, or adds the denom, and denoms not listed keep theirs (a ceiling of zero ends a denom's credit). Each entry has a valid denom listed once, a baseline at most its ceiling and a `min_bond` above zero. A cached limit computed before the change is recomputed at its next use.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "$ref": "#/definitions/DenomCredit"
+              }
+            },
+            "dispute_cap_bps": {
+              "description": "At most [`MAX_DISPUTE_CAP_BPS`]; binds disputes opened from then on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint16",
+              "minimum": 0.0
+            },
+            "escalation_window_secs": {
+              "description": "Above zero; as `response_window_secs`.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "growth_factor_bps": {
+              "description": "At most 10000, as `tab_limit::validate_params` checks it.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "max_open_disputes": {
+              "description": "From 1 to [`MAX_OPEN_DISPUTES_LIMIT`]; binds disputes opened from then on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "min_dispute_window_secs": {
+              "description": "Above zero; binds deliveries recorded from then on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "min_settlement_window_secs": {
+              "description": "Above zero and at least `min_dispute_window_secs`; binds deliveries recorded from then on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "protocol_fee_bps": {
+              "description": "At most [`MAX_PROTOCOL_FEE_BPS`]; applies to every payment from then on, of deliveries recorded before included.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint16",
+              "minimum": 0.0
+            },
+            "ramp_secs": {
+              "description": "A positive multiple of 30, as `tab_limit::validate_params` checks it.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "response_window_secs": {
+              "description": "Above zero; applies to each dispute stage that starts from then on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "ruling_window_secs": {
+              "description": "Above zero; as `response_window_secs`.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "treasury": {
+              "description": "Receives the protocol fee from the next payment on: a valid address, never a blocked module account or a Tab contract.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
         "Change": {
           "description": "A queued change. Service changes are proposed by the service owner, except `set_tier` and `set_paused`, which only curation proposes; config changes only by curation.",
           "oneOf": [
@@ -1787,7 +2358,7 @@
               "additionalProperties": false
             },
             {
-              "description": "New timelock (config target); curation only; 1 to `MAX_TIMELOCK_SECS`. Changes already queued keep their `eta`.",
+              "description": "New timelock (config target); curation only; from `min_timelock_secs` to `MAX_TIMELOCK_SECS`, checked when queued and again when applied (so a change queued before the floor existed cannot go under it). Changes already queued keep their `eta`.",
               "type": "object",
               "required": [
                 "set_timelock"
@@ -1914,7 +2485,33 @@
               "additionalProperties": false
             },
             {
-              "description": "Makes every Tab contract immutable, for good (config target); curation only; waits the timelock. When applied, the registry clears the wasm admin of every listed Tab contract and its own (it is the admin of each), so nothing can migrate any of them again, and from then on every `migrate` is refused, when queued and when applied (one queued earlier included). Refused once applied, and refused while a listed address holds no contract or has a wasm admin other than the registry, so it never leaves a contract that someone could still migrate. Exits need no migration, so they all keep working.",
+              "description": "Changes tab-book's terms (config target); curation only; waits the timelock like every change. `book` is a listed Tab contract whose cw2 name is `tab-book`, and `terms` sets at least one term, each meeting its own rule (`BookTerms::check`), checked when queued and again when applied. When applied, the registry reads the book's `config` and sends it `book::ExecuteMsg::SetTerms` with every term, the change's in place of the book's current ones; the book accepts it only from its registry, checks it as at instantiation and against the terms it replaces, and refuses it otherwise (failing the apply, so the change stays queued). Applying drops every earlier queued `set_book_terms` for the same book, even one setting other terms: queue every term a change needs in one change. Unaffected by `renounce_upgrades`: terms are not code.",
+              "type": "object",
+              "required": [
+                "set_book_terms"
+              ],
+              "properties": {
+                "set_book_terms": {
+                  "type": "object",
+                  "required": [
+                    "book",
+                    "terms"
+                  ],
+                  "properties": {
+                    "book": {
+                      "type": "string"
+                    },
+                    "terms": {
+                      "$ref": "#/definitions/BookTerms"
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "description": "Makes every Tab contract's code immutable, for good (config target); curation only; waits the timelock. The book's terms stay changeable through `set_book_terms`, and every other config change keeps working. When applied, the registry clears the wasm admin of every listed Tab contract and its own (it is the admin of each), so nothing can migrate any of them again, and from then on every `migrate` is refused, when queued and when applied (one queued earlier included). Refused once applied, and refused while a listed address holds no contract or has a wasm admin other than the registry, so it never leaves a contract that someone could still migrate. Exits need no migration, so they all keep working.",
               "type": "object",
               "required": [
                 "renounce_upgrades"
@@ -1981,6 +2578,70 @@
             },
             "denom": {
               "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "CreditTerms": {
+          "description": "Baseline and ceiling for one tier and denom.",
+          "type": "object",
+          "required": [
+            "baseline",
+            "ceiling"
+          ],
+          "properties": {
+            "baseline": {
+              "description": "Credit before any history, in base units.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "ceiling": {
+              "description": "The most credit this tier may ever have, in base units.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "DenomCredit": {
+          "description": "Credit terms for tier 2 in one denom.",
+          "type": "object",
+          "required": [
+            "denom",
+            "tier_two"
+          ],
+          "properties": {
+            "denom": {
+              "type": "string"
+            },
+            "min_bond": {
+              "description": "Least free Bond in this denom a service must hold when it is paid for the settlement to count as bonded (and so toward the limit at all): a quarter of the tier-2 ceiling in production. Above zero at instantiation; zero only in a book migrated from before 0.5.0, where it means one base unit, the earlier rule.",
+              "default": "0",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "min_counterparty_contribution": {
+              "description": "Weighted on-time volume a counterparty needs to count toward the three-counterparty minimum; `None` means 10% of the tier-2 baseline.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Uint128"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tier_two": {
+              "$ref": "#/definitions/CreditTerms"
             }
           },
           "additionalProperties": false

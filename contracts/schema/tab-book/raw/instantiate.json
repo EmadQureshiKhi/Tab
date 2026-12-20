@@ -78,7 +78,7 @@
       "minimum": 0.0
     },
     "protocol_fee_bps": {
-      "description": "Fee on the service's share of settled, released and prepaid volume: 50. Financed volume pays no fee here: the vault receives its face value.",
+      "description": "Fee on the service's share of settled, released and prepaid volume: 50. Financed volume pays no fee here: the vault receives its face value. At most `book_terms::MAX_PROTOCOL_FEE_BPS` (500).",
       "type": "integer",
       "format": "uint16",
       "minimum": 0.0

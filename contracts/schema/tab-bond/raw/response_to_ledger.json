@@ -31,6 +31,15 @@
         "withdrawn"
       ],
       "properties": {
+        "credit_ends": {
+          "description": "When the pending amount stops counting toward credit, before `notice_ends`; `None` when nothing is pending.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
         "denom": {
           "type": "string"
         },

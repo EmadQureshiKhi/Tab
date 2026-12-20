@@ -16,7 +16,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Zero for an unknown service, or an unknown or malformed denom.",
+      "description": "The free Bond and what counts toward credit; zero for an unknown service, or an unknown or malformed denom.",
       "type": "object",
       "required": [
         "free"
@@ -42,7 +42,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Free Bonds of up to 32 services in one denom, and their sum. Fails for more than 32 ids or an id listed twice, so a Bond is never counted twice.",
+      "description": "Free Bonds of up to 32 services in one denom, what of each counts toward credit, and the sum of the free Bonds. Fails for more than 32 ids or an id listed twice, so a Bond is never counted twice.",
       "type": "object",
       "required": [
         "free_sum"

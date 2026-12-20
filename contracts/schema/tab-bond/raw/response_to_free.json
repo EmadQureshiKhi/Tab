@@ -3,11 +3,20 @@
   "title": "FreeResponse",
   "type": "object",
   "required": [
+    "credit",
     "denom",
     "free",
     "service_id"
   ],
   "properties": {
+    "credit": {
+      "description": "What counts toward credit: `free`, plus the amount pending withdrawal until `credit_grace_secs` after its request. What tab-book reads.",
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uint128"
+        }
+      ]
+    },
     "denom": {
       "type": "string"
     },

@@ -194,4 +194,13 @@ pub enum ContractError {
 
     #[error("the migrate message is {got} bytes; at most {max}")]
     MigrateMsgTooLarge { got: usize, max: usize },
+
+    #[error("a book terms change sets at least one term")]
+    NoBookTerms,
+
+    #[error("invalid book terms: {reason}")]
+    InvalidBookTerms { reason: String },
+
+    #[error("{address} is not a tab-book")]
+    NotTheBook { address: String },
 }
