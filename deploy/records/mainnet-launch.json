@@ -376,6 +376,28 @@
       "link": "https://explorer.mec.me/en-US/transactions/FC5C72B6AF50E0B9529B88797DEBC47F7428E6B8FE280DE4DF0D06CD826FE598",
       "at": "2026-12-15T07:27:43Z"
     },
+    "owner: add a USDT cap to the agent": {
+      "hash": "03C6AC7B47603BD03CB1D9DE0CEDFDE0B23D013269E21048A49D02651E4DE166",
+      "height": 16564538,
+      "signer": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+      "signed_by": "owner in ME Pass",
+      "gas_wanted": 500000,
+      "gas_used": 181317,
+      "fee_umec": "10969",
+      "link": "https://explorer.mec.me/en-US/transactions/03C6AC7B47603BD03CB1D9DE0CEDFDE0B23D013269E21048A49D02651E4DE166",
+      "at": "2026-12-15T08:25:41Z"
+    },
+    "owner: save the agent's caps again": {
+      "hash": "0A9600E6FE373E53D28A1D4CA0CFDBD234ED2DEB512B918792856DD69AD8821D",
+      "height": 16564554,
+      "signer": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+      "signed_by": "owner in ME Pass",
+      "gas_wanted": 500000,
+      "gas_used": 181439,
+      "fee_umec": "10204",
+      "link": "https://explorer.mec.me/en-US/transactions/0A9600E6FE373E53D28A1D4CA0CFDBD234ED2DEB512B918792856DD69AD8821D",
+      "at": "2026-12-15T08:27:06Z"
+    },
     "owner: authorise tab.explain": {
       "hash": "C8EBFDD3E264D055814155EB0F8E1EA152ADA3044780504935F78323227FE5E3",
       "height": 16574301,
