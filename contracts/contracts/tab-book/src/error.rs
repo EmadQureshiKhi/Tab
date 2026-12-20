@@ -118,7 +118,7 @@ pub enum ContractError {
     #[error("at most {max} counterparties per person and denom")]
     TooManyCounterparties { max: usize },
 
-    #[error("an agent's services are 1 to {max} distinct service ids, or any")]
+    #[error("an agent's services are 1 to {max} distinct service ids, or [\"*\"] for any")]
     InvalidServices { max: usize },
 
     #[error("this agent may not authorise {service_id}: its owner listed the services it may")]

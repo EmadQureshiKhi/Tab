@@ -11,8 +11,7 @@ use tab_book::contract;
 use tab_book::ContractError;
 use tab_testing::{DidRecord, HOME_REGION, INVALID_ADDRESS_ERROR, MEC, UMEC};
 use tab_types::book::{
-    AgentCap, AgentServices, AuthorisationsResponse, DelegatesResponse, ExecuteMsg, InstantiateMsg,
-    QueryMsg,
+    AgentCap, AuthorisationsResponse, DelegatesResponse, ExecuteMsg, InstantiateMsg, QueryMsg,
 };
 use tab_types::codes::RejectCode;
 use tab_types::events::{key as k, kind};
@@ -1343,13 +1342,11 @@ fn every_owner_message_refuses_funds() {
 
 // ------------------------------------------------------------------ the services an agent may authorise
 
-fn only(ids: &[&str]) -> Option<AgentServices> {
-    Some(AgentServices::Only {
-        service_ids: ids.iter().map(|s| s.to_string()).collect(),
-    })
+fn only(ids: &[&str]) -> Option<Vec<String>> {
+    Some(ids.iter().map(|s| s.to_string()).collect())
 }
 
-fn update_services(a: &Agent, services: Option<AgentServices>) -> ExecuteMsg {
+fn update_services(a: &Agent, services: Option<Vec<String>>) -> ExecuteMsg {
     ExecuteMsg::UpdateAgent {
         agent: a.addr.to_string(),
         caps: None,
@@ -1462,9 +1459,9 @@ fn update_agent_sets_and_clears_the_list_and_a_narrower_list_applies_at_once() {
         .iter()
         .all(|e| e.ty != format!("wasm-{}", kind::AGENT_SERVICES)));
     assert_eq!(agent_services(&t, &a), Some(vec![SERVICE.to_string()]));
-    // `any` clears it, and the authorisation bills again.
-    let res = t.ok(&owner, update_services(&a, Some(AgentServices::Any {})));
-    assert_eq!(attr(one(&res, kind::AGENT_SERVICES), k::SERVICES), "any");
+    // `["*"]` clears it, and the authorisation bills again.
+    let res = t.ok(&owner, update_services(&a, only(&["*"])));
+    assert_eq!(attr(one(&res, kind::AGENT_SERVICES), k::SERVICES), "*");
     assert_eq!(agent_services(&t, &a), None);
     assert_eq!(t.deliver(&a, SERVICE_B, 1), 0);
     let res = t.ok(&owner, update_services(&a, only(&[SERVICE, SERVICE_B])));
@@ -1480,7 +1477,13 @@ fn a_service_list_names_one_to_32_distinct_valid_ids() {
     let (mut t, a) = Book::ready();
     let owner = t.owner_two();
     let invalid = ContractError::InvalidServices { max: 32 };
+    // An empty list never means any.
     assert_eq!(t.err(&owner, update_services(&a, only(&[]))), invalid);
+    assert_eq!(t.err(&owner, update_services(&a, only(&["*", SERVICE]))), {
+        ContractError::InvalidServiceId {
+            service_id: "*".into(),
+        }
+    });
     assert_eq!(
         t.err(&owner, update_services(&a, only(&[SERVICE, SERVICE]))),
         invalid

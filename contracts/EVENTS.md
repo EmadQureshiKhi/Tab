@@ -254,7 +254,7 @@ An owner set which services an agent may authorise (0.6.0), right after `tab_age
 |---|---|
 | `did` | The owner. |
 | `agent` | The agent address. |
-| `services` | The service ids it may authorise, comma-separated, or `any`. |
+| `services` | The service ids it may authorise, comma-separated, or `*` for any. |
 
 ## `tab_agent_revoked`
 

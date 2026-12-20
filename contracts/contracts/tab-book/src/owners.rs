@@ -9,7 +9,7 @@ use cosmwasm_std::{
 };
 use me_id::{Lookup, MeIdCache, Tier};
 use tab_types::book::{
-    AgentCap, AgentServices, MAX_AGENT_CAPS, MAX_COUNTERPARTIES, MAX_DELEGATES_PER_AGENT,
+    AgentCap, ANY_SERVICE, MAX_AGENT_CAPS, MAX_COUNTERPARTIES, MAX_DELEGATES_PER_AGENT,
     MAX_LIVE_AGENTS,
 };
 use tab_types::claim::{add_agent_digest, secp256k1_canonical_address};
@@ -126,29 +126,30 @@ fn caps_text(caps: &[AgentCap]) -> String {
         .join(",")
 }
 
-/// The stored list for `services`: `None` for any, or 1 to 32 distinct valid ids.
-fn service_list(services: AgentServices) -> Result<Option<Vec<String>>, ContractError> {
-    let AgentServices::Only { service_ids } = services else {
+/// The stored list for `services`: `None` for `["*"]` (any), or 1 to 32
+/// distinct valid ids.
+fn service_list(services: Vec<String>) -> Result<Option<Vec<String>>, ContractError> {
+    if services == [ANY_SERVICE] {
         return Ok(None);
-    };
-    if service_ids.is_empty() || service_ids.len() > MAX_COUNTERPARTIES {
+    }
+    if services.is_empty() || services.len() > MAX_COUNTERPARTIES {
         return Err(ContractError::InvalidServices {
             max: MAX_COUNTERPARTIES,
         });
     }
-    for (i, id) in service_ids.iter().enumerate() {
+    for (i, id) in services.iter().enumerate() {
         if !is_valid_service_id(id) {
             return Err(ContractError::InvalidServiceId {
                 service_id: id.clone(),
             });
         }
-        if service_ids[..i].contains(id) {
+        if services[..i].contains(id) {
             return Err(ContractError::InvalidServices {
                 max: MAX_COUNTERPARTIES,
             });
         }
     }
-    Ok(Some(service_ids))
+    Ok(Some(services))
 }
 
 /// Whether `agent` may authorise, and bill through, `service_id`.
@@ -166,7 +167,9 @@ fn services_event(did: &str, agent: &Addr, services: &Option<Vec<String>>) -> co
         .a(k::AGENT, agent)
         .a(
             k::SERVICES,
-            services.as_ref().map_or("any".to_string(), |l| l.join(",")),
+            services
+                .as_ref()
+                .map_or(ANY_SERVICE.to_string(), |l| l.join(",")),
         )
         .done()
 }
@@ -252,7 +255,7 @@ pub struct NewAgent {
     pub expiry: u64,
     pub label: String,
     pub signature: Binary,
-    pub services: Option<AgentServices>,
+    pub services: Option<Vec<String>>,
 }
 
 /// The changes `update_agent` makes; `None` keeps a field.
@@ -260,7 +263,7 @@ pub struct AgentChange {
     pub caps: Option<Vec<AgentCap>>,
     pub expiry: Option<u64>,
     pub label: Option<String>,
-    pub services: Option<AgentServices>,
+    pub services: Option<Vec<String>>,
 }
 
 pub fn add_agent(deps: DepsMut, env: Env, info: MessageInfo, new: NewAgent) -> Res {

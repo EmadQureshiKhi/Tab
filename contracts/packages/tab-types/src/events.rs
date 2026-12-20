@@ -534,7 +534,7 @@ pub const SPEC: &[EventSpec] = &[
             a(k::AGENT, "The agent address."),
             a(
                 k::SERVICES,
-                "The service ids it may authorise, comma-separated, or `any`.",
+                "The service ids it may authorise, comma-separated, or `*` for any.",
             ),
         ],
     },
