@@ -1,237 +1,408 @@
-// Moves deployed Tab contracts to the code in contracts/artifacts the way the
-// design allows: store each new wasm (its on-chain hash checked against
-// deploy/checksums.txt), have curation (2 of 3) queue the registry's
-// timelocked `migrate` of every named contract in ONE proposal, apply each
-// change after its eta (a migration waits the registry's migrate delay once
-// the registry is at 0.2.0), and read every contract back. A registry before
-// 0.2.0 is given `migrate_delay_secs` from deploy/lib/params.mjs.
+// Moves a deployed set of Tab contracts on testnet to the code in
+// contracts/artifacts the way the design allows, with each contract's
+// version-2 migrate message (V2_MIGRATE in deploy/lib/params.mjs):
 //
-// The record (deploy/records/<network>-contracts.json) then names the new code
-// for each contract; the old code moves to `superseded_codes` with the reason,
-// and the code a contract was instantiated from stays as
-// `instantiated_code_id` and `instantiated_sha256` (its address follows from
-// it). Every step is resumable like deploy.mjs.
+//   1. check: every message is filled in and fits the contract's migrate
+//      schema (contracts/schema), each crate version is at least the live
+//      one, and no migrate of a target is queued already;
+//   2. store each new wasm, its on-chain hash checked against
+//      deploy/checksums.txt;
+//   3. simulate every migration in ONE transaction sent as the registry (the
+//      wasm admin of every Tab contract), in apply order with the registry
+//      last, against live state, and stop on any refusal (reads only);
+//   4. curation (2 of 3) queues the registry's `migrate` of every target in
+//      ONE proposal, and each queued change is read back;
+//   5. once the migrate delay has passed, every change applies in ONE
+//      transaction, so the set never runs two versions side by side;
+//   6. every contract is read back: its code, its admin, its last history
+//      entry (this migration, with its message), its cw2 name and new
+//      version, every config field kept but the ones the migration sets
+//      (V2_CONFIG_FIELDS), and those as planned.
+//
+// Sets (--set):
+//   main       (default) the testnet deployment, deploy/records/testnet-contracts.json,
+//              with the vault when its bytes changed. The migrate delay is 1,800 s,
+//              so one run goes from the stores to the read-back.
+//   rehearsal  the launch rehearsal, deploy/records/testnet-rehearsal-launch.json,
+//              which mirrors mainnet: the mainnet messages, no vault and a 35-day
+//              migrate delay, so a run there stores, simulates and queues, then
+//              stops and says when the changes may apply; run it again inside
+//              that window (from the eta for 7 days) to apply them. Its stewards
+//              are keys/testnet/rehearsal/steward-1 and -2. `node mainnet.mjs run
+//              --rehearse --batch upgrade` queues on the same registry through the
+//              mainnet batches; use one or the other, step 1 refuses the second.
+//
+// --plan does step 1, simulates each store together with its migration as one
+// transaction (reads only, before anything is stored) and sends nothing.
+//
+// For the main set the record then names the new code for each contract; the
+// old code moves to `superseded_codes` with the reason (its bytes kept), the
+// code a contract was instantiated from stays as `instantiated_code_id` and
+// `instantiated_sha256` (its address follows from it), the config fields the
+// migration set go under `parameters.applied` (which `pnpm verify:chain` lays
+// over the instantiation), and `queued_upgrades` names each new code while it
+// waits. The rehearsal record keeps the same under `upgrades` and `changes`.
+// Every step is resumable like deploy.mjs.
 //
 // Each code records `built_from`, the commit whose deploy/checksums.txt first
 // lists its hash (scripts/verify-onchain-code.mjs checks it against that
-// commit), so the rebuilt checksums must be committed before an upgrade; a
-// superseded code keeps its artifact and `built_from`.
+// commit), so the rebuilt checksums must be committed before an upgrade.
 //
-// Usage: node upgrade.mjs --network testnet --contract tab-registry[,tab-book] --reason "<why>"
+// Usage:
+//   node upgrade.mjs --network testnet [--set main|rehearsal] [--contract tab-book,tab-bond] --plan
+//   node upgrade.mjs --network testnet [--set main|rehearsal] [--contract tab-book,tab-bond] --reason "<why>"
+// Without --contract, every Tab contract of the set whose artifact differs from its live code.
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { toBase64 } from "@cosmjs/encoding";
-import { findBuiltFrom } from "../scripts/verify-onchain-code.mjs";
-import { REPO_DIR, RECORDS_DIR, networkFromArgs } from "./lib/networks.mjs";
-import { TESTNET } from "./lib/params.mjs";
-import { eventAttributes, rest } from "./lib/chain.mjs";
+import { artifactOf, findBuiltFrom } from "../scripts/verify-onchain-code.mjs";
+import { KEYS_DIR, REPO_DIR, RECORDS_DIR, networkFromArgs } from "./lib/networks.mjs";
+import { eventAttributes, sleep } from "./lib/chain.mjs";
+import { Record, Run, chainSeconds, contractInfo, executeMsg, json, signerFromFile, smart, throughCuration, untilChainTime, wasmExecuteCosmosMsg, writeContractViews } from "./lib/kit.mjs";
+import { lockRecord } from "./lib/record-lock.mjs";
 import {
-  Record,
-  Run,
-  applyQueued,
-  contractInfo,
-  json,
-  signerFromFile,
-  smart,
-  throughCuration,
-  wasmExecuteCosmosMsg,
-  writeContractViews,
-} from "./lib/kit.mjs";
+  codeHash,
+  codeHistory,
+  compareVersions,
+  cw2,
+  failedChecks,
+  lastCodeId,
+  migrateMsg,
+  migrationChecks,
+  queuedAsPlanned,
+  queuedChange,
+  queuedChanges,
+  recordApplied,
+  recordQueued,
+  simulateAs,
+  storeMsg,
+  v2Migrations,
+} from "./lib/upgrades.mjs";
 
 const network = networkFromArgs();
 const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const names = (option("--contract") ?? "").split(",").map((n) => n.trim()).filter(Boolean);
 const reason = option("--reason");
+const planOnly = args.includes("--plan");
+/** Changes due within this long are waited for; later ones end the run with the date to run again. */
+const MAX_WAIT_SECS = 2 * 3_600;
 
-const record = new Record(resolve(RECORDS_DIR, `${network.name}-contracts.json`), {});
+const SETS = {
+  main: { file: "testnet-contracts.json", stewards: network.keysDir, messages: "testnet" },
+  rehearsal: { file: "testnet-rehearsal-launch.json", stewards: resolve(KEYS_DIR, "testnet", "rehearsal"), messages: "mainnet" },
+};
+const setName = option("--set") ?? "main";
+const set = SETS[setName];
+if (!set) {
+  console.error(`error: --set takes ${Object.keys(SETS).join(" or ")}`);
+  process.exit(1);
+}
+const recordFile = resolve(RECORDS_DIR, set.file);
+if (!planOnly) {
+  try {
+    lockRecord(recordFile);
+  } catch (error) {
+    console.error(`error: ${error.message}`);
+    process.exit(1);
+  }
+}
+const record = new Record(recordFile, {});
 const { data } = record;
-const allowed = Object.keys(data.contracts ?? {}).filter((k) => k !== "curation");
-if (names.length === 0 || names.some((n) => !allowed.includes(n)) || new Set(names).size !== names.length) {
-  console.error(`error: --contract takes one or more of ${allowed.join(", ")}, comma-separated`);
+if (setName === "rehearsal" && Object.keys(data.batches ?? {}).some((b) => b.startsWith("upgrade"))) {
+  console.error(`error: ${set.file} runs its upgrade through mainnet.mjs --rehearse (batch ${Object.keys(data.batches).find((b) => b.startsWith("upgrade"))}); go on there`);
+  process.exit(1);
+}
+
+// The set's addresses, and what each contract runs now (the main record is checked against the chain).
+const addresses = setName === "main" ? Object.fromEntries(Object.entries(data.contracts ?? {}).map(([k, v]) => [k, v.address])) : { ...(data.contracts ?? {}) };
+const registry = addresses["tab-registry"];
+if (!registry || !addresses.curation) {
+  console.error(`error: ${set.file} names no deployed registry and curation`);
+  process.exit(1);
+}
+const candidates = Object.keys(addresses).filter((k) => k !== "curation");
+if (names.some((n) => !candidates.includes(n)) || new Set(names).size !== names.length) {
+  console.error(`error: --contract takes one or more of ${candidates.join(", ")}, comma-separated`);
   process.exit(1);
 }
 const checksums = readFileSync(resolve(REPO_DIR, "deploy/checksums.txt"), "utf8");
 
-/** cw2's stored name and version of a contract, read raw. */
-async function cw2(address) {
-  const key = Buffer.from("contract_info").toString("base64");
-  const { body } = await rest(network, `/cosmwasm/wasm/v1/contract/${address}/raw/${encodeURIComponent(key)}`);
-  return body?.data ? JSON.parse(Buffer.from(body.data, "base64").toString("utf8")) : null;
+// What each contract runs on chain now; the main record must agree, unless
+// this tool applied a migration whose read-back is still to come.
+data.upgrades ??= {};
+const unfinished = (name) => Object.values(data.upgrades).find((u) => u.contract === addresses[name] && u.queued_at && !u.done_at);
+const live = {};
+for (const name of candidates) {
+  const info = await contractInfo(network, addresses[name]);
+  if (!info) throw new Error(`${name}: no contract at ${addresses[name]}`);
+  const codeId = Number(info.code_id);
+  if (setName === "main" && data.codes[name].code_id !== codeId && unfinished(name)?.to_code_id !== codeId) {
+    throw new Error(`${name} runs code ${codeId} on chain; ${set.file} says ${data.codes[name].code_id}`);
+  }
+  live[name] = { code_id: codeId, sha256: await codeHash(network, codeId), admin: info.admin };
 }
 
 // ---------------------------------------------------------------- what moves
 
-data.upgrades ??= {};
-const targets = [];
-for (const name of names) {
-  const contract = data.contracts[name];
-  const artifact = data.codes[name].artifact;
+const chosen = [];
+for (const name of names.length > 0 ? names : candidates) {
+  const artifact = setName === "main" ? data.codes[name].artifact : artifactOf(name);
   const bytes = readFileSync(resolve(REPO_DIR, "contracts/artifacts", artifact));
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   const listed = checksums.match(new RegExp(`^([0-9a-f]{64})\\s+\\*?${artifact.replace(".", "\\.")}$`, "m"))?.[1];
   if (listed !== sha256) throw new Error(`${artifact} (${sha256}) does not match deploy/checksums.txt (${listed}); rebuild`);
   const key = `upgrade ${name} ${sha256.slice(0, 12)}`;
-  if (data.codes[name].sha256 === sha256 && !data.upgrades[key]) {
-    console.log(`${name} already runs ${sha256}; leaving it out`);
+  // A migration this tool queued and has not read back yet is finished even when the contract already runs the new code.
+  const resuming = data.upgrades[key]?.queued_at && !data.upgrades[key].done_at;
+  if (live[name].sha256 === sha256 && !resuming) {
+    if (names.length > 0) console.log(`${name} already runs ${sha256}; leaving it out`);
     continue;
   }
-  const builtFrom = findBuiltFrom(artifact, sha256);
-  if (builtFrom === undefined) {
-    throw new Error(`${artifact} (${sha256}) is listed in no committed deploy/checksums.txt; commit the rebuilt checksums first, so the code records the commit it was built from`);
+  chosen.push({ name, artifact, bytes, sha256, key, address: addresses[name] });
+}
+if (chosen.length === 0) {
+  console.log(`every Tab contract of the ${setName} set already runs the code in contracts/artifacts; nothing to do`);
+  process.exit(0);
+}
+
+const migrations = v2Migrations(set.messages, chosen.map((t) => t.name), addresses);
+const targets = migrations.map((m) => ({ ...chosen.find((t) => t.name === m.name), ...m }));
+const problems = [];
+for (const t of targets) {
+  // Once queued, the message is the one curation queued, whatever the table says now.
+  const queuedMsg = data.upgrades[t.key]?.queued_at ? data.upgrades[t.key].migrate_msg : undefined;
+  if (queuedMsg === undefined) problems.push(...t.problems);
+  else if (JSON.stringify(queuedMsg) !== JSON.stringify(t.msg)) {
+    console.warn(`warning: ${t.name} was queued with ${JSON.stringify(queuedMsg)}; V2_MIGRATE now says ${JSON.stringify(t.msg)}. The queued message is the one that applies.`);
+    t.msg = queuedMsg;
   }
-  if (!data.upgrades[key]) {
+}
+
+for (const t of targets) {
+  t.cw2 = await cw2(network, t.address);
+  if (t.cw2?.contract !== t.name) problems.push(`${t.name}: the contract at ${t.address} is cw2 ${JSON.stringify(t.cw2)}`);
+  else if (compareVersions(t.version, t.cw2.version) < 0) problems.push(`${t.name}: the new code is ${t.version}, older than the live ${t.cw2.version}`);
+  t.builtFrom = findBuiltFrom(t.artifact, t.sha256);
+  t.upgrade = data.upgrades[t.key];
+}
+const proposalKey = targets.find((t) => t.upgrade?.proposal_key)?.upgrade.proposal_key ?? `upgrade ${targets.map((t) => `${t.name} ${t.sha256.slice(0, 12)}`).join(", ")}`;
+// A migrate this tool queued (recorded, or to the code it stored) is its own; any other one is refused.
+const ours = new Set((data.changes?.[proposalKey]?.queued ?? []).map((c) => c.change_id));
+for (const c of await queuedChanges(network, registry)) {
+  const t = targets.find((v) => v.address === c.contract);
+  if (c.kind === "migrate" && t && !ours.has(c.id) && c.new_code_id !== t.upgrade?.to_code_id) problems.push(`${t.name}: a migrate to code ${c.new_code_id} is queued already (change ${c.id}, from ${new Date(c.eta * 1000).toISOString()}); apply it or have curation cancel it first`);
+}
+const { migrate_delay_secs: migrateDelay, timelock_secs: timelock } = await smart(network, registry, { config: {} });
+
+console.log(`${setName} set on ${network.name}: registry ${registry}, migrate delay ${migrateDelay} s, timelock ${timelock} s`);
+for (const t of targets) {
+  console.log(`  ${t.name.padEnd(13)} code ${live[t.name].code_id} (${live[t.name].sha256.slice(0, 12)}, cw2 ${t.cw2?.version}) -> ${t.artifact} ${t.sha256.slice(0, 12)} (${t.bytes.length} bytes, ${t.version}, built from ${t.builtFrom?.slice(0, 12) ?? "no committed checksums yet"})`);
+  console.log(`  ${" ".repeat(13)} migrate message ${JSON.stringify(t.msg)}`);
+}
+if (problems.length > 0) {
+  for (const p of problems) console.error(`  PROBLEM ${p}`);
+  console.error(`error: ${problems.length} problem(s); nothing was sent`);
+  process.exit(1);
+}
+
+// ---------------------------------------------------------------- plan only
+
+if (planOnly) {
+  // Each store with its own migration, against today's state; a run simulates them all together after the stores.
+  const deployer = (await signerFromFile(network, network.mnemonicFile)).address;
+  let failed = 0;
+  for (const t of targets) {
+    const stored = t.upgrade?.to_code_id;
+    const next = stored ?? (await lastCodeId(network)) + 1;
+    const msgs = [...(stored ? [] : [storeMsg(deployer, gzipSync(t.bytes, { level: 9 }))]), migrateMsg(registry, t.address, next, t.msg)];
+    const sim = await simulateAs(network, msgs);
+    if (!sim.ok) failed += 1;
+    console.log(`  simulation: ${stored ? `migrate to stored code ${stored}` : "store, then migrate to it"} as the registry: ${sim.ok ? `ok, gas ${sim.gas.toLocaleString("en-US")}` : `REFUSED: ${sim.error}`}`);
+  }
+  const unbuilt = targets.filter((t) => t.builtFrom === undefined).map((t) => t.artifact);
+  if (unbuilt.length > 0) console.log(`  before a run: commit the rebuilt deploy/checksums.txt (${unbuilt.join(", ")} listed in no commit yet)`);
+  console.log(`  a run queues ${targets.length} migration(s) in one curation proposal, ${migrateDelay >= MAX_WAIT_SECS ? `then stops: they apply ${migrateDelay} s after the proposal executes, for 7 days` : `waits the ${migrateDelay} s migrate delay, applies them in one transaction and reads them back`}`);
+  console.log("\nNothing was signed or sent.");
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+// ---------------------------------------------------------------- record each target
+
+for (const t of targets) {
+  if (t.builtFrom === undefined) {
+    throw new Error(`${t.artifact} (${t.sha256}) is listed in no committed deploy/checksums.txt; commit the rebuilt checksums first, so the code records the commit it was built from`);
+  }
+  if (!data.upgrades[t.key]) {
     if (!reason) {
       console.error('error: pass --reason "<why>"; it is kept with the superseded code');
       process.exit(1);
     }
-    data.upgrades[key] = {
-      contract: contract.address,
-      from_code_id: data.codes[name].code_id,
-      from_sha256: data.codes[name].sha256,
-      to_sha256: sha256,
+    data.upgrades[t.key] = {
+      contract: t.address,
+      from_code_id: live[t.name].code_id,
+      from_sha256: live[t.name].sha256,
+      to_sha256: t.sha256,
+      to_version: t.version,
+      migrate_msg: t.msg,
       reason,
       started_at: new Date().toISOString(),
     };
-    record.save();
   }
-  targets.push({ name, contract, artifact, bytes, sha256, builtFrom, key, upgrade: data.upgrades[key] });
+  t.upgrade = data.upgrades[t.key];
+  t.upgrade.proposal_key = proposalKey;
 }
-if (targets.length === 0) process.exit(0);
+record.save();
 
 const deployer = await signerFromFile(network, network.mnemonicFile);
 const stewards = [];
-for (const role of ["steward-1", "steward-2"]) stewards.push(await signerFromFile(network, resolve(network.keysDir, `${role}.mnemonic`)));
+for (const role of ["steward-1", "steward-2"]) stewards.push(await signerFromFile(network, resolve(set.stewards, `${role}.mnemonic`)));
 const run = await new Run(network, record).init();
-const registry = data.contracts["tab-registry"].address;
 
 // ---------------------------------------------------------------- store
 
 for (const t of targets) {
   if (t.upgrade.to_code_id === undefined) {
     const label = `store ${t.name} ${t.sha256.slice(0, 12)}`;
-    const result = await run.send(label, deployer, [
-      { typeUrl: "/cosmwasm.wasm.v1.MsgStoreCode", value: { sender: deployer.address, wasmByteCode: gzipSync(t.bytes, { level: 9 }) } },
-    ]);
+    const result = await run.send(label, deployer, [storeMsg(deployer.address, gzipSync(t.bytes, { level: 9 }))]);
     const events = result?.events ?? (await deployer.client.getTx(data.txs[label].hash)).events;
     t.upgrade.to_code_id = Number(eventAttributes(events, "store_code").code_id);
     if (!Number.isSafeInteger(t.upgrade.to_code_id)) throw new Error(`${label}: no store_code.code_id event`);
     data.txs[label].code_id = t.upgrade.to_code_id;
     record.save();
   }
-  const onChain = await rest(network, `/cosmwasm/wasm/v1/code/${t.upgrade.to_code_id}`);
-  const dataHash = String(onChain.body?.code_info?.data_hash ?? "").toLowerCase();
-  if (dataHash !== t.sha256) throw new Error(`code ${t.upgrade.to_code_id} on chain has hash ${dataHash}, expected ${t.sha256}`);
+  const onChain = await codeHash(network, t.upgrade.to_code_id);
+  if (onChain !== t.sha256) throw new Error(`code ${t.upgrade.to_code_id} on chain has hash ${onChain}, expected ${t.sha256}`);
   console.log(`code ${t.upgrade.to_code_id} on chain matches ${t.artifact} ${t.sha256}`);
 }
 
-// ---------------------------------------------------------------- one curation proposal
+// ---------------------------------------------------------------- simulate, then one curation proposal
 
+const entry = data.changes?.[proposalKey];
+if (!entry?.queued) {
+  const sim = await simulateAs(network, targets.map((t) => migrateMsg(registry, t.address, t.upgrade.to_code_id, t.msg)));
+  if (!sim.ok) {
+    console.error(`error: the migrations, simulated together as the registry, are refused: ${sim.error}`);
+    console.error("nothing was proposed; fix the message or the code, rebuild, and run again");
+    process.exit(1);
+  }
+  console.log(`every migration simulated together as the registry: ok, gas ${sim.gas.toLocaleString("en-US")}`);
+}
+const queued = await throughCuration(run, {
+  key: proposalKey,
+  title: `Migrate ${targets.map((t) => `${t.name} to code ${t.upgrade.to_code_id}`).join(", ")}`,
+  description: reason ?? targets[0].upgrade.reason,
+  msgs: targets.map((t) =>
+    wasmExecuteCosmosMsg(registry, {
+      queue_change: { target: { config: {} }, change: { migrate: { contract: t.address, new_code_id: t.upgrade.to_code_id, msg: toBase64(json(t.msg)) } } },
+    }),
+  ),
+  curation: addresses.curation,
+  proposer: stewards[0],
+  voter: stewards[1],
+});
+if (queued.queued.length !== targets.length) throw new Error(`curation queued ${queued.queued.length} changes for ${targets.length} migrations`);
+
+// Each queued change, read back: the planned contract, code and message, after the migrate delay.
+let bad = 0;
+targets.forEach((t, i) => {
+  t.change = queued.queued[i];
+});
 for (const t of targets) {
-  t.upgrade.config_before ??= await smart(network, t.contract.address, { config: {} });
-  t.upgrade.cw2_before ??= await cw2(t.contract.address);
+  if (t.upgrade.queued_at) continue;
+  const change = await queuedChange(network, registry, t.change.change_id);
+  const checks = queuedAsPlanned(change, { contract: t.address, code_id: t.upgrade.to_code_id, msg: t.msg }, migrateDelay);
+  t.upgrade.queue_readback = { at: new Date().toISOString(), checks };
+  if (failedChecks(checks).length > 0) {
+    bad += 1;
+    console.error(`${t.name}: queued change ${t.change.change_id} is not as planned: ${failedChecks(checks).join(", ")}`);
+    continue;
+  }
+  Object.assign(t.upgrade, { change_id: change.id, eta: change.eta, expires_at: change.expires_at, queued_at: new Date().toISOString() });
+}
+if (bad > 0) {
+  record.save();
+  console.error("error: have curation cancel the queued changes before anything applies");
+  process.exit(1);
+}
+if (setName === "main") {
+  recordQueued(
+    data,
+    targets.map((t) => ({ name: t.name, code_id: t.upgrade.to_code_id, artifact: t.artifact, sha256: t.sha256, built_from: t.builtFrom, bytes: t.bytes.length, change_id: t.upgrade.change_id, eta: t.upgrade.eta, expires_at: t.upgrade.expires_at, msg: t.msg, reason: t.upgrade.reason, at: t.upgrade.queued_at })),
+  );
 }
 record.save();
-const pending = [];
-for (const t of targets) {
-  const info = await contractInfo(network, t.contract.address);
-  if (Number(info.code_id) !== t.upgrade.to_code_id) pending.push(t);
-}
-/** The migrate message of one target: a registry before 0.2.0 gains its migrate delay. */
-function migrateMsg(t) {
-  const version = String(t.upgrade.cw2_before?.version ?? "");
-  if (t.name === "tab-registry" && version.startsWith("0.1.")) return { migrate_delay_secs: TESTNET.registry_migrate_delay_secs };
-  return {};
-}
 
-/** Every field the config had before keeps its value; a migration may add fields. */
-function configKept(before, after) {
-  if (Array.isArray(before)) return Array.isArray(after) && before.length === after.length && before.every((item, i) => configKept(item, after[i]));
-  if (before === null || typeof before !== "object" || after === null || typeof after !== "object") return JSON.stringify(before) === JSON.stringify(after);
-  // Nested too: a same-version migration may add a defaulted field inside an
-  // entry (tab-book's `credit[].min_bond`), never change or drop one.
-  return Object.keys(before).every((k) => configKept(before[k], after[k]));
-}
+// ---------------------------------------------------------------- the apply window
 
-// One key for the proposal, shared by every contract it migrates.
-const proposalKey = targets[0].upgrade.proposal_key ?? `upgrade ${targets.map((t) => `${t.name} ${t.sha256.slice(0, 12)}`).join(", ")}`;
-for (const t of targets) t.upgrade.proposal_key = proposalKey;
-record.save();
-if (pending.length > 0) {
-  await throughCuration(run, {
-    key: proposalKey,
-    title: `Migrate ${targets.map((t) => `${t.name} to code ${t.upgrade.to_code_id}`).join(" and ")}`,
-    description: reason ?? targets[0].upgrade.reason,
-    msgs: targets.map((t) =>
-      wasmExecuteCosmosMsg(registry, {
-        queue_change: {
-          target: { config: {} },
-          change: { migrate: { contract: t.contract.address, new_code_id: t.upgrade.to_code_id, msg: toBase64(json(migrateMsg(t))) } },
-        },
-      }),
-    ),
-    curation: data.contracts.curation.address,
-    proposer: stewards[0],
-    voter: stewards[1],
-  });
-  await applyQueued(run, { key: proposalKey, registry, sender: deployer });
+const applyLabel = `apply ${proposalKey}`;
+const eta = Math.max(...targets.map((t) => t.upgrade.eta));
+const expires = Math.min(...targets.map((t) => t.upgrade.expires_at));
+const when = (s) => new Date(s * 1000).toISOString();
+if (!run.done(applyLabel)) {
+  const now = await chainSeconds(network);
+  if (now > expires) {
+    console.error(`error: the apply window closed at ${when(expires)}; the changes cannot apply. Anyone may prune them; queue the migrations again.`);
+    process.exit(1);
+  }
+  if (eta - now > MAX_WAIT_SECS) {
+    console.log(`\nqueued: changes ${targets.map((t) => t.upgrade.change_id).join(", ")} apply from ${when(eta)} until ${when(expires)}.`);
+    console.log(`Nothing applies before then. Run this again inside that window to apply them in one transaction and read the contracts back.`);
+    process.exit(0);
+  }
+  await untilChainTime(network, eta, `the migrate delay of changes ${targets.map((t) => t.upgrade.change_id).join(", ")}`);
+
+  // The state each migration starts from, read just before it applies.
+  for (const t of targets) {
+    const info = await contractInfo(network, t.address);
+    t.upgrade.before_apply = { at: new Date().toISOString(), code_id: Number(info.code_id), admin: info.admin, cw2: await cw2(network, t.address), config: await smart(network, t.address, { config: {} }) };
+  }
+  record.save();
+  // Every change in one transaction: all migrate or none do. A block whose time
+  // equals the eta may still be ahead of the next block's context, so a refused
+  // simulation is tried again a few times before giving up.
+  const msgs = targets.map((t) => executeMsg(deployer.address, registry, { apply_change: { change_id: t.upgrade.change_id } }));
+  for (let attempt = 1; ; attempt += 1) {
+    const sim = await run.simulate(deployer, msgs);
+    if (sim.ok) break;
+    if (attempt >= 6) throw new Error(`${applyLabel}: simulation keeps failing: ${sim.error}`);
+    await sleep(6_000);
+  }
+  await run.send(applyLabel, deployer, msgs);
 }
 
 // ---------------------------------------------------------------- read back and record
 
 let failed = 0;
 for (const t of targets) {
-  const after = await contractInfo(network, t.contract.address);
-  const history = (await rest(network, `/cosmwasm/wasm/v1/contract/${t.contract.address}/history`)).body?.entries ?? [];
-  const last = history[history.length - 1];
-  const configAfter = await smart(network, t.contract.address, { config: {} });
-  const version = await cw2(t.contract.address);
-  const checks = {
-    code_id: Number(after.code_id) === t.upgrade.to_code_id,
-    admin_unchanged: after.admin === t.contract.admin,
-    last_history_entry_is_this_migration: last?.operation === "CONTRACT_CODE_HISTORY_OPERATION_TYPE_MIGRATE" && Number(last.code_id) === t.upgrade.to_code_id,
-    config_unchanged: configKept(t.upgrade.config_before, configAfter),
-    cw2_name_unchanged: version?.contract === t.upgrade.cw2_before?.contract,
-  };
-  t.upgrade.readback = { at: new Date().toISOString(), checks, cw2_after: version, migrated_at_height: Number(last?.updated?.block_height ?? 0) };
-  const bad = Object.entries(checks).filter(([, ok]) => !ok).map(([k]) => k);
-  if (bad.length > 0) {
+  const before = t.upgrade.before_apply;
+  const info = await contractInfo(network, t.address);
+  const history = await codeHistory(network, t.address);
+  const checks = migrationChecks({
+    planned: { code_id: t.upgrade.to_code_id, admin: before.admin, msg: t.msg, version: t.version, config: t.config },
+    info,
+    history,
+    cw2Before: before.cw2,
+    cw2After: await cw2(network, t.address),
+    configBefore: before.config,
+    configAfter: await smart(network, t.address, { config: {} }),
+  });
+  t.upgrade.readback = { at: new Date().toISOString(), checks, migrated_at_height: Number(history.at(-1)?.updated?.block_height ?? 0) };
+  const wrong = failedChecks(checks);
+  if (wrong.length > 0) {
     failed += 1;
-    console.error(`${t.name}: read-back failed: ${bad.join(", ")}`);
+    console.error(`${t.name}: read-back failed: ${wrong.join(", ")}`);
     continue;
   }
-  if (data.codes[t.name].sha256 !== t.sha256) {
-    t.contract.instantiated_code_id ??= data.codes[t.name].code_id;
-    t.contract.instantiated_sha256 ??= data.codes[t.name].sha256;
-    data.superseded_codes ??= [];
-    data.superseded_codes.push({
-      contract: t.name,
-      code_id: data.codes[t.name].code_id,
-      artifact: data.codes[t.name].artifact,
-      sha256: data.codes[t.name].sha256,
-      built_from: data.codes[t.name].built_from ?? findBuiltFrom(data.codes[t.name].artifact, data.codes[t.name].sha256) ?? null,
-      replaced_by_code_id: t.upgrade.to_code_id,
-      reason: t.upgrade.reason,
-      superseded_at: new Date().toISOString(),
-    });
-    data.codes[t.name] = {
-      artifact: t.artifact,
-      sha256: t.sha256,
-      built_from: t.builtFrom,
-      bytes: t.bytes.length,
-      code_id: t.upgrade.to_code_id,
-      data_hash_checked_at: new Date().toISOString(),
-    };
-    t.contract.code_id = t.upgrade.to_code_id;
-  }
   t.upgrade.done_at ??= new Date().toISOString();
-  console.log(
-    `${t.name} at ${t.contract.address} now runs code ${t.upgrade.to_code_id} (cw2 ${t.upgrade.cw2_before?.version} -> ${version?.version}); admin, history and config checked`,
-  );
+  if (setName === "main") {
+    recordApplied(data, { name: t.name, code: { artifact: t.artifact, sha256: t.sha256, built_from: t.builtFrom, bytes: t.bytes.length, code_id: t.upgrade.to_code_id }, reason: t.upgrade.reason, config: t.config, at: t.upgrade.done_at });
+  }
+  console.log(`${t.name} at ${t.address} now runs code ${t.upgrade.to_code_id} (cw2 ${before.cw2?.version} -> ${t.version}); admin, history, message and config checked`);
 }
 record.save();
-writeContractViews(network, data);
+if (setName === "main") writeContractViews(network, data);
 process.exit(failed === 0 ? 0 : 1);
