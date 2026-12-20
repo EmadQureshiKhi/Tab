@@ -5,8 +5,10 @@
 //! with a `tab_delivery_rejected` event; the rest of the batch still applies.
 //! Only three things fail the whole message: a sender that is not the
 //! operator of an item's existing service, a malformed batch, and an ME ID
-//! read that fails other than "not found" (so an outage never charges or
-//! refuses anyone).
+//! read that cannot run at all (see [`read_cannot_run`]). An owner's ME ID
+//! that the chain answers for with an error or a record that cannot be read
+//! skips that person's items with `owner_me_id_unreadable` (24): nothing is
+//! charged, and the service may send them again while their claims are fresh.
 //!
 //! Per execute, each person's ME ID is read once, the registry is asked once
 //! per service and denom, and the limit is worked out once per person and
@@ -21,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use cosmwasm_std::{
     to_json_binary, Binary, DepsMut, Env, Event, HexBinary, MessageInfo, Response, Uint128,
 };
-use me_id::{MeIdCache, Tier};
+use me_id::{MeIdCache, MeIdError, Tier};
 use tab_types::book::{
     DeliveryItem, DeliveryState, LimitCache, RecordDeliveriesResult, RecordedDelivery,
     RejectedDelivery, MAX_DELIVERIES_PER_BATCH,
@@ -54,6 +56,8 @@ struct Meter {
     chain_id: String,
     book: String,
     ids: MeIdCache,
+    /// DIDs whose owner's ME ID could not be read in this execute.
+    unreadable: BTreeSet<String>,
     services: BTreeMap<String, Option<Service>>,
     billing: BTreeMap<(String, String), Billing>,
     /// The limit per person and denom, and a recomputed cache to store once
@@ -140,6 +144,7 @@ pub fn record_deliveries(
         chain_id: env.block.chain_id.clone(),
         book: env.contract.address.to_string(),
         ids: MeIdCache::new(),
+        unreadable: BTreeSet::new(),
         services,
         billing,
         limits: BTreeMap::new(),
@@ -173,6 +178,18 @@ pub fn record_deliveries(
     Ok(Response::new()
         .add_events(meter.events)
         .set_data(to_json_binary(&result)?))
+}
+
+/// Whether a failed ME ID read must fail the whole message rather than one
+/// person's items: the query could not run at all (a system error, such as
+/// the identity path refused after a chain upgrade), so every item of every
+/// batch would fail the same way, and failing the message keeps the batch
+/// whole for a retry with no item marked as a person's problem. An error the
+/// chain answers for one address, or a record that cannot be read exactly,
+/// belongs to that person: refusing their items is already closed (nothing
+/// recorded or charged, the nonce unused).
+fn read_cannot_run(e: &MeIdError) -> bool {
+    matches!(e, MeIdError::MeIdQueryFailed { reason } if reason.starts_with("system error"))
 }
 
 /// Whether a claim issued at `issued_at` came strictly before a stop at
@@ -216,10 +233,18 @@ fn meter_one(
     if owner.frozen && !before(item.issued_at, owner.frozen_at) {
         return Ok(Err(OwnerFrozen));
     }
-    let tier = match owner_tier(&mut m.ids, &deps.querier, did, &owner.main)? {
-        None => return Ok(Err(OwnerNoMeId)),
-        Some(Tier::Refused) => return Ok(Err(OwnerInactive)),
-        Some(tier) => tier,
+    if m.unreadable.contains(did) {
+        return Ok(Err(OwnerMeIdUnreadable));
+    }
+    let tier = match owner_tier(&mut m.ids, &deps.querier, did, &owner.main) {
+        Ok(None) => return Ok(Err(OwnerNoMeId)),
+        Ok(Some(Tier::Refused)) => return Ok(Err(OwnerInactive)),
+        Ok(Some(tier)) => tier,
+        Err(e) if read_cannot_run(&e) => return Err(e.into()),
+        Err(_) => {
+            m.unreadable.insert(did.to_string());
+            return Ok(Err(OwnerMeIdUnreadable));
+        }
     };
     if owner.delinquent_tabs > 0 {
         return Ok(Err(PersonDelinquent));
@@ -511,4 +536,37 @@ fn delivery_limit(
     };
     m.limits.insert(memo_key, (limit, pending));
     Ok(limit)
+}
+
+#[cfg(test)]
+mod tests {
+    use cosmwasm_std::{Binary, ContractResult, SystemError, SystemResult};
+
+    use super::read_cannot_run;
+
+    /// The errors `me_id` gives for each kind of failed read, and which of
+    /// them fail the whole message.
+    #[test]
+    fn only_a_read_that_cannot_run_fails_the_message() {
+        let system = me_id::classify(
+            "me1main",
+            SystemResult::Err(SystemError::UnsupportedRequest {
+                kind: "path is not allowed".into(),
+            }),
+        )
+        .unwrap_err();
+        assert!(read_cannot_run(&system), "{system}");
+        let answered = me_id::classify(
+            "me1main",
+            SystemResult::Ok(ContractResult::Err("codespace: did, code: 5".into())),
+        )
+        .unwrap_err();
+        assert!(!read_cannot_run(&answered), "{answered}");
+        let unreadable = me_id::classify(
+            "me1main",
+            SystemResult::Ok(ContractResult::Ok(Binary::from(b"{\"info\":{}}"))),
+        )
+        .unwrap_err();
+        assert!(!read_cannot_run(&unreadable), "{unreadable}");
+    }
 }

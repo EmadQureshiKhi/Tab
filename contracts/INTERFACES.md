@@ -177,7 +177,9 @@ This file is the overview; the doc comments are the detail.
   A revocation or freeze stored before 0.6.0 has no moment and refuses every claim, as then.
   `remove_counterparty` is refused within the claim age after any of the owner's agents was revoked, so a service such a claim names is still a counterparty when it lands.
 - `record_deliveries` takes up to 50 items; each is checked in reject-code order and a failing item is skipped with `tab_delivery_rejected` while the rest apply.
-- An ME ID read that fails other than "not found" aborts the whole `record_deliveries` or `pay` call, so an outage never charges, refuses or skips anyone; the gateway and keeper retry, in smaller batches if needed.
+- In `record_deliveries` (since 0.6.0), an owner's ME ID read that the chain answers with an error other than "not found", or with a record that cannot be read exactly, refuses only that person's items with `owner_me_id_unreadable` (24), read once per execute, and the rest of the batch applies: the failure belongs to that address, and refusing is already closed (nothing recorded or charged, the nonces unused, so the gateway sends the items again while their claims are fresh).
+  A read that cannot run at all (a system error, such as the identity path refused after a chain upgrade) still fails the whole message: every item of every batch would fail the same way, and failing keeps the batch whole for a retry with no item marked as one person's problem.
+- An ME ID read that fails other than "not found" aborts the whole `pay` call, so an outage never skips anyone; the keeper retries, in smaller batches if needed.
 - `settle_batch` refreshes each person's limit cache once per denom, not once per item.
 - `settle_own` and `settle_batch_own` are `settle` and `settle_batch` for the sender's own tabs only: the book compares each DID with the one the sender registered (`owner_by_address`), with no ME ID read.
   They are what a settlement grant (authz `ContractExecutionAuthorization` with an `AcceptedMessageKeysFilter`) should let through: under `MsgExec` the sender is the granter, so a delegate can spend the granter's budget on the granter's tabs and no one else's.
@@ -432,7 +434,7 @@ tab-on-me/claim/v1
 
 ## Reject codes (`record_deliveries`)
 
-Checked in this order; the first failure is reported as `code` and `reason` on `tab_delivery_rejected`.
+Checked in this order (24 after 4 and before 5, where the owner's ME ID is read); the first failure is reported as `code` and `reason` on `tab_delivery_rejected`.
 Numbers never change; new codes go at the end.
 
 | Code | Reason | Meaning |
@@ -460,6 +462,7 @@ Numbers never change; new codes go at the end.
 | 21 | `zero_units` | Zero units |
 | 22 | `denom_not_accepted` | The service does not accept the denom |
 | 23 | `service_paused` | Curation paused the service in the registry; settling and disputes still work |
+| 24 | `owner_me_id_unreadable` | The owner's ME ID read for this item failed in a way other than "not found" (checked after 4 and before 5); send it again while the claim is fresh |
 
 ## Events
 

@@ -258,11 +258,15 @@ pub enum ExecuteMsg {
     /// an unknown service is rejected with `service_unknown` instead. Each item
     /// is checked in `RejectCode` order; a failing item is skipped with a
     /// `tab_delivery_rejected` event and the rest still apply. Reads each
-    /// person's ME ID live, once per execute; an ME ID read that fails in a way
-    /// other than "not found" aborts the whole message (by design: an outage
-    /// never charges or refuses anyone), so the gateway retries such a batch,
-    /// smaller if needed. Takes no funds. Sets the response data to a
-    /// `RecordDeliveriesResult`.
+    /// person's ME ID live, once per execute. A read the chain answers with
+    /// an error other than "not found", or with a record that cannot be read
+    /// exactly, refuses that person's items (`owner_me_id_unreadable`, 24)
+    /// and the rest still apply (0.6.0; before, it failed the whole message):
+    /// nothing is charged and the nonces stay unused, so the gateway sends
+    /// them again while their claims are fresh. A read that cannot run at all
+    /// (a system error) still fails the whole message, so an outage never
+    /// charges anyone and the gateway retries the batch. Takes no funds. Sets
+    /// the response data to a `RecordDeliveriesResult`.
     RecordDeliveries { items: Vec<DeliveryItem> },
 
     // ------------------------------------------------------------- anyone

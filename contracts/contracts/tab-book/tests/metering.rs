@@ -9,7 +9,7 @@ use cw_utils::PaymentError;
 use sha2::{Digest, Sha256};
 use tab_book::state::{AGENTS, OWNERS};
 use tab_book::ContractError;
-use tab_testing::{DidRecord, HOME_REGION, INVALID_ADDRESS_ERROR, MEC, UMEC};
+use tab_testing::{DidRecord, HOME_REGION, MEC, UMEC};
 use tab_types::book::{
     AgentCap, AgentResponse, DeliveryItem, DeliveryState, ExecuteMsg, NonceResponse, QueryMsg,
 };
@@ -373,26 +373,55 @@ fn each_person_is_read_once_per_execute() {
     assert_eq!(events_of(&res, kind::LIMIT_REFRESHED).len(), 2);
 }
 
+/// One person whose ME ID the chain answers for with an error no longer
+/// stops a whole batch: that person's items are refused with code 24 (read
+/// once), everyone else's are recorded, and the refused items are recorded
+/// once the read works again, their nonces still unused.
 #[test]
-fn a_failed_me_id_read_aborts_the_whole_batch() {
+fn an_unreadable_me_id_refuses_only_that_persons_items() {
     let (mut t, a) = Book::ready();
     let owner = t.owner_two();
-    let first = t.item(&a, SERVICE, 1, PRICE, 1);
-    t.chain.dids.fail(&owner, INVALID_ADDRESS_ERROR);
-    let operator = t.operator.clone();
-    let err = t.err(
-        &operator,
-        ExecuteMsg::RecordDeliveries { items: vec![first] },
+    let other = t.chain.people.level_two_b.clone();
+    t.register(&other);
+    let b = agent("second person's agent");
+    t.add_agent(&other, &b, 100 * MEC);
+    t.authorise(&b, SERVICE, 100 * MEC);
+    let mine = [
+        t.item(&a, SERVICE, 1, PRICE, 1),
+        t.item(&a, SERVICE, 1, PRICE, 2),
+    ];
+    let theirs = t.item(&b, SERVICE, 1, PRICE, 1);
+    t.chain.dids.fail(&owner, "codespace: did, code: 5");
+    t.chain.dids.reset_reads();
+    let (res, result) = t.record(vec![mine[0].clone(), theirs, mine[1].clone()]);
+    assert_eq!(result.recorded.len(), 1);
+    assert_eq!(result.recorded[0].did, DID_TWO_B);
+    let unreadable = RejectCode::OwnerMeIdUnreadable.as_u16();
+    assert_eq!(
+        result
+            .rejected
+            .iter()
+            .map(|r| (r.index, r.code))
+            .collect::<Vec<_>>(),
+        vec![(0, unreadable), (2, unreadable)]
     );
-    assert!(matches!(err, ContractError::MeId(_)), "{err:?}");
-    // Nothing was recorded or refused.
-    assert!(t
-        .query_err(&QueryMsg::Tab {
-            did: DID_TWO.into(),
-            service_id: SERVICE.into(),
-            denom: UMEC.into()
-        })
-        .contains("no tab"));
+    let rejected = events_of(&res, kind::DELIVERY_REJECTED);
+    assert_eq!(attr(rejected[0], k::REASON), "owner_me_id_unreadable");
+    assert_eq!(t.chain.dids.reads_of(&owner), 1, "read once per execute");
+    assert_eq!(t.next_nonce(&a, SERVICE), 1, "the nonces stay unused");
+    // A record that cannot be read exactly is the same.
+    t.chain.dids.found(
+        &owner,
+        DidRecord::active(DID_TWO, 2, HOME_REGION).with_kyc_name("KYC_LEVEL_SIX"),
+    );
+    assert_eq!(t.record_code(mine[0].clone()), unreadable);
+    // Once the read works, the same items are recorded.
+    t.chain
+        .dids
+        .found(&owner, DidRecord::active(DID_TWO, 2, HOME_REGION));
+    let (_, result) = t.record(mine.to_vec());
+    assert_eq!(result.recorded.len(), 2);
+    t.check_invariants();
 }
 
 // ------------------------------------------------------------------ reject codes 1 to 7
