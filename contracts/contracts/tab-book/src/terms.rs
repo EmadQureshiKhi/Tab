@@ -87,7 +87,7 @@ pub fn set_terms(
             &now.saturating_add(longest_windows(&old, &new)),
         )?;
     }
-    Ok(Response::new().add_event(save(deps.storage, &env, &old, &new)?))
+    Ok(Response::new().add_event(save(deps.storage, &env, &old, &new, "set_terms")?))
 }
 
 /// The response, escalation and ruling windows together, each at the longer
@@ -117,71 +117,28 @@ pub(crate) fn set_treasury(
     }
     let live = external::registry_config(&deps.querier, &old.registry)?;
     check_config(&old, &new, &env.contract.address, &live)?;
-    Ok(save(deps.storage, env, &old, &new)?)
+    Ok(save(deps.storage, env, &old, &new, "migrate")?)
 }
 
-/// Stores `new` and returns the `tab_book_terms_set` event naming every term
-/// whose value changed, in `BookTerms` field order.
-fn save(storage: &mut dyn Storage, env: &Env, old: &Config, new: &Config) -> StdResult<Event> {
-    let mut set = vec![];
-    let mut changed = |differs: bool, name: &'static str| {
-        if differs {
-            set.push(name);
-        }
-    };
-    changed(old.treasury != new.treasury, "treasury");
-    changed(
-        old.protocol_fee_bps != new.protocol_fee_bps,
-        "protocol_fee_bps",
-    );
-    changed(
-        old.claim_max_age_secs != new.claim_max_age_secs,
-        "claim_max_age_secs",
-    );
-    changed(
-        old.response_window_secs != new.response_window_secs,
-        "response_window_secs",
-    );
-    changed(
-        old.escalation_window_secs != new.escalation_window_secs,
-        "escalation_window_secs",
-    );
-    changed(
-        old.ruling_window_secs != new.ruling_window_secs,
-        "ruling_window_secs",
-    );
-    changed(
-        old.min_settlement_window_secs != new.min_settlement_window_secs,
-        "min_settlement_window_secs",
-    );
-    changed(
-        old.min_dispute_window_secs != new.min_dispute_window_secs,
-        "min_dispute_window_secs",
-    );
-    changed(
-        old.dispute_cap_bps != new.dispute_cap_bps,
-        "dispute_cap_bps",
-    );
-    changed(
-        old.max_open_disputes != new.max_open_disputes,
-        "max_open_disputes",
-    );
-    let credit = old.credit != new.credit
+/// Stores `new` and returns the `tab_book_terms_set` event, which names how
+/// the terms changed (`source`: `set_terms` or `migrate`); clients read the
+/// values from `config`. A change of the credit terms marks every cached
+/// limit computed until now for recomputation.
+fn save(
+    storage: &mut dyn Storage,
+    env: &Env,
+    old: &Config,
+    new: &Config,
+    source: &str,
+) -> StdResult<Event> {
+    if old.credit != new.credit
         || old.growth_factor_bps != new.growth_factor_bps
-        || old.ramp_secs != new.ramp_secs;
-    changed(old.credit != new.credit, "credit");
-    changed(
-        old.growth_factor_bps != new.growth_factor_bps,
-        "growth_factor_bps",
-    );
-    changed(old.ramp_secs != new.ramp_secs, "ramp_secs");
-    if credit {
+        || old.ramp_secs != new.ramp_secs
+    {
         CREDIT_TERMS_SET_AT.save(storage, &env.block.time.seconds())?;
     }
     CONFIG.save(storage, new)?;
-    Ok(Ev::new(kind::BOOK_TERMS_SET)
-        .a(k::TERMS, set.join(","))
-        .done())
+    Ok(Ev::new(kind::BOOK_TERMS_SET).a(k::SOURCE, source).done())
 }
 
 /// The rules over the terms together, at instantiation (`old` is `new`) and

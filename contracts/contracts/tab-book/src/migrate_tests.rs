@@ -90,8 +90,8 @@ fn each_networks_book_migrates_from_0_5_0_making_curation_the_treasury() {
         .unwrap();
         assert_eq!(res.events.len(), 1);
         assert_eq!(res.events[0].ty, kind::BOOK_TERMS_SET);
-        assert_eq!(res.events[0].attributes[0].key, key::TERMS);
-        assert_eq!(res.events[0].attributes[0].value, "treasury");
+        assert_eq!(res.events[0].attributes[0].key, key::SOURCE);
+        assert_eq!(res.events[0].attributes[0].value, "migrate");
         let after = CONFIG.load(&deps.storage).unwrap();
         assert_eq!(after.treasury.as_str(), net.curation);
         assert_eq!(

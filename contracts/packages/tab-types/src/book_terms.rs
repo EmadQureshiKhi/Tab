@@ -20,9 +20,9 @@
 //!
 //! Adding a term: a field here, a line in [`BookTerms::check`], a line in
 //! the registry's `whole_terms` (which the compiler asks for once the term is
-//! in `book::InstantiateMsg` and `book::ConfigResponse`), and in tab-book's
-//! `terms::save` a `changed` line, and the term in the set that makes cached
-//! limits recompute if it is a credit term.
+//! in `book::InstantiateMsg` and `book::ConfigResponse`), and, if it is a
+//! credit term, the term in tab-book's `terms::save` check that makes cached
+//! limits recompute.
 
 use cosmwasm_schema::cw_serde;
 use cosmwasm_std::Api;
