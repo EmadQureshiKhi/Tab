@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,7 @@ import { checkFreshness, createNonceGuard } from "../dist/authorisation.js";
 import { claimWindow, createChainClock } from "../dist/clock.js";
 import { DEFAULT_SERVICES_FILE, loadGatewayConfig, parseServicesFile, readServicesFile } from "../dist/config.js";
 import { createDenyList } from "../dist/deny.js";
+import { openDeliveryJournal } from "../dist/journal.js";
 import { LEDGER_FILE, openPrepayLedger } from "../dist/ledger.js";
 import { createDeliveryQueue } from "../dist/queue.js";
 import { createOperatorSender } from "../dist/sender.js";
@@ -318,4 +319,39 @@ test("one gateway meters one denom: a uusdt services file loads on mainnet and i
   const testnet = loadGatewayConfig({ GATEWAY_SERVICES_FILE: path });
   assert.equal(testnet.ok, false);
   assert.equal(testnet.error.details.variable, "GATEWAY_SERVICES_FILE");
+});
+
+// ---------------------------------------------------------------- journal
+
+test("the journal keeps every field exactly, writes only the latest state, and cleans up after itself", async () => {
+  const dir = tempDir();
+  const first = await openDeliveryJournal(dir, { id: "a" });
+  const item = terms(9_007_199_254_740_991, { signature: new Uint8Array(64).fill(7), delegatePubkey: new Uint8Array(33).fill(3), amount: 12_345_678_901_234_567_890n });
+  for (let n = 1; n <= 50; n += 1) first.save([terms(n)]);
+  first.save([item, terms(3)]);
+  await first.settled();
+
+  const second = await openDeliveryJournal(dir, { id: "b" });
+  assert.deepEqual(second.found, [terms(3), item]);
+  second.save(second.found);
+  await second.adopted();
+  assert.deepEqual(readdirSync(dir), ["unbilled-b.json"]);
+  second.save([]);
+  await second.close();
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test("a journal file that is torn or not one is reported and left alone, and the others are still read", async () => {
+  const dir = tempDir();
+  writeFileSync(join(dir, "unbilled-torn.json"), '{"items":[{"agent":"me1');
+  writeFileSync(join(dir, "unbilled-odd.json"), JSON.stringify({ items: [{ agent: "me1agent", units: 1.5 }] }));
+  const good = await openDeliveryJournal(dir, { id: "good" });
+  good.save([terms(4)]);
+  await good.settled();
+  const problems = [];
+  const journal = await openDeliveryJournal(dir, { id: "next", onError: (stage, error) => problems.push(`${stage}: ${error.constructor.name}`) });
+  assert.deepEqual(journal.found, [terms(4)]);
+  assert.deepEqual(problems, ["read: Error", "read: SyntaxError"]);
+  await journal.adopted();
+  assert.deepEqual(readdirSync(dir).sort(), ["unbilled-odd.json", "unbilled-torn.json"]);
 });

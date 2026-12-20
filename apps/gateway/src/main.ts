@@ -13,6 +13,7 @@ import { loadKeyFromEnv } from "@tabai/chain/node";
 
 import { assembleGateway } from "./assemble.js";
 import { loadGatewayConfig, OPERATOR_KEY_PREFIX } from "./config.js";
+import { openDeliveryJournal } from "./journal.js";
 import { openPrepayLedger } from "./ledger.js";
 import { stderrLogger as log } from "./log.js";
 
@@ -56,6 +57,9 @@ async function main(): Promise<number> {
         });
   const signing = new MeSigningClient(chain.value, signer, feeBudget === undefined ? {} : { feeGuard: feeBudget.guard });
   const ledger = await openPrepayLedger(config.dataDir);
+  const journal = await openDeliveryJournal(config.dataDir, {
+    onError: (stage, error) => log.error("journal_failed", { stage, name: error instanceof Error ? error.name : "unknown" }),
+  });
 
   const gateway = assembleGateway({
     network: config.network,
@@ -67,6 +71,7 @@ async function main(): Promise<number> {
     chain: chain.value,
     signing,
     ledger,
+    journal,
     flushIntervalMs: config.flushIntervalMs,
     flushMaxItems: config.flushMaxItems,
     log,
@@ -113,6 +118,8 @@ async function main(): Promise<number> {
     }
   }
 
+  // What an earlier process served and did not record goes out with the first flush.
+  await gateway.restore();
   gateway.queue.start();
   const server = serve({ fetch: gateway.app.fetch, port: config.port, hostname: config.host });
   log.info("listening", {
@@ -132,6 +139,7 @@ async function main(): Promise<number> {
     gateway.queue.stop();
     const drained = await Promise.race([gateway.queue.drain(), new Promise((resolve) => setTimeout(() => resolve(undefined), 30_000))]);
     if (drained === undefined || (drained as { ok: boolean }).ok === false) log.error("stopped_with_queue", { queued: gateway.queue.size() });
+    await journal.close();
     await ledger.close();
     chain.value.disconnect();
     process.exit(0);

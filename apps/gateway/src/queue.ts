@@ -25,6 +25,8 @@
  *   flush looks that hash up before anything is sent again. A delivery is
  *   never sent twice blindly; and if it were, its nonce would make the book
  *   refuse the second copy.
+ * - Restarted: what was queued is on disk (`journal.ts`), and the next gateway
+ *   queues it again.
  * - Expired: an item whose claim the book would refuse as stale by the time it
  *   lands is dropped and reported (`CLAIM_EXPIRED_IN_QUEUE`).
  */
@@ -87,6 +89,8 @@ export interface DeliveryQueueOptions {
   readonly onUnrecorded?: (items: readonly Unrecorded[]) => void;
   readonly onRecorded?: (batch: RecordedBatch, items: readonly QueuedDelivery[]) => void;
   readonly onFlushFailed?: (error: TabError, items: number) => void;
+  /** Every queued delivery, each time the queue gains or loses one: what the journal keeps on disk. */
+  readonly onQueued?: (items: readonly QueuedDelivery[]) => void;
 }
 
 /** What a reservation is for; the queue assigns the id and the time. */
@@ -139,12 +143,14 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
     const expired = queued.filter((item) => item.issuedAt < BigInt(limit));
     if (expired.length === 0) return;
     queued = queued.filter((item) => !expired.includes(item));
+    options.onQueued?.(queued);
     report(expired.map((item) => ({ item, reason: "CLAIM_EXPIRED_IN_QUEUE", code: null, txHash: null })));
   };
 
   /** Applies a landed batch: drops every item from the queue, reports rejections. */
   const landed = (batch: RecordedBatch, items: readonly QueuedDelivery[]): void => {
     queued = queued.filter((item) => !items.includes(item));
+    options.onQueued?.(queued);
     report(
       batch.rejected
         .filter((entry) => items[entry.index] !== undefined)
@@ -220,6 +226,7 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
     commit(item) {
       if (!reserved.delete(item.id)) return;
       queued.push(item);
+      options.onQueued?.(queued);
       if (queued.length >= maxItems) void flush();
     },
     release(item) {

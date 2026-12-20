@@ -479,3 +479,47 @@ test("a service registered under another operator is refused up front, because t
   w.gateway.reads.invalidatePrices("tab.demo.a");
   assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
 });
+
+test("a gateway that dies before its flush: the next one bills the served call once, and the claim cannot be served again", async () => {
+  const w = await world();
+  const headers = await w.signed();
+  assert.equal((await w.call("tab.demo.a", "quote.generate", headers)).status, 200);
+  await w.journal.settled();
+  // No flush, no clean stop: the process is gone, and another starts on the same directory and chain.
+  const next = await world({ chain: w.chain, dataDir: w.dataDir });
+  assert.equal(await next.gateway.restore(), 1);
+  assert.equal(next.gateway.queue.size(), 1);
+  const replay = await next.call("tab.demo.a", "quote.generate", headers);
+  assert.equal(await codeOf(replay), "NONCE_NOT_INCREASING");
+  const batch = value(await next.gateway.queue.flush());
+  assert.equal(batch.recorded.length, 1);
+  assert.equal(next.gateway.unrecorded.length, 0);
+  await next.journal.settled();
+
+  // Nothing is left for a third start.
+  const third = await world({ chain: w.chain, dataDir: w.dataDir });
+  assert.equal(await third.gateway.restore(), 0);
+  assert.equal(third.gateway.queue.size(), 0);
+});
+
+test("a call the old gateway recorded while the new one started is not billed twice", async () => {
+  const w = await world();
+  assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
+  await w.journal.settled();
+  const next = await world({ chain: w.chain, dataDir: w.dataDir });
+  // The old process flushes on its way out, after the new one has read its file.
+  assert.equal(value(await w.gateway.queue.flush()).recorded.length, 1);
+  assert.equal(await next.gateway.restore(), 0);
+  assert.equal(next.gateway.queue.size(), 0);
+});
+
+test("a restored call whose claim is too old by now is dropped and reported, like any that waited too long", async () => {
+  const w = await world();
+  assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
+  await w.journal.settled();
+  const next = await world({ chain: w.chain, dataDir: w.dataDir });
+  await next.advance(400);
+  assert.equal(await next.gateway.restore(), 1);
+  assert.equal(value(await next.gateway.queue.flush()), undefined);
+  assert.deepEqual(next.gateway.unrecorded.map((entry) => entry.reason), ["CLAIM_EXPIRED_IN_QUEUE"]);
+});

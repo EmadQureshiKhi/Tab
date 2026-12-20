@@ -15,6 +15,7 @@ import { FakeMeChain } from "@tabai/chain/testing";
 import { createMeClaimSigner, createMePrepayPayer, prepayProofHeaders, registryClaimTerms, timeNonces } from "@tabai/sdk";
 
 import { assembleGateway } from "../dist/assemble.js";
+import { openDeliveryJournal } from "../dist/journal.js";
 import { openPrepayLedger } from "../dist/ledger.js";
 import { memoryLogger } from "../dist/log.js";
 
@@ -38,6 +39,9 @@ export const DEMO_SERVICES = [
   { serviceId: "tab.demo.c", name: "ME ID check", description: "", upstream: "http://127.0.0.1:44013", tools: [{ tool: "meid.lookup", unitPrice: 2_000_000n, description: "" }] },
   { serviceId: "tab.grants", name: "Authorisation reviewer", description: "", upstream: "http://127.0.0.1:44015", tools: [{ tool: "grants.review", unitPrice: 1_000_000n, description: "" }] },
 ];
+
+/** How many journals this file's worlds opened, so each has its own file as each process does. */
+let journals = 0;
 
 /** Ledgers opened by this file's worlds, closed when its tests are done. */
 const openLedgers = [];
@@ -81,6 +85,8 @@ export async function world({ limit = 10_000_000n, dataDir = tempDir(), deliver,
   const calls = [];
   const ledger = await openPrepayLedger(dataDir, () => clock.ms);
   openLedgers.push(ledger);
+  journals += 1;
+  const journal = await openDeliveryJournal(dataDir, { id: `test-${journals}` });
   const gateway = assembleGateway({
     network: chain.config.network,
     denom: "umec",
@@ -92,6 +98,7 @@ export async function world({ limit = 10_000_000n, dataDir = tempDir(), deliver,
     signing: wrapSigning(chain.signer(operator.address)),
     ...(feeBudget === undefined ? {} : { feeBudget }),
     ledger,
+    journal,
     flushIntervalMs: 10_000,
     flushMaxItems,
     log,
@@ -145,5 +152,5 @@ export async function world({ limit = 10_000_000n, dataDir = tempDir(), deliver,
     return value(prepayProofHeaders(proof));
   };
 
-  return { chain, operator, owner, agentKey, stranger, agent, gateway, clock, advance, log, calls, ledger, dataDir, signer, signerFor, signed, call, pay };
+  return { chain, operator, owner, agentKey, stranger, agent, gateway, clock, advance, log, calls, ledger, journal, dataDir, signer, signerFor, signed, call, pay };
 }

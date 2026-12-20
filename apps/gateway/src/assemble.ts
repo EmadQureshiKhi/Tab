@@ -18,6 +18,7 @@ import { createNonceGuard } from "./authorisation.js";
 import { claimWindow, createChainClock, type BlockStatusSource, type ChainClock } from "./clock.js";
 import type { ServiceConfig } from "./config.js";
 import { createDenyList, type DenyList } from "./deny.js";
+import type { DeliveryJournal } from "./journal.js";
 import type { PrepayLedger } from "./ledger.js";
 import type { Logger } from "./log.js";
 import { createDeliveryQueue, type DeliveryQueue, type QueuedDelivery, type RecordedBatch, type Unrecorded } from "./queue.js";
@@ -43,6 +44,8 @@ export interface AssembleOptions {
   /** The operator key's daily fee budget (mainnet); the signing client must carry its guard too. */
   readonly feeBudget?: GatewayFeeBudget & { status(): FeeBudgetStatus };
   readonly ledger?: PrepayLedger;
+  /** Keeps served, unrecorded calls on disk; {@link Gateway.restore} queues what an earlier process left. */
+  readonly journal?: DeliveryJournal;
   readonly flushIntervalMs: number;
   readonly flushMaxItems: number;
   readonly log: Logger;
@@ -62,6 +65,8 @@ export interface Gateway {
   readonly sender: OperatorSender;
   /** The most recent deliveries the book did not record, newest last. */
   readonly unrecorded: readonly Unrecorded[];
+  /** Queues the calls an earlier process served and did not record; returns how many. Call it before serving. */
+  restore(): Promise<number>;
 }
 
 /** Reads a landed `record_deliveries` transaction's events into a batch outcome. */
@@ -146,6 +151,7 @@ export function assembleGateway(options: AssembleOptions): Gateway {
     now: localNow,
     onRecorded: (batch, items) =>
       log.info("recorded", { tx: batch.txHash, items: items.length, recorded: batch.recorded.length, rejected: batch.rejected.length }),
+    ...(options.journal === undefined ? {} : { onQueued: options.journal.save }),
     onFlushFailed: (error, items) => log.warn("flush_failed", { code: error.code, items, retryable: error.retryable, message: error.message.slice(0, 200) }),
     onUnrecorded: (entries) => {
       for (const entry of entries) {
@@ -211,5 +217,22 @@ export function assembleGateway(options: AssembleOptions): Gateway {
     }),
   });
 
-  return { app, queue, clock, reads, deny, sender, unrecorded };
+  const restore = async (): Promise<number> => {
+    const { journal } = options;
+    if (journal === undefined || journal.found.length === 0) return 0;
+    let queued = 0;
+    for (const item of journal.found) {
+      // Seeded from the book first: a nonce it already has was recorded before the restart, or by the
+      // old process during it. Accepting the rest keeps a claim that was served from being served again.
+      await nonces.seed(item.agent, item.serviceId);
+      if (!nonces.accept(item.agent, item.serviceId, item.nonce).ok) continue;
+      queue.commit(queue.reserve(item));
+      queued += 1;
+    }
+    await journal.adopted();
+    log.info("restored", { found: journal.found.length, queued });
+    return queued;
+  };
+
+  return { app, queue, clock, reads, deny, sender, unrecorded, restore };
 }
