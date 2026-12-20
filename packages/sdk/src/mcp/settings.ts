@@ -38,7 +38,7 @@ import { keySourceFromEnv, loadKeyFromEnv, type MeKey } from "@tabai/chain/node"
 import { ME_TESTNET, isMeAddress, networkFor, type MeAddress, type MeNetwork, type Result } from "@tabai/shared";
 
 import type { TabServiceEntry } from "../payments/config.js";
-import { loadTabConfig, type TabConfig } from "../payments/config.js";
+import { findTabConfig, loadTabConfig, type TabConfig } from "../payments/config.js";
 import { defaultLogger, type Logger } from "../logger.js";
 import { parseAutoSettleAt, type AutoSettlePolicy } from "../payments/auto-settle.js";
 import type { MeteringClaimSigner } from "../http/claim.js";
@@ -59,6 +59,8 @@ export interface TabContracts {
 
 /** The settings every tool reads. Each field is resolved or explicitly absent. */
 export interface TabMcpSettings {
+  /** The config file the operator named at start, whose strategies `tab_settle` may use; nothing else is ever imported. */
+  readonly configPath?: string | undefined;
   /** The chain's CometBFT RPC endpoint. */
   readonly rpcUrl: string;
   readonly contracts: TabContracts;
@@ -116,9 +118,11 @@ export interface TabMcpSettingsOptions {
   readonly prepay?: SignerFactory<PrepayPayer>;
   /** Auto-settle once the open amount reaches this many base units. Beats `tab.config` and `TAB_AUTO_SETTLE_AT`. */
   readonly autoSettleAt?: string | number | bigint;
-  /** Where the `tab.config` walk starts. Defaults to the working directory. */
+  /** The directory a relative `configPath` is read from. Defaults to the working directory. */
   readonly cwd?: string;
-  /** `false` skips config discovery entirely, which is what a hermetic test wants. */
+  /** A `tab.config` file to load. Beats `TAB_CONFIG`; with neither, no file is loaded. */
+  readonly configPath?: string;
+  /** A config handed in as a value, or `false` to load none whatever the environment says. */
   readonly config?: TabConfig | false;
   readonly env?: NodeJS.ProcessEnv;
   readonly logger?: Logger;
@@ -159,7 +163,12 @@ function mergeServices(...groups: readonly (readonly TabServiceEntry[])[]): read
 }
 
 /**
- * Resolves the settings, loading `tab.config` unless one was handed in.
+ * Resolves the settings, loading the `tab.config` file the operator named.
+ *
+ * A config file is code, and this process holds the agent's key, so a file is
+ * imported only when `TAB_CONFIG` (or `configPath`) names it at start. One that
+ * merely sits in the working directory is pointed out and left alone: an agent
+ * may be started inside a checkout somebody else wrote.
  *
  * Never fails. A config file that cannot be imported is logged and skipped
  * rather than taking the server down: the tools each report their own missing
@@ -172,9 +181,16 @@ export async function resolveTabMcpSettings(options: TabMcpSettingsOptions = {})
   const sources: Record<string, string> = {};
 
   let config: TabConfig = {};
-  if (options.config === undefined) {
+  const configPath = options.config === undefined ? (trimmed(options.configPath) ?? trimmed(env["TAB_CONFIG"])) : undefined;
+  if (options.config !== undefined) {
+    if (options.config !== false) {
+      config = options.config;
+      sources["config"] = "supplied";
+    }
+  } else if (configPath !== undefined) {
     const loaded = await loadTabConfig({
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+      configPath,
       registry: false,
       logger,
     });
@@ -187,9 +203,11 @@ export async function resolveTabMcpSettings(options: TabMcpSettingsOptions = {})
         message: loaded.error.message,
       });
     }
-  } else if (options.config !== false) {
-    config = options.config;
-    sources["config"] = "supplied";
+  } else {
+    const nearby = findTabConfig(options.cwd === undefined ? {} : { cwd: options.cwd });
+    if (nearby.ok && nearby.value !== undefined) {
+      logger.warn("a tab config file was found and not loaded; set TAB_CONFIG to its path to use it", { path: nearby.value });
+    }
   }
 
   const pick = (
@@ -352,6 +370,7 @@ export async function resolveTabMcpSettings(options: TabMcpSettingsOptions = {})
     claimSigner,
     prepay,
     autoSettle,
+    configPath,
     sources,
   };
 }

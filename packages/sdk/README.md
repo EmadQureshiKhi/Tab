@@ -71,7 +71,8 @@ The environment carries everything; every name is in the repository's `.env.exam
 - `NEXT_PUBLIC_APP_URL`: the web app, for the owner's settle link.
 - `TAB_AUTO_SETTLE_AT`, `TAB_OWNER_DID`, `TAB_AGENT_ADDRESS`: optional.
 
-`tab.config.mjs` (or `.ts`) beside your project may also declare service endpoints and factories for a claim signer, a prepay payer and payment strategies.
+- `TAB_CONFIG`: the path of a `tab.config.mjs` (or `.ts`) that declares service endpoints and factories for a claim signer, a prepay payer and payment strategies.
+  It is code and runs beside the agent's key, so it loads only when you name it here, never because it is in the working directory.
 
 ## Development
 

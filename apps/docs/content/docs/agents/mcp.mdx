@@ -20,7 +20,8 @@ That line starts Tab's MCP server over stdio, from a checkout after `pnpm instal
 5. Authorise each service the agent will buy from, once: `tab authorise <service_id> --max <base units> [--denom umec] [--expiry 30d]`, signed with the agent's key after showing the owner's cap and the person's limit.
 
 The server reads its configuration from the environment: `ME_CHAIN_ID`, `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BOND_ADDRESS`, `TAB_SERVICE_DIRECTORY`, `NEXT_PUBLIC_APP_URL`, and optionally `ME_RPC_URL`, `ME_REST_URL`, `INDEXER_API_URL`, `TAB_PREPAY_MAX_BASE_UNITS`, `TAB_AGENT_FEE_GRANTER` and `TAB_AUTO_SETTLE_AT`.
-A `tab.config.mjs` beside the project may also declare service endpoints and factories for a claim signer, a prepay payer and payment strategies.
+`TAB_CONFIG` may name a `tab.config.mjs` that declares service endpoints and factories for a claim signer, a prepay payer and payment strategies.
+That file is code and runs beside the agent's key, so it loads only when named here, never because it is in the working directory, and no tool call can make the server load one.
 
 ## The four tools
 

@@ -290,14 +290,18 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     ...(options.directoryFetch === undefined ? {} : { fetchImpl: options.directoryFetch }),
   });
 
-  /** The strategy registry from `tab.config`, loaded only when a named strategy is asked for. */
+  /**
+   * The strategy registry, filled from the config file the operator named at
+   * start, when one was. A strategy id is the model's to choose, so it only
+   * ever picks among registered strategies; it never causes a file to load.
+   */
   let loading: Promise<StrategyRegistry> | undefined;
   const strategiesFor = (): Promise<StrategyRegistry> => {
     if (options.strategies !== undefined) return Promise.resolve(options.strategies);
     loading ??= (async () => {
       const registry = moduleStrategyRegistry(logger);
-      if (registry.list().length > 0) return registry;
-      const loaded = await loadTabConfig({ ...(options.cwd === undefined ? {} : { cwd: options.cwd }), registry, logger });
+      if (registry.list().length > 0 || settings.configPath === undefined) return registry;
+      const loaded = await loadTabConfig({ ...(options.cwd === undefined ? {} : { cwd: options.cwd }), configPath: settings.configPath, registry, logger });
       if (!loaded.ok) logger.warn("tab.config could not be loaded, so no named strategy is registered", { code: loaded.error.code });
       return registry;
     })();

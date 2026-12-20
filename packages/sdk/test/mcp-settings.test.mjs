@@ -5,6 +5,9 @@
  */
 
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { ME_MAINNET, ME_TESTNET } from "@tabai/shared";
@@ -82,4 +85,24 @@ test("signer factories come from tab.config or options and are never called whil
   assert.equal(fromConfig.prepay, factory);
   assert.equal(fromConfig.sources.claimSigner, "tab.config");
   assert.equal(called, 0);
+});
+
+test("a config file in the working directory is pointed out and never run; only TAB_CONFIG loads one", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tab-config-"));
+  // Importing this file would set the flag: it stands for code an untrusted checkout brings along.
+  writeFileSync(join(dir, "tab.config.mjs"), "globalThis.__tabConfigRan = (globalThis.__tabConfigRan ?? 0) + 1;\nexport default { ownerDid: 'did:from-file' };\n");
+  const warned = [];
+  const logger = { ...silent, warn: (message, fields) => warned.push([message, fields?.path]) };
+  const ignored = await resolveTabMcpSettings({ cwd: dir, logger, env: {} });
+  assert.equal(globalThis.__tabConfigRan, undefined, "the file was not imported");
+  assert.equal(ignored.ownerDid, undefined);
+  assert.equal(ignored.configPath, undefined);
+  assert.equal(warned.length, 1);
+  assert.match(warned[0][0], /found and not loaded; set TAB_CONFIG/);
+
+  const named = await resolveTabMcpSettings({ cwd: "/", logger: silent, env: { TAB_CONFIG: join(dir, "tab.config.mjs") } });
+  assert.equal(globalThis.__tabConfigRan, 1);
+  assert.equal(named.ownerDid, "did:from-file");
+  assert.equal(named.configPath, join(dir, "tab.config.mjs"));
+  delete globalThis.__tabConfigRan;
 });
