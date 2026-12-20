@@ -102,6 +102,8 @@ jobs:
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --locked
+      - name: Check the generated schemas
+        run: bash contracts/scripts/schema.sh --check
 
   # Rebuilds every contract in the pinned Linux x86_64 image and fails on any
   # byte difference from deploy/checksums.txt, the sums of what goes on chain.
