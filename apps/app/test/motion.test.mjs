@@ -84,3 +84,10 @@ test("no component branches its markup on the reduced-motion preference", () => 
     `the preference must decide how a thing moves, never whether it exists:\n  ${offenders.join("\n  ")}`,
   );
 });
+
+test("the call picture draws neutral client marks, not other products' logos", () => {
+  const flow = readFileSync(join(PACKAGE, "components", "motion", "client-flow.tsx"), "utf8");
+  assert.doesNotMatch(flow, /\/logos\/clients\//, "no client logo files");
+  assert.doesNotMatch(flow, /OpenAI|Gemini|\bZed\b/, "no product Tab does not set up");
+  assert.match(flow, /aria-label="An MCP client"/, "each mark is named for what it is");
+});

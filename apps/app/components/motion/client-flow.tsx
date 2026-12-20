@@ -3,11 +3,11 @@
 /**
  * What happens when a client calls, drawn as the path the call takes.
  *
- * The logo row above this says which clients work. It does not say what happens
- * when one of them calls, which is the question a reader has next, so this draws
- * the path: the client on the left, Tab in the middle, the Service on the right,
- * a request travelling out and the charge coming back afterwards on the same
- * wire.
+ * This draws the path a call takes: the client on the left, Tab in the middle,
+ * the Service on the right, a request travelling out and the charge coming back
+ * afterwards on the same wire. The clients are drawn as one neutral mark each,
+ * not as products: any MCP client can call through Tab, and `tab connect` sets
+ * up Claude Code, Claude Desktop, Cursor, Windsurf and VS Code.
  *
  * ## The geometry is measured, not authored
  *
@@ -32,19 +32,11 @@ import { Reveal } from "./reveal";
 import { cn } from "../ui/cn";
 
 /**
- * Five of the seven clients the row above names.
- *
- * All seven would make nine wires, seven of them converging on one square, and
- * the point of the picture is the shape of the path rather than the length of
- * the list. The row above is the list.
+ * Five clients calling at once, which is enough to show many callers sharing
+ * one path; the point of the picture is the shape of the path rather than a
+ * list of products.
  */
-const CLIENTS = [
-  { name: "Claude", icon: "/logos/clients/claude.svg" },
-  { name: "Cursor", icon: "/logos/clients/cursor.svg" },
-  { name: "OpenAI", icon: "/logos/clients/openai.svg" },
-  { name: "Gemini", icon: "/logos/clients/gemini.svg" },
-  { name: "Zed", icon: "/logos/clients/zed.svg" },
-] as const;
+const CLIENTS = ["c0", "c1", "c2", "c3", "c4"] as const;
 
 const REQUEST = "#2a9d8f";
 const RESULT = "#7a8ba0";
@@ -72,22 +64,21 @@ export function ClientFlow({ className }: { readonly className?: string }) {
         ref={container}
         className="relative flex w-full items-stretch justify-between gap-4 px-1 sm:gap-10 sm:px-4"
       >
-        <div className="flex flex-col justify-center gap-2.5 sm:gap-3">
-          {CLIENTS.map((client, index) => (
-            <div
-              key={client.name}
-              ref={clients[index]}
-              className="relative z-10 flex size-12 items-center justify-center rounded-full border border-border/70 bg-background sm:size-14"
-            >
-              <img
-                src={client.icon}
-                alt={client.name}
-                width={28}
-                height={28}
-                className="size-6 object-contain brightness-0 grayscale sm:size-7 dark:brightness-200"
-              />
-            </div>
-          ))}
+        <div className="flex flex-col items-center justify-center gap-3">
+          <div className="flex flex-col justify-center gap-2.5 sm:gap-3">
+            {CLIENTS.map((client, index) => (
+              <div
+                key={client}
+                ref={clients[index]}
+                className="relative z-10 flex size-12 items-center justify-center rounded-full border border-border/70 bg-background sm:size-14"
+              >
+                <ClientGlyph />
+              </div>
+            ))}
+          </div>
+          <span className="max-w-20 text-center font-mono text-[10px] leading-tight tracking-[0.14em] text-muted-foreground uppercase">
+            Any MCP client
+          </span>
         </div>
 
         <div className="flex flex-col items-center justify-center gap-3">
@@ -211,6 +202,27 @@ function Legend({
 }
 
 /** A meter dial, for a Service that charges by what it delivered. */
+/** One MCP client: a window with a prompt, the same for every client. */
+function ClientGlyph() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      role="img"
+      aria-label="An MCP client"
+      className="size-6 text-muted-foreground sm:size-7"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <path d="m7.5 10 2.5 2-2.5 2" />
+      <path d="M12.5 14.5h4" />
+    </svg>
+  );
+}
+
 function ServiceGlyph() {
   return (
     <svg
