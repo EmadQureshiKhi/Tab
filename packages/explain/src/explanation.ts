@@ -7,7 +7,7 @@
  * itself incomplete and never fills the gap with an assumption.
  */
 
-import { isMeAddress, type Result } from "@tabai/shared";
+import { fromBech32, isMeAddress, type Result } from "@tabai/shared";
 
 import { blockedModuleAccount } from "./accounts.js";
 import { amountOf, type Amount } from "./amounts.js";
@@ -56,11 +56,12 @@ export interface PersonLine {
   /**
    * - `person`: an ordinary account, shown with its ME ID.
    * - `tab_contract`: one of Tab's contracts, which holds the money under its rules.
+   * - `account`: an ordinary account that a contract's settings name, such as the fee address.
    * - `agent_key`: an agent or delegate key, which holds no ME ID.
    * - `module_account`: a module account the bank refuses to pay.
    * - `invalid`: not a valid `me1` address.
    */
-  readonly holder: "person" | "tab_contract" | "agent_key" | "module_account" | "invalid";
+  readonly holder: "person" | "tab_contract" | "account" | "agent_key" | "module_account" | "invalid";
   /** The live ME ID read; `null` for Tab contracts, keys, module accounts and invalid addresses. */
   readonly me_id: MeIdView | null;
   /** Whether this is the payer's first payment to this address; `null` when nothing is paid now or history is unknown. */
@@ -265,6 +266,16 @@ export class Draft {
   /** A line for one of Tab's own contracts holding money under its rules. */
   tabContract(address: string, role: string, amount: Amount | null, note: string | null): PersonLine {
     return { role, address, amount, holder: "tab_contract", me_id: null, first_payment: null, note };
+  }
+
+  /**
+   * A line for an address a contract's own settings name, such as where the
+   * protocol fee goes: a contract when the address is one (32 bytes), else an
+   * ordinary account, and the line says which.
+   */
+  configured(address: string, role: string, amount: Amount | null, note: string | null): PersonLine {
+    const contract = fromBech32(address)?.bytes.length === 32;
+    return { role, address, amount, holder: contract ? "tab_contract" : "account", me_id: null, first_payment: null, note };
   }
 
   /** Adds recipient lines in the order given, however their reads finish. */

@@ -160,7 +160,7 @@ test("money lines always name a recipient kind and never a float", () => {
   for (const [name, result] of Object.entries(golden.cases)) {
     if (result.status !== "explained") continue;
     for (const line of [...result.recipients, ...result.parties]) {
-      assert.ok(["person", "tab_contract", "agent_key", "module_account", "invalid"].includes(line.holder), name);
+      assert.ok(["person", "tab_contract", "account", "agent_key", "module_account", "invalid"].includes(line.holder), name);
       if (line.amount !== null) assert.match(line.amount.base, /^(0|[1-9][0-9]*)$/, name);
       if (line.holder !== "person") assert.equal(line.me_id, null, name);
     }

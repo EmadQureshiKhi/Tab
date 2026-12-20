@@ -116,9 +116,9 @@ function checkLabel(d: Draft, label: string): void {
 
 /** The treasury line: receives the protocol fee, at the configured rate of the service's part. */
 function treasuryLine(d: Draft, config: BookConfig): PersonLine {
-  return d.tabContract(
+  return d.configured(
     config.treasury,
-    "Tab's treasury",
+    "Tab's fee address",
     null,
     `Receives the protocol fee: ${percentOfBps(config.protocol_fee_bps)} of the service's part, paid by the service.`,
   );
@@ -179,7 +179,7 @@ function deliveriesText(denom: string, deliveries: readonly Delivery[]): string 
     groups.set(key, group);
   }
   return [...groups.values()]
-    .map((group) => `${group.tool}: ${plural(group.count, "call", "calls")}, ${group.units} units at ${amountOf(denom, group.price).display} each`)
+    .map((group) => `${group.tool}: ${plural(group.count, "call", "calls")}, ${plural(Number(group.units), "unit", "units")} at ${amountOf(denom, group.price).display} each`)
     .join("; ");
 }
 
@@ -195,7 +195,7 @@ async function deliveryAt(d: Draft, did: string, serviceId: string, denom: strin
 function deliveryFact(d: Draft, denom: string, delivery: Delivery): void {
   d.fact(
     `Delivery ${delivery.seq}`,
-    `${delivery.tool}, ${delivery.units} units at ${amountOf(denom, big(delivery.unit_price)).display} each, recorded ${timeText(delivery.at)}, state ${delivery.state}`,
+    `${delivery.tool}, ${plural(delivery.units, "unit", "units")} at ${amountOf(denom, big(delivery.unit_price)).display} each, recorded ${timeText(delivery.at)}, state ${delivery.state}`,
   );
 }
 

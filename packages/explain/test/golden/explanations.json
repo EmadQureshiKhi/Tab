@@ -1702,10 +1702,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -1803,10 +1803,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -1904,10 +1904,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -2000,10 +2000,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -2156,10 +2156,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -2252,10 +2252,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -2348,10 +2348,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -2433,10 +2433,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -2524,10 +2524,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -2615,10 +2615,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -2711,10 +2711,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -2796,10 +2796,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -2877,10 +2877,10 @@
           "note": "Receives this minus the 0.5% protocol fee."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -2937,10 +2937,10 @@
       ],
       "recipients": [
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -6446,10 +6446,10 @@
           "note": "Receives this minus the 0.5% protocol fee."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -6542,10 +6542,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -18968,10 +18968,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -19358,10 +19358,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."
@@ -19449,10 +19449,10 @@
           "note": "Receives this minus the 0.5% protocol fee, which the service pays."
         },
         {
-          "role": "Tab's treasury",
+          "role": "Tab's fee address",
           "address": "me12egg4tv2y289p0h6l7hndu635uak59cfhazs9v",
           "amount": null,
-          "holder": "tab_contract",
+          "holder": "account",
           "me_id": null,
           "first_payment": null,
           "note": "Receives the protocol fee: 0.5% of the service's part, paid by the service."

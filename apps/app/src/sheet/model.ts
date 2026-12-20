@@ -153,6 +153,8 @@ function line(person: PersonLine): SheetLine {
   const identity =
     person.holder === "tab_contract"
       ? { text: "A Tab contract, which holds the money under its rules", tone: "muted" as const }
+      : person.holder === "account"
+      ? { text: "An ordinary account named in the contract's settings", tone: "muted" as const }
       : person.holder === "agent_key"
         ? { text: DELEGATE_ROLE_SET.has(person.role) ? "A key (a delegate needs no ME ID)" : "An agent key (keys hold no ME ID)", tone: "muted" as const }
         : person.holder === "module_account"
