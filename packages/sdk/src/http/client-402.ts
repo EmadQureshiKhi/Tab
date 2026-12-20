@@ -12,9 +12,10 @@
  *   this client records the accrual and hands the response straight back;
  * - a `402` is issued on `LimitExceeded` alone: the person has no headroom left
  *   in that denom. It is a credit decision, not an invoice;
- * - on a `402` the client records what the Service says the call requires, sends
- *   the original request **once** more carrying `Tab-Agent`, and stops. Not a
- *   retry loop, and not a backoff.
+ * - on a `402` the client records what the Service says the call requires and,
+ *   only when `maxRetries` is 1 (the default once `renewHeaders` is given),
+ *   sends the original request **once** more with a freshly signed claim, and
+ *   stops. Not a retry loop, and not a backoff.
  *
  * **Nothing in this file settles.** There is no signer here, no strategy call, no
  * transaction, and no allowance. A settlement step inside the 402 handler would
@@ -23,12 +24,10 @@
  *
  * ## Why a repeat at all, if the charge already landed
  *
- * Two cases, and the repeat serves both. On the ordinary path the first attempt
- * may have reached a Service that could not identify the Agent (a caller that
- * built its own headers, or a proxy that dropped them), and the repeat carries the
- * identity headers explicitly. On the `LimitExceeded` path a settlement may have
- * landed between the two attempts: `settle` restores headroom in the same
- * message it pays the service, so the second attempt is genuinely a
+ * A Tab gateway uses a claim up whatever it answers, so a repeat carries a
+ * claim of its own (`renewHeaders`). On the `LimitExceeded` path a settlement
+ * may have landed between the two attempts: `settle` restores headroom in the
+ * same message it pays the service, so the second attempt is genuinely a
  * different question rather than the same one asked louder. Exactly one repeat,
  * because a second `402` means the
  * headroom is not coming back within the life of this request, and looping would
@@ -39,7 +38,8 @@
  * A `402` from a Tab Service that also carries `PAYMENT-REQUIRED` is a credit
  * refusal with an offer attached: pay for this one call up front. When the
  * caller configured a prepay payer, and only then, a `402` that still stands
- * after the repeat is answered by paying that offer (the payer sends
+ * after the repeat (or the first `402`, when nothing is repeated) is answered
+ * by paying that offer (the payer sends
  * `prepay{service_id, ref}` on chain) and sending the request once more with
  * `PAYMENT-SIGNATURE` carrying the proof. That is a prepayment for one call
  * and touches no credit history. It is not a settlement, it restores no
@@ -269,14 +269,14 @@ export interface PrepayReceipt {
 
 export interface Tab402Client<Res extends Tab402Response = Tab402Response> {
   /**
-   * Sends a request, records whatever charge the response reports, and repeats
-   * once on a `402`.
+   * Sends a request, records whatever charge the response reports, and on a
+   * `402` repeats once when `maxRetries` is 1.
    *
    * `input` may be absolute or relative to `baseUrl`. Returns the response the
    * Service produced, this client never rewrites a status, so a `500` from the
    * Service comes back as `ok(response)` for the caller to read. The `err` cases
    * are this client's own: a bad URL, a malformed charge block, a transport
-   * failure, or a `402` that still stands after the repeat.
+   * failure, or a standing `402`.
    */
   fetch(input: string, init?: Tab402RequestInit): Promise<Result<Res>>;
   /** Every charge block read, oldest first, up to `maxChargeHistory`. */
@@ -792,7 +792,7 @@ function normaliseHeaders(value: unknown): Result<Record<string, string>> {
 
   const iterable = value as { forEach?: unknown };
   if (typeof iterable.forEach === "function") {
-    // A `Headers`: iteration yields (value, name), in that order.
+    // A `Headers`: its `forEach` passes (value, name), in that order.
     const failed = collectHeaders(value as HeadersLike, flat);
     if (failed !== undefined) return failed;
     return ok(flat);
@@ -883,11 +883,10 @@ function discard(response: Tab402Response, logger: Logger): void {
 /**
  * The host's global `fetch`.
  *
- * The single cast in this module, and the reason it is needed: this package
- * compiles against the ES2023 library alone, so the global `fetch` has no type
- * here to line up with {@link Tab402Fetch}. The runtime check above the cast is
- * what makes it safe, and a host without `fetch` becomes an `UPSTREAM` error
- * rather than a `TypeError`.
+ * This package compiles against the ES2023 library alone, so the global
+ * `fetch` has no type here to line up with {@link Tab402Fetch}; the `typeof`
+ * check before the cast is what makes it safe, and a host without `fetch`
+ * becomes an `UPSTREAM` error rather than a `TypeError`.
  */
 function hostFetch<Res extends Tab402Response>(): Tab402Fetch<Res> | undefined {
   const candidate = (globalThis as { fetch?: unknown }).fetch;

@@ -5,28 +5,31 @@
  *
  * 1. the options handed to {@link resolveTabMcpSettings}, which is what a test
  *    and an embedding host use;
- * 2. `tab.config.{ts,mts,mjs,js,cjs}`, discovered by walking up from the working
- *    directory -- the mechanism this package already has for consumer
- *    configuration, so the MCP surface adds no second one;
+ * 2. a `tab.config.{ts,mts,mjs,js,cjs}` file, imported only when `TAB_CONFIG`
+ *    (or `configPath`) names it at start; one found by walking up from the
+ *    working directory is pointed out in the log and never imported;
  * 3. the environment, which is what the `mcpServers` stanza `tab connect` writes
  *    actually carries.
  *
- * Every environment variable read here is declared in the tracked
- * `.env.example` contract: `ME_CHAIN_ID`, `ME_RPC_URL`, `ME_REST_URL`,
- * `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BOND_ADDRESS`,
+ * Every environment variable read here: `ME_CHAIN_ID`, `ME_RPC_URL`,
+ * `ME_REST_URL`, `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BOND_ADDRESS`,
  * `TAB_SERVICE_DIRECTORY`, `NEXT_PUBLIC_APP_URL`, `TAB_AGENT_ADDRESS`,
  * `TAB_AGENT_FEE_GRANTER`, `TAB_PREPAY_MAX_BASE_UNITS`, `TAB_OWNER_DID`,
- * `TAB_AUTO_SETTLE_AT`, `INDEXER_API_URL` (or `INDEXER_PORT`), and the agent
- * key's source under the `TAB_AGENT` prefix.
+ * `TAB_AUTO_SETTLE_AT`, `TAB_CONFIG`, `INDEXER_API_URL` (or `INDEXER_PORT`),
+ * and the agent key's source under the `TAB_AGENT` prefix; each is declared in
+ * the tracked `.env.example`.
  *
  * ## The agent key is named, never carried
  *
  * The Agent's key is read through `@tabai/chain/node` from
  * `TAB_AGENT_MNEMONIC_FILE` (a mode 600 file; what `tab connect` writes, as a
- * path), `TAB_AGENT_MNEMONIC` or `TAB_AGENT_PRIVATE_KEY`, and only when a tool
- * first signs: `tab_discover`, `tab_status` and `tab doctor`'s reads never load
- * it. It is the Agent's own capped, revocable key; the owner's key is never a
- * setting, and a key that turns out to be an owner's main key is refused.
+ * path), `TAB_AGENT_MNEMONIC` or `TAB_AGENT_PRIVATE_KEY`, and only when
+ * something needs it: signing a claim or a settlement, deriving the Agent's
+ * address when no Agent address is configured (so `tab_status` loads it then),
+ * and `tab doctor`, which loads it to check it and never signs. `tab_discover`
+ * never loads it. It is the Agent's own capped, revocable key; the owner's key
+ * is never a setting, and a key that turns out to be an owner's main key is
+ * refused.
  *
  * ## Nothing hosted is assumed
  *
