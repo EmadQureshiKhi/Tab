@@ -213,6 +213,11 @@ test("agents: list, empty, form errors, sponsorship shown only where supported, 
   const check = checkAgentForm(form, [MEC], NOW);
   const props = { mode: "add" as const, networkName: "T", assets: [MEC], form, errors: check.errors, showErrors: true, consent: "missing" as const, ownerDid: "7", sponsor: false, sponsorLimit: "0.05", busy: false, done: undefined, onChange: noop, onPaste: noop, onSponsor: noop, onSponsorLimit: noop, onSubmit: noop };
   const shown = html(<AgentFormView {...props} sponsorSupported />);
+  // An empty cap is no spending at all in that coin, as the book reads it, never no limit.
+  const quiet = html(<AgentFormView {...props} showErrors={false} sponsorSupported />);
+  assert.match(quiet, /Leave it empty and the agent cannot spend MEC at all\./);
+  assert.match(quiet, /placeholder="Cannot spend"/);
+  assert.doesNotMatch(quiet, /Leave empty for none/);
   assert.match(shown, /Paste the agent&#x27;s me1 address/);
   assert.match(shown, /Gas sponsorship/);
   assert.match(shown, /Paste the agent&#x27;s consent: tab agent new/);

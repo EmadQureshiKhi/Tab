@@ -175,8 +175,8 @@ export function AgentFormView(props: AgentFormViewProps) {
       </Panel>
       <Panel title="Limits">
         {props.assets.map((asset) => (
-          <Field key={asset.denom} id={`cap-${asset.denom}`} label={`Spending cap in ${asset.symbol}`} error={err(`cap:${asset.denom}`)} hint={`The most this agent can ever spend in ${asset.symbol}. Leave empty for none.`}>
-            <Input id={`cap-${asset.denom}`} variant="numeric" inputMode="decimal" value={form.caps[asset.denom] ?? ""} onChange={(e) => set({ caps: { ...form.caps, [asset.denom]: e.target.value } })} placeholder="None" />
+          <Field key={asset.denom} id={`cap-${asset.denom}`} label={`Spending cap in ${asset.symbol}`} error={err(`cap:${asset.denom}`)} hint={`The most this agent can ever spend in ${asset.symbol}. Leave it empty and the agent cannot spend ${asset.symbol} at all.`}>
+            <Input id={`cap-${asset.denom}`} variant="numeric" inputMode="decimal" value={form.caps[asset.denom] ?? ""} onChange={(e) => set({ caps: { ...form.caps, [asset.denom]: e.target.value } })} placeholder="Cannot spend" />
           </Field>
         ))}
         <Field id="agent-expiry" label="Works until (UTC)" error={err("expiry")}>
