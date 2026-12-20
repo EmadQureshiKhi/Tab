@@ -78,6 +78,14 @@
           "description": "Whether the oldest delivery paid was still inside its settlement window.",
           "type": "boolean"
         },
+        "owner_did": {
+          "description": "The ME ID (DID) of the service's owner when it was paid: the counterparty the record counts under. `None` in records written before tab-book 0.6.0; the book fills it from the registry before computing, and a record whose owner stays unknown never counts.",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "service_id": {
           "description": "The service that was paid.",
           "type": "string"

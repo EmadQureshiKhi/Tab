@@ -271,6 +271,16 @@
               "pubkey": {
                 "$ref": "#/definitions/Binary"
               },
+              "services": {
+                "description": "The services the agent may authorise (0.6.0): 1 to 32 distinct service ids, or `[\"*\"]` (`ANY_SERVICE`) for any; left out, any. An empty list is refused, so it never widens an agent by mistake. `authorise` for a service outside the list is refused (`service_not_allowed`), and the book records nothing for one (`authorisation_missing`), so a stolen key bills only the listed services. Leave the field out when talking to a book before 0.6.0.",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                }
+              },
               "signature": {
                 "description": "The agent key's 64-byte compact signature over `claim::add_agent_digest(chain id, book address, owner DID)`, so a key is added only with its holder's consent.",
                 "allOf": [
@@ -286,7 +296,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Changes an unrevoked agent's caps, expiry or label; `None` keeps a field. Owner; reads ME ID live. A cap below what was already spent just stops spending.",
+        "description": "Changes an unrevoked agent's caps, expiry, label or allowed services; `None` keeps a field (`services: [\"*\"]` clears the list). Owner; reads ME ID live. A cap below what was already spent just stops spending. A narrower list applies at once: a listed authorisation it leaves out records nothing more.",
         "type": "object",
         "required": [
           "update_agent"
@@ -323,6 +333,15 @@
                   "string",
                   "null"
                 ]
+              },
+              "services": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                }
               }
             },
             "additionalProperties": false
@@ -331,7 +350,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Revokes an agent at once and for good; a new key is a new agent. Owner; no ME ID read.",
+        "description": "Revokes an agent at once and for good; a new key is a new agent. Owner; no ME ID read. The book stores when (`revoked_at`): a call the agent's claim was issued for before that moment is still recorded while the claim is fresh (`claim_max_age_secs`), so a service never loses work it delivered; a later claim is refused (`agent_revoked`). So a revoked key can only add claims dated before its revocation, for up to the claim age after it.",
         "type": "object",
         "required": [
           "revoke_agent"
@@ -353,7 +372,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Stops every agent of a person. `did: None` freezes the sender's own DID (owner); `Some(did)` lets that DID's guardian freeze it. No ME ID read.",
+        "description": "Stops every agent of a person. `did: None` freezes the sender's own DID (owner); `Some(did)` lets that DID's guardian freeze it. No ME ID read. As with `revoke_agent`, claims issued before the freeze (`frozen_at`) are still recorded while fresh; later ones are refused (`owner_frozen`).",
         "type": "object",
         "required": [
           "freeze"
@@ -389,7 +408,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Removes a service from the owner's counterparties in `denom`, freeing a slot of the 32. Owner; no ME ID read. Refused while the person has an unsettled delivery, an open dispute or prepaid credit with that service in `denom` (a removed service bills nothing, so the credit would lie dormant), while a live (unrevoked, unexpired) agent of theirs holds an unexpired authorisation for it, or while the history ring holds a settlement with it that can count toward the limit (curated, bonded, on time, after a delivery). An agent that authorises the service again adds it back; a service not in the list bills nothing (`authorisation_missing`).",
+        "description": "Removes a service from the owner's counterparties in `denom`, freeing a slot of the 32. Owner; no ME ID read. Refused while the person has an unsettled delivery, an open dispute or prepaid credit with that service in `denom` (a removed service bills nothing, so the credit would lie dormant), while a live (unrevoked, unexpired) agent of theirs holds an unexpired authorisation for it, within the claim age after any of their agents was revoked (its last claims may still be recorded), or while the history ring holds a settlement with it that can count toward the limit (curated, bonded, on time, after a delivery). An agent that authorises the service again adds it back; a service not in the list bills nothing (`authorisation_missing`).",
         "type": "object",
         "required": [
           "remove_counterparty"
@@ -527,7 +546,7 @@
         "additionalProperties": false
       },
       {
-        "description": "Records up to 50 deliveries. The sender must be the operator of every item's service that exists, or the whole message fails; an item naming an unknown service is rejected with `service_unknown` instead. Each item is checked in `RejectCode` order; a failing item is skipped with a `tab_delivery_rejected` event and the rest still apply. Reads each person's ME ID live, once per execute; an ME ID read that fails in a way other than \"not found\" aborts the whole message (by design: an outage never charges or refuses anyone), so the gateway retries such a batch, smaller if needed. Takes no funds. Sets the response data to a `RecordDeliveriesResult`.",
+        "description": "Records up to 50 deliveries. The sender must be the operator of every item's service that exists, or the whole message fails; an item naming an unknown service is rejected with `service_unknown` instead. Each item is checked in `RejectCode` order; a failing item is skipped with a `tab_delivery_rejected` event and the rest still apply. Reads each person's ME ID live, once per execute. A read the chain answers with an error other than \"not found\", or with a record that cannot be read exactly, refuses that person's items (`owner_me_id_unreadable`, 24) and the rest still apply (0.6.0; before, it failed the whole message): nothing is charged and the nonces stay unused, so the gateway sends them again while their claims are fresh. A read that cannot run at all (a system error) still fails the whole message, so an outage never charges anyone and the gateway retries the batch. Takes no funds. Sets the response data to a `RecordDeliveriesResult`.",
         "type": "object",
         "required": [
           "record_deliveries"
@@ -1208,6 +1227,17 @@
             "type": "integer",
             "format": "uint64",
             "minimum": 0.0
+          },
+          "request_hash": {
+            "description": "The 32-byte request hash the agent signed (0.6.0; see `claim`): the signature is then over the v2 claim digest, and the book stores the hash with the delivery. Leave it out for a claim without one, and always toward a book before 0.6.0, which refuses the field.",
+            "anyOf": [
+              {
+                "$ref": "#/definitions/HexBinary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "service_id": {
             "type": "string"
@@ -1991,6 +2021,25 @@
             },
             "revoked": {
               "type": "boolean"
+            },
+            "revoked_at": {
+              "description": "When it was revoked (0.6.0); `None` while live, or for an agent revoked before 0.6.0. Claims issued before it are still recorded while fresh.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "services": {
+              "description": "The services it may authorise (0.6.0); `None` means any.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "additionalProperties": false
@@ -2095,6 +2144,25 @@
             },
             "revoked": {
               "type": "boolean"
+            },
+            "revoked_at": {
+              "description": "When it was revoked (0.6.0); `None` while live, or for an agent revoked before 0.6.0. Claims issued before it are still recorded while fresh.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
+            "services": {
+              "description": "The services it may authorise (0.6.0); `None` means any.",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
             }
           },
           "additionalProperties": false
@@ -2486,6 +2554,11 @@
                 "minItems": 2
               }
             },
+            "by_owner": {
+              "description": "Computed counting service owners (0.6.0 on). `false` in a cache written before, which counted services and is always recomputed.",
+              "default": false,
+              "type": "boolean"
+            },
             "computed_at": {
               "type": "integer",
               "format": "uint64",
@@ -2674,6 +2747,17 @@
               "allOf": [
                 {
                   "$ref": "#/definitions/Uint128"
+                }
+              ]
+            },
+            "request_hash": {
+              "description": "The request hash the claim was bound to (0.6.0), if any.",
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/HexBinary"
+                },
+                {
+                  "type": "null"
                 }
               ]
             },
@@ -3388,6 +3472,14 @@
               "description": "Whether the oldest delivery paid was still inside its settlement window.",
               "type": "boolean"
             },
+            "owner_did": {
+              "description": "The ME ID (DID) of the service's owner when it was paid: the counterparty the record counts under. `None` in records written before tab-book 0.6.0; the book fills it from the registry before computing, and a record whose owner stays unknown never counts.",
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "service_id": {
               "description": "The service that was paid.",
               "type": "string"
@@ -3478,6 +3570,15 @@
             "frozen": {
               "type": "boolean"
             },
+            "frozen_at": {
+              "description": "When the owner was frozen (0.6.0); `None` while not frozen, or for a freeze from before 0.6.0. Claims issued before it are still recorded while fresh.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
+            },
             "guardian": {
               "anyOf": [
                 {
@@ -3546,6 +3647,15 @@
             },
             "frozen": {
               "type": "boolean"
+            },
+            "frozen_at": {
+              "description": "When the owner was frozen (0.6.0); `None` while not frozen, or for a freeze from before 0.6.0. Claims issued before it are still recorded while fresh.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0.0
             },
             "guardian": {
               "anyOf": [

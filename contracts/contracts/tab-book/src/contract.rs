@@ -198,7 +198,13 @@ pub const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 2, 0);
 /// credit part. 0.5.0 adds storage for held vault hooks (empty after
 /// migrating), each denom's `min_bond` (read as zero, which means one base
 /// unit, the earlier rule) and the Bonds a cached limit relies on (absent, so
-/// every older cache is recomputed at its next use). At the same version (the layout never changes without a
+/// every older cache is recomputed at its next use). 0.6.0 adds the service
+/// owner on each settlement record (absent before: read from the registry
+/// when a limit is computed), a mark on each cache (absent: recomputed), the
+/// moments of revocations and freezes (absent: such a stop refuses every
+/// claim, as before), an agent's service list (absent: any service) and a
+/// delivery's request hash (absent: none); nothing to backfill, so the
+/// migration's cost does not grow with the state. At the same version (the layout never changes without a
 /// version bump) the config must still read with this code's layout.
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(

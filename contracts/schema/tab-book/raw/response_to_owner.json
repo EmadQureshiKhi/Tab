@@ -39,6 +39,15 @@
         "frozen": {
           "type": "boolean"
         },
+        "frozen_at": {
+          "description": "When the owner was frozen (0.6.0); `None` while not frozen, or for a freeze from before 0.6.0. Claims issued before it are still recorded while fresh.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
         "guardian": {
           "anyOf": [
             {

@@ -87,6 +87,11 @@
             "minItems": 2
           }
         },
+        "by_owner": {
+          "description": "Computed counting service owners (0.6.0 on). `false` in a cache written before, which counted services and is always recomputed.",
+          "default": false,
+          "type": "boolean"
+        },
         "computed_at": {
           "type": "integer",
           "format": "uint64",
