@@ -143,9 +143,10 @@ export interface MeClaimSignerOptions {
   readonly nonces?: NonceSource;
   /**
    * Bind each claim to its request (see the module comment): `true`, or a
-   * check asked once, such as {@link bookTakesRequestHashes}. Left out, claims
-   * are not bound, which every book version takes. A request with no known
-   * body is bound over an empty body.
+   * check asked for each claim, such as {@link bookTakesRequestHashes} (which
+   * reads once). Left out, or when the check fails, claims are not bound,
+   * which every book version takes. A request with no known body is bound
+   * over an empty body.
    */
   readonly bindRequests?: boolean | (() => Promise<Result<boolean>>);
   /** Milliseconds since the epoch; injected in tests. */
@@ -214,9 +215,11 @@ export function createMeClaimSigner(options: MeClaimSignerOptions): MeteringClai
       return validationError("CLAIM_INVALID", "units must be a whole number of at least 1");
     }
     let bound: Uint8Array | undefined;
+    // A check that cannot answer (the book's version unreadable) leaves the
+    // claim unbound: every book version takes a plain claim, so a failed read
+    // never stops a call. The check is asked again next time.
     const bind = typeof options.bindRequests === "function" ? await options.bindRequests() : ok(options.bindRequests === true);
-    if (!bind.ok) return bind;
-    if (bind.value) {
+    if (bind.ok && bind.value) {
       const hash = requestHashOf(request.method, request.url, request.body);
       if (!hash.ok) return hash;
       bound = hash.value;

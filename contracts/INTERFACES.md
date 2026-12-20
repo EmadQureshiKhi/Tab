@@ -169,7 +169,8 @@ This file is the overview; the doc comments are the detail.
 - An owner's `main` address is fixed at registration.
   If the person's ME ID moves to another main address, owner actions that read ME ID are refused while agents keep working within their caps until they expire, the guardian can still freeze and anyone can still settle; moving an owner record needs a migration.
 - Agents are 33-byte compressed secp256k1 keys; the book derives the address (`bech32("me", RIPEMD-160(SHA-256(pubkey)))`) and refuses a mismatch; an address is an agent of one DID only, ever, and revocation is final.
-- An owner may name the services an agent may authorise (since 0.6.0): `services` on `add_agent` and `update_agent` is a list of 1 to 32 distinct service ids, or `["*"]` for any service (also what leaving it out of `add_agent` means); on `update_agent`, leaving it out keeps the list and `["*"]` clears it. An empty list is refused, so it never widens an agent by mistake.
+- An owner may name the services an agent may authorise (since 0.6.0): `services` on `add_agent` and `update_agent` is a list of 1 to 32 distinct service ids, or `["*"]` for any service (also what leaving it out of `add_agent` means); on `update_agent`, leaving it out keeps the list and `["*"]` clears it.
+  An empty list is refused, so it never widens an agent by mistake.
   `authorise` for a service outside the list is refused (`service_not_allowed`), and `record_deliveries` records nothing through an authorisation the list leaves out (`authorisation_missing`), so narrowing the list stops that billing at once and a stolen agent key can bill only the listed services, up to its caps.
   The `agent` and `agents` queries show the list (`services`, `None` for any); `tab_agent_services` follows `tab_agent_added` or `tab_agent_updated` whenever the message named the services.
   Agents added before 0.6.0 may authorise any service.
@@ -445,7 +446,8 @@ tab-on-me/request/v1
 <body>
 ```
 
-- `<METHOD>` is the HTTP method in upper case; `<path>` is the request target exactly as sent, starting with `/` and keeping any `?query`; neither can hold a line break, so the body needs no framing.
+- `<METHOD>` is the HTTP method in upper case; `<path>` is the request target as sent, starting with `/` and keeping any `?query`; neither can hold a line break, so the body needs no framing.
+  Tab's SDK and gateway both take `<path>` as a URL parser gives it (`pathname` then `search`), so the agent and the gateway agree on the bytes even where a client would normalise the URL before sending it.
 - The claim bytes are then twelve lines: the first is `tab-on-me/claim/v2` instead of `tab-on-me/claim/v1`, the next ten are as above, and the twelfth is the request hash as 64 lowercase hex digits; the signature is over SHA-256 of those bytes.
 - A claim without a request hash keeps the v1 bytes and digest, so every client and signature from before stays valid.
 - `record_deliveries` takes the hash as the item's optional `request_hash` (32 bytes, hex); it verifies the signature over the v2 digest, stores the hash with the delivery (`deliveries` shows it) and emits `tab_delivery_request` after `tab_delivery_recorded`.

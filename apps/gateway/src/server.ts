@@ -399,8 +399,6 @@ export function createGatewayApp(options: GatewayOptions): Hono {
     if (!wire.ok) return fail(wire.error);
     const denied = options.deny.check(agent, undefined);
     if (denied !== undefined) return fail(rejection(denied));
-    const bound = await checkBinding(c, claim);
-    if (!bound.ok) return fail(bound.error);
 
     const units = 1;
     const amount = BigInt(units) * unitPrice;
@@ -419,6 +417,10 @@ export function createGatewayApp(options: GatewayOptions): Hono {
         details: { ...verified.error.details, ...details },
       });
     }
+    // The signature covers any request hash, so only now is the body read to
+    // check it: a stranger's claim never makes the gateway buffer a body.
+    const bound = await checkBinding(c, claim);
+    if (!bound.ok) return fail(bound.error);
     // Counted only once the signature holds, so nobody can use up another agent's calls.
     const agentWait = agentLimiter.take(agent);
     if (agentWait > 0) return tooMany("this agent", agentWait);
@@ -599,14 +601,14 @@ export function createGatewayApp(options: GatewayOptions): Hono {
     if (read.value.agent !== agent) return { ok: false, error: tabError("AUTHORISATION", "PREPAY_NOT_YOURS", "this offer was made to another agent") };
     const fresh = checkFreshness(claim.issuedAt, options.clock.nowSeconds(), options.window);
     if (!fresh.ok) return fresh;
-    const bound = await checkBinding(c, claim);
-    if (!bound.ok) return bound;
     const [seeded, verified] = await Promise.all([
       options.nonces.seed(agent, service.serviceId),
       options.verifier.verify({ ...claim, agent, serviceId: service.serviceId, denom, tool: tool.tool, units: 1, unitPrice }),
     ]);
     if (!seeded.ok) return { ok: false, error: { ...seeded.error, retryable: true } };
     if (!verified.ok) return verified;
+    const bound = await checkBinding(c, claim);
+    if (!bound.ok) return bound;
     return options.nonces.accept(agent, service.serviceId, claim.nonce);
   };
 

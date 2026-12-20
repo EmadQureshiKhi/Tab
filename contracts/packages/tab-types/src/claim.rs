@@ -49,7 +49,8 @@
 //! ```
 //!
 //! `<METHOD>` is the HTTP method in upper case (`POST`), `<path>` the request
-//! target exactly as sent (it starts with `/` and keeps any `?query`), and
+//! target as sent (it starts with `/` and keeps any `?query`; Tab's SDK and
+//! gateway take it as a URL parser gives the path and query), and
 //! `<body>` the raw body bytes, possibly empty, with nothing after them.
 //! Neither the method nor the path can hold a line break, so the body needs no
 //! framing. `request_hash` builds it. tab-book cannot see the request: it

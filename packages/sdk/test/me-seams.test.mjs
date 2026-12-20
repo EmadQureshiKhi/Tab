@@ -220,6 +220,23 @@ test("a signer that binds claims signs the v2 claim over the request and sends i
   assert.equal(plain["Tab-Claim-Request-Hash"], undefined);
   const declined = value(await createMeClaimSigner({ key: agent, chainId: "mechain_400-1", book: BOOK, now, bindRequests: async () => ({ ok: true, value: false }) })(bound));
   assert.equal(declined["Tab-Claim-Request-Hash"], undefined);
+  // A check that fails (the book's version unreadable) leaves the claim unbound rather than failing the call.
+  let asked = 0;
+  const unreadable = createMeClaimSigner({
+    key: agent,
+    chainId: "mechain_400-1",
+    book: BOOK,
+    now,
+    bindRequests: async () => {
+      asked += 1;
+      return { ok: false, error: { category: "UPSTREAM", code: "QUERY_FAILED", message: "down", retryable: true } };
+    },
+  });
+  const fallback = value(await unreadable(bound));
+  assert.equal(fallback["Tab-Claim-Request-Hash"], undefined);
+  assert.ok(fallback["Tab-Claim-Signature"]);
+  value(await unreadable(bound));
+  assert.equal(asked, 2, "asked again on the next claim");
 });
 
 test("bookTakesRequestHashes reads the book's version once and says yes only from 0.6.0", async () => {
@@ -331,6 +348,11 @@ test("a recorded delivery becomes a receipt with the open amount and headroom af
   assert.deepEqual(receipt, { charged: 300_000n, openAfter: 300_000n, headroomAfter: 1_250_000n, txHash: txHash(1), recordedAt: 42 });
   assert.equal(book.sent[0][0].signature.length, 64);
   assert.equal(book.sent[0][0].expectedUnitPrice, 100_000n);
+  assert.equal("requestHash" in book.sent[0][0], false, "a plain claim is recorded without a hash");
+  // A claim bound to its request is recorded with its hash, so the book checks the signature the agent made.
+  const hash = "ab".repeat(32);
+  value(await client.recordDelivery({ ...delivery(meAddress(1)), claim: { ...delivery(meAddress(1)).claim, requestHash: hash } }));
+  assert.equal(Buffer.from(book.sent[1][0].requestHash).toString("hex"), hash);
 });
 
 test("a recorded delivery whose figures cannot be read back invents none: deliver-anyway with the hash", async () => {
