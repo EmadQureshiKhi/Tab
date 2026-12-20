@@ -138,8 +138,8 @@ This file is the overview; the doc comments are the detail.
 | `revoke_agent` | The owner | No | None |
 | `freeze` | The owner (`did: None`) or that DID's guardian (`did: Some`) | No | None |
 | `unfreeze` | The owner, never the guardian | Yes (owner) | None |
-| `remove_counterparty` | The owner, for a service with no unsettled delivery or open dispute in that denom, no live agent's unexpired authorisation, and no history record that can count toward the limit | No | None |
-| `authorise` | An agent | Yes (its owner) | None |
+| `remove_counterparty` | The owner, for a service with no unsettled delivery or open dispute in that denom, no live agent's unexpired authorisation, no agent revoked within the claim age, and no history record that can count toward the limit | No | None |
+| `authorise` | An agent, for a service its owner allows it (any, unless the owner listed services) | Yes (its owner) | None |
 | `revoke_authorisation` | The agent | No | None |
 | `set_delegate` | An agent | No | None |
 | `revoke_delegate` | The agent | No | None |
@@ -174,6 +174,7 @@ This file is the overview; the doc comments are the detail.
   Records written before 0.5.0 still read as they are, as the testnet book holds them: tabs and disputes without the vault that financed them (read as the vault in force), a config without `min_bond` (read as zero, which means one base unit), cached limits without the Bonds they rely on (recomputed at their next use) and disputes without a credit part (read as zero).
   From 0.5.0 to 0.6.0: tab-book 0.6.0 keeps no prepaid credit, so the migration is refused while any tab holds some, has an unsettled delivery paid from it or has an open dispute with a credit part (none does on any network, and 0.5.0 creates none where none is held); it reads every tab once and each open dispute, never a delivery.
   0.6.0 also adds the time the credit terms last changed (absent before, meaning never), and its migrate message may set the treasury, `cover_share_bps` and `lost_dispute_cooldown_secs` (`MigrateMsg`).
+  0.6.0 adds, too, the service owner's DID on each settlement record (absent before: read from the registry when a limit is computed), a `by_owner` mark on each cached limit (absent: recomputed), the moments of a revocation (`revoked_at`) and a freeze (`frozen_at`) and the owner's last revocation (absent: such a stop refuses every claim, as before), an agent's service list (absent: any service) and a delivery's request hash (absent: none); none of them is backfilled, so the migration's cost grows only with the tabs it checks for credit.
 - Instantiation refuses a `min_bond` of zero in any credit entry, more than 16 denoms with credit terms (`MAX_CREDIT_DENOMS`), and a `protocol_fee_bps` above 500 (`MAX_PROTOCOL_FEE_BPS`: ten times the launch fee of 50, so curation can never take more than a twentieth of what a service earns, and a higher fee needs a code upgrade, which waits the migrate delay).
 - Instantiation refuses a treasury that is the book, the registry, the bond or a Tab contract the registry lists, and dispute windows (response plus escalation plus ruling) of the registry's `migrate_delay_secs` or more.
 - The terms change only through the registry (`set_terms`, sent when curation's timelocked `set_book_terms` applies) or, for the treasury, `cover_share_bps` and `lost_dispute_cooldown_secs`, through a migration (`MigrateMsg`).
@@ -199,8 +200,19 @@ This file is the overview; the doc comments are the detail.
 - An owner's `main` address is fixed at registration.
   If the person's ME ID moves to another main address, owner actions that read ME ID are refused while agents keep working within their caps until they expire, the guardian can still freeze and anyone can still settle; moving an owner record needs a migration.
 - Agents are 33-byte compressed secp256k1 keys; the book derives the address (`bech32("me", RIPEMD-160(SHA-256(pubkey)))`) and refuses a mismatch; an address is an agent of one DID only, ever, and revocation is final.
+- An owner may name the services an agent may authorise (since 0.6.0): `services` on `add_agent` and `update_agent` is a list of 1 to 32 distinct service ids, or `["*"]` for any service (also what leaving it out of `add_agent` means); on `update_agent`, leaving it out keeps the list and `["*"]` clears it.
+  An empty list is refused, so it never widens an agent by mistake.
+  `authorise` for a service outside the list is refused (`service_not_allowed`), and `record_deliveries` records nothing through an authorisation the list leaves out (`authorisation_missing`), so narrowing the list stops that billing at once and a stolen agent key can bill only the listed services, up to its caps.
+  The `agent` and `agents` queries show the list (`services`, `None` for any); `tab_agent_services` follows `tab_agent_added` or `tab_agent_updated` whenever the message named the services.
+  Agents added before 0.6.0 may authorise any service.
+- A call served before its agent was revoked, or before its owner froze, is still recorded (since 0.6.0): the book stores the moment of the revocation (`revoked_at` on the agent) and of the freeze (`frozen_at` on the owner, cleared by `unfreeze`), and `record_deliveries` accepts an item whose claim was issued strictly before that moment and is still within `claim_max_age_secs`; a claim issued at or after it is refused as before (`agent_revoked`, `owner_frozen`).
+  The bound: a revoked or stolen key can only add claims dated before its revocation, and only for up to the claim age (300 s) after it; every other check (caps, authorisation, limit, delinquency) still applies.
+  A revocation or freeze stored before 0.6.0 has no moment and refuses every claim, as then.
+  `remove_counterparty` is refused within the claim age after any of the owner's agents was revoked, so a service such a claim names is still a counterparty when it lands.
 - `record_deliveries` takes up to 50 items; each is checked in reject-code order and a failing item is skipped with `tab_delivery_rejected` while the rest apply.
-- An ME ID read that fails other than "not found" aborts the whole `record_deliveries` or `pay` call, so an outage never charges, refuses or skips anyone; the gateway and keeper retry, in smaller batches if needed.
+- In `record_deliveries` (since 0.6.0), an owner's ME ID read that the chain answers with an error other than "not found", or with a record that cannot be read exactly, refuses only that person's items with `owner_me_id_unreadable` (24), read once per execute, and the rest of the batch applies: the failure belongs to that address, and refusing is already closed (nothing recorded or charged, the nonces unused, so the gateway sends the items again while their claims are fresh).
+  A read that cannot run at all (a system error, such as the identity path refused after a chain upgrade) still fails the whole message: every item of every batch would fail the same way, and failing keeps the batch whole for a retry with no item marked as one person's problem.
+- An ME ID read that fails other than "not found" aborts the whole `pay` call, so an outage never skips anyone; the keeper retries, in smaller batches if needed.
 - `settle_batch` refreshes each person's limit cache once per denom, not once per item.
 - `settle_own` and `settle_batch_own` are `settle` and `settle_batch` for the sender's own tabs only: the book compares each DID with the one the sender registered (`owner_by_address`), with no ME ID read.
   They are what a settlement grant (authz `ContractExecutionAuthorization` with an `AcceptedMessageKeysFilter`) should let through: under `MsgExec` the sender is the granter, so a delegate can spend the granter's budget on the granter's tabs and no one else's.
@@ -208,9 +220,19 @@ This file is the overview; the doc comments are the detail.
 - The limit used at delivery is `min(cached limit, tier ceiling from the live KYC level, 95% of the counterparties' Bond now)`, zero while the person is delinquent; tiers 0 and 1 never get credit.
   The cache records the Bond each counterparty's growth relied on (`bonds_used`), and `record_deliveries` and `headroom` recompute it when any of those Bonds has fallen below that, so a withdrawal request takes its growth away once the bond's credit grace ends; a cache written before 0.5.0 has no record and is recomputed at its next use.
   The Bond the book reads is the bond's `credit` (the free Bond, plus a requested withdrawal during the bond's credit grace), or `free` from a bond before 0.4.0, which answers no `credit`; the limit, the Bond cap and the `bonded` flag all read that same value.
-- Each counterparty adds at most its own Bond to growth (`tab_limit`: `contribution_j = min(growth_j, bond_j)`), and a settlement record is `bonded` only when the service held at least the denom's `min_bond` of Bond when it was paid (fixed at instantiation, above zero; a quarter of the tier-2 ceiling in production; a book migrated from before 0.5.0 reads zero, which means one base unit).
+- A counterparty for growth is a service owner, named by their ME ID, not a service (since 0.6.0): every service one person owns counts once, and a settlement with a service the person owns never counts.
+  Each settlement record stores the service owner's DID (`owner_did`) from the registry's `billing` answer the settlement already reads, so settling makes no extra read and never fails on it.
+  A record written before 0.6.0 has no `owner_did`; when the book computes a limit it reads that service's owner from the registry (once per service, at most 32, only for records that can count), and a record whose owner stays unknown never counts.
+  A service's owner never changes in the registry, so this is the owner the record would have stored; nothing is backfilled at migration, so the migration's cost does not grow with the history.
+  A refresh after a settlement that cannot read an owner keeps the old cache, as for any refused computation.
+  A cached limit computed by the earlier rule (counting services) carries no `by_owner` mark and is recomputed at its next use.
+- Each counterparty adds at most its own Bond to growth (`tab_limit`: `contribution_j = min(growth_j, bond_j)`, where `bond_j` is the Bond of that owner's services the person settled with, together), and a settlement record is `bonded` only when the service held at least the denom's `min_bond` of Bond when it was paid (fixed at instantiation, above zero; a quarter of the tier-2 ceiling in production; a book migrated from before 0.5.0 reads zero, which means one base unit).
   So a service bonded with dust vouches for no one, and a person's growth never rests on Bonds their own counterparties do not hold.
-- Growth needs three counterparties that each reach `min_counterparty_contribution` of weighted on-time volume (per denom in the config; by default 10% of the tier-2 baseline); `growth_factor_bps` above 10000 is refused at instantiation.
+  The cache records, per service, the part of its free Bond the growth relies on (an owner's contribution laid over its services in order), so it is recomputed when any one of them falls below that.
+- Growth needs three counterparties (owners) that each reach `min_counterparty_contribution` of weighted on-time volume (per denom in the config; by default 10% of the tier-2 baseline); `growth_factor_bps` above 10000 is refused at instantiation.
+- No counterparty may give more than 25% of a limit (the concentration cap), so with three counterparties the limit is at most four times the baseline (`L = baseline + 3 * L / 4`), and only more owners take it higher.
+  This is kept on purpose as a safety bound: a limit is credit the person can spend at any of their services, so it should rest on many independent owners, each verified, curated and bonded, and a small ring can lift it by a bounded factor however much it trades.
+  It costs honest people little, because credit grows with breadth: each further owner who reaches the minimum raises the bound.
 - Settlement never fails because of the limit: if `tab_limit::credit_limit` refuses its input while refreshing the cache, the old cache value is kept (`credit_limit_or_zero` is the total form for other callers).
 - `settle` pays the financed part to the vault (`on_settlement`), the protocol fee to the treasury and the rest to the collection address in one message.
   It takes exactly the due, like `settle_batch`, so a settle raced by another one for part of the range is refused instead of overpaying, and nothing becomes credit (`to_prepaid` is always 0 since 0.4.0).
@@ -487,17 +509,39 @@ tab-on-me/claim/v1
 - A claim is refused when `issued_at` is more than `claim_max_age_secs` (300) behind block time or more than 60 s ahead of it, or when its nonce is not above the last nonce of that agent with that service.
 - `tab_types::claim::claim_bytes`, `claim_digest` and `verify_claim` implement this; `packages/tab-types/golden/claims.json` holds vectors (bytes, digests and RFC 6979 signatures from fixed test keys, plus key-to-address cases) for the TypeScript signer to match.
 
+### Claims bound to the request (tab-book 0.6.0 on)
+
+A claim may carry the hash of the exact HTTP request it pays for, so a claim taken from one request cannot be spent on another.
+The request hash is SHA-256 of these bytes, the first three lines each followed by `\n` and the body last, raw and possibly empty:
+
+```text
+tab-on-me/request/v1
+<METHOD>
+<path>
+<body>
+```
+
+- `<METHOD>` is the HTTP method in upper case; `<path>` is the request target as sent, starting with `/` and keeping any `?query`; neither can hold a line break, so the body needs no framing.
+  Tab's SDK and gateway both take `<path>` as a URL parser gives it (`pathname` then `search`), so the agent and the gateway agree on the bytes even where a client would normalise the URL before sending it.
+- The claim bytes are then twelve lines: the first is `tab-on-me/claim/v2` instead of `tab-on-me/claim/v1`, the next ten are as above, and the twelfth is the request hash as 64 lowercase hex digits; the signature is over SHA-256 of those bytes.
+- A claim without a request hash keeps the v1 bytes and digest, so every client and signature from before stays valid.
+- `record_deliveries` takes the hash as the item's optional `request_hash` (32 bytes, hex); it verifies the signature over the v2 digest, stores the hash with the delivery (`deliveries` shows it) and emits `tab_delivery_request` after `tab_delivery_recorded`.
+  An item whose hash is not 32 bytes, or that the agent signed without it or with another, is refused as `signature_invalid`.
+- The book cannot see the request: the service checks the hash against the request it answered before serving, and Tab's gateway refuses a mismatch.
+  A book before 0.6.0 refuses an item carrying the field, so clients send it only once the book's cw2 version is 0.6.0 or later.
+- `tab_types::claim::request_hash` builds the hash; `claims.json` holds `request_claims` vectors (the request, its hash, the v2 bytes, digest and signature).
+
 ## Reject codes (`record_deliveries`)
 
-Checked in this order; the first failure is reported as `code` and `reason` on `tab_delivery_rejected`.
+Checked in this order (24 after 4 and before 5, where the owner's ME ID is read); the first failure is reported as `code` and `reason` on `tab_delivery_rejected`.
 Numbers never change; new codes go at the end.
 
 | Code | Reason | Meaning |
 |---|---|---|
 | 1 | `agent_unknown` | No agent at this address |
-| 2 | `agent_revoked` | The agent was revoked |
+| 2 | `agent_revoked` | The agent was revoked, and the claim was not issued before the revocation |
 | 3 | `agent_expired` | The agent's expiry has passed |
-| 4 | `owner_frozen` | The owner is frozen |
+| 4 | `owner_frozen` | The owner is frozen, and the claim was not issued before the freeze |
 | 5 | `owner_no_me_id` | The owner's main address has no ME ID any more |
 | 6 | `owner_inactive` | The owner's ME ID is inactive or at KYC level 0 |
 | 7 | `person_delinquent` | The person has an unsettled delinquent delivery |
@@ -517,6 +561,7 @@ Numbers never change; new codes go at the end.
 | 21 | `zero_units` | Zero units |
 | 22 | `denom_not_accepted` | The service does not accept the denom |
 | 23 | `service_paused` | Curation paused the service in the registry; settling and disputes still work |
+| 24 | `owner_me_id_unreadable` | The owner's ME ID read for this item failed in a way other than "not found" (checked after 4 and before 5); send it again while the claim is fresh |
 
 ## Events
 
@@ -526,6 +571,6 @@ Contract tests run `tab_types::events::check` on what they emit, and the test ha
 
 - Registry: `service_registered`, `change_queued`, `change_applied`, `change_cancelled`, `change_dropped`, `service_tier`, `service_paused`, `upgrades_renounced`.
 - Bond: `bond_deposited`, `bond_withdraw_requested`, `bond_withdraw_cancelled`, `bond_withdrawn`, `bond_taken`, `vault_set`, `vault_proposed`, `vault_proposal_cancelled`, `vault_released`, `vault_removal_proposed`, `vault_removed`.
-- Book: `owner_registered`, `guardian_set`, `agent_added`, `agent_updated`, `agent_revoked`, `frozen`, `unfrozen`, `authorised`, `authorisation_revoked`, `delegate_set`, `delegate_revoked`, `counterparty_removed`, `delivery_recorded`, `delivery_rejected`, `settled`, `history_recorded`, `prepaid`, `delinquent_marked`, `delinquent_cleared`, `limit_refreshed`, `credit_returned` (not emitted since 0.6.0), `financed`, `vault_hook_held`, `vault_hook_delivered`, `book_terms_set`, `cover_funded`, `cover_paid`, `cover_refilled`, `dispute_opened`, `dispute_accepted`, `dispute_contested`, `dispute_escalated`, `dispute_ruled`, `dispute_expired`, `vault_proposed`, `vault_proposal_cancelled`, `vault_set`.
+- Book: `owner_registered`, `guardian_set`, `agent_added`, `agent_updated`, `agent_services`, `agent_revoked`, `frozen`, `unfrozen`, `authorised`, `authorisation_revoked`, `delegate_set`, `delegate_revoked`, `counterparty_removed`, `delivery_recorded`, `delivery_request`, `delivery_rejected`, `settled`, `history_recorded`, `prepaid`, `delinquent_marked`, `delinquent_cleared`, `limit_refreshed`, `credit_returned` (not emitted since 0.6.0), `financed`, `vault_hook_held`, `vault_hook_delivered`, `book_terms_set`, `cover_funded`, `cover_paid`, `cover_refilled`, `dispute_opened`, `dispute_accepted`, `dispute_contested`, `dispute_escalated`, `dispute_ruled`, `dispute_expired`, `vault_proposed`, `vault_proposal_cancelled`, `vault_set`.
 - Rounds: `round_created`, `round_mode`, `round_funded`, `round_contribution`, `split_proposed`, `lines_appended`, `split_sealed`, `tree_sealed`, `tree_version`, `split_approved`, `approval_revoked`, `approval_dropped`, `round_paid`, `round_claimed`, `line_paid`, `line_skipped`, `round_closed`, `round_cancelled`, `contribution_returned`.
 - Vault: `vault_deposited`, `vault_redeem_requested`, `vault_queue_filled`, `vault_withdrawn`, `vault_recovery_claimed`, `vault_advanced`, `vault_collected`, `vault_loss`, `vault_service_paid`, `vault_params_proposed`, `vault_params_set`, `vault_params_cancelled`.

@@ -85,6 +85,25 @@
         },
         "revoked": {
           "type": "boolean"
+        },
+        "revoked_at": {
+          "description": "When it was revoked (0.6.0); `None` while live, or for an agent revoked before 0.6.0. Claims issued before it are still recorded while fresh.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0.0
+        },
+        "services": {
+          "description": "The services it may authorise (0.6.0); `None` means any.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false

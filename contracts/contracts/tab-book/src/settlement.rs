@@ -472,6 +472,7 @@ impl Settling {
             let bonded = held >= credit::min_bond(&self.config, denom);
             let record = SettlementRecord {
                 service_id: service_id.to_string(),
+                owner_did: service.owner(),
                 denom: denom.to_string(),
                 amount: parts.due,
                 settled_at: now,
@@ -554,18 +555,20 @@ impl Settling {
             // Counterparties may have changed since the Bonds were read.
             self.free.remove(&(did.clone(), denom.clone()));
             let free = self.free_bonds(deps, &did, &denom)?;
-            let detail = credit::compute(
+            // A refused computation, or a registry read for a record from
+            // before 0.6.0 that fails, keeps the old cache: settling never fails on it.
+            let Ok(detail @ Ok(_)) = credit::compute(
                 deps.storage,
+                &deps.querier,
                 &self.config,
                 &did,
                 &denom,
                 cache.tier,
                 &free,
                 self.now,
-            )?;
-            if detail.is_err() {
+            ) else {
                 continue;
-            }
+            };
             let cache = credit::cache_of(cache.tier, detail, self.now);
             let value = cache.value;
             LIMIT_CACHE.save(deps.storage, (&did, &denom), &cache)?;
@@ -885,7 +888,16 @@ pub fn refresh_limit(
     let free = counterparty_bonds(deps.as_ref(), &config, &did, &denom)?;
     let cache = credit::cache_of(
         tier,
-        credit::compute(deps.storage, &config, &did, &denom, tier, &free, now)?,
+        credit::compute(
+            deps.storage,
+            &deps.querier,
+            &config,
+            &did,
+            &denom,
+            tier,
+            &free,
+            now,
+        )?,
         now,
     );
     let value = cache.value;

@@ -68,6 +68,7 @@ fn the_end_to_end_path() {
             expiry: world.now() + YEAR,
             label: "research bot".into(),
             signature: wrong,
+            services: None,
         },
         &[],
     );
@@ -336,15 +337,27 @@ fn the_end_to_end_path() {
     // ---------------------------------------------------------- the limit rises
     // Nothing so far counts: no settlement was with a curated service.
     assert_eq!(world.checked_limit(DID_A), BASELINE);
+    // Credit counts service owners, and the three demo services share one, so
+    // two more curated, bonded services with owners of their own join.
+    let others = [
+        ("2612130000201", "tab.other.b", SERVICE_B),
+        ("2612130000202", "tab.other.c", SERVICE_C),
+    ];
+    for (owner_did, service_id, like) in others {
+        let keys = world.services[like].clone();
+        world.register_service_owned_by(owner_did, service_id, &keys.tool, keys.price, BOND);
+        world.make_curated(service_id);
+        world.authorise(&research, service_id, AGENT_CAP);
+    }
     // Three curated, bonded counterparties, each settled on time with 0.08 MEC.
     world.deliver_ok(&research, SERVICE_A, 8);
-    world.deliver_ok(&research, SERVICE_B, 16);
+    world.deliver_ok(&research, "tab.other.b", 16);
     world.advance(5);
     world.settle_all(&owner, DID_A, SERVICE_A);
-    world.settle_all(&owner, DID_A, SERVICE_B);
-    world.deliver_ok(&research, SERVICE_C, 4);
+    world.settle_all(&owner, DID_A, "tab.other.b");
+    world.deliver_ok(&research, "tab.other.c", 4);
     world.advance(5);
-    world.settle_all(&owner, DID_A, SERVICE_C);
+    world.settle_all(&owner, DID_A, "tab.other.c");
     // Fresh records weigh 0.25x: 3 x 8,000,000 x 0.25 x 0.5 of growth.
     let fresh = world.checked_limit(DID_A);
     assert_eq!(fresh, BASELINE + 3_000_000);
@@ -393,7 +406,8 @@ fn the_end_to_end_path() {
     world.migrate_through_registry(&registry, next_registry);
     // State survived: the owner's tabs, limit and the closed round.
     assert_eq!(world.checked_limit(DID_A), last);
-    assert_eq!(world.tab(DID_A, SERVICE_C).last_seq, 3);
+    assert_eq!(world.tab(DID_A, SERVICE_C).last_seq, 2);
+    assert_eq!(world.tab(DID_A, "tab.other.c").last_seq, 1);
     let round: RoundResponse = world.query(&world.rounds, &rounds::QueryMsg::Round { round_id: 1 });
     assert_eq!(round.round.status, RoundStatus::Closed);
     // And the book still meters.

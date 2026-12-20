@@ -783,8 +783,9 @@ function actionOf(error: TabError): string {
 export const MAX_CLAIM_NUMBER = BigInt(Number.MAX_SAFE_INTEGER);
 
 /**
- * The Agent's signed claim from the four `Tab-Claim-*` headers, or undefined
- * when any required one is missing or malformed (a nonce or issued-at above
+ * The Agent's signed claim from the `Tab-Claim-*` headers, or undefined
+ * when any required one is missing or malformed (a request hash that is not
+ * 64 lowercase hex digits too) (a nonce or issued-at above
  * {@link MAX_CLAIM_NUMBER} is malformed). The signature is carried as given;
  * verifying it is the contract's job and the gateway's.
  */
@@ -793,6 +794,8 @@ export function claimFromHeaders(headers: HeaderReader): MeteringClaim | undefin
   const nonce = read(headers, TAB_HEADER.claimNonce);
   const signature = read(headers, TAB_HEADER.claimSignature);
   const delegate = read(headers, TAB_HEADER.claimDelegate);
+  const requestHash = read(headers, TAB_HEADER.claimRequestHash);
+  if (requestHash !== undefined && requestHash.length > 0 && !/^[0-9a-f]{64}$/.test(requestHash)) return undefined;
   if (issuedAt === undefined || !/^[0-9]{1,16}$/.test(issuedAt) || BigInt(issuedAt) > MAX_CLAIM_NUMBER) return undefined;
   if (nonce === undefined || !/^[0-9]{1,16}$/.test(nonce) || BigInt(nonce) > MAX_CLAIM_NUMBER) return undefined;
   if (signature === undefined || signature.length === 0) return undefined;
@@ -801,6 +804,7 @@ export function claimFromHeaders(headers: HeaderReader): MeteringClaim | undefin
     nonce: BigInt(nonce),
     signature,
     ...(delegate === undefined || delegate.length === 0 ? {} : { delegatePubkey: delegate }),
+    ...(requestHash === undefined || requestHash.length === 0 ? {} : { requestHash }),
   };
 }
 

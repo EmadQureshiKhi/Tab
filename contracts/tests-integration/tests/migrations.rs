@@ -6,6 +6,7 @@ use cw_multi_test::Executor;
 use tab_registry::ContractError;
 use tab_testing::MEC;
 use tab_tests_integration::*;
+use tab_types::book;
 use tab_types::registry::{self, Change, ChangeTarget};
 
 fn migrate(contract: &str, new_code_id: u64) -> Change {
@@ -382,4 +383,130 @@ fn book_from_0_5_0_with_older_records_and_bond_from_0_2_0_migrate() {
         world.query(&bond, &tab_types::bond::QueryMsg::Config {});
     assert!(config.retiring.is_empty());
     assert_eq!(config.vault, Some(vault));
+}
+
+/// `json` without the field `"name":<value>`, for a value that is a string,
+/// a number, a boolean, `null` or a flat list, as 0.5.0 stored it before the
+/// field existed.
+fn without(json: &str, name: &str) -> String {
+    let key = format!(",\"{name}\":");
+    let start = json
+        .find(&key)
+        .unwrap_or_else(|| panic!("{name} in {json}"));
+    let value = &json[start + key.len()..];
+    let len = match value.as_bytes()[0] {
+        b'"' => value[1..].find('"').unwrap() + 2,
+        b'[' => value.find(']').unwrap() + 1,
+        _ => value.find([',', '}']).unwrap(),
+    };
+    format!("{}{}", &json[..start], &value[len..])
+}
+
+/// Rewrites every stored value under `namespace` without `fields`.
+fn strip(storage: &mut dyn cosmwasm_std::Storage, namespace: &[u8], fields: &[&str]) -> usize {
+    let mut prefix = (namespace.len() as u16).to_be_bytes().to_vec();
+    prefix.extend_from_slice(namespace);
+    let entries: Vec<(Vec<u8>, Vec<u8>)> = storage
+        .range(Some(&prefix), None, cosmwasm_std::Order::Ascending)
+        .take_while(|(k, _)| k.starts_with(&prefix))
+        .collect();
+    for (key, value) in &entries {
+        let mut json = String::from_utf8(value.clone()).unwrap();
+        for field in fields {
+            json = without(&json, field);
+        }
+        storage.set(key, json.as_bytes());
+    }
+    entries.len()
+}
+
+/// tab-book 0.5.0 state migrates: settlement records with no service owner
+/// count under the owners the registry names, a cache computed by the earlier
+/// rule is recomputed, agents and owners with no stop moments or service
+/// list read as before (a revoked agent refuses every claim, any service is
+/// allowed), and deliveries with no request hash read as unbound.
+#[test]
+fn book_from_0_5_0_migrates_with_its_layout() {
+    use tab_testing::UMEC;
+
+    let mut world = World::deploy();
+    let owner = world.chain.people.level_two.clone();
+    world.register_owner(&owner);
+    let a = agent("0.5.0 layout agent");
+    world.add_agent(&owner, DID_A, &a, 100 * MEC);
+    let services = ["svc.old.one", "svc.old.two", "svc.old.three"];
+    for (i, service_id) in services.iter().enumerate() {
+        let owner_did = format!("26121300003{i:02}");
+        world.register_service_owned_by(&owner_did, service_id, "old.tool", 1_000_000, MIN_BOND);
+        world.make_curated(service_id);
+        world.authorise(&a, service_id, 100 * MEC);
+    }
+    for service_id in services {
+        world.deliver_ok(&a, service_id, 8);
+        world.advance(5);
+        world.settle_all(&owner, DID_A, service_id);
+    }
+    world.advance(RAMP_SECS);
+    world.refresh_limit(DID_A);
+    let grown = world.checked_limit(DID_A);
+    assert!(grown > BASELINE);
+    let revoked = agent("revoked under 0.5.0");
+    world.add_agent(&owner, DID_A, &revoked, MEC);
+    world.authorise(&revoked, services[0], MEC);
+    let early = world.item(&revoked, services[0], 1);
+    world.advance(5);
+    world.book_ok(
+        &owner,
+        book::ExecuteMsg::RevokeAgent {
+            agent: revoked.addr.to_string(),
+        },
+        &[],
+    );
+
+    // Rewrite the state as tab-book 0.5.0 stored it.
+    let book = world.book.clone();
+    {
+        let mut storage = world.chain.app.contract_storage_mut(&book);
+        let storage = storage.as_mut();
+        assert_eq!(strip(storage, b"his", &["owner_did"]), 3);
+        assert_eq!(strip(storage, b"lim", &["by_owner"]), 1);
+        assert_eq!(strip(storage, b"agt", &["revoked_at", "services"]), 2);
+        assert_eq!(strip(storage, b"own", &["frozen_at", "last_revoked_at"]), 1);
+        assert!(strip(storage, b"dlv", &["request_hash"]) >= 3);
+        cw2::set_contract_version(storage, "tab-book", "0.5.0").unwrap();
+    }
+    assert!(world.history(DID_A).iter().all(|r| r.owner_did.is_none()));
+
+    let next_book = world.chain.app.store_code(book_contract());
+    world.migrate_through_registry(&book, next_book);
+    let info = cw2::query_contract_info(&world.chain.app.wrap(), book.to_string()).unwrap();
+    assert_eq!(info.version, "0.6.0");
+
+    // The old records count under the owners the registry names.
+    assert_eq!(world.credit_limit(DID_A).computed.u128(), grown);
+    let cached = world.credit_limit(DID_A).cached.unwrap();
+    assert!(!cached.by_owner, "read as the earlier rule's cache");
+    assert_eq!(world.headroom(DID_A).limit.u128(), grown);
+    // The agent revoked under 0.5.0 has no moment, so even its earlier claim is refused.
+    let (_, result) = world.record(services[0], vec![early]);
+    assert_eq!(
+        result.rejected[0].code,
+        tab_types::codes::RejectCode::AgentRevoked.as_u16()
+    );
+    // The live agent may authorise any service, and the old deliveries read unbound.
+    let info: book::AgentResponse = world.query(
+        &book,
+        &book::QueryMsg::Agent {
+            agent: a.addr.to_string(),
+        },
+    );
+    assert_eq!((info.agent.services, info.agent.revoked_at), (None, None));
+    assert!(world
+        .deliveries(DID_A, services[0])
+        .iter()
+        .all(|d| d.request_hash.is_none()));
+    world.deliver_ok(&a, services[1], 1);
+    world.refresh_limit(DID_A);
+    assert!(world.credit_limit(DID_A).cached.unwrap().by_owner);
+    assert_eq!(world.tab(DID_A, services[1]).denom, UMEC);
 }

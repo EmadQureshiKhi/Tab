@@ -118,6 +118,7 @@ pub(crate) fn validate_config(
     }
     validate_params(&LimitParams {
         denom: String::new(),
+        person_did: String::new(),
         terms: CreditTerms::zero(),
         growth_factor_bps: msg.growth_factor_bps,
         ramp_secs: msg.ramp_secs,
@@ -219,11 +220,16 @@ pub const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 5, 0);
 /// a credit part. None does on any network, and 0.5.0 cannot create any
 /// where none is held; the check makes sure. It reads every tab once (and
 /// each open dispute), never a delivery. 0.6.0 also adds the time the credit
-/// terms last changed (absent, meaning never). The new settings take the
-/// message's values, or their defaults when it leaves them out (see
-/// `MigrateMsg`); at the same version a value given replaces the stored one.
-/// Any migration may set the treasury (`msg.treasury`), checked as a terms
-/// change checks it.
+/// terms last changed (absent, meaning never), the service owner on each
+/// settlement record (absent before: read from the registry when a limit is
+/// computed), a mark on each cache (absent: recomputed), the moments of
+/// revocations and freezes (absent: such a stop refuses every claim, as
+/// before), an agent's service list (absent: any service) and a delivery's
+/// request hash (absent: none); none of them is backfilled. The new
+/// settings take the message's values, or their defaults when it leaves
+/// them out (see `MigrateMsg`); at the same version a value given replaces
+/// the stored one. Any migration may set the treasury (`msg.treasury`),
+/// checked as a terms change checks it.
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(
     mut deps: DepsMut,
@@ -327,6 +333,7 @@ pub fn execute(
             expiry,
             label,
             signature,
+            services,
         } => owners::add_agent(
             deps,
             env,
@@ -338,6 +345,7 @@ pub fn execute(
                 expiry,
                 label,
                 signature,
+                services,
             },
         ),
         ExecuteMsg::UpdateAgent {
@@ -345,9 +353,21 @@ pub fn execute(
             caps,
             expiry,
             label,
-        } => owners::update_agent(deps, env, info, agent, caps, expiry, label),
-        ExecuteMsg::RevokeAgent { agent } => owners::revoke_agent(deps, info, agent),
-        ExecuteMsg::Freeze { did } => owners::freeze(deps, info, did),
+            services,
+        } => owners::update_agent(
+            deps,
+            env,
+            info,
+            agent,
+            owners::AgentChange {
+                caps,
+                expiry,
+                label,
+                services,
+            },
+        ),
+        ExecuteMsg::RevokeAgent { agent } => owners::revoke_agent(deps, env, info, agent),
+        ExecuteMsg::Freeze { did } => owners::freeze(deps, env, info, did),
         ExecuteMsg::Unfreeze {} => owners::unfreeze(deps, info),
         ExecuteMsg::RemoveCounterparty { denom, service_id } => {
             owners::remove_counterparty(deps, env, info, denom, service_id)

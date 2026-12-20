@@ -229,6 +229,7 @@ fn owner(deps: Deps, did: &str) -> StdResult<OwnerResponse> {
             registered_at: record.registered_at,
             delinquent_tabs: record.delinquent_tabs,
             lost_dispute_at: record.lost_dispute_at,
+            frozen_at: record.frozen_at,
         },
     })
 }
@@ -256,6 +257,8 @@ fn agent_info(storage: &dyn Storage, address: Addr, record: AgentRecord) -> StdR
         expiry: record.expiry,
         revoked: record.revoked,
         added_at: record.added_at,
+        revoked_at: record.revoked_at,
+        services: record.services,
     })
 }
 
@@ -400,6 +403,7 @@ fn deliveries(
                 cum_prepaid: d.cum_prepaid,
                 state: d.state,
                 settled: seq <= tab.settled_seq,
+                request_hash: d.request_hash,
             })
         })
         .collect::<StdResult<_>>()?;
@@ -416,8 +420,17 @@ fn credit_limit(
     let tier = live_tier(deps, &did)?;
     let now = env.block.time.seconds();
     let free = counterparty_bonds(deps, &config, &did, &denom)?;
-    let computed = credit::compute(deps.storage, &config, &did, &denom, tier, &free, now)?
-        .map_or(Uint128::zero(), |detail| detail.limit);
+    let computed = credit::compute(
+        deps.storage,
+        &deps.querier,
+        &config,
+        &did,
+        &denom,
+        tier,
+        &free,
+        now,
+    )?
+    .map_or(Uint128::zero(), |detail| detail.limit);
     let delinquent = OWNERS.load(deps.storage, &did)?.delinquent_tabs > 0;
     let effective = if delinquent {
         Uint128::zero()
@@ -460,6 +473,7 @@ fn headroom(
             Some(cache) if credit::cache_holds(&cache, tier, &free) => cache.value,
             _ => credit::compute(
                 deps.storage,
+                &deps.querier,
                 &config,
                 &did,
                 &denom,

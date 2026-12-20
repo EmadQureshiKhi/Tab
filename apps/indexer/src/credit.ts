@@ -19,6 +19,12 @@
  * differ (an age-ramp step fell inside the window) the figure is withheld
  * rather than guessed, which is right whichever clock the node uses.
  *
+ * The rule follows the book's cw2 version at H (`bookCapabilities`): from
+ * tab-book 0.6.0 credit counts service owners (records written before 0.6.0
+ * take their owner from the index's services, as the book takes it from the
+ * registry), before it each service counts. A reader without the version is
+ * taken as a book before 0.6.0.
+ *
  * The figure is withheld, with a stated reason and every number it has, when
  * the index is not primed, a chain read fails, the evaluation time is
  * ambiguous, or any of `computed`, `effective` and the delinquency flag
@@ -27,9 +33,11 @@
  */
 
 import {
+  bookCapabilities,
   bondCap,
   creditLimit,
   defaultMinContribution,
+  fillOwners,
   termsForTier,
   type BondEntry,
   type LimitParams,
@@ -177,6 +185,9 @@ export async function computeCredit(sql: Db, chain: CreditChain | undefined, did
   if (!free.ok) return failed("the counterparties' free Bonds", free.error.message);
   const after = await chain.head();
   if (!after.ok) return failed("the head", after.error.message);
+  const version = chain.bookVersion === undefined ? { ok: true as const, value: "0.5.0" } : await chain.bookVersion(height);
+  if (!version.ok) return failed("the book's version", version.error.message);
+  const byOwner = bookCapabilities(version.value).creditByOwner;
 
   const credit = config.value.credit.find((entry) => entry.denom === denom);
   const tierTwo = credit === undefined ? { baseline: 0n, ceiling: 0n } : { baseline: BigInt(credit.tier_two.baseline), ceiling: BigInt(credit.tier_two.ceiling) };
@@ -186,8 +197,9 @@ export async function computeCredit(sql: Db, chain: CreditChain | undefined, did
     credit?.min_counterparty_contribution === null || credit?.min_counterparty_contribution === undefined
       ? defaultMinContribution(tierTwo.baseline)
       : BigInt(credit.min_counterparty_contribution);
-  const records: SettlementRecord[] = history.value.map((entry) => ({
+  const stored: SettlementRecord[] = history.value.map((entry) => ({
     serviceId: entry.record.service_id,
+    ownerDid: entry.record.owner_did ?? null,
     denom: entry.record.denom,
     amount: BigInt(entry.record.amount),
     settledAt: BigInt(entry.record.settled_at),
@@ -196,6 +208,14 @@ export async function computeCredit(sql: Db, chain: CreditChain | undefined, did
     bonded: entry.record.bonded,
     onTime: entry.record.on_time,
   }));
+  // From 0.6.0 a record with no owner (written before) counts under the owner the registry names.
+  let records = stored;
+  if (byOwner) {
+    const owners = new Map(
+      (await sql<{ service_id: string; owner_did: string }[]>`SELECT service_id, owner_did FROM indexer.service`).map((row) => [row.service_id, row.owner_did]),
+    );
+    records = fillOwners(stored, (serviceId) => owners.get(serviceId) ?? null);
+  }
   const bonds: BondEntry[] = free.value.entries
     .filter((entry) => BigInt(entry.free) > 0n)
     .map((entry) => ({ serviceId: entry.service_id, denom, amount: BigInt(entry.free) }));
@@ -204,6 +224,7 @@ export async function computeCredit(sql: Db, chain: CreditChain | undefined, did
   const highTime = after.value.time;
   const paramsAt = (evaluatedAt: number): LimitParams => ({
     denom,
+    ...(byOwner ? { countBy: "owner" as const, personDid: did } : {}),
     terms,
     growthFactorBps: BigInt(config.value.growth_factor_bps),
     rampSecs: BigInt(config.value.ramp_secs),

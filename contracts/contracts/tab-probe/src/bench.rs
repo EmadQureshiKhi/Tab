@@ -1,8 +1,9 @@
 //! Synthetic input for the credit-limit gas test.
 //!
 //! Every record passes every filter and the records cycle through 32
-//! counterparties, which is the most expensive shape the computation accepts:
-//! each record scans the counterparty list and lands in a bucket.
+//! services, each with an owner of its own (32 counterparties), which is the
+//! most expensive shape the computation accepts: each record scans the
+//! service list and lands in a bucket.
 
 use cosmwasm_std::Uint128;
 use tab_limit::{
@@ -23,6 +24,7 @@ pub fn history(count: u32, now: u64) -> Vec<SettlementRecord> {
             let settled_at = now.saturating_sub((i as u64 % 40) * 86_400 + 3_600);
             SettlementRecord {
                 service_id: service(i),
+                owner_did: Some(format!("owner of {}", service(i))),
                 denom: BENCH_DENOM.to_string(),
                 amount: Uint128::new(1_000_000 + 7_919 * i as u128),
                 settled_at,
@@ -51,6 +53,7 @@ pub fn bonds() -> Vec<BondEntry> {
 pub fn params(now: u64) -> LimitParams {
     LimitParams {
         denom: BENCH_DENOM.to_string(),
+        person_did: "bench person".to_string(),
         terms: CreditTerms {
             baseline: Uint128::new(20_000_000),
             ceiling: Uint128::new(200_000_000),

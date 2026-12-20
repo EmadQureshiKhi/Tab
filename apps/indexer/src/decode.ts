@@ -69,6 +69,7 @@ export const EVENT_SPEC = {
   guardian_set: { did, guardian: "optaddr" },
   agent_added: { did, agent: "addr", label: "opt", expiry: u64, caps: "list" },
   agent_updated: { did, agent: "addr", label: "opt", expiry: u64, caps: "list" },
+  agent_services: { did, agent: "addr", services: "list" },
   agent_revoked: { did, agent: "addr" },
   frozen: { did, by: "addr" },
   unfrozen: { did },
@@ -92,6 +93,7 @@ export const EVENT_SPEC = {
     nonce: u64,
     claim_hash: "hex",
   },
+  delivery_request: { did, service_id: service, denom, seq: u64, request_hash: "hex" },
   delivery_rejected: { index: u64, code: u64, reason: "text", agent: "opt", service_id: "opt" },
   settled: {
     did,

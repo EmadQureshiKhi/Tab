@@ -54,6 +54,15 @@ pub struct OwnerRecord {
     /// When the person last lost a dispute (0.6.0; absent before).
     #[serde(default)]
     pub lost_dispute_at: Option<u64>,
+    /// When the owner was frozen (0.6.0): claims issued before it are still
+    /// recorded while fresh. Absent while not frozen, and for a freeze from
+    /// before 0.6.0, which refuses every claim.
+    #[serde(default)]
+    pub frozen_at: Option<u64>,
+    /// When one of the owner's agents was last revoked (0.6.0):
+    /// `remove_counterparty` waits the claim age after it.
+    #[serde(default)]
+    pub last_revoked_at: Option<u64>,
 }
 
 #[cw_serde]
@@ -66,6 +75,15 @@ pub struct AgentRecord {
     pub expiry: u64,
     pub revoked: bool,
     pub added_at: u64,
+    /// When the agent was revoked (0.6.0): claims issued before it are still
+    /// recorded while fresh. Absent for an agent revoked before 0.6.0, whose
+    /// claims are all refused.
+    #[serde(default)]
+    pub revoked_at: Option<u64>,
+    /// The services it may authorise (0.6.0); `None` (and every agent added
+    /// before) means any.
+    #[serde(default)]
+    pub services: Option<Vec<String>>,
 }
 
 #[cw_serde]
@@ -147,6 +165,9 @@ pub struct DeliveryRecord {
     pub cum_total: Uint128,
     pub cum_prepaid: Uint128,
     pub state: DeliveryState,
+    /// The request hash the claim was bound to (0.6.0); absent before.
+    #[serde(default)]
+    pub request_hash: Option<HexBinary>,
 }
 
 #[cw_serde]

@@ -5,8 +5,10 @@
 //! with a `tab_delivery_rejected` event; the rest of the batch still applies.
 //! Only three things fail the whole message: a sender that is not the
 //! operator of an item's existing service, a malformed batch, and an ME ID
-//! read that fails other than "not found" (so an outage never charges or
-//! refuses anyone).
+//! read that cannot run at all (see [`read_cannot_run`]). An owner's ME ID
+//! that the chain answers for with an error or a record that cannot be read
+//! skips that person's items with `owner_me_id_unreadable` (24): nothing is
+//! charged, and the service may send them again while their claims are fresh.
 //!
 //! Per execute, each person's ME ID is read once, the registry is asked once
 //! per service and denom, and the limit is worked out once per person and
@@ -21,12 +23,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use cosmwasm_std::{
     to_json_binary, Binary, DepsMut, Env, Event, HexBinary, MessageInfo, Response, Uint128,
 };
-use me_id::{MeIdCache, Tier};
+use me_id::{MeIdCache, MeIdError, Tier};
 use tab_types::book::{
     DeliveryItem, DeliveryState, LimitCache, RecordDeliveriesResult, RecordedDelivery,
     RejectedDelivery, MAX_DELIVERIES_PER_BATCH,
 };
-use tab_types::claim::{claim_digest, Claim, CLAIM_MAX_FUTURE_SECS};
+use tab_types::claim::{claim_digest, Claim, CLAIM_MAX_FUTURE_SECS, REQUEST_HASH_LEN};
 use tab_types::codes::RejectCode;
 use tab_types::common::{is_valid_denom, is_valid_service_id, is_valid_tool};
 use tab_types::events::{key as k, kind};
@@ -37,6 +39,7 @@ use crate::emit::{hex, Ev};
 use crate::error::ContractError;
 use crate::external::{self, Billing, Service};
 use crate::identity::owner_tier;
+use crate::owners::allowed;
 use crate::state::{
     Config, DeliveryRecord, TabRecord, AGENTS, AGENT_SPENT, AUTHS, CONFIG, DELEGATES, DELIVERIES,
     LIMIT_CACHE, NEXT_TAB_ID, NONCES, OWNERS, PERSON_DISPUTES, PERSON_OPEN, TABS,
@@ -54,6 +57,8 @@ struct Meter {
     chain_id: String,
     book: String,
     ids: MeIdCache,
+    /// DIDs whose owner's ME ID could not be read in this execute.
+    unreadable: BTreeSet<String>,
     services: BTreeMap<String, Option<Service>>,
     billing: BTreeMap<(String, String), Billing>,
     /// The limit per person and denom, and a recomputed cache to store once
@@ -140,6 +145,7 @@ pub fn record_deliveries(
         chain_id: env.block.chain_id.clone(),
         book: env.contract.address.to_string(),
         ids: MeIdCache::new(),
+        unreadable: BTreeSet::new(),
         services,
         billing,
         limits: BTreeMap::new(),
@@ -175,6 +181,24 @@ pub fn record_deliveries(
         .set_data(to_json_binary(&result)?))
 }
 
+/// Whether a failed ME ID read must fail the whole message rather than one
+/// person's items: the query could not run at all (a system error, such as
+/// the identity path refused after a chain upgrade), so every item of every
+/// batch would fail the same way, and failing the message keeps the batch
+/// whole for a retry with no item marked as a person's problem. An error the
+/// chain answers for one address, or a record that cannot be read exactly,
+/// belongs to that person: refusing their items is already closed (nothing
+/// recorded or charged, the nonce unused).
+fn read_cannot_run(e: &MeIdError) -> bool {
+    matches!(e, MeIdError::MeIdQueryFailed { reason } if reason.starts_with("system error"))
+}
+
+/// Whether a claim issued at `issued_at` came strictly before a stop at
+/// `stopped_at`; a stop with no recorded moment (before 0.6.0) is before every claim.
+fn before(issued_at: u64, stopped_at: Option<u64>) -> bool {
+    stopped_at.is_some_and(|at| issued_at < at)
+}
+
 /// Checks one item in reject-code order and records it if every check passes.
 /// The outer error aborts the whole message; the inner one skips this item.
 fn meter_one(
@@ -193,7 +217,11 @@ fn meter_one(
     let Some(record) = AGENTS.may_load(deps.storage, &agent)? else {
         return Ok(Err(AgentUnknown));
     };
-    if record.revoked {
+    // A claim issued before the agent was revoked, or before its owner froze,
+    // is still recorded while it is fresh (11): the service served it in good
+    // faith. So a revoked key can only add claims dated before its revocation,
+    // and only for up to the claim age after it.
+    if record.revoked && !before(item.issued_at, record.revoked_at) {
         return Ok(Err(AgentRevoked));
     }
     if now >= record.expiry {
@@ -203,13 +231,21 @@ fn meter_one(
 
     // 4 to 7: the owner and the person, with one live ME ID read per execute.
     let owner = OWNERS.load(deps.storage, did)?;
-    if owner.frozen {
+    if owner.frozen && !before(item.issued_at, owner.frozen_at) {
         return Ok(Err(OwnerFrozen));
     }
-    let tier = match owner_tier(&mut m.ids, &deps.querier, did, &owner.main)? {
-        None => return Ok(Err(OwnerNoMeId)),
-        Some(Tier::Refused) => return Ok(Err(OwnerInactive)),
-        Some(tier) => tier,
+    if m.unreadable.contains(did) {
+        return Ok(Err(OwnerMeIdUnreadable));
+    }
+    let tier = match owner_tier(&mut m.ids, &deps.querier, did, &owner.main) {
+        Ok(None) => return Ok(Err(OwnerNoMeId)),
+        Ok(Some(Tier::Refused)) => return Ok(Err(OwnerInactive)),
+        Ok(Some(tier)) => tier,
+        Err(e) if read_cannot_run(&e) => return Err(e.into()),
+        Err(_) => {
+            m.unreadable.insert(did.to_string());
+            return Ok(Err(OwnerMeIdUnreadable));
+        }
     };
     if owner.delinquent_tabs > 0 {
         return Ok(Err(PersonDelinquent));
@@ -254,6 +290,14 @@ fn meter_one(
             _ => return Ok(Err(DelegateUnknownOrExpired)),
         },
     };
+    // A request hash, when the claim carries one, is a 32-byte SHA-256.
+    if item
+        .request_hash
+        .as_ref()
+        .is_some_and(|h| h.len() != REQUEST_HASH_LEN)
+    {
+        return Ok(Err(SignatureInvalid));
+    }
     let claim = Claim {
         chain_id: m.chain_id.clone(),
         book: m.book.clone(),
@@ -265,6 +309,7 @@ fn meter_one(
         unit_price: price,
         issued_at: item.issued_at,
         nonce: item.nonce,
+        request_hash: item.request_hash.clone(),
     };
     let digest = claim_digest(&claim);
     if !matches!(
@@ -303,8 +348,9 @@ fn meter_one(
     // Defence in depth: a service the person no longer counts as a
     // counterparty bills nothing, so every service with history or an open
     // tab stays in the list (reported as a missing authorisation).
+    // An owner who lists an agent's services narrows it at once.
     let listed = credit::counterparties(deps.storage, did, &item.denom)?;
-    if !listed.iter().any(|s| *s == item.service_id) {
+    if !listed.iter().any(|s| *s == item.service_id) || !allowed(&record, &item.service_id) {
         return Ok(Err(AuthorisationMissing));
     }
     if now >= auth.expiry {
@@ -383,6 +429,7 @@ fn meter_one(
         cum_total,
         cum_prepaid: tab.cum_prepaid,
         state: DeliveryState::Open,
+        request_hash: item.request_hash.clone(),
     };
     DELIVERIES.save(deps.storage, (tab.id, seq), &delivery)?;
     tab.last_seq = seq;
@@ -432,6 +479,17 @@ fn meter_one(
             .a(k::CLAIM_HASH, hex(&digest))
             .done(),
     );
+    if let Some(hash) = &item.request_hash {
+        m.events.push(
+            Ev::new(kind::DELIVERY_REQUEST)
+                .a(k::DID, did)
+                .a(k::SERVICE_ID, &item.service_id)
+                .a(k::DENOM, &item.denom)
+                .a(k::SEQ, seq.to_string())
+                .a(k::REQUEST_HASH, hash.to_hex())
+                .done(),
+        );
+    }
     Ok(Ok(RecordedDelivery {
         index,
         did: did.to_string(),
@@ -479,7 +537,16 @@ fn delivery_limit(
             _ => {
                 let cache = credit::cache_of(
                     tier,
-                    credit::compute(deps.storage, &m.config, did, denom, tier, &free, m.now)?,
+                    credit::compute(
+                        deps.storage,
+                        &deps.querier,
+                        &m.config,
+                        did,
+                        denom,
+                        tier,
+                        &free,
+                        m.now,
+                    )?,
                     m.now,
                 );
                 let value = cache.value;
@@ -491,4 +558,37 @@ fn delivery_limit(
     };
     m.limits.insert(memo_key, (limit, pending));
     Ok(limit)
+}
+
+#[cfg(test)]
+mod tests {
+    use cosmwasm_std::{Binary, ContractResult, SystemError, SystemResult};
+
+    use super::read_cannot_run;
+
+    /// The errors `me_id` gives for each kind of failed read, and which of
+    /// them fail the whole message.
+    #[test]
+    fn only_a_read_that_cannot_run_fails_the_message() {
+        let system = me_id::classify(
+            "me1main",
+            SystemResult::Err(SystemError::UnsupportedRequest {
+                kind: "path is not allowed".into(),
+            }),
+        )
+        .unwrap_err();
+        assert!(read_cannot_run(&system), "{system}");
+        let answered = me_id::classify(
+            "me1main",
+            SystemResult::Ok(ContractResult::Err("codespace: did, code: 5".into())),
+        )
+        .unwrap_err();
+        assert!(!read_cannot_run(&answered), "{answered}");
+        let unreadable = me_id::classify(
+            "me1main",
+            SystemResult::Ok(ContractResult::Ok(Binary::from(b"{\"info\":{}}"))),
+        )
+        .unwrap_err();
+        assert!(!read_cannot_run(&unreadable), "{unreadable}");
+    }
 }

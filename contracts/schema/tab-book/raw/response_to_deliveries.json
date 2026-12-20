@@ -94,6 +94,17 @@
             }
           ]
         },
+        "request_hash": {
+          "description": "The request hash the claim was bound to (0.6.0), if any.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/HexBinary"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "seq": {
           "type": "integer",
           "format": "uint64",

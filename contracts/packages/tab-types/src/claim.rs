@@ -33,6 +33,31 @@
 //! service id and agent to one tab, the price to the registry price the agent
 //! saw, and the nonce makes every claim single-use.
 //!
+//! # Claims bound to a request (tab-book 0.6.0 on)
+//!
+//! A claim may also carry `request_hash`, the 32-byte hash of the exact HTTP
+//! request the agent sent. Its bytes are then twelve lines: the first line is
+//! `tab-on-me/claim/v2` instead of `tab-on-me/claim/v1`, lines two to eleven
+//! are as above, and the twelfth is the request hash as 64 lowercase hex
+//! digits. A claim without one keeps the eleven-line v1 bytes, so every v1
+//! signature stays valid.
+//!
+//! The request hash is SHA-256 of:
+//!
+//! ```text
+//! tab-on-me/request/v1\n<METHOD>\n<path>\n<body>
+//! ```
+//!
+//! `<METHOD>` is the HTTP method in upper case (`POST`), `<path>` the request
+//! target as sent (it starts with `/` and keeps any `?query`; Tab's SDK and
+//! gateway take it as a URL parser gives the path and query), and
+//! `<body>` the raw body bytes, possibly empty, with nothing after them.
+//! Neither the method nor the path can hold a line break, so the body needs no
+//! framing. `request_hash` builds it. tab-book cannot see the request: it
+//! verifies the signature over the v2 bytes and stores the hash with the
+//! delivery; the service (the gateway) checks the hash against the request it
+//! answered and refuses a mismatch before serving.
+//!
 //! # Adding an agent
 //!
 //! `add_agent` carries the agent key's signature over SHA-256 of four lines
@@ -60,13 +85,19 @@
 //! be used for anything.
 
 use cosmwasm_schema::cw_serde;
-use cosmwasm_std::{Api, CanonicalAddr, Uint128, VerificationError};
+use cosmwasm_std::{Api, CanonicalAddr, HexBinary, Uint128, VerificationError};
 use ripemd::Ripemd160;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 /// First line of every claim; a new format gets a new version line.
 pub const CLAIM_DOMAIN: &str = "tab-on-me/claim/v1";
+/// First line of a claim bound to a request (`request_hash` set).
+pub const CLAIM_DOMAIN_V2: &str = "tab-on-me/claim/v2";
+/// First line of the bytes a request hash is taken over.
+pub const REQUEST_DOMAIN: &str = "tab-on-me/request/v1";
+/// Length of a request hash.
+pub const REQUEST_HASH_LEN: usize = 32;
 /// First line of the consent an agent key signs to be added to a person.
 pub const ADD_AGENT_DOMAIN: &str = "tab-on-me/add-agent/v1";
 /// How far `issued_at` may be ahead of block time. Blocks lag wall-clock time
@@ -102,12 +133,20 @@ pub struct Claim {
     pub issued_at: u64,
     /// Strictly rising per (agent, service).
     pub nonce: u64,
+    /// SHA-256 of the request (see [`request_hash`]); `Some` makes the claim v2.
+    #[serde(default)]
+    pub request_hash: Option<HexBinary>,
 }
 
 /// The exact bytes an agent signs (hashed first).
 pub fn claim_bytes(claim: &Claim) -> Vec<u8> {
-    [
-        CLAIM_DOMAIN.to_string(),
+    let domain = if claim.request_hash.is_some() {
+        CLAIM_DOMAIN_V2
+    } else {
+        CLAIM_DOMAIN
+    };
+    let mut lines = vec![
+        domain.to_string(),
         claim.chain_id.clone(),
         claim.book.clone(),
         claim.service_id.clone(),
@@ -118,9 +157,24 @@ pub fn claim_bytes(claim: &Claim) -> Vec<u8> {
         claim.unit_price.to_string(),
         claim.issued_at.to_string(),
         claim.nonce.to_string(),
-    ]
-    .join("\n")
-    .into_bytes()
+    ];
+    if let Some(hash) = &claim.request_hash {
+        lines.push(hash.to_hex());
+    }
+    lines.join("\n").into_bytes()
+}
+
+/// SHA-256 of `tab-on-me/request/v1`, the upper-case method, the request
+/// target (path and query, as sent) and the raw body, the first three each
+/// followed by `\n`: what a claim's `request_hash` holds.
+pub fn request_hash(method: &str, path: &str, body: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    for part in [REQUEST_DOMAIN, method, path] {
+        hasher.update(part.as_bytes());
+        hasher.update(b"\n");
+    }
+    hasher.update(body);
+    hasher.finalize().into()
 }
 
 /// SHA-256 of [`claim_bytes`]; also stored with each delivery as `claim_hash`.
@@ -193,6 +247,7 @@ mod tests {
             unit_price: Uint128::new(100_000),
             issued_at: 1_797_120_000,
             nonce: 42,
+            request_hash: None,
         }
     }
 
@@ -226,6 +281,39 @@ mod tests {
             let mut c = sample();
             change(&mut c);
             assert_ne!(claim_digest(&c), base);
+        }
+    }
+
+    #[test]
+    fn a_request_hash_makes_twelve_lines_under_the_v2_domain() {
+        let hash = request_hash("POST", "/tools/verify?x=1", b"{\"a\":1}");
+        let claim = Claim {
+            request_hash: Some(HexBinary::from(hash.as_slice())),
+            ..sample()
+        };
+        let text = String::from_utf8(claim_bytes(&claim)).unwrap();
+        let v1 = String::from_utf8(claim_bytes(&sample())).unwrap();
+        assert_eq!(
+            text,
+            format!(
+                "{}\n{}",
+                v1.replacen("tab-on-me/claim/v1", "tab-on-me/claim/v2", 1),
+                HexBinary::from(hash.as_slice()).to_hex()
+            )
+        );
+        assert_eq!(text.lines().count(), 12);
+        assert_ne!(claim_digest(&claim), claim_digest(&sample()));
+        // Every byte of the request changes the hash.
+        let expected: [u8; 32] =
+            Sha256::digest(b"tab-on-me/request/v1\nPOST\n/tools/verify?x=1\n{\"a\":1}").into();
+        assert_eq!(hash, expected);
+        for other in [
+            request_hash("GET", "/tools/verify?x=1", b"{\"a\":1}"),
+            request_hash("POST", "/tools/verify?x=2", b"{\"a\":1}"),
+            request_hash("POST", "/tools/verify?x=1", b"{\"a\":2}"),
+            request_hash("POST", "/tools/verify?x=1", b""),
+        ] {
+            assert_ne!(other, hash);
         }
     }
 

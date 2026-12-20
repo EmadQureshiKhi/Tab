@@ -10,7 +10,7 @@
  * nonce sent from here is checked to be at most 2^53 - 1.
  */
 
-import { toBase64 } from "@cosmjs/encoding";
+import { toBase64, toHex } from "@cosmjs/encoding";
 import { isMeAddress, ok, type Result, type TabError } from "@tabai/shared";
 
 import type { MeChainClient } from "./client.js";
@@ -42,6 +42,7 @@ import type {
 } from "./generated/TabBookContract.types.js";
 import type { MeSigningClient, SendOptions, TxOutcome } from "./tx/signing-client.js";
 import { execContractAs } from "./authz.js";
+import { readBookCapabilities, type BookCapabilities } from "./version.js";
 
 /**
  * Options for `settle` and `settle_batch`. With `onBehalfOf`, the signing
@@ -108,6 +109,12 @@ export interface DeliveryInput {
   readonly delegatePubkey?: Uint8Array;
   /** 64 bytes. */
   readonly signature: Uint8Array;
+  /**
+   * 32 bytes, when the agent bound the claim to its request (tab-book 0.6.0
+   * on). Left out of the message when absent: a book before 0.6.0 refuses
+   * the field, so send it only when `bookCapabilities(...).requestHashes`.
+   */
+  readonly requestHash?: Uint8Array;
 }
 
 /** What one `record_deliveries` transaction did. */
@@ -183,6 +190,11 @@ export class TabBook {
     return this.#query({ delegates: { agent } });
   }
 
+  /** What this book does at its cw2 version (see `bookCapabilities`). */
+  capabilities(): Promise<Result<BookCapabilities>> {
+    return readBookCapabilities(this.chain, this.address);
+  }
+
   /** The last nonce `agent` used with `serviceId`, 0 if none. */
   async nonce(agent: string, serviceId: string): Promise<Result<bigint>> {
     const answer = await this.#query<NonceResponse>({ nonce: { agent, service_id: serviceId } });
@@ -216,6 +228,9 @@ export class TabBook {
       if (item.delegatePubkey !== undefined && item.delegatePubkey.length !== 33) {
         return invalidInput(`items[${index}].delegatePubkey must be 33 bytes`);
       }
+      if (item.requestHash !== undefined && item.requestHash.length !== 32) {
+        return invalidInput(`items[${index}].requestHash must be 32 bytes`);
+      }
       wire.push({
         agent: item.agent,
         service_id: item.serviceId,
@@ -227,6 +242,7 @@ export class TabBook {
         nonce: nonce.value,
         delegate_pubkey: item.delegatePubkey === undefined ? null : toBase64(item.delegatePubkey),
         signature: toBase64(item.signature),
+        ...(item.requestHash === undefined ? {} : { request_hash: toHex(item.requestHash) }),
       });
     }
     const tx = await this.#execute(signing, { record_deliveries: { items: wire } }, [], options);

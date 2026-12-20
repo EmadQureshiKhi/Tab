@@ -12,14 +12,20 @@
 //! earned only from on-time settlements with curated, bonded services, and
 //! only once at least three counterparties each reach a minimum weighted
 //! volume (`min_counterparty_contribution`, by default 10% of the baseline).
-//! Each counterparty's growth is capped at its own free Bond, so a service
-//! bonded with dust adds dust, whatever Bonds the person's other services hold.
+//!
+//! A counterparty is a service owner, named by their ME ID (`owner_did` on
+//! each record), not a service: every service one person owns is one
+//! counterparty, so four services under one owner count once. A record whose
+//! owner is the person themselves (`person_did`), or whose owner is unknown,
+//! never counts. Each counterparty's growth is capped at its own free Bond,
+//! the sum of the free Bonds of its services, so an owner bonded with dust
+//! adds dust, whatever Bonds the person's other counterparties hold.
 //!
 //! # Failure and callers
 //!
 //! [`credit_limit`] refuses inputs it cannot evaluate faithfully (more than 512
-//! records, a 33rd contributing counterparty, a duplicate Bond, invalid
-//! parameters) rather than truncating. A 33rd counterparty can appear by time
+//! records, a 33rd contributing service, a duplicate Bond, invalid
+//! parameters) rather than truncating. A 33rd service can appear by time
 //! alone, when a dust record's weight rises above zero. A caller that must
 //! never fail, such as settlement, uses [`credit_limit_or_zero`], or keeps its
 //! previous cached value; it must never propagate a [`LimitError`].
@@ -32,9 +38,10 @@
 //! - `steps          = (evaluated_at - settled_at) / (ramp_secs / 30)`
 //! - `weight_bps     = 2500 + (7500 * min(steps, 30)) / 30`
 //! - `weighted_r     = (amount_r * weight_bps_r) / 10000`, per settlement record
-//! - `bucket_j       = sum of weighted_r` over counterparty `j` (a sum of floored terms)
+//! - `bucket_j       = sum of weighted_r` over counterparty (owner) `j` (a sum of floored terms)
 //! - `contribution_j = min((bucket_j * growth_factor_bps) / 10000, bond_j)`, once per
-//!   counterparty, where `bond_j` is its own free Bond in the denom (zero if absent)
+//!   counterparty, where `bond_j` is the sum of the free Bonds in the denom of
+//!   the services counted under `j` (zero if absent)
 //! - `bond_sum       = sum of Bond amounts in the denom`, before any scaling
 //! - `bond_cap       = (bond_sum * 9500) / 10000`, once over the sum
 //! - `candidate_k    = (4 * (baseline + tail_k)) / (4 - k)`, for `k = 0..=min(3, n)`
@@ -78,7 +85,8 @@ pub const DEFAULT_RAMP_SECS: u64 = 30 * 86_400;
 pub const MIN_COUNTERPARTIES: usize = 3;
 /// `min_counterparty_contribution` defaults to the baseline divided by this (10%).
 pub const MIN_CONTRIBUTION_DIVISOR: u128 = 10;
-/// Most distinct contributing counterparties one computation carries.
+/// Most distinct contributing services one computation carries (so at most
+/// as many counterparties, which are their owners).
 pub const MAX_COUNTERPARTIES: usize = 32;
 /// Most settlement records one computation carries.
 pub const MAX_HISTORY: usize = 512;
@@ -88,6 +96,12 @@ pub const MAX_HISTORY: usize = 512;
 pub struct SettlementRecord {
     /// The service that was paid.
     pub service_id: String,
+    /// The ME ID (DID) of the service's owner when it was paid: the
+    /// counterparty the record counts under. `None` in records written before
+    /// tab-book 0.6.0; the book fills it from the registry before computing,
+    /// and a record whose owner stays unknown never counts.
+    #[serde(default)]
+    pub owner_did: Option<String>,
     /// Denom of the settlement.
     pub denom: String,
     /// Amount settled, in base units.
@@ -104,7 +118,7 @@ pub struct SettlementRecord {
     pub on_time: bool,
 }
 
-/// Free Bond of one counterparty service in one denom.
+/// Free Bond of one service in one denom; it backs the owner its records name.
 #[cw_serde]
 pub struct BondEntry {
     /// The bonded service.
@@ -139,6 +153,8 @@ impl CreditTerms {
 pub struct LimitParams {
     /// The denom the limit is for; records and Bonds in other denoms are ignored.
     pub denom: String,
+    /// The person's own ME ID: a settlement with a service they own never counts.
+    pub person_did: String,
     /// Baseline and ceiling from the person's tier (see [`terms_for_tier`]).
     pub terms: CreditTerms,
     /// Share of weighted history that becomes growth, in basis points.
@@ -159,11 +175,12 @@ pub struct LimitParams {
 pub struct LimitDetail {
     /// The credit limit.
     pub limit: Uint128,
-    /// Each counterparty whose growth the limit counts, with the part of its
-    /// free Bond that growth relies on (its capped contribution, above zero),
-    /// in history order. Empty when the limit is the capped baseline. While
-    /// every listed service keeps at least this much free Bond, recomputing
-    /// at the same time cannot give less (the limit only rises with each
+    /// Each service whose free Bond the growth relies on, with that part
+    /// (above zero), in history order. A counterparty's capped contribution is
+    /// laid over its services in the order they first appear, each up to its
+    /// own free Bond. Empty when the limit is the capped baseline. While every
+    /// listed service keeps at least this much free Bond, recomputing at the
+    /// same time cannot give less (the limit only rises with each
     /// contribution), so a caller may keep the limit until one falls below.
     pub bonds_used: Vec<(String, Uint128)>,
 }
@@ -173,9 +190,7 @@ pub struct LimitDetail {
 pub enum LimitError {
     #[error("history has {length} records; at most {maximum} are evaluated")]
     HistoryTooLong { length: usize, maximum: usize },
-    #[error(
-        "history reaches {count} contributing counterparties; at most {maximum} are evaluated"
-    )]
+    #[error("history reaches {count} contributing services; at most {maximum} are evaluated")]
     TooManyCounterparties { count: usize, maximum: usize },
     #[error("ramp_secs must be a positive multiple of {RAMP_STEPS}, got {ramp_secs}")]
     InvalidRamp { ramp_secs: u64 },
@@ -284,19 +299,20 @@ fn counts(record: &SettlementRecord, denom: &str) -> bool {
 
 /// The credit limit in `params.denom`.
 ///
-/// Checks, in order: history length, parameters, the 33rd counterparty while
+/// Checks, in order: history length, parameters, the 33rd service while
 /// bucketing, duplicate Bonds. Steps: filter and bucket weighted value per
-/// counterparty; compute the bond cap; with fewer than three qualifying
-/// counterparties return the capped baseline;
-/// otherwise convert buckets to growth, cap each counterparty's growth at its
-/// own free Bond, solve the concentration cap in closed form (at most the
-/// uncapped value), and take the smaller of it and the bond cap; finally apply
-/// the tier ceiling.
+/// counterparty (the service's owner, never the person); compute the bond
+/// cap; with fewer than three qualifying counterparties return the capped
+/// baseline; otherwise convert buckets to growth, cap each counterparty's
+/// growth at the free Bonds of its services together, solve the
+/// concentration cap in closed form (at most the uncapped value), and take
+/// the smaller of it and the bond cap; finally apply the tier ceiling.
 ///
 /// Appending a record never lowers the result: it either fails a filter, or
-/// adds non-negative weight to one bucket, which can only raise the uncapped
-/// value and the concentration fixed point. Raising one counterparty's Bond
-/// never lowers it either.
+/// adds non-negative weight to one bucket (and perhaps one more service's
+/// Bond to its owner), which can only raise the uncapped value and the
+/// concentration fixed point. Raising one service's Bond never lowers it
+/// either.
 pub fn credit_limit(
     history: &[SettlementRecord],
     bonds: &[BondEntry],
@@ -320,13 +336,21 @@ pub fn credit_limit_detail(
     let step_secs = validate_params(params)?;
     let bps = Uint256::from(BPS);
 
-    // Step 1: filter and bucket weighted value per counterparty.
-    let mut ids: Vec<&str> = Vec::new();
+    // Step 1: filter and bucket weighted value per counterparty, the owner of
+    // the service. Each service counts under the owner its first counting
+    // record names (a service's owner never changes in the registry).
+    let mut services: Vec<(&str, usize)> = Vec::new();
+    let mut owners: Vec<&str> = Vec::new();
     let mut buckets: Vec<Uint256> = Vec::new();
     for record in history {
         if !counts(record, &params.denom) {
             continue;
         }
+        // An unknown owner is never a distinct one, and never "not the person".
+        let owner = match record.owner_did.as_deref() {
+            Some(owner) if !owner.is_empty() && owner != params.person_did => owner,
+            _ => continue,
+        };
         let weight = age_weight_bps(record.settled_at, params.evaluated_at, step_secs);
         let weighted = Uint256::from(record.amount) * Uint256::from(weight) / bps;
         // A record that weighs nothing must not take a counterparty slot, or
@@ -334,18 +358,25 @@ pub fn credit_limit_detail(
         if weighted.is_zero() {
             continue;
         }
-        let slot = match ids.iter().position(|id| *id == record.service_id) {
-            Some(slot) => slot,
+        let slot = match services.iter().find(|(id, _)| *id == record.service_id) {
+            Some((_, slot)) => *slot,
             None => {
-                if ids.len() == MAX_COUNTERPARTIES {
+                if services.len() == MAX_COUNTERPARTIES {
                     return Err(LimitError::TooManyCounterparties {
                         count: MAX_COUNTERPARTIES + 1,
                         maximum: MAX_COUNTERPARTIES,
                     });
                 }
-                ids.push(&record.service_id);
-                buckets.push(Uint256::zero());
-                ids.len() - 1
+                let slot = match owners.iter().position(|o| *o == owner) {
+                    Some(slot) => slot,
+                    None => {
+                        owners.push(owner);
+                        buckets.push(Uint256::zero());
+                        owners.len() - 1
+                    }
+                };
+                services.push((&record.service_id, slot));
+                slot
             }
         };
         buckets[slot] += weighted;
@@ -354,6 +385,12 @@ pub fn credit_limit_detail(
     // Step 2: the bond cap applies on every path.
     let cap = bond_cap(bonds, &params.denom)?;
     let baseline = Uint256::from(params.terms.baseline);
+    let free = |id: &str| {
+        bonds
+            .iter()
+            .find(|b| b.denom == params.denom && b.service_id == id)
+            .map_or(Uint128::zero(), |b| b.amount)
+    };
 
     let min_contribution = Uint256::from(params.min_counterparty_contribution);
     let qualifying = buckets.iter().filter(|b| **b >= min_contribution).count();
@@ -363,23 +400,30 @@ pub fn credit_limit_detail(
         baseline.min(cap)
     } else {
         // Step 4: growth contributions, one division per counterparty, each
-        // capped at that counterparty's own free Bond.
+        // capped at the free Bonds of that owner's services together.
         let growth = Uint256::from(params.growth_factor_bps);
         let mut contributions = Vec::with_capacity(buckets.len());
-        for (id, bucket) in ids.iter().zip(&buckets) {
-            let own = bonds
+        for (slot, bucket) in buckets.iter().enumerate() {
+            let own = services
                 .iter()
-                .find(|b| b.denom == params.denom && b.service_id == *id)
-                .map_or(Uint128::zero(), |b| b.amount);
-            let contribution = (*bucket * growth / bps).min(Uint256::from(own));
-            if !contribution.is_zero() {
-                // At most `own`, so it fits.
-                bonds_used.push((
-                    id.to_string(),
-                    Uint128::try_from(contribution).unwrap_or(own),
-                ));
-            }
+                .filter(|(_, s)| *s == slot)
+                .fold(Uint256::zero(), |acc, (id, _)| {
+                    acc + Uint256::from(free(id))
+                });
+            let contribution = (*bucket * growth / bps).min(own);
             contributions.push(contribution);
+        }
+        // The Bond each service's share relies on, in history order: an
+        // owner's contribution laid over its services, each up to its own Bond.
+        let mut left = contributions.clone();
+        for (id, slot) in &services {
+            let own = free(id);
+            let part = left[*slot].min(Uint256::from(own));
+            if !part.is_zero() {
+                left[*slot] -= part;
+                // At most `own`, so it fits.
+                bonds_used.push((id.to_string(), Uint128::try_from(part).unwrap_or(own)));
+            }
         }
 
         // Step 5 and 6: the concentration cap (its first candidate is the

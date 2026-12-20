@@ -18,6 +18,11 @@
  *    reservation is dropped when the service failed: nothing delivered,
  *    nothing charged). The response carries the charge headers.
  *
+ * A claim bound to its request (`Tab-Claim-Request-Hash`, tab-book 0.6.0 on)
+ * is served only when the book takes bound claims and the hash is that of this
+ * request's method, path with query and body; the hash is recorded with the
+ * delivery. A claim without one is served as before.
+ *
  * A request carrying `PAYMENT-SIGNATURE` is a prepaid call: the proof names a
  * ref this gateway offered, the `tab_prepaid` event is checked on chain, the
  * durable ledger accepts the ref once, and the call is served without touching
@@ -32,7 +37,9 @@ import { randomUUID } from "node:crypto";
 
 import { Hono, type Context } from "hono";
 
+import { requestHash } from "@tabai/chain";
 import {
+  TAB_HEADER,
   X402_HEADER,
   X402_SCHEME_EXACT,
   X402_VERSION,
@@ -43,6 +50,7 @@ import {
   paymentResponseHeaders,
   readPrepayProof,
   type PaymentRequirements,
+  type MeteringClaim,
   type PrepayVerifier,
   type VerifiableMeClaim,
 } from "@tabai/sdk";
@@ -316,6 +324,46 @@ export function createGatewayApp(options: GatewayOptions): Hono {
     }
   };
 
+  /**
+   * A claim bound to its request must be bound to this one, and the book must
+   * take bound claims: a book before 0.6.0 would fail the whole batch it went
+   * in. A claim without a request hash passes as before.
+   */
+  const checkBinding = async (c: Context, claim: MeteringClaim): Promise<Result<void>> => {
+    if (claim.requestHash === undefined) return { ok: true, value: undefined };
+    const caps = await reads.capabilities();
+    if (!caps.ok) return { ok: false, error: { ...caps.error, retryable: true } };
+    if (!caps.value.requestHashes) {
+      return {
+        ok: false,
+        error: tabError(
+          "VALIDATION",
+          "REQUEST_HASH_UNSUPPORTED",
+          `this gateway records on tab-book ${caps.value.version}, which takes no claims bound to a request; sign the claim without ${TAB_HEADER.claimRequestHash}`,
+        ),
+      };
+    }
+    let body: Uint8Array;
+    try {
+      body = new Uint8Array(await c.req.arrayBuffer());
+    } catch {
+      return { ok: false, error: tabError("VALIDATION", "BODY_UNREADABLE", "the request body could not be read; nothing was charged") };
+    }
+    const url = new URL(c.req.url);
+    const hash = requestHash({ method: c.req.method, path: `${url.pathname}${url.search}`, body });
+    if (!hash.ok || Buffer.from(hash.value).toString("hex") !== claim.requestHash) {
+      return {
+        ok: false,
+        error: tabError(
+          "AUTHORISATION",
+          "CLAIM_REQUEST_MISMATCH",
+          `the claim is bound to another request: ${TAB_HEADER.claimRequestHash} is not the hash of this method, path and body; sign the claim for this request`,
+        ),
+      };
+    }
+    return { ok: true, value: undefined };
+  };
+
   // ------------------------------------------------------------- post-paid
 
   const serveMetered = async (c: Context, service: ServiceConfig, tool: ToolConfig, unitPrice: bigint): Promise<Response> => {
@@ -369,6 +417,10 @@ export function createGatewayApp(options: GatewayOptions): Hono {
         details: { ...verified.error.details, ...details },
       });
     }
+    // The signature covers any request hash, so only now is the body read to
+    // check it: a stranger's claim never makes the gateway buffer a body.
+    const bound = await checkBinding(c, claim);
+    if (!bound.ok) return fail(bound.error);
     // Counted only once the signature holds, so nobody can use up another agent's calls.
     const agentWait = agentLimiter.take(agent);
     if (agentWait > 0) return tooMany("this agent", agentWait);
@@ -381,6 +433,9 @@ export function createGatewayApp(options: GatewayOptions): Hono {
     const agentInfo = await reads.agent(agent);
     if (!agentInfo.ok) return fail({ ...agentInfo.error, retryable: true });
     if (agentInfo.value === null) return fail(rejection("agent_unknown"));
+    // tab-book 0.6.0 records nothing for a service outside the agent's list.
+    const allowed = agentInfo.value.services;
+    if (allowed !== undefined && allowed !== null && !allowed.includes(service.serviceId)) return fail(rejection("authorisation_missing"));
     const did = agentInfo.value.did;
     const personDenied = options.deny.check(agent, did);
     if (personDenied !== undefined) return fail(rejection(personDenied));
@@ -448,6 +503,7 @@ export function createGatewayApp(options: GatewayOptions): Hono {
       nonce: claim.nonce,
       signature: wire.value.signature,
       ...(wire.value.delegatePubkey === undefined ? {} : { delegatePubkey: wire.value.delegatePubkey }),
+      ...(wire.value.requestHash === undefined ? {} : { requestHash: wire.value.requestHash }),
     });
 
     const response = await callService(service, tool.tool, body.value);
@@ -551,6 +607,8 @@ export function createGatewayApp(options: GatewayOptions): Hono {
     ]);
     if (!seeded.ok) return { ok: false, error: { ...seeded.error, retryable: true } };
     if (!verified.ok) return verified;
+    const bound = await checkBinding(c, claim);
+    if (!bound.ok) return bound;
     return options.nonces.accept(agent, service.serviceId, claim.nonce);
   };
 

@@ -105,6 +105,11 @@ export const TAB_EVENTS = {
     emittedBy: ["tab-book"],
     attributes: ["did", "agent", "label", "expiry", "caps"],
   },
+  /** An owner set which services an agent may authorise (0.6.0), right after `tab_agent_added` or `tab_agent_updated` when the message named them; an agent with no such event may authorise any service. */
+  agent_services: {
+    emittedBy: ["tab-book"],
+    attributes: ["did", "agent", "services"],
+  },
   /** An owner revoked an agent for good. */
   agent_revoked: {
     emittedBy: ["tab-book"],
@@ -149,6 +154,11 @@ export const TAB_EVENTS = {
   delivery_recorded: {
     emittedBy: ["tab-book"],
     attributes: ["index", "did", "agent", "service_id", "denom", "seq", "tool", "units", "unit_price", "amount", "from_prepaid", "nonce", "claim_hash"],
+  },
+  /** The claim of the delivery just recorded was bound to its request (0.6.0): it follows that `tab_delivery_recorded`, only for a claim that carried a request hash. */
+  delivery_request: {
+    emittedBy: ["tab-book"],
+    attributes: ["did", "service_id", "denom", "seq", "request_hash"],
   },
   /** One item of `record_deliveries` was refused; the rest of the batch still applied. */
   delivery_rejected: {

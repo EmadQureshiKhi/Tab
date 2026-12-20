@@ -37,6 +37,7 @@ export * from "./authz.js";
 export * from "./delegated-settle.js";
 export * from "./me-id.js";
 export * from "./claims.js";
+export * from "./version.js";
 export * from "./consent.js";
 export * from "./limit/index.js";
 export * from "./explorer.js";

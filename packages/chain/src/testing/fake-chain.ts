@@ -17,9 +17,17 @@
  * limit minus the open total across services.
  *
  * Block time moves only when a test calls `advance`.
+ *
+ * `bookVersion` (default `0.5.0`, the mainnet book) decides what the book
+ * does where 0.6.0 differs: from 0.6.0 an item may carry `request_hash` (the
+ * claim is then verified as v2 and `tab_delivery_request` follows), and an
+ * owner whose ME ID read fails gets reject code 24 for their items instead of
+ * failing the whole message; before 0.6.0 an item with `request_hash` fails
+ * the whole message, as the real book's strict parser does. The cw2 record is
+ * served through `rawQuery`.
  */
 
-import { fromBase64, fromUtf8, toBase64, toHex, toUtf8 } from "@cosmjs/encoding";
+import { fromBase64, fromHex, fromUtf8, toBase64, toHex, toUtf8 } from "@cosmjs/encoding";
 import { sha256 } from "@cosmjs/crypto";
 import { ME_TESTNET, err, ok, toBech32, type MeNetwork, type Result, type TabError } from "@tabai/shared";
 
@@ -81,6 +89,8 @@ interface FakeAgent {
   expiry: number;
   revoked: boolean;
   addedAt: number;
+  /** The services it may authorise (0.6.0); absent: any. */
+  services?: readonly string[];
 }
 
 interface FakeAuth {
@@ -161,6 +171,8 @@ export interface FakeMeChainOptions {
   /** Block time in seconds at the start. */
   readonly time?: number;
   readonly height?: number;
+  /** The tab-book version the fake behaves as; `0.5.0` unless set. */
+  readonly bookVersion?: string;
 }
 
 /**
@@ -177,6 +189,8 @@ export class FakeMeChain {
   readonly treasury: string;
   time: number;
   height: number;
+  /** The tab-book version the fake behaves as (see the module comment). */
+  bookVersion: string;
 
   readonly services = new Map<string, FakeService>();
   readonly prices = new Map<string, bigint>();
@@ -210,6 +224,7 @@ export class FakeMeChain {
     const network = options.network ?? ME_TESTNET;
     this.time = options.time ?? 1_797_120_000;
     this.height = options.height ?? 5_000_000;
+    this.bookVersion = options.bookVersion ?? "0.5.0";
     this.book = contractAddress(1);
     this.registry = contractAddress(2);
     this.bond = contractAddress(3);
@@ -369,7 +384,7 @@ export class FakeMeChain {
     });
   }
 
-  addAgent(input: { did: string; pubkey: Uint8Array; label?: string; caps: Readonly<Record<string, bigint>>; expiry?: number }): string {
+  addAgent(input: { did: string; pubkey: Uint8Array; label?: string; caps: Readonly<Record<string, bigint>>; expiry?: number; services?: readonly string[] }): string {
     const address = agentAddressFromPubkey(input.pubkey);
     if (!address.ok) throw new Error(address.error.message);
     this.agents.set(address.value, {
@@ -381,6 +396,7 @@ export class FakeMeChain {
       expiry: input.expiry ?? this.time + 30 * 86_400,
       revoked: false,
       addedAt: this.time,
+      ...(input.services === undefined ? {} : { services: input.services }),
     });
     return address.value;
   }
@@ -505,6 +521,8 @@ export class FakeMeChain {
       expiry: agent.expiry,
       revoked: agent.revoked,
       added_at: agent.addedAt,
+      // From 0.6.0 the book answers the list (`null` for any); before, no field.
+      ...(this.#v060 ? { revoked_at: null, services: agent.services === undefined ? null : [...agent.services] } : {}),
     };
   }
 
@@ -799,6 +817,20 @@ export class FakeMeChain {
       default:
         return err(contractRefusal(`unknown bond query ${name}`));
     }
+  }
+
+  /** Raw reads: only the cw2 `contract_info` of the book and the registry. */
+  async rawQuery(contract: string, key: Uint8Array): Promise<Result<Uint8Array | null>> {
+    if (fromUtf8(key) !== "contract_info") return ok(null);
+    if (contract === this.book) return ok(toUtf8(JSON.stringify({ contract: "tab-book", version: this.bookVersion })));
+    if (contract === this.registry) return ok(toUtf8(JSON.stringify({ contract: "tab-registry", version: "0.2.0" })));
+    return ok(null);
+  }
+
+  /** Whether the book behaves as tab-book 0.6.0 or later. */
+  get #v060(): boolean {
+    const [major = 0, minor = 0] = this.bookVersion.split(".").map(Number);
+    return major > 0 || minor >= 6;
   }
 
   async getTx(hash: string): Promise<Result<ChainTx | null>> {
@@ -1102,15 +1134,20 @@ export class FakeMeChain {
       const service = this.services.get(String(item["service_id"]));
       if (service !== undefined && service.operator !== sender) return { refused: contractRefusal(`unauthorized: ${sender} is not the operator of ${service.serviceId}`) };
     }
-    // ME ID reads happen before anything is written; a failed read aborts the whole message.
-    const people = new Map<string, PersonRead>();
+    // Before 0.6.0 the book's parser refuses a field it does not know.
+    if (!this.#v060 && items.some((item) => "request_hash" in item)) {
+      return { refused: contractRefusal("Error parsing into type tab_types::book::ExecuteMsg: unknown field `request_hash`") };
+    }
+    // ME ID reads happen before anything is written; before 0.6.0 a failed
+    // read aborts the whole message, from 0.6.0 it refuses that person's items.
+    const people = new Map<string, PersonRead | "unreadable">();
     for (const item of items) {
       const agent = this.agents.get(String(item["agent"]));
       const owner = agent === undefined ? undefined : this.owners.get(agent.did);
       if (owner === undefined || people.has(owner.main)) continue;
       const read = this.#meIdOf(owner.main);
-      if (!read.ok) return { refused: read.error };
-      people.set(owner.main, read.value);
+      if (!read.ok && !this.#v060) return { refused: read.error };
+      people.set(owner.main, read.ok ? read.value : "unreadable");
     }
     const events: RawEvent[] = [];
     items.forEach((item, index) => {
@@ -1131,7 +1168,7 @@ export class FakeMeChain {
   }
 
   /** Applies one item, or answers its reject code. */
-  #recordOne(item: Record<string, unknown>, index: number, people: Map<string, PersonRead>, events: RawEvent[]): number {
+  #recordOne(item: Record<string, unknown>, index: number, people: Map<string, PersonRead | "unreadable">, events: RawEvent[]): number {
     const agentAddress = String(item["agent"] ?? "");
     const serviceId = String(item["service_id"] ?? "");
     const denom = String(item["denom"] ?? "");
@@ -1148,6 +1185,7 @@ export class FakeMeChain {
     const owner = this.owners.get(agent.did);
     if (owner === undefined || owner.frozen) return 4;
     const meId = people.get(owner.main) ?? null;
+    if (meId === "unreadable") return 24;
     if (meId === null) return 5;
     if (!meId.active || meId.kycLevel === 0) return 6;
     if (this.#delinquent(agent.did)) return 7;
@@ -1167,6 +1205,12 @@ export class FakeMeChain {
       if (expiry === undefined || expiry <= this.time) return 14;
       pubkey = fromBase64(delegate);
     }
+    const bound = item["request_hash"];
+    let requestHash: Uint8Array | undefined;
+    if (typeof bound === "string") {
+      if (!/^[0-9a-f]{64}$/.test(bound)) return 15;
+      requestHash = fromHex(bound);
+    }
     const claim = {
       chainId: this.config.network.chainId,
       book: this.book,
@@ -1178,6 +1222,7 @@ export class FakeMeChain {
       unitPrice,
       issuedAt: BigInt(issuedAt),
       nonce: BigInt(nonce),
+      ...(requestHash === undefined ? {} : { requestHash }),
     };
     let signature: Uint8Array;
     try {
@@ -1191,7 +1236,7 @@ export class FakeMeChain {
     const cap = agent.caps.get(denom);
     if (cap === undefined || cap.spent + amount > cap.max) return 16;
     const auth = this.auths.get(`${agentAddress} ${serviceId} ${denom}`);
-    if (auth === undefined) return 17;
+    if (auth === undefined || (this.#v060 && agent.services !== undefined && !agent.services.includes(serviceId))) return 17;
     if (auth.expiry <= this.time) return 18;
     if (auth.spent + amount > auth.max) return 19;
     const tab = this.#tab(agent.did, serviceId, denom);
@@ -1240,6 +1285,9 @@ export class FakeMeChain {
         claim_hash: delivery.claimHash,
       }),
     );
+    if (requestHash !== undefined) {
+      events.push(this.#event("delivery_request", { did: agent.did, service_id: serviceId, denom, seq: delivery.seq, request_hash: toHex(requestHash) }));
+    }
     return 0;
   }
 }

@@ -485,6 +485,7 @@ export interface TabBookContractInterface extends TabBookContractReadOnlyInterfa
     expiry,
     label,
     pubkey,
+    services,
     signature
   }: {
     agent: string;
@@ -492,18 +493,21 @@ export interface TabBookContractInterface extends TabBookContractReadOnlyInterfa
     expiry: number;
     label: string;
     pubkey: Binary;
+    services?: string[];
     signature: Binary;
   }, fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
   updateAgent: ({
     agent,
     caps,
     expiry,
-    label
+    label,
+    services
   }: {
     agent: string;
     caps?: AgentCap[];
     expiry?: number;
     label?: string;
+    services?: string[];
   }, fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
   revokeAgent: ({
     agent
@@ -790,6 +794,7 @@ export class TabBookContractClient extends TabBookContractQueryClient implements
     expiry,
     label,
     pubkey,
+    services,
     signature
   }: {
     agent: string;
@@ -797,6 +802,7 @@ export class TabBookContractClient extends TabBookContractQueryClient implements
     expiry: number;
     label: string;
     pubkey: Binary;
+    services?: string[];
     signature: Binary;
   }, fee_: number | StdFee | "auto" = "auto", memo_?: string, funds_?: Coin[]): Promise<any> => {
     return await this.client.execute(this.sender, this.contractAddress, {
@@ -806,6 +812,7 @@ export class TabBookContractClient extends TabBookContractQueryClient implements
         expiry,
         label,
         pubkey,
+        services,
         signature
       }
     }, fee_, memo_, funds_);
@@ -814,19 +821,22 @@ export class TabBookContractClient extends TabBookContractQueryClient implements
     agent,
     caps,
     expiry,
-    label
+    label,
+    services
   }: {
     agent: string;
     caps?: AgentCap[];
     expiry?: number;
     label?: string;
+    services?: string[];
   }, fee_: number | StdFee | "auto" = "auto", memo_?: string, funds_?: Coin[]): Promise<any> => {
     return await this.client.execute(this.sender, this.contractAddress, {
       update_agent: {
         agent,
         caps,
         expiry,
-        label
+        label,
+        services
       }
     }, fee_, memo_, funds_);
   };

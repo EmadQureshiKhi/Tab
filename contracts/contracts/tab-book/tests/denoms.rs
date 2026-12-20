@@ -68,6 +68,7 @@ fn two_denoms() -> (Book, Agent) {
             ],
             expiry,
             label: String::new(),
+            services: None,
         },
     );
     for denom in DENOMS {

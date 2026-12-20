@@ -84,6 +84,7 @@ export const TAB_HEADER = {
   claimNonce: "Tab-Claim-Nonce",
   claimSignature: "Tab-Claim-Signature",
   claimDelegate: "Tab-Claim-Delegate",
+  claimRequestHash: "Tab-Claim-Request-Hash",
 } as const;
 
 /**
@@ -99,12 +100,17 @@ export const CHARGE_RESPONSE_HEADERS = [
   TAB_HEADER.headroom,
 ] as const;
 
-/** The four request headers that carry an Agent's signed metering claim. */
+/**
+ * The request headers that carry an Agent's signed metering claim; the last,
+ * the request hash (64 lowercase hex digits), only when the claim is bound to
+ * its request (tab-book 0.6.0 on).
+ */
 export const CLAIM_REQUEST_HEADERS = [
   TAB_HEADER.claimIssuedAt,
   TAB_HEADER.claimNonce,
   TAB_HEADER.claimSignature,
   TAB_HEADER.claimDelegate,
+  TAB_HEADER.claimRequestHash,
 ] as const;
 
 /** The Cosmos chain-id shape: letters, digits, `.`, `_` and `-`, at most 48 characters. */

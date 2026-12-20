@@ -172,6 +172,8 @@ export function playStory(chain: FakeChain): Record<string, number> {
     [call(book, ["guardian_set", { did: DID, guardian: ACTORS.guardian }])],
     [call(book, ["agent_added", { did: DID, agent: ACTORS.agent, label: "research bot", expiry: 2_000_000_000, caps: "umec:5000" }])],
     [call(book, ["agent_updated", { did: DID, agent: ACTORS.agent, label: null, expiry: 2_100_000_000, caps: "umec:9000,uusdt:10" }])],
+    // tab-book 0.6.0: the owner lists the agent's services, then lets it use any again.
+    [call(book, ["agent_services", { did: DID, agent: ACTORS.agent, services: `${A},${B}` }])],
     [call(book, ["delegate_set", { did: DID, agent: ACTORS.agent, delegate: DELEGATE, expiry: 2_000_000_000 }])],
     [call(book, ["authorised", { did: DID, agent: ACTORS.agent, service_id: A, denom: "umec", max: 10_000, expiry: 2_000_000_000 }])],
     [call(book, ["authorised", { did: DID, agent: ACTORS.agent, service_id: B, denom: "umec", max: 10_000, expiry: 2_000_000_000 }])],
@@ -186,6 +188,7 @@ export function playStory(chain: FakeChain): Record<string, number> {
         delivery(2, A, 200, 0, 1),
         ["delivery_rejected", { index: 2, code: 10, reason: "price_changed_mid_call", agent: ACTORS.agent, service_id: A }],
         delivery(3, A, 300, 0, 3),
+        ["delivery_request", { did: DID, service_id: A, denom: "umec", seq: 3, request_hash: hash(90) }],
       ),
     ],
     [call(book, delivery(1, B, 250))],

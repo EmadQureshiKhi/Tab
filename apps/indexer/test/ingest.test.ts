@@ -111,8 +111,8 @@ test("every event kind is ingested into its projection", { skip }, async () => {
     // Owner, agent, delegate, authorisations, counterparties.
     const owner = await one(sql, sql`SELECT main, guardian, frozen, delinquent_tabs FROM indexer.owner WHERE did = ${DID}`);
     assert.deepEqual(owner, { main: ACTORS.owner, guardian: ACTORS.guardian, frozen: false, delinquent_tabs: 0 });
-    const agent = await one(sql, sql`SELECT label, expiry, caps, revoked FROM indexer.agent WHERE agent = ${ACTORS.agent}`);
-    assert.deepEqual(agent, { label: null, expiry: 2_100_000_000, caps: [{ denom: "umec", maxSpend: "9000" }, { denom: "uusdt", maxSpend: "10" }], revoked: true });
+    const agent = await one(sql, sql`SELECT label, expiry, caps, revoked, services FROM indexer.agent WHERE agent = ${ACTORS.agent}`);
+    assert.deepEqual(agent, { label: null, expiry: 2_100_000_000, caps: [{ denom: "umec", maxSpend: "9000" }, { denom: "uusdt", maxSpend: "10" }], revoked: true, services: [A, B] });
     assert.equal((await one(sql, sql`SELECT active FROM indexer.delegate`))["active"], false);
     const auths = await sql`SELECT service_id, spent::text, active FROM indexer.authorisation ORDER BY service_id`;
     assert.deepEqual(auths.map((r) => [r["service_id"], r["spent"], r["active"]]), [[A, "800", true], [B, "250", false]]);
@@ -127,6 +127,9 @@ test("every event kind is ingested into its projection", { skip }, async () => {
       [[1, "open", true, 300, "100"], [2, "upheld", true, 300, "300"], [3, "open", true, 300, "600"], [4, "open", true, 300, "700"], [5, "refunded", true, 300, "800"]],
     );
     assert.equal((await one(sql, sql`SELECT state FROM indexer.delivery WHERE service_id = ${B}`))["state"], "refunded");
+    // Only the delivery whose claim was bound to its request carries the hash.
+    const bound = await sql`SELECT seq, request_hash FROM indexer.delivery WHERE service_id = ${A} AND request_hash IS NOT NULL`;
+    assert.deepEqual(bound.map((d) => [d["seq"], d["request_hash"]]), [[3, (90).toString(16).padStart(64, "0")]]);
     const tab = await one(sql, sql`SELECT last_seq, settled_seq, open::text, prepaid::text, delinquent_seq, financed_seq FROM indexer.tab WHERE service_id = ${A}`);
     assert.deepEqual(tab, { last_seq: 5, settled_seq: 5, open: "0", prepaid: "0", delinquent_seq: null, financed_seq: 3 });
     const rejection = await one(sql, sql`SELECT item_index, code, reason FROM indexer.rejection`);

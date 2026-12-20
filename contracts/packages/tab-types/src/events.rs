@@ -72,6 +72,8 @@ pub mod kind {
     pub const GUARDIAN_SET: &str = "tab_guardian_set";
     pub const AGENT_ADDED: &str = "tab_agent_added";
     pub const AGENT_UPDATED: &str = "tab_agent_updated";
+    pub const AGENT_SERVICES: &str = "tab_agent_services";
+    pub const DELIVERY_REQUEST: &str = "tab_delivery_request";
     pub const AGENT_REVOKED: &str = "tab_agent_revoked";
     pub const FROZEN: &str = "tab_frozen";
     pub const UNFROZEN: &str = "tab_unfrozen";
@@ -222,6 +224,8 @@ pub mod key {
     pub const ROUND_ID: &str = "round_id";
     pub const SEQ: &str = "seq";
     pub const SERVICE_ID: &str = "service_id";
+    pub const SERVICES: &str = "services";
+    pub const REQUEST_HASH: &str = "request_hash";
     pub const SETTLEMENT_WINDOW_SECS: &str = "settlement_window_secs";
     pub const SKIPPED: &str = "skipped";
     pub const SKIPPED_AMOUNT: &str = "skipped_amount";
@@ -536,6 +540,19 @@ pub const SPEC: &[EventSpec] = &[
         ],
     },
     EventSpec {
+        kind: kind::AGENT_SERVICES,
+        contract: BOOK,
+        doc: "An owner set which services an agent may authorise (0.6.0), right after `tab_agent_added` or `tab_agent_updated` when the message named them; an agent with no such event may authorise any service.",
+        attrs: &[
+            a(k::DID, "The owner."),
+            a(k::AGENT, "The agent address."),
+            a(
+                k::SERVICES,
+                "The service ids it may authorise, comma-separated, or `*` for any.",
+            ),
+        ],
+    },
+    EventSpec {
         kind: kind::AGENT_REVOKED,
         contract: BOOK,
         doc: "An owner revoked an agent for good.",
@@ -633,6 +650,21 @@ pub const SPEC: &[EventSpec] = &[
             ),
             a(k::NONCE, "The claim nonce."),
             a(k::CLAIM_HASH, "SHA-256 of the signed claim bytes, hex."),
+        ],
+    },
+    EventSpec {
+        kind: kind::DELIVERY_REQUEST,
+        contract: BOOK,
+        doc: "The claim of the delivery just recorded was bound to its request (0.6.0): it follows that `tab_delivery_recorded`, only for a claim that carried a request hash.",
+        attrs: &[
+            a(k::DID, "The person."),
+            a(k::SERVICE_ID, "The service."),
+            a(k::DENOM, "The denom."),
+            a(k::SEQ, "The delivery's sequence number in the tab."),
+            a(
+                k::REQUEST_HASH,
+                "SHA-256 of the request, lowercase hex (see `claim` in tab-types).",
+            ),
         ],
     },
     EventSpec {
@@ -1554,6 +1586,7 @@ mod tests {
             kind::OWNER_REGISTERED,
             kind::AGENT_ADDED,
             kind::AGENT_UPDATED,
+            kind::AGENT_SERVICES,
             kind::AGENT_REVOKED,
             kind::FROZEN,
             kind::UNFROZEN,
@@ -1562,6 +1595,7 @@ mod tests {
             kind::DELEGATE_SET,
             kind::DELEGATE_REVOKED,
             kind::DELIVERY_RECORDED,
+            kind::DELIVERY_REQUEST,
             kind::DELIVERY_REJECTED,
             kind::SETTLED,
             kind::HISTORY_RECORDED,

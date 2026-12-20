@@ -37,6 +37,8 @@ const PAUSED: Map<&str, bool> = Map::new("paused");
 const REGISTRY_CONFIG: Item<(Addr, u64)> = Item::new("config");
 const TAB_CONTRACTS: Item<Vec<Addr>> = Item::new("tab_contracts");
 const REGISTRY_EXTRA: Item<bool> = Item::new("extra");
+/// Services whose `billing` query fails, as a broken registry's would.
+const FAILING: Map<&str, bool> = Map::new("failing");
 
 #[cw_serde]
 pub struct RegistryInit {
@@ -77,6 +79,8 @@ pub enum RegistryControl {
     },
     /// Adds an unknown field to every answer.
     ExtraFields { on: bool },
+    /// Makes `billing` for one service fail (or work again).
+    FailBilling { service_id: String, fail: bool },
     /// The Tab contracts the registry lists in its config (none by default,
     /// when the field is left out of the answer).
     SetTabContracts { contracts: Vec<String> },
@@ -192,6 +196,9 @@ fn registry_execute(
             None => PAUSED.remove(deps.storage, &service_id),
         },
         RegistryControl::ExtraFields { on } => REGISTRY_EXTRA.save(deps.storage, &on)?,
+        RegistryControl::FailBilling { service_id, fail } => {
+            FAILING.save(deps.storage, &service_id, &fail)?
+        }
         RegistryControl::SetTabContracts { contracts } => {
             let contracts = contracts
                 .iter()
@@ -242,6 +249,9 @@ fn registry_query(deps: Deps, _env: Env, msg: registry::QueryMsg) -> StdResult<B
         } => {
             if tools.len() > MAX_BILLING_TOOLS {
                 return Err(StdError::generic_err("at most 20 tools"));
+            }
+            if FAILING.may_load(deps.storage, &service_id)? == Some(true) {
+                return Err(StdError::generic_err("the registry is broken"));
             }
             let service = SERVICES.may_load(deps.storage, &service_id)?;
             let collection = service.as_ref().and_then(|s| {

@@ -125,6 +125,14 @@ pub struct MigrateMsg {
     /// set it; the migration to 0.6.0 makes the curation multisig the
     /// treasury on both networks.
     pub treasury: Option<String>,
+    /// Sets `cover_share_bps` (0 to 10000). Left out: `DEFAULT_COVER_SHARE_BPS`
+    /// when migrating from before 0.6.0, unchanged otherwise.
+    pub cover_share_bps: Option<u16>,
+    /// Sets `lost_dispute_cooldown_secs` (1 to
+    /// `MAX_LOST_DISPUTE_COOLDOWN_SECS`). Left out:
+    /// `DEFAULT_LOST_DISPUTE_COOLDOWN_SECS` (the mainnet value) when
+    /// migrating from before 0.6.0, unchanged otherwise; testnet passes 600.
+    pub lost_dispute_cooldown_secs: Option<u64>,
 }
 
 /// Credit terms for tier 2 in one denom.
@@ -154,6 +162,9 @@ pub struct AgentCap {
     pub max_spend: Uint128,
 }
 
+/// In an agent's `services`, the one entry that means any service: `["*"]`.
+pub const ANY_SERVICE: &str = "*";
+
 /// One metered delivery, as the service's operator submits it.
 #[cw_serde]
 pub struct DeliveryItem {
@@ -173,6 +184,11 @@ pub struct DeliveryItem {
     pub delegate_pubkey: Option<Binary>,
     /// 64-byte compact secp256k1 signature over the claim digest (see `claim`).
     pub signature: Binary,
+    /// The 32-byte request hash the agent signed (0.6.0; see `claim`): the
+    /// signature is then over the v2 claim digest, and the book stores the
+    /// hash with the delivery. Leave it out for a claim without one, and
+    /// always toward a book before 0.6.0, which refuses the field.
+    pub request_hash: Option<HexBinary>,
 }
 
 /// What to settle: deliveries `settled_seq + 1 ..= through_seq` of one tab.
@@ -209,20 +225,39 @@ pub enum ExecuteMsg {
         /// `claim::add_agent_digest(chain id, book address, owner DID)`, so a
         /// key is added only with its holder's consent.
         signature: Binary,
+        /// The services the agent may authorise (0.6.0): 1 to 32 distinct
+        /// service ids, or `["*"]` (`ANY_SERVICE`) for any; left out, any.
+        /// An empty list is refused, so it never widens an agent by mistake.
+        /// `authorise` for a service outside the list is refused
+        /// (`service_not_allowed`), and the book records nothing for one
+        /// (`authorisation_missing`), so a stolen key bills only the listed
+        /// services. Leave the field out when talking to a book before 0.6.0.
+        services: Option<Vec<String>>,
     },
-    /// Changes an unrevoked agent's caps, expiry or label; `None` keeps a field.
-    /// Owner; reads ME ID live. A cap below what was already spent just stops spending.
+    /// Changes an unrevoked agent's caps, expiry, label or allowed services;
+    /// `None` keeps a field (`services: ["*"]` clears the list). Owner; reads
+    /// ME ID live. A cap below what was already spent just stops spending. A
+    /// narrower list applies at once: a listed authorisation it leaves out
+    /// records nothing more.
     UpdateAgent {
         agent: String,
         caps: Option<Vec<AgentCap>>,
         expiry: Option<u64>,
         label: Option<String>,
+        services: Option<Vec<String>>,
     },
     /// Revokes an agent at once and for good; a new key is a new agent. Owner;
-    /// no ME ID read.
+    /// no ME ID read. The book stores when (`revoked_at`): a call the agent's
+    /// claim was issued for before that moment is still recorded while the
+    /// claim is fresh (`claim_max_age_secs`), so a service never loses work it
+    /// delivered; a later claim is refused (`agent_revoked`). So a revoked key
+    /// can only add claims dated before its revocation, for up to the claim
+    /// age after it.
     RevokeAgent { agent: String },
     /// Stops every agent of a person. `did: None` freezes the sender's own DID
     /// (owner); `Some(did)` lets that DID's guardian freeze it. No ME ID read.
+    /// As with `revoke_agent`, claims issued before the freeze (`frozen_at`)
+    /// are still recorded while fresh; later ones are refused (`owner_frozen`).
     Freeze { did: Option<String> },
     /// Lifts a freeze. Owner only (never the guardian); reads ME ID live.
     Unfreeze {},
@@ -230,7 +265,9 @@ pub enum ExecuteMsg {
     /// slot of the 32. Owner; no ME ID read. Refused while the person has an
     /// unsettled delivery or an open dispute with that service in `denom`,
     /// while a live (unrevoked, unexpired) agent of theirs holds an unexpired
-    /// authorisation for it, or while the history ring holds a settlement with
+    /// authorisation for it, within the claim age after any of their agents
+    /// was revoked (its last claims may still be recorded), or while the
+    /// history ring holds a settlement with
     /// it that can count toward the limit (curated, bonded, on time, after a
     /// delivery). An agent that authorises the service again adds it back; a
     /// service not in the list bills nothing (`authorisation_missing`).
@@ -262,11 +299,15 @@ pub enum ExecuteMsg {
     /// an unknown service is rejected with `service_unknown` instead. Each item
     /// is checked in `RejectCode` order; a failing item is skipped with a
     /// `tab_delivery_rejected` event and the rest still apply. Reads each
-    /// person's ME ID live, once per execute; an ME ID read that fails in a way
-    /// other than "not found" aborts the whole message (by design: an outage
-    /// never charges or refuses anyone), so the gateway retries such a batch,
-    /// smaller if needed. Takes no funds. Sets the response data to a
-    /// `RecordDeliveriesResult`.
+    /// person's ME ID live, once per execute. A read the chain answers with
+    /// an error other than "not found", or with a record that cannot be read
+    /// exactly, refuses that person's items (`owner_me_id_unreadable`, 24)
+    /// and the rest still apply (0.6.0; before, it failed the whole message):
+    /// nothing is charged and the nonces stay unused, so the gateway sends
+    /// them again while their claims are fresh. A read that cannot run at all
+    /// (a system error) still fails the whole message, so an outage never
+    /// charges anyone and the gateway retries the batch. Takes no funds. Sets
+    /// the response data to a `RecordDeliveriesResult`.
     RecordDeliveries { items: Vec<DeliveryItem> },
 
     // ------------------------------------------------------------- anyone
@@ -588,20 +629,6 @@ pub enum QueryMsg {
     CoverPool { denom: String },
 }
 
-/// Taken by `migrate`. Every field may be left out.
-#[cw_serde]
-#[derive(Default)]
-pub struct MigrateMsg {
-    /// Sets `cover_share_bps` (0 to 10000). Left out: `DEFAULT_COVER_SHARE_BPS`
-    /// when migrating from before 0.6.0, unchanged otherwise.
-    pub cover_share_bps: Option<u16>,
-    /// Sets `lost_dispute_cooldown_secs` (1 to
-    /// `MAX_LOST_DISPUTE_COOLDOWN_SECS`). Left out:
-    /// `DEFAULT_LOST_DISPUTE_COOLDOWN_SECS` (the mainnet value) when
-    /// migrating from before 0.6.0, unchanged otherwise; testnet passes 600.
-    pub lost_dispute_cooldown_secs: Option<u64>,
-}
-
 #[cw_serde]
 pub struct CoverPoolResponse {
     pub denom: String,
@@ -698,6 +725,10 @@ pub struct Owner {
     /// `lost_dispute_cooldown_secs` after it, a tab of theirs with no open
     /// dispute no longer opens one past the dispute cap.
     pub lost_dispute_at: Option<u64>,
+    /// When the owner was frozen (0.6.0); `None` while not frozen, or for a
+    /// freeze from before 0.6.0. Claims issued before it are still recorded
+    /// while fresh.
+    pub frozen_at: Option<u64>,
 }
 
 #[cw_serde]
@@ -724,6 +755,11 @@ pub struct AgentInfo {
     pub expiry: u64,
     pub revoked: bool,
     pub added_at: u64,
+    /// When it was revoked (0.6.0); `None` while live, or for an agent revoked
+    /// before 0.6.0. Claims issued before it are still recorded while fresh.
+    pub revoked_at: Option<u64>,
+    /// The services it may authorise (0.6.0); `None` means any.
+    pub services: Option<Vec<String>>,
 }
 
 #[cw_serde]
@@ -863,6 +899,8 @@ pub struct Delivery {
     pub state: DeliveryState,
     /// Derived: `seq <= settled_seq`.
     pub settled: bool,
+    /// The request hash the claim was bound to (0.6.0), if any.
+    pub request_hash: Option<HexBinary>,
 }
 
 #[cw_serde]
@@ -903,6 +941,10 @@ pub struct LimitCache {
     /// before 0.5.0, which is always recomputed.
     #[serde(default)]
     pub bonds_used: Option<Vec<(String, Uint128)>>,
+    /// Computed counting service owners (0.6.0 on). `false` in a cache
+    /// written before, which counted services and is always recomputed.
+    #[serde(default)]
+    pub by_owner: bool,
 }
 
 #[cw_serde]
@@ -1134,6 +1176,7 @@ mod tests {
             nonce: 7,
             delegate_pubkey: None,
             signature: Binary::from(vec![1u8; 64]),
+            request_hash: None,
         };
         let msg = ExecuteMsg::RecordDeliveries { items: vec![item] };
         let text = to_json_string(&msg).unwrap();

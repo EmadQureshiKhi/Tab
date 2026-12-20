@@ -601,6 +601,7 @@ fn add_agent_msg(t: &Book, did: &str, a: &Agent) -> ExecuteMsg {
         expiry: t.now() + YEAR,
         label: "bot".into(),
         signature: consent(&a.key, did),
+        services: None,
     }
 }
 

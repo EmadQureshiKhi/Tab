@@ -8,7 +8,16 @@
  * anyway (`price_changed_mid_call`), which also drops the cached entry.
  */
 
-import { isNotFound, TabBook, type MeChainClient, type TabBookContractTypes, type TabRegistryContractTypes } from "@tabai/chain";
+import {
+  bookCapabilities,
+  isNotFound,
+  readBookCapabilities,
+  TabBook,
+  type BookCapabilities,
+  type MeChainClient,
+  type TabBookContractTypes,
+  type TabRegistryContractTypes,
+} from "@tabai/chain";
 import { ok, type Result } from "@tabai/shared";
 
 type AgentInfo = TabBookContractTypes.AgentInfo;
@@ -18,8 +27,14 @@ type HeadroomResponse = TabBookContractTypes.HeadroomResponse;
 type OwnerResponse = TabBookContractTypes.OwnerResponse;
 type BillingResponse = TabRegistryContractTypes.BillingResponse;
 
-/** The subset of the chain client the gateway reads through. */
-export type GatewayChain = Pick<MeChainClient, "smartQuery">;
+/**
+ * The subset of the chain client the gateway reads through; without `rawQuery`
+ * the book's version cannot be read and it is taken as one before 0.6.0.
+ */
+export type GatewayChain = Pick<MeChainClient, "smartQuery"> & Partial<Pick<MeChainClient, "rawQuery">>;
+
+/** How long the book's version is reused: it changes only at a migration, which waits a timelock. */
+export const CAPABILITIES_TTL_MS = 300_000;
 
 /** What the book says about a person, for the pre-serve check. */
 export interface OwnerState {
@@ -55,6 +70,8 @@ export interface GatewayReads {
   invalidatePrices(serviceId: string): void;
   /** Everything the registry says about one service, for the startup check. */
   billing(serviceId: string, denom: string, tools: readonly string[]): Promise<Result<BillingResponse>>;
+  /** What the book does at its version, read from its cw2 record and reused for {@link CAPABILITIES_TTL_MS}. */
+  capabilities(): Promise<Result<BookCapabilities>>;
 }
 
 export interface GatewayReadsOptions {
@@ -74,6 +91,7 @@ export function createGatewayReads(options: GatewayReadsOptions): GatewayReads {
   const prices = new Map<string, { readonly price: bigint | null; readonly at: number }>();
   const paused = new Map<string, boolean>();
   const operators = new Map<string, string>();
+  let capabilities: { readonly value: BookCapabilities; readonly at: number } | undefined;
 
   const billing = (serviceId: string, denom: string, tools: readonly string[]) =>
     chain.smartQuery<BillingResponse>(options.registry, { billing: { service_id: serviceId, denom, tools: [...tools] } });
@@ -126,5 +144,15 @@ export function createGatewayReads(options: GatewayReadsOptions): GatewayReads {
       operators.delete(serviceId);
     },
     billing,
+    async capabilities() {
+      if (capabilities !== undefined && now() - capabilities.at < CAPABILITIES_TTL_MS) return ok(capabilities.value);
+      const read =
+        typeof chain.rawQuery === "function"
+          ? await readBookCapabilities(chain as Pick<MeChainClient, "rawQuery">, options.book)
+          : ok(bookCapabilities("0.0.0"));
+      if (!read.ok) return read;
+      capabilities = { value: read.value, at: now() };
+      return ok(read.value);
+    },
   };
 }

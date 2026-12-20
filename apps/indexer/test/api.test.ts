@@ -103,6 +103,35 @@ test("the credit limit is served when the port and the book agree at the same he
   }
 });
 
+test("from tab-book 0.6.0 the cross-check counts owners, and old records take theirs from the index", { skip }, async () => {
+  const { sql, chain } = await indexed();
+  try {
+    const old = chain.timeAt(chain.height - 1) - 10_000;
+    // The same history as above: three services, but tab.demo.a and tab.demo.b
+    // share one owner and tab.demo.c is not a service the index knows, so under
+    // the owner rule there is one counterparty and the limit is the baseline.
+    chain.credit = {
+      config: CONFIG,
+      limit: limit("200", "200"),
+      history: [A, B, "tab.demo.c"].map((id, index) => ({ index, record: record(id, old) })),
+      free: new Map([[A, "900"], [B, "4950"]]),
+      bookVersion: "0.6.0",
+    };
+    const view = await computeCredit(sql, chain, DID, "umec");
+    assert.equal(view.unavailable, null, JSON.stringify(view.unavailable));
+    assert.equal(view.limit, "200");
+    // Read as a book before 0.6.0, the same answer disagrees with the service rule's 400.
+    chain.credit.bookVersion = "0.5.0";
+    const older = await computeCredit(sql, chain, DID, "umec");
+    assert.equal(older.unavailable?.code, "CROSS_CHECK_DISAGREED");
+    assert.equal(older.unavailable?.recomputed, "400");
+    chain.credit.fail = "version";
+    assert.equal((await computeCredit(sql, chain, DID, "umec")).unavailable?.code, "CHAIN_READ_FAILED");
+  } finally {
+    await sql.end();
+  }
+});
+
 test("the credit limit is withheld, with both figures, when the book disagrees", { skip }, async () => {
   const { sql, chain } = await indexed();
   try {

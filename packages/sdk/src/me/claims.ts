@@ -13,14 +13,33 @@
  * `Tab-Claim-Delegate` base64 of the delegate's 33-byte key, the same encodings
  * `record_deliveries` takes, so a gateway forwards them unchanged.
  *
+ * With `bindRequests`, a claim is bound to its request (tab-book 0.6.0 on):
+ * the signer hashes the method, the URL's path and query and the body
+ * (`requestHash` in `@tabai/chain`), signs the v2 claim and adds
+ * `Tab-Claim-Request-Hash` (hex). A gateway checks the hash against the
+ * request it answers and refuses a mismatch, so the claim cannot pay for
+ * another request. Bind only toward a book that takes request hashes: pass
+ * `bookTakesRequestHashes` (which reads the book's version) rather than a
+ * fixed `true`, since mainnet and testnet can run different book versions.
+ *
  * Nonces strictly rise per (agent, service). By default the next nonce is
  * `max(last + 1, now in milliseconds)`, which keeps rising across restarts
  * without any state, seeded once from the book's `nonce` query when a reader is
  * given. Every nonce stays at or below 2^53 - 1, which JSON carries exactly.
  */
 
-import { fromBase64, toBase64 } from "@cosmjs/encoding";
-import { claimBytes, registryPrice, signClaim, verifyClaim, type ClaimKey, type MeChainClient, type TabBook } from "@tabai/chain";
+import { fromBase64, fromHex, toBase64, toHex } from "@cosmjs/encoding";
+import {
+  claimBytes,
+  readBookCapabilities,
+  registryPrice,
+  requestHash,
+  signClaim,
+  verifyClaim,
+  type ClaimKey,
+  type MeChainClient,
+  type TabBook,
+} from "@tabai/chain";
 import { isDenom, isMeAddress, isServiceId, isToolName, ok, type MeAddress, type Result, type ServiceId } from "@tabai/shared";
 
 import { fail, validationError } from "../errors.js";
@@ -122,8 +141,46 @@ export interface MeClaimSignerOptions {
   /** Fills a missing denom or unit price; without it, a request must carry both. */
   readonly terms?: ClaimTermsSource;
   readonly nonces?: NonceSource;
+  /**
+   * Bind each claim to its request (see the module comment): `true`, or a
+   * check asked for each claim, such as {@link bookTakesRequestHashes} (which
+   * reads once). Left out, or when the check fails, claims are not bound,
+   * which every book version takes. A request with no known body is bound
+   * over an empty body.
+   */
+  readonly bindRequests?: boolean | (() => Promise<Result<boolean>>);
   /** Milliseconds since the epoch; injected in tests. */
   readonly now?: () => number;
+}
+
+/**
+ * Whether the tab-book at `book` takes claims bound to their request, read
+ * once from its cw2 version: for {@link MeClaimSignerOptions.bindRequests}.
+ */
+export function bookTakesRequestHashes(chain: Pick<MeChainClient, "rawQuery">, book: MeAddress): () => Promise<Result<boolean>> {
+  let answer: Promise<Result<boolean>> | undefined;
+  return () => {
+    // A reader that cannot read raw state (a stand-in) cannot show support: no binding.
+    if (typeof chain.rawQuery !== "function") return Promise.resolve(ok(false));
+    answer ??= readBookCapabilities(chain, book).then((caps) => {
+      if (!caps.ok) answer = undefined;
+      return caps.ok ? ok(caps.value.requestHashes) : caps;
+    });
+    return answer;
+  };
+}
+
+/** The request hash of a call to `url` with `method` and `body`. */
+export function requestHashOf(method: string, url: string, body: Uint8Array | string | undefined): Result<Uint8Array> {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    return validationError("CLAIM_INVALID", `${url} is not an absolute URL, so the request cannot be bound`);
+  }
+  const bytes = body === undefined ? new Uint8Array() : typeof body === "string" ? new TextEncoder().encode(body) : body;
+  const hash = requestHash({ method, path: `${target.pathname}${target.search}`, body: bytes });
+  return hash.ok ? hash : validationError("CLAIM_INVALID", hash.error.message);
 }
 
 /** The Agent's `MeteringClaimSigner` over one key. */
@@ -157,6 +214,16 @@ export function createMeClaimSigner(options: MeClaimSignerOptions): MeteringClai
     if (!Number.isSafeInteger(request.units) || request.units <= 0) {
       return validationError("CLAIM_INVALID", "units must be a whole number of at least 1");
     }
+    let bound: Uint8Array | undefined;
+    // A check that cannot answer (the book's version unreadable) leaves the
+    // claim unbound: every book version takes a plain claim, so a failed read
+    // never stops a call. The check is asked again next time.
+    const bind = typeof options.bindRequests === "function" ? await options.bindRequests() : ok(options.bindRequests === true);
+    if (bind.ok && bind.value) {
+      const hash = requestHashOf(request.method, request.url, request.body);
+      if (!hash.ok) return hash;
+      bound = hash.value;
+    }
     const nonce = await nonces.next(agent, request.serviceId);
     if (!nonce.ok) return nonce;
     const issuedAt = BigInt(Math.floor(now() / 1000));
@@ -172,6 +239,7 @@ export function createMeClaimSigner(options: MeClaimSignerOptions): MeteringClai
         unitPrice,
         issuedAt,
         nonce: nonce.value,
+        ...(bound === undefined ? {} : { requestHash: bound }),
       },
       options.key,
     );
@@ -181,12 +249,13 @@ export function createMeClaimSigner(options: MeClaimSignerOptions): MeteringClai
       [TAB_HEADER.claimNonce]: nonce.value.toString(10),
       [TAB_HEADER.claimSignature]: toBase64(signature.value),
       ...(delegate ? { [TAB_HEADER.claimDelegate]: toBase64(options.key.pubkey) } : {}),
+      ...(bound === undefined ? {} : { [TAB_HEADER.claimRequestHash]: toHex(bound) }),
     });
   };
 }
 
-/** Decodes the claim's signature and delegate key from their header encodings. */
-export function claimWireBytes(claim: MeteringClaim): Result<{ signature: Uint8Array; delegatePubkey?: Uint8Array }> {
+/** Decodes the claim's signature, delegate key and request hash from their header encodings. */
+export function claimWireBytes(claim: MeteringClaim): Result<{ signature: Uint8Array; delegatePubkey?: Uint8Array; requestHash?: Uint8Array }> {
   let signature: Uint8Array;
   let delegatePubkey: Uint8Array | undefined;
   try {
@@ -199,7 +268,14 @@ export function claimWireBytes(claim: MeteringClaim): Result<{ signature: Uint8A
   if (delegatePubkey !== undefined && delegatePubkey.length !== 33) {
     return fail("AUTHORISATION", "CLAIM_ENCODING_INVALID", "a delegate key is 33 bytes");
   }
-  return ok({ signature, ...(delegatePubkey === undefined ? {} : { delegatePubkey }) });
+  if (claim.requestHash !== undefined && !/^[0-9a-f]{64}$/.test(claim.requestHash)) {
+    return fail("AUTHORISATION", "CLAIM_ENCODING_INVALID", "a request hash is 64 lowercase hex digits");
+  }
+  return ok({
+    signature,
+    ...(delegatePubkey === undefined ? {} : { delegatePubkey }),
+    ...(claim.requestHash === undefined ? {} : { requestHash: fromHex(claim.requestHash) }),
+  });
 }
 
 /** Everything a Service checks a claim against. */
@@ -268,6 +344,7 @@ export function createMeClaimVerifier(options: MeClaimVerifierOptions): {
         unitPrice: claim.unitPrice,
         issuedAt: claim.issuedAt,
         nonce: claim.nonce,
+        ...(wire.value.requestHash === undefined ? {} : { requestHash: wire.value.requestHash }),
       };
       const bytes = claimBytes(claimed);
       if (!bytes.ok) return fail("AUTHORISATION", "CLAIM_INVALID", bytes.error.message);

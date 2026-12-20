@@ -10,6 +10,7 @@ import {
   claimDigest,
   claimHashHex,
   MeKey,
+  requestHash,
   signClaim,
   splitBytes,
   splitHash,
@@ -32,6 +33,7 @@ const claimOf = (c) => ({
   unitPrice: BigInt(c.unit_price),
   issuedAt: BigInt(c.issued_at),
   nonce: BigInt(c.nonce),
+  ...(c.request_hash === undefined ? {} : { requestHash: fromHex(c.request_hash) }),
 });
 
 const keyBySeed = new Map(
@@ -70,6 +72,39 @@ for (const vector of golden.claims) {
     assert.equal(value(verifyClaim(claim, key.pubkey, fromBase64(vector.signature_base64))), true);
   });
 }
+
+for (const vector of golden.request_claims) {
+  test(`request-bound claim vector: ${vector.name}`, () => {
+    const hash = value(requestHash({ method: vector.request.method, path: vector.request.path, body: fromHex(vector.request.body_hex) }));
+    assert.equal(toHex(hash), vector.request.hash_hex);
+    assert.equal(vector.claim.request_hash, vector.request.hash_hex);
+    const claim = claimOf(vector.claim);
+    const bytes = value(claimBytes(claim));
+    assert.equal(toHex(bytes), vector.bytes_hex);
+    assert.ok(new TextDecoder().decode(bytes).startsWith("tab-on-me/claim/v2\n"));
+    assert.equal(toHex(value(claimDigest(claim))), vector.digest_hex);
+    const { key } = keyBySeed.get(vector.signer_seed);
+    const signature = value(signClaim(claim, key));
+    assert.equal(toHex(signature), vector.signature_hex);
+    assert.equal(value(verifyClaim(claim, key.pubkey, signature)), true);
+    // Without the hash it is another claim, and the signature does not hold.
+    const { requestHash: _dropped, ...unbound } = claim;
+    assert.equal(value(verifyClaim(unbound, key.pubkey, signature)), false);
+  });
+}
+
+test("a request hash is upper-cased method, path as sent and raw body", () => {
+  const body = new TextEncoder().encode("x");
+  const a = value(requestHash({ method: "post", path: "/a?b=1", body }));
+  assert.equal(toHex(a), toHex(value(requestHash({ method: "POST", path: "/a?b=1", body }))));
+  assert.notEqual(toHex(a), toHex(value(requestHash({ method: "POST", path: "/a?b=2", body }))));
+  assert.notEqual(toHex(a), toHex(value(requestHash({ method: "POST", path: "/a?b=1", body: new Uint8Array() }))));
+  assert.equal(requestHash({ method: "POST", path: "a", body }).ok, false);
+  assert.equal(requestHash({ method: "POST", path: "/a\nb", body }).ok, false);
+  assert.equal(requestHash({ method: "PO ST", path: "/a", body }).ok, false);
+  const claim = claimOf(golden.claims[0].claim);
+  assert.equal(claimBytes({ ...claim, requestHash: new Uint8Array(31) }).ok, false);
+});
 
 test("golden keys derive their golden addresses, by the book's rule", () => {
   for (const { key, golden: goldenKey } of keyBySeed.values()) {

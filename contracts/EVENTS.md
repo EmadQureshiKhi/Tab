@@ -245,6 +245,17 @@ An owner changed an agent's caps, expiry or label.
 | `expiry` | The expiry after. |
 | `caps` | Caps after, as `denom:max_spend`, comma-separated. |
 
+## `tab_agent_services`
+
+Emitted by tab-book.
+An owner set which services an agent may authorise (0.6.0), right after `tab_agent_added` or `tab_agent_updated` when the message named them; an agent with no such event may authorise any service.
+
+| Attribute | Meaning |
+|---|---|
+| `did` | The owner. |
+| `agent` | The agent address. |
+| `services` | The service ids it may authorise, comma-separated, or `*` for any. |
+
 ## `tab_agent_revoked`
 
 Emitted by tab-book.
@@ -354,6 +365,19 @@ One delivery was recorded on a tab.
 | `from_prepaid` | Always `0` since tab-book 0.6.0, which keeps no prepaid credit; before, the part paid at once from prepaid credit. |
 | `nonce` | The claim nonce. |
 | `claim_hash` | SHA-256 of the signed claim bytes, hex. |
+
+## `tab_delivery_request`
+
+Emitted by tab-book.
+The claim of the delivery just recorded was bound to its request (0.6.0): it follows that `tab_delivery_recorded`, only for a claim that carried a request hash.
+
+| Attribute | Meaning |
+|---|---|
+| `did` | The person. |
+| `service_id` | The service. |
+| `denom` | The denom. |
+| `seq` | The delivery's sequence number in the tab. |
+| `request_hash` | SHA-256 of the request, lowercase hex (see `claim` in tab-types). |
 
 ## `tab_delivery_rejected`
 

@@ -52,8 +52,8 @@ after(async () => {
 export const tempDir = () => mkdtempSync(join(tmpdir(), "tab-gateway-test-"));
 
 /** Builds the chain, the people and a gateway. `limit` is the person's credit limit in umec. */
-export async function world({ limit = 10_000_000n, dataDir = tempDir(), deliver, flushMaxItems = 20, chain: given, services = SERVICES, wrapSigning = (signing) => signing, feeBudget, clientLimiter, agentLimiter } = {}) {
-  const chain = given ?? new FakeMeChain();
+export async function world({ limit = 10_000_000n, dataDir = tempDir(), deliver, flushMaxItems = 20, chain: given, services = SERVICES, wrapSigning = (signing) => signing, feeBudget, clientLimiter, agentLimiter, bookVersion } = {}) {
+  const chain = given ?? new FakeMeChain(bookVersion === undefined ? {} : { bookVersion });
   const key = async (index) => value(await MeKey.fromMnemonic(MNEMONIC, { index }));
   const operator = await key(1);
   const owner = await key(2);

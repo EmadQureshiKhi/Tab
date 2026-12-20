@@ -9,6 +9,12 @@
  * `limit_exceeded`. A transaction that fails outright (a wrong operator key,
  * an ME ID outage that aborts the batch) is the Service's problem, never the
  * Agent's, so it is reported `deliver-anyway`.
+ *
+ * A claim bound to its request (tab-book 0.6.0 on) is recorded with its hash,
+ * so the book verifies the signature the agent made. This seam does not see
+ * the request, so it cannot check that the hash is this request's: a Service
+ * that wants that check compares `requestHashOf(method, url, body)` with the
+ * claim's hash before serving (Tab's gateway does).
  */
 
 import type { MeSigningClient, TabBook } from "@tabai/chain";
@@ -66,6 +72,7 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): TabBookC
         nonce: delivery.claim.nonce,
         signature: wire.value.signature,
         ...(wire.value.delegatePubkey === undefined ? {} : { delegatePubkey: wire.value.delegatePubkey }),
+        ...(wire.value.requestHash === undefined ? {} : { requestHash: wire.value.requestHash }),
       },
     ]);
     if (!outcome.ok) {

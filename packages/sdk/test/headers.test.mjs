@@ -63,6 +63,7 @@ test("the header names are the published ones", () => {
     "Tab-Claim-Nonce",
     "Tab-Claim-Signature",
     "Tab-Claim-Delegate",
+    "Tab-Claim-Request-Hash",
   ]);
   assert.equal(TAB_HEADER.agent, "Tab-Agent");
 });

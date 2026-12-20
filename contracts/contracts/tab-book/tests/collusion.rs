@@ -1,13 +1,16 @@
 //! A collusion ring: a person and the services they control record fake
 //! deliveries and settle them on time to grow a limit, then default. Each
-//! bound of the credit design holds through the contract: the bond cap, three curated
+//! bound of the credit design holds through the contract: counterparties are
+//! service owners (never the person), the bond cap, three curated
 //! counterparties each reaching `min_counterparty_contribution`, the 25%
 //! concentration cap, the age ramp and the on-time filter. The contract's
 //! limit always equals the pure `tab_limit::credit_limit` over its own
-//! published history.
+//! published history. Unless a test says otherwise each ring service has an
+//! owner of its own (colluding with the person).
 
 mod common;
 
+use common::doubles::RegistryControl;
 use common::*;
 use cosmwasm_std::Uint128;
 use tab_limit::{
@@ -86,6 +89,7 @@ impl Ring {
             .collect();
         let params = LimitParams {
             denom: UMEC.into(),
+            person_did: DID_TWO.into(),
             terms: CreditTerms {
                 baseline: Uint128::new(BASELINE),
                 ceiling: Uint128::new(HIGH_CEILING),
@@ -133,6 +137,43 @@ const CURATED: [ServiceTier; 3] = [
     ServiceTier::Curated,
     ServiceTier::Curated,
 ];
+
+/// Three curated ring services run by one owner, bonded at five times the
+/// minimum, with plenty of aged on-time history: one counterparty, so the
+/// limit stays the baseline. Given three owners, the same history grows.
+#[test]
+fn ring_services_of_one_owner_never_grow_a_limit() {
+    let mut ring = Ring::new(CURATED, 5 * MEC);
+    for service in RING {
+        ring.t
+            .set_service_owner_did(service, ServiceTier::Curated, "ring owner");
+    }
+    ring.build([100, 100, 100], 3, 5);
+    ring.t.advance(RAMP_SECS);
+    assert!(ring
+        .history()
+        .iter()
+        .all(|r| r.owner_did.as_deref() == Some("ring owner") && r.curated && r.bonded));
+    assert_eq!(ring.refreshed(), BASELINE);
+
+    let mut ring = Ring::new(CURATED, 5 * MEC);
+    ring.build([100, 100, 100], 3, 5);
+    ring.t.advance(RAMP_SECS);
+    assert!(ring.refreshed() > BASELINE);
+}
+
+/// Services the person owns never count: settling with them grows nothing,
+/// and two outside owners are still too few.
+#[test]
+fn the_persons_own_services_never_grow_their_limit() {
+    let mut ring = Ring::new(CURATED, 5 * MEC);
+    ring.t
+        .set_service_owner_did(RING[0], ServiceTier::Curated, DID_TWO);
+    ring.build([100, 100, 100], 3, 5);
+    ring.t.advance(RAMP_SECS);
+    assert_eq!(ring.history()[0].owner_did.as_deref(), Some(DID_TWO));
+    assert_eq!(ring.refreshed(), BASELINE);
+}
 
 #[test]
 fn two_ring_services_and_a_dust_third_never_grow_a_limit() {
@@ -331,4 +372,124 @@ fn a_ring_takes_from_the_cover_pool_at_most_what_the_person_could_owe() {
         RejectCode::PersonDelinquent.as_u16()
     );
     t.check_invariants();
+}
+
+// ------------------------------------------------------------------ records from before 0.6.0
+
+/// Rewrites every stored history record as tab-book 0.5.0 stored it, with no
+/// service owner.
+fn strip_owners(t: &mut Book) {
+    let book = t.book.clone();
+    let mut storage = t.chain.app.contract_storage_mut(&book);
+    let records: Vec<(u32, SettlementRecord)> = tab_book::state::HISTORY
+        .prefix((DID_TWO, UMEC))
+        .range(&*storage, None, None, cosmwasm_std::Order::Ascending)
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert!(!records.is_empty());
+    for (index, record) in records {
+        let json = String::from_utf8(cosmwasm_std::to_json_vec(&record).unwrap()).unwrap();
+        let owner = record.owner_did.expect("written with an owner");
+        let old = json.replace(&format!(",\"owner_did\":\"{owner}\""), "");
+        assert_ne!(old, json, "the 0.6.0 field was there to remove");
+        let key = tab_book::state::HISTORY.key((DID_TWO, UMEC, index));
+        storage.set(&key, old.as_bytes());
+    }
+}
+
+/// A record written before 0.6.0 names no owner: the book reads it from the
+/// registry when it computes, so the old history counts under its owners.
+#[test]
+fn records_from_before_0_6_0_count_under_the_owner_the_registry_names() {
+    let mut ring = Ring::new(CURATED, 5 * MEC);
+    ring.build([100, 100, 100], 3, 5);
+    ring.t.advance(RAMP_SECS);
+    let grown = ring.refreshed();
+    assert!(grown > BASELINE);
+    strip_owners(&mut ring.t);
+    assert!(ring.history().iter().all(|r| r.owner_did.is_none()));
+    assert_eq!(ring.t.credit_limit(DID_TWO).computed.u128(), grown);
+    // The owners come from the registry: two services of one owner leave two.
+    ring.t
+        .set_service_owner_did(RING[1], ServiceTier::Curated, &service_owner_did(RING[0]));
+    assert_eq!(ring.t.credit_limit(DID_TWO).computed.u128(), BASELINE);
+}
+
+/// A cache written before 0.6.0 counted services, so it never holds: the
+/// next delivery or headroom read recomputes it by owner.
+#[test]
+fn a_cache_from_before_0_6_0_is_recomputed() {
+    let mut ring = Ring::new(CURATED, 5 * MEC);
+    ring.refreshed();
+    let inflated = 3 * BASELINE;
+    let mut cache = ring.t.credit_limit(DID_TWO).cached.unwrap();
+    cache.value = Uint128::new(inflated);
+    let book = ring.t.book.clone();
+    for by_owner in [true, false] {
+        cache.by_owner = by_owner;
+        let mut storage = ring.t.chain.app.contract_storage_mut(&book);
+        tab_book::state::LIMIT_CACHE
+            .save(&mut *storage, (DID_TWO, UMEC), &cache)
+            .unwrap();
+        drop(storage);
+        let expected = if by_owner { inflated } else { BASELINE };
+        assert_eq!(ring.t.headroom(DID_TWO).limit.u128(), expected);
+    }
+    // A cache from 0.5.0 has no `by_owner` field at all, and reads as false.
+    let json = String::from_utf8(cosmwasm_std::to_json_vec(&cache).unwrap()).unwrap();
+    let old = json.replace(",\"by_owner\":false", "");
+    assert_ne!(old, json);
+    let mut storage = ring.t.chain.app.contract_storage_mut(&book);
+    let key = tab_book::state::LIMIT_CACHE.key((DID_TWO, UMEC));
+    storage.set(&key, old.as_bytes());
+    drop(storage);
+    assert!(!ring.t.credit_limit(DID_TWO).cached.unwrap().by_owner);
+    assert_eq!(ring.t.headroom(DID_TWO).limit.u128(), BASELINE);
+}
+
+/// A registry read for an old record that fails never stops a settlement:
+/// the old cache is kept.
+#[test]
+fn a_failing_registry_read_for_an_old_record_never_fails_settlement() {
+    let mut ring = Ring::new(CURATED, 5 * MEC);
+    ring.build([100, 100, 100], 3, 5);
+    ring.t.advance(RAMP_SECS);
+    let grown = ring.refreshed();
+    strip_owners(&mut ring.t);
+    ring.t.control_registry(RegistryControl::FailBilling {
+        service_id: RING[0].into(),
+        fail: true,
+    });
+    let cache = |t: &Book| {
+        let storage = t.chain.app.contract_storage(&t.book);
+        tab_book::state::LIMIT_CACHE
+            .load(&*storage, (DID_TWO, UMEC))
+            .unwrap()
+    };
+    let before = cache(&ring.t);
+    // The full recomputation now fails: the registry cannot name the owner.
+    assert!(ring
+        .t
+        .chain
+        .app
+        .wrap()
+        .query_wasm_smart::<tab_types::book::CreditLimitResponse>(
+            &ring.t.book,
+            &QueryMsg::CreditLimit {
+                did: DID_TWO.into(),
+                denom: UMEC.into(),
+            },
+        )
+        .is_err());
+    // Settling with another ring service still works.
+    let seq = ring.t.deliver_ok(&ring.a, RING[1], 10);
+    let due = ring.t.due(DID_TWO, RING[1], seq).due.u128();
+    let owner = ring.t.owner_two();
+    let (res, _) = ring.t.settle(&owner, DID_TWO, RING[1], seq, due);
+    assert!(res
+        .events
+        .iter()
+        .all(|e| e.ty != format!("wasm-{}", tab_types::events::kind::LIMIT_REFRESHED)));
+    assert_eq!(cache(&ring.t), before);
+    assert_eq!(before.value.u128(), grown);
 }

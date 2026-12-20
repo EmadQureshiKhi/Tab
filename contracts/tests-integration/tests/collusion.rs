@@ -1,9 +1,12 @@
-//! A collusion ring: one person and services run by the same hands, settling
-//! with each other to manufacture credit. Every bound holds on the deployed
-//! contracts, and at every point the book's limit equals what
-//! `tab_limit::credit_limit` computes from the published history and Bonds.
+//! A collusion ring: one person and services whose owners agree with them,
+//! settling with each other to manufacture credit. Credit counts service
+//! owners, so services run by the same hands count once (the first test), and
+//! the rest of the ring has an owner of its own per service, each with a
+//! verified ME ID. Every bound holds on the deployed contracts, and at every
+//! point the book's limit equals what `tab_limit::credit_limit` computes from
+//! the published history and Bonds.
 
-use tab_testing::MEC;
+use tab_testing::{MEC, UMEC};
 use tab_tests_integration::*;
 
 const PRICE: u128 = 1_000_000;
@@ -16,17 +19,27 @@ struct Ring {
 }
 
 /// The colluding person (owner A, level 2) with one agent, and `n` ring
-/// services run by the same service owner, each bonded with `bond`, curated
-/// or not.
+/// services, each run by a colluding owner of its own (`ring_owner(i)`),
+/// each bonded with `bond`, curated or not.
 fn ring(n: usize, bond: u128, curated: bool) -> Ring {
+    ring_owned_by(n, bond, curated, ring_owner)
+}
+
+/// The ME ID of the colluding owner of ring service `i`.
+fn ring_owner(i: usize) -> String {
+    format!("26121300002{i:02}")
+}
+
+/// `ring`, with ring service `i` owned by `owner_of(i)`.
+fn ring_owned_by(n: usize, bond: u128, curated: bool, owner_of: fn(usize) -> String) -> Ring {
     let mut world = World::deploy();
     let owner = world.chain.people.level_two.clone();
     world.register_owner(&owner);
     let a = agent("ring agent");
     world.add_agent(&owner, DID_A, &a, 1_000 * MEC);
     let services: Vec<String> = (1..=n).map(|i| format!("ring.service-{i}")).collect();
-    for service_id in &services {
-        world.register_service(service_id, TOOL, PRICE, bond);
+    for (i, service_id) in services.iter().enumerate() {
+        world.register_service_owned_by(&owner_of(i + 1), service_id, TOOL, PRICE, bond);
         if curated {
             world.make_curated(service_id);
         }
@@ -58,6 +71,49 @@ impl Ring {
     fn age_fully(&mut self) {
         self.world.advance(RAMP_SECS);
     }
+}
+
+/// Four curated services under one owner, bonded at the minimum, with every
+/// settlement on time and fully aged: one counterparty, so no growth at all.
+/// The same history with three owners grows.
+#[test]
+fn four_services_of_one_owner_grow_nothing_and_three_owners_do() {
+    let mut ring = ring_owned_by(4, MIN_BOND, true, |_| "2612130000299".to_string());
+    for _ in 0..3 {
+        for service in 0..4 {
+            ring.settle_on_time(service, 10);
+        }
+    }
+    ring.age_fully();
+    let history = ring.world.history(DID_A);
+    assert!(history.iter().all(|r| r.curated && r.bonded && r.on_time));
+    assert!(history
+        .iter()
+        .all(|r| r.owner_did.as_deref() == Some("2612130000299")));
+    assert_eq!(ring.limit(), BASELINE, "one owner is one counterparty");
+
+    // Three real owners: the first two services share one, the others have their own.
+    let mut ring = ring_owned_by(4, MIN_BOND, true, |i| ring_owner(i.max(2)));
+    for _ in 0..3 {
+        for service in 0..4 {
+            ring.settle_on_time(service, 10);
+        }
+    }
+    ring.age_fully();
+    assert!(ring.limit() > BASELINE, "three owners grow the limit");
+}
+
+/// Services the person owns never count, however many they run.
+#[test]
+fn the_persons_own_services_never_grow_their_credit() {
+    let mut ring = ring_owned_by(4, MIN_BOND, true, |_| DID_A.to_string());
+    for _ in 0..3 {
+        for service in 0..4 {
+            ring.settle_on_time(service, 10);
+        }
+    }
+    ring.age_fully();
+    assert_eq!(ring.limit(), BASELINE);
 }
 
 #[test]
@@ -139,8 +195,9 @@ fn the_bond_cap_binds_below_the_baseline_and_above_it() {
     );
     // More Bond lifts the cap to the baseline, but the history settled under
     // the minimum Bond never counts; history settled now does.
-    let owner = ring.world.service_owner.clone();
     for service in ring.services.clone() {
+        let owner = ring.world.services[&service].owner.clone();
+        ring.world.chain.fund(&owner, 10 * MEC, UMEC);
         ring.world.deposit_bond(&owner, &service, 10 * MEC);
     }
     assert_eq!(ring.limit(), BASELINE);
@@ -153,6 +210,7 @@ fn the_bond_cap_binds_below_the_baseline_and_above_it() {
     // grace, then its amount leaves the limit.
     let bond = ring.world.bond.clone();
     for service in ring.services.clone() {
+        let owner = ring.world.services[&service].owner.clone();
         ring.world.ok(
             &owner,
             &bond,
@@ -308,9 +366,9 @@ fn a_ring_grows_at_most_by_its_own_bonds_and_loses_it_when_they_leave() {
     // each Bond back: the Bond still counts during the bond's credit grace,
     // and when the grace ends the growth falls with it.
     ring.world.refresh_limit(DID_A);
-    let owner = ring.world.service_owner.clone();
     let bond = ring.world.bond.clone();
     for service in ring.services.clone() {
+        let owner = ring.world.services[&service].owner.clone();
         ring.world.ok(
             &owner,
             &bond,

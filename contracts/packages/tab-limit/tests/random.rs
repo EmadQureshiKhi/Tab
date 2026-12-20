@@ -125,6 +125,10 @@ fn case(rng: &mut Rng) -> Case {
         let bonded = rng.chance(90);
         let on_time = rng.chance(90);
         history.push(SettlementRecord {
+            // Each service has its own owner, drawn from nothing, so these
+            // cases give the same answers whether credit counts services or
+            // their owners, and the TypeScript generator needs no change.
+            owner_did: Some(format!("owner of {service_id}")),
             service_id,
             denom,
             amount: Uint128::from(amount),
@@ -155,6 +159,7 @@ fn case(rng: &mut Rng) -> Case {
         bonds,
         params: LimitParams {
             denom: "umec".to_string(),
+            person_did: "person".to_string(),
             terms: CreditTerms {
                 baseline: Uint128::from(baseline),
                 ceiling: Uint128::from(ceiling),

@@ -27,10 +27,17 @@ export interface MeteringClaimRequest {
   readonly unitPrice?: bigint;
   readonly method: string;
   readonly url: string;
+  /**
+   * The request body exactly as it will be sent, when the caller knows it:
+   * a signer that binds claims to their request hashes it with the method and
+   * the URL's path and query (`Tab-Claim-Request-Hash`).
+   */
+  readonly body?: Uint8Array | string;
 }
 
 /**
  * Produces the `Tab-Claim-Issued-At`, `Tab-Claim-Nonce`, `Tab-Claim-Signature`
- * and, for a delegate key, `Tab-Claim-Delegate` headers for one call.
+ * and, for a delegate key, `Tab-Claim-Delegate` headers for one call, with
+ * `Tab-Claim-Request-Hash` when the claim is bound to the request.
  */
 export type MeteringClaimSigner = (request: MeteringClaimRequest) => Promise<Result<Readonly<Record<string, string>>>>;
