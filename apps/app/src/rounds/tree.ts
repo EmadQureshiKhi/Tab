@@ -5,10 +5,14 @@
  * The chain holds only the root. The lines behind it come from the indexer
  * (`GET /rounds/:id/tree`), from a tree file someone shares, or from the draft
  * the creator just reviewed; whichever it is, the app rebuilds it with
- * `readTreeDocument` and checks it against the round on chain (round, split
- * version, root, line count, total, and the split hash approvers approve)
- * before it shows a line or offers an approval. A payee's own leaf is checked
- * the same way: its proof must lead to the chain round's root.
+ * `readTreeDocument` and checks it against the round on chain (tree version,
+ * round, split version, root, line count, total, and the split hash approvers
+ * approve) before it shows a line or offers an approval. A payee's own leaf is
+ * checked the same way: its proof must lead to the chain round's root.
+ *
+ * The tree version is the round's own (`tree_version`, absent on a round
+ * sealed before tab-rounds 0.4.0, which is version 1), never the network's:
+ * mainnet and testnet may run different versions of the contract.
  */
 
 import type { TabRoundsContractTypes as Rounds } from "@tabai/chain";
@@ -18,13 +22,14 @@ import {
   hexToBytes,
   MEC,
   USDT,
-  merkleLeafHash,
+  checkMerkleLine,
   ok,
   readTreeDocument,
+  roundTreeVersion,
   treeDocument,
   treeMatchesRound,
   treeSplitHashHex,
-  verifyMerkleProof,
+  verifyClaimForRound,
   type ClaimInput,
   type MerkleLine,
   type MerkleTree,
@@ -73,11 +78,14 @@ export function checkTreeForRound(document: unknown, round: Rounds.RoundInfo): R
   if (round.root === null || round.root === undefined || round.split_hash === null || round.split_hash === undefined) {
     return refused("This round has no sealed tree yet, so there is nothing to check a tree against.");
   }
+  const version = roundTreeVersion(round);
+  if (version === undefined) return refused(`This round's tree is version ${String(round.tree_version)}, which this app cannot check. Do not approve.`);
   const rebuilt = readTreeDocument(document);
   if (!rebuilt.ok) return refused(`The tree does not rebuild from its own lines: ${rebuilt.error.message}.`);
   const tree = rebuilt.value;
   const root = round.root.toLowerCase();
   const differences = [
+    tree.version === version ? "" : `it is a version ${tree.version} tree, and the round sealed a version ${version} tree`,
     tree.roundId === BigInt(round.id) ? "" : `it is for round ${tree.roundId}, not round ${round.id}`,
     tree.splitVersion === BigInt(round.split_version) ? "" : `it is for split version ${tree.splitVersion}, and the round is at split version ${round.split_version}`,
     tree.rootHex === root ? "" : `its lines hash to root ${short(tree.rootHex)}, and the round sealed root ${short(root)}`,
@@ -86,7 +94,7 @@ export function checkTreeForRound(document: unknown, round: Rounds.RoundInfo): R
   ].filter((text) => text !== "");
   if (differences.length > 0) return refused(`The tree does not match this round: ${listWords(differences)}.`);
   // The hash approvers approve is the round's own: recomputed from what the chain holds, and the tree's.
-  const sealed = treeSplitHashHex(BigInt(round.id), BigInt(round.split_version), root, round.line_count, BigInt(round.total));
+  const sealed = treeSplitHashHex(BigInt(round.id), BigInt(round.split_version), root, round.line_count, BigInt(round.total), version);
   if (round.split_hash.toLowerCase() !== sealed) return refused("The round's split hash is not the hash of its own root, line count and total. Do not approve.");
   if (tree.splitHashHex !== round.split_hash.toLowerCase()) return refused(`The tree's split hash ${short(tree.splitHashHex)} is not the round's ${short(round.split_hash)}.`);
   if (!treeMatchesRound(tree, { ...round, root })) return refused("The tree does not match this round.");
@@ -175,8 +183,9 @@ const leafRefused = (message: string): Result<never> => err({ category: "VALIDAT
  * Checks a leaf `address` was given (by the indexer's claims route, or from a
  * checked tree) against the round on chain: it names this address, sits below
  * the sealed line count, and its proof leads from the leaf this device hashes
- * to the sealed root under the round's id and split version. Nothing in the
- * answer about the root or the version is trusted.
+ * to the sealed root under the round's id, split version and tree version (in
+ * version 2 also adding up to the sealed total). Nothing in the answer about
+ * the root or either version is trusted.
  */
 export function verifyLeaf(answer: unknown, round: Rounds.RoundInfo, address: string): Result<VerifiedLeaf> {
   if (typeof answer !== "object" || answer === null) return leafRefused("The answer has no leaf.");
@@ -196,19 +205,20 @@ export function verifyLeaf(answer: unknown, round: Rounds.RoundInfo, address: st
   }
   const root = round.root === null || round.root === undefined ? undefined : hexToBytes(round.root.toLowerCase(), 32);
   if (root === undefined) return leafRefused("The round has no sealed root to check the leaf against.");
+  const version = roundTreeVersion(round);
+  if (version === undefined) return leafRefused(`The round's tree is version ${String(round.tree_version)}, which this app cannot check.`);
   const line: MerkleLine = { address: claim.address, did: claim.did, amount: claim.amount, note_hash: claim.note_hash.toLowerCase() };
-  const leaf = merkleLeafHash(BigInt(round.id), BigInt(round.split_version), index, line);
-  if (!leaf.ok) return leafRefused(`The leaf is malformed: ${leaf.error.message}.`);
-  const proof: Uint8Array[] = [];
-  for (const hash of claim.proof) {
-    const bytes = typeof hash === "string" ? hexToBytes(hash.toLowerCase(), 32) : undefined;
-    if (bytes === undefined) return leafRefused("A proof hash is not 32 bytes of hex.");
-    proof.push(bytes);
+  const checked = checkMerkleLine(line, index);
+  if (!checked.ok) return leafRefused(`The leaf is malformed: ${checked.error.message}.`);
+  const width = version === 1 ? 32 : 48;
+  if (!claim.proof.every((hash) => typeof hash === "string" && hexToBytes(hash.toLowerCase(), width) !== undefined)) {
+    return leafRefused(`A proof element is not ${width} bytes of hex.`);
   }
-  if (!verifyMerkleProof(root, round.line_count, leaf.value, index, proof)) {
+  const proven: ClaimInput = { index, ...line, proof: claim.proof.map((hash) => String(hash).toLowerCase()) };
+  if (!verifyClaimForRound(proven, round)) {
     return leafRefused("The proof does not lead from this leaf to the root sealed on chain.");
   }
-  return ok({ index, claim: { index, address: line.address, did: line.did, amount: line.amount, note_hash: line.note_hash, proof: claim.proof.map((hash) => String(hash).toLowerCase()) } });
+  return ok({ index, claim: proven });
 }
 
 /** A claim state in plain words: what happened and what the payee can do. */
