@@ -292,6 +292,11 @@ test("settle: what is paid, the fee, where the money goes, and nothing due", () 
   assert.match(out, /0\.00597 MEC to the service&#x27;s collection address/);
   assert.match(out, /0\.5%/);
   assert.match(out, /Settle 0\.006 MEC/);
+  // A financed part goes to the vault at face value; the fee is taken only from the service's share, and with no collection address the owner is paid.
+  const financed = html(<SettleView networkName="T" plan={{ state: "ready", value: { ...plan, collection: null, due: { ...plan.due, financed: "200000" } } }} explorerUrl="x" done={false} onSettle={noop} onRetry={noop} />);
+  assert.match(financed, /0\.00398 MEC to the service&#x27;s owner/);
+  assert.match(financed, /About 0\.00002 MEC protocol fee/);
+  assert.match(financed.replace(/<[^>]+>/g, ""), /0\.002 MEC a lender already advanced goes back to the vault in full/);
   const nothing = html(<SettleView networkName="T" plan={{ state: "ready", value: { ...plan, tab: { ...tab, settled_seq: 4 }, due: { ...plan.due, due: "0" } } }} explorerUrl="x" done={false} onSettle={noop} onRetry={noop} />);
   assert.match(nothing, /Nothing is due on this tab/);
   assert.doesNotMatch(nothing, /Where the money goes|settle-submit/);
