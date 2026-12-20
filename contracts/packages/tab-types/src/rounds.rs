@@ -15,7 +15,10 @@
 //!   `seal_split`, paid by `pay` and `pay_lines`.
 //! - `merkle`: up to 65,536 lines that stay off chain. `seal_tree` fixes a
 //!   Merkle root, the line count and the total (see the `tab-merkle` crate); the
-//!   approvers approve the tree split hash over those three; after quorum
+//!   approvers approve the tree split hash over those three. A version 2 tree
+//!   (from 0.4.0) commits every node to the sum below it and the root to the
+//!   total, so the sealed root fixes the total; a version 1 tree fixes only the
+//!   lines, and approvers check its total by rebuilding it. After quorum
 //!   anyone submits `claim` with up to 50 leaves and their proofs, and the
 //!   contract pays each eligible payee. Each leaf is paid at most once (a
 //!   claim set keyed by leaf index), each DID and each address at most once
@@ -67,13 +70,25 @@
 //!
 //! Money: `paid` went to payees, `skipped` is held for skipped lines, and
 //! `refunded` is set at close or cancel to the rest of the pool (never
-//! allocated, or in lines still pending). `refund_to` receives
-//! `skipped + refunded`, reported as `returned` in `tab_round_closed` and
+//! allocated, or in lines still pending). `skipped + refunded = pool - paid`
+//! is returned, reported as `returned` in `tab_round_closed` and
 //! `tab_round_cancelled`. Invariant: `paid + skipped + refunded = pool` once a
 //! round is closed or cancelled, `paid + skipped <= pool` before, and each line
-//! is paid at most once. Funds from `fund` follow the creator's `refund_to`
-//! and `cancel_round` like the creator's own. Coins sent to the contract by a
-//! plain bank send belong to no round and are never paid out or returned.
+//! is paid at most once. Coins sent to the contract by a plain bank send belong
+//! to no round and are never paid out or returned.
+//!
+//! Who gets the return depends on the round's `return_rule`, fixed at
+//! creation. Every round created from 0.4.0 on is `pro_rata`: it records what
+//! each address added (the creator's pool, then each `fund`; at most
+//! `MAX_FUNDERS` addresses, the creator included), and at close or cancel each
+//! funder other than the creator gets back `floor(contribution * returned /
+//! pool)` at its own address, and the creator's `refund_to` gets the rest (the
+//! creator's share and every rounding remainder), all in the one transaction.
+//! Funding happens only before quorum and paying only after, so every
+//! contribution was spent in the same proportion; on cancel every contributor
+//! gets back exactly what it added. A round created before 0.4.0 is `refund_to`
+//! and keeps that rule: everything returned goes to `refund_to`, including what
+//! `fund` added before or after the upgrade.
 //!
 //! Blocked recipients: a payee or `refund_to` that is one of the 23 module
 //! accounts of me-hub v2.0.20 (`accounts::BLOCKED_MODULE_ACCOUNTS`, a fixed
@@ -122,6 +137,14 @@ pub const SPLIT_DOMAIN: &str = "tab-on-me/split/v1";
 pub const MAX_CLAIMS_PER_CALL: usize = 50;
 /// Longest DID a Merkle leaf may carry, in bytes.
 pub const MAX_DID_LEN: usize = 128;
+/// Most addresses that may contribute to one `pro_rata` round, the creator
+/// included. Closing or cancelling such a round sends one output per
+/// contributor in one transaction, so the cap keeps every exit as small as
+/// one `pay` call (at most 50 outputs, one stored entry read and written
+/// each) and so always runnable.
+pub const MAX_FUNDERS: u32 = 50;
+/// The Merkle tree versions this build of tab-rounds seals.
+pub const TREE_VERSIONS: &[u32] = &[1, 2];
 
 /// The canonical bytes of a split, which approvers' devices recompute before approving:
 /// the lines `tab-on-me/split/v1`, the round id, the split version, then one line
@@ -187,9 +210,14 @@ pub enum ExecuteMsg {
     },
     /// Adds the one attached coin (in the round's denom) to the pool. Anyone,
     /// before the round is approved and before `approve_by`; no ME ID read.
-    /// Added funds join the pool on the creator's terms: whatever is not paid
-    /// out goes to the creator's `refund_to`, including when the creator
-    /// cancels, never back to the funder.
+    /// In a `pro_rata` round (every round created from 0.4.0 on) the sender's
+    /// contribution is recorded and its share of whatever is not paid out comes
+    /// back to the sender at close or cancel. The sender may not be a blocked
+    /// module account, and a sender that has not contributed yet is refused
+    /// once the round has `MAX_FUNDERS` contributors (the creator included);
+    /// a contributor may always add more. In a `refund_to` round (created
+    /// before 0.4.0) added funds join the pool on the creator's terms: whatever
+    /// is not paid out goes to the creator's `refund_to`, never back to the funder.
     Fund { round_id: u64 },
     /// Opens a new split version. The creator, before quorum and before
     /// `approve_by`, in either mode.
@@ -217,17 +245,28 @@ pub enum ExecuteMsg {
     SealSplit { round_id: u64 },
     /// Fixes a Merkle-mode split: the root of the tree of `line_count` leaves
     /// (1 to 65,536) whose amounts add up to `total` (above zero, at most the
-    /// pool), and sets `split_hash` to the tree split hash of the three
-    /// (`tab_merkle::tree_split_hash`). The creator, while drafting (after
+    /// pool), and sets `split_hash` to the tree split hash of the three for the
+    /// tree's version (`tab_merkle::tree_split_hash` or
+    /// `tab_merkle::v2::tree_split_hash`). The creator, while drafting (after
     /// `propose_split`), before `approve_by`. Reads no ME ID: payees are read
-    /// when they claim. The contract cannot add up the leaves; approvers'
-    /// devices rebuild the tree from the published lines and check all three
-    /// before approving, and claims never pay out more than `total`.
+    /// when they claim. Claims never pay out more than `total`.
+    ///
+    /// `tree_version` 1 (the default when absent) takes no `top_hash`: the
+    /// contract cannot add up its leaves, so approvers' devices rebuild the
+    /// tree from the published lines and check all three before approving.
+    /// `tree_version` 2 needs `top_hash`, the hash of the tree's top value,
+    /// and refuses the seal unless `root` is the version 2 root over that hash
+    /// and `total` (`tab_merkle::v2::root_of`): the root then fixes the total,
+    /// every node commits to the sum below it, and every claim checks the sums
+    /// along its proof, so the leaves that can be claimed never add up to more
+    /// than `total`. Any other version is refused.
     SealTree {
         round_id: u64,
         root: HexBinary,
         line_count: u32,
         total: Uint128,
+        tree_version: Option<u32>,
+        top_hash: Option<HexBinary>,
     },
     /// Approves the sealed split with this exact hash. An approver whose live
     /// ME ID is active at KYC level 1 or more and holds the DID recorded at
@@ -261,7 +300,9 @@ pub enum ExecuteMsg {
     /// Pays Merkle-mode leaves, 1 to 50 per call, each index once, after
     /// quorum and before `pay_by`. Anyone. Each claim must prove its leaf
     /// against the sealed root (index below `line_count`, exactly
-    /// `depth(line_count)` proof hashes). A bad proof, a malformed field, a
+    /// `depth(line_count)` proof elements: 32-byte sibling hashes for a
+    /// version 1 tree, 48-byte sibling values for version 2, whose sums must
+    /// add up to the sealed total at the top). A bad proof, a malformed field, a
     /// blocked module account, a DID already paid in this round at another
     /// leaf, or `paid + skipped` passing the sealed total fails the message.
     /// A leaf already paid is passed over, as is an eligible leaf whose
@@ -276,14 +317,17 @@ pub enum ExecuteMsg {
         round_id: u64,
         claims: Vec<ClaimInput>,
     },
-    /// Returns the remainder (skipped lines and anything unallocated) to
-    /// `refund_to` and closes the round. Anyone: before `pay_by` once every
-    /// line is paid (none pending, none skipped), from `approve_by` without
-    /// quorum, or from `pay_by` in any case. Skips become final and lines still
-    /// pending stay pending; their amounts are returned.
+    /// Returns the remainder (skipped lines and anything unallocated) and
+    /// closes the round: to the contributors pro rata in a `pro_rata` round,
+    /// all to `refund_to` in a `refund_to` round. Anyone: before `pay_by` once
+    /// every line is paid (none pending, none skipped), from `approve_by`
+    /// without quorum, or from `pay_by` in any case. Skips become final and
+    /// lines still pending stay pending; their amounts are returned. Reads no
+    /// ME ID and sends at most `MAX_FUNDERS` outputs.
     CloseRound { round_id: u64 },
-    /// Returns the whole pool, the creator's and any funder's, to `refund_to`.
-    /// The creator, before quorum.
+    /// Returns the whole pool: each contributor's own amount to it in a
+    /// `pro_rata` round, all of it to `refund_to` in a `refund_to` round. The
+    /// creator, before quorum.
     CancelRound { round_id: u64 },
 }
 
@@ -308,7 +352,9 @@ pub struct ClaimInput {
     pub amount: Uint128,
     /// SHA-256 of the line's note.
     pub note_hash: HexBinary,
-    /// Sibling hashes from the leaf up, `depth(line_count)` of them.
+    /// Siblings from the leaf up, `depth(line_count)` of them: 32-byte hashes
+    /// for a version 1 tree; for version 2, 48-byte values, each the sibling's
+    /// hash followed by the sum of the amounts below it (u128 big-endian).
     pub proof: Vec<HexBinary>,
 }
 
@@ -374,6 +420,49 @@ pub enum QueryMsg {
 #[cw_serde]
 pub struct ConfigResponse {
     pub max_chunk: u32,
+    /// The tree versions `seal_tree` takes, oldest first. Absent from
+    /// tab-rounds before 0.4.0, which takes only version 1.
+    pub tree_versions: Vec<u32>,
+    /// Most contributors a `pro_rata` round holds, the creator included.
+    pub max_funders: u32,
+}
+
+/// Where the unspent pool of a round goes at close or cancel, fixed at creation.
+#[cw_serde]
+#[derive(Default)]
+pub enum ReturnRule {
+    /// Everything to `refund_to`, including what `fund` added: the rule of
+    /// every round created before tab-rounds 0.4.0, which a stored round
+    /// without `return_rule` reads as.
+    #[default]
+    RefundTo,
+    /// Each contributor's share to that contributor, the creator's share and
+    /// every rounding remainder to `refund_to`: every round created from 0.4.0 on.
+    ProRata,
+}
+
+impl ReturnRule {
+    /// Stable snake_case name.
+    pub fn name(&self) -> &'static str {
+        match self {
+            ReturnRule::RefundTo => "refund_to",
+            ReturnRule::ProRata => "pro_rata",
+        }
+    }
+}
+
+/// What one address added to a `pro_rata` round, and what it got back.
+#[cw_serde]
+pub struct Contribution {
+    pub funder: Addr,
+    /// Everything this address added: the pool `create_round` attached for
+    /// the creator, plus every `fund` it sent.
+    pub amount: Uint128,
+    /// Set at close or cancel: this contributor's share of what was returned.
+    pub returned: Option<Uint128>,
+    /// Set at close or cancel: where that share went (the funder, or
+    /// `refund_to` for the creator and for a funder the bank refuses to pay).
+    pub returned_to: Option<Addr>,
 }
 
 #[cw_serde]
@@ -442,11 +531,27 @@ pub struct RoundInfo {
     pub mode: RoundMode,
     /// Merkle mode: the root `seal_tree` set, cleared by the next `propose_split`.
     pub root: Option<HexBinary>,
+    /// Merkle mode: the version of the tree `seal_tree` sealed (1 or 2),
+    /// cleared by the next `propose_split`. Absent from a round sealed before
+    /// 0.4.0, whose tree is version 1.
+    pub tree_version: Option<u32>,
+    /// Who gets the unspent pool. A round stored before 0.4.0 has none and
+    /// reads as `refund_to`; every round created from 0.4.0 on is `pro_rata`.
+    #[serde(default)]
+    pub return_rule: ReturnRule,
+    /// `pro_rata` rounds: how many addresses have contributed, the creator
+    /// included (1 to `MAX_FUNDERS`); 0 for `refund_to` rounds.
+    #[serde(default)]
+    pub funders: u32,
 }
 
 #[cw_serde]
 pub struct RoundResponse {
     pub round: RoundInfo,
+    /// `pro_rata` rounds: every contribution, ordered by address, with what
+    /// each got back once the round is closed or cancelled. Absent for a
+    /// `refund_to` round, and from tab-rounds before 0.4.0.
+    pub contributions: Option<Vec<Contribution>>,
 }
 
 #[cw_serde]

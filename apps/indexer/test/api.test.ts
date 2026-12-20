@@ -183,7 +183,7 @@ test("the read API serves every view with provenance, in the shapes the SDK read
     assert.equal(health["status"], "ok");
     assert.equal(health["index"].lastHeight, chain.height - 1);
     assert.equal(health["index"].lagBlocks, 1);
-    assert.equal(health["schemaVersion"], 5);
+    assert.equal(health["schemaVersion"], 6);
     assert.equal((await get("/health"))["index"].lastHeight, health["index"].lastHeight);
     assert.equal((await get("/readyz"))["ready"], true);
 
@@ -245,7 +245,7 @@ test("the read API serves every view with provenance, in the shapes the SDK read
     assert.equal((await get(`/disputes?did=${DID}&status=upheld`))["disputes"].length, 1);
 
     const rounds = await get("/rounds");
-    assert.deepEqual(rounds["rounds"].map((r: any) => [r.roundId, r.status]), [[3, "approved"], [2, "cancelled"], [1, "closed"]]);
+    assert.deepEqual(rounds["rounds"].map((r: any) => [r.roundId, r.status]), [[4, "closed"], [3, "approved"], [2, "cancelled"], [1, "closed"]]);
     const round = (await get("/rounds/1"))["round"];
     assert.equal(round.approvalsList.length, 3);
     assert.equal(round.approvalsList.find((a: any) => a.approver === ACTORS.approver1).droppedReason, "inactive");

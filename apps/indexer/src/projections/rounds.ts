@@ -22,6 +22,13 @@
  * emits before the call's leaf events, so the leaf events leave it alone.
  * A round without `tab_round_mode` (every round created before 0.3.0) is in
  * lines mode.
+ *
+ * tab-rounds 0.4.0: `tab_tree_version` follows `tab_tree_sealed` with the
+ * tree's version (a seal without it is version 1), and every new round
+ * returns its unspent pool pro rata: `tab_round_contribution` records each
+ * contribution (the creator's pool at creation first) and
+ * `tab_contribution_returned` each share sent back at close or cancel. A
+ * round with no contribution event keeps returning everything to `refund_to`.
  */
 
 import type { Tx } from "../db.js";
@@ -78,10 +85,25 @@ export const roundsHandlers = {
   round_funded: async (tx, e) => {
     await tx`UPDATE indexer.round SET pool = ${e.v.text("pool")}, updated_height = ${e.height} WHERE round_id = ${e.v.num("round_id")}`;
   },
+  round_contribution: async (tx, e) => {
+    const v = e.v;
+    const roundId = v.num("round_id");
+    await tx`INSERT INTO indexer.round_contribution (round_id, funder, amount, height)
+      VALUES (${roundId}, ${v.text("funder")}, ${v.text("contribution")}, ${e.height})
+      ON CONFLICT (round_id, funder) DO UPDATE SET amount = EXCLUDED.amount, height = EXCLUDED.height`;
+    await tx`UPDATE indexer.round SET return_rule = 'pro_rata', funders = ${v.num("funders")}, updated_height = ${e.height}
+      WHERE round_id = ${roundId}`;
+  },
+  contribution_returned: async (tx, e) => {
+    const v = e.v;
+    await tx`UPDATE indexer.round_contribution SET returned = ${v.text("amount")}, returned_to = ${v.text("to")}, height = ${e.height}
+      WHERE round_id = ${v.num("round_id")} AND funder = ${v.text("funder")}`;
+  },
   split_proposed: async (tx, e) => {
     const v = e.v;
     await tx`UPDATE indexer.round SET split_version = ${v.num("split_version")}, records_hash = ${v.text("records_hash")},
-      draft_hash = ${v.text("draft_hash")}, split_hash = NULL, root = NULL, line_count = 0, total = 0, approvals = 0, status = 'drafting',
+      draft_hash = ${v.text("draft_hash")}, split_hash = NULL, root = NULL, tree_version = 1, top_hash = NULL, line_count = 0, total = 0,
+      approvals = 0, status = 'drafting',
       updated_height = ${e.height} WHERE round_id = ${v.num("round_id")}`;
   },
   lines_appended: async (tx, e) => {
@@ -108,9 +130,15 @@ export const roundsHandlers = {
   },
   tree_sealed: async (tx, e) => {
     const v = e.v;
+    // Version 1 until a `tab_tree_version` in the same transaction says otherwise.
     await tx`UPDATE indexer.round SET split_version = ${v.num("split_version")}, root = ${v.text("root")}, split_hash = ${v.text("split_hash")},
-      line_count = ${v.num("line_count")}, total = ${v.text("total")}, status = 'sealed', updated_height = ${e.height}
-      WHERE round_id = ${v.num("round_id")}`;
+      line_count = ${v.num("line_count")}, total = ${v.text("total")}, tree_version = 1, top_hash = NULL, status = 'sealed',
+      updated_height = ${e.height} WHERE round_id = ${v.num("round_id")}`;
+  },
+  tree_version: async (tx, e) => {
+    const v = e.v;
+    await tx`UPDATE indexer.round SET tree_version = ${v.num("tree_version")}, top_hash = ${v.opt("top_hash")}, updated_height = ${e.height}
+      WHERE round_id = ${v.num("round_id")} AND split_version = ${v.num("split_version")}`;
   },
   split_approved: async (tx, e) => {
     const v = e.v;

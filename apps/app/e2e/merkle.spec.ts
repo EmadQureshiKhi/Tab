@@ -135,6 +135,35 @@ for (const size of [
       await noSidewaysScroll(page);
     });
 
+    test("draft on tab-rounds 0.4.0: the contract's config asks for a version 2 tree, sealed with its version and top hash, then published", async ({ page }) => {
+      const world = await installWorld(page, { roundsV040: true });
+      await connect(page);
+      await page.goto("/rounds/4", READY);
+      await page.getByLabel("Task records (CSV)").fill("address,role,task,hours\nme1...,volunteer,cleanup,4");
+      await page.getByTestId("draft-request").click();
+      const review = page.getByTestId("merkle-draft-review");
+      await expect(review).toBeVisible();
+      await expect(review.getByTestId("merkle-draft-count")).toHaveText("5,000");
+      expect(world.draftRequests().map((body) => body["tree_version"])).toEqual([2]);
+      await review.getByTestId("merkle-propose").click();
+      await signSheet(page, async (sheet) => {
+        await expect(sheet.getByText(/You open split version 1 of/)).toBeVisible();
+      }, false);
+      await signSheet(page, async (sheet) => {
+        await expect(sheet.getByText("2: every node commits to its sum and the root to the total")).toBeVisible();
+        await expect(sheet.getByText(/the tree rebuilds to this root: 5000 lines/)).toBeVisible();
+      });
+      const v2 = roundFourTree(2);
+      const requests = await walletRequests(page);
+      expect(requests.map((r) => Object.keys(r.msg)[0])).toEqual(["propose_split", "seal_tree"]);
+      expect(requests[1]?.msg["seal_tree"]).toEqual({ round_id: 4, root: v2.rootHex, line_count: 5_000, total: v2.total.toString(), tree_version: 2, top_hash: v2.topHex });
+      const tree = page.getByTestId("tree-panel");
+      await expect(tree.getByText("Published", { exact: true })).toBeVisible({ timeout: 20_000 });
+      expect(world.postedTree()).toEqual(JSON.parse(JSON.stringify(treeDocument(v2))));
+      expect((world.postedTree() as { v: string }).v).toBe("tab-on-me/merkle-tree/v2");
+      await noSidewaysScroll(page);
+    });
+
     test("approve: the published tree matches the round, the sheet checks the same lines, and approve_split is signed", async ({ page }) => {
       await installWorld(page, { address: APPROVER_B });
       await connect(page);

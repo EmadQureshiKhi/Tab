@@ -668,6 +668,19 @@ Someone added to a round's pool.
 | `amount` | Amount added. |
 | `pool` | Pool after. |
 
+## `tab_round_contribution`
+
+Emitted by tab-rounds.
+A contribution to a round that returns its unspent pool pro rata (every round created from tab-rounds 0.4.0 on): emitted right after `tab_round_mode` for the creator's pool and right after `tab_round_funded` for each `fund`. A round created without it (before 0.4.0) returns everything unspent to `refund_to`.
+
+| Attribute | Meaning |
+|---|---|
+| `round_id` | The round. |
+| `funder` | Who contributed (the creator for the pool `create_round` attached). |
+| `amount` | Amount added by this call. |
+| `contribution` | Everything this funder has added to the round. |
+| `funders` | Contributors after this call, the creator included (at most 50). |
+
 ## `tab_split_proposed`
 
 Emitted by tab-rounds.
@@ -718,7 +731,19 @@ A Merkle-mode split was fixed: its root, line count and total, and the tree spli
 | `root` | The Merkle root, hex. |
 | `split_hash` | SHA-256 of the tree split bytes (root, line count, total), hex. |
 | `line_count` | Leaves in the tree. |
-| `total` | The total the creator stated for the leaves, at most the pool; the contract cannot add up the leaves, so approvers check it against the published tree. |
+| `total` | The total of the leaves, at most the pool. A version 2 root commits to it, so claims never pay past it; for a version 1 tree (see `tab_tree_version`) the contract cannot add up the leaves, so approvers check it against the published tree. |
+
+## `tab_tree_version`
+
+Emitted by tab-rounds.
+The version of the tree just sealed; emitted right after `tab_tree_sealed` from tab-rounds 0.4.0 on. A seal without it (before 0.4.0) is version 1.
+
+| Attribute | Meaning |
+|---|---|
+| `round_id` | The round. |
+| `split_version` | The version. |
+| `tree_version` | `1` (the root fixes the lines; approvers check the total) or `2` (every node commits to its sum and the root to the total, so claims never pay past it). |
+| `top_hash` | Version 2: the hash of the tree's top value, which the root commits to with the total, hex; `none` for version 1. |
 
 ## `tab_split_approved`
 
@@ -806,7 +831,7 @@ Emitted by tab-rounds.
 ## `tab_line_skipped`
 
 Emitted by tab-rounds.
-`pay`, `pay_lines` or `claim` skipped a line (in Merkle mode, a leaf); its amount returns to `refund_to` at close unless a later `pay_lines` or `claim` pays it. A retry that skips the line again emits this event again, with the current reason.
+`pay`, `pay_lines` or `claim` skipped a line (in Merkle mode, a leaf); its amount is returned at close (see `tab_round_closed`) unless a later `pay_lines` or `claim` pays it. A retry that skips the line again emits this event again, with the current reason.
 
 | Attribute | Meaning |
 |---|---|
@@ -819,26 +844,39 @@ Emitted by tab-rounds.
 ## `tab_round_closed`
 
 Emitted by tab-rounds.
-A round closed and its remainder went back to `refund_to`.
+A round closed and its remainder went back: all of it to `refund_to` for a round created before tab-rounds 0.4.0, otherwise pro rata to its contributors (one `tab_contribution_returned` each, right after this event).
 
 | Attribute | Meaning |
 |---|---|
 | `round_id` | The round. |
-| `returned` | Amount sent to `refund_to`: the skipped lines plus the rest of the pool. |
+| `returned` | Amount returned: the skipped lines plus the rest of the pool. |
 | `skipped` | Of that, the amount of the skipped lines. |
-| `refund_to` | Where it went. |
+| `refund_to` | Where the creator's part went (all of it for a round created before 0.4.0). |
 
 ## `tab_round_cancelled`
 
 Emitted by tab-rounds.
-The creator cancelled a round before quorum and the pool went back to `refund_to`.
+The creator cancelled a round before quorum and the pool went back: all of it to `refund_to` for a round created before tab-rounds 0.4.0, otherwise each contributor's own amount to that contributor (one `tab_contribution_returned` each, right after this event).
 
 | Attribute | Meaning |
 |---|---|
 | `round_id` | The round. |
-| `returned` | Amount sent to `refund_to`: the whole pool. |
+| `returned` | Amount returned: the whole pool. |
 | `skipped` | Amount of skipped lines in it (always 0 before quorum). |
-| `refund_to` | Where it went. |
+| `refund_to` | Where the creator's part went (all of it for a round created before 0.4.0). |
+
+## `tab_contribution_returned`
+
+Emitted by tab-rounds.
+One contributor's share of the unspent pool, sent when a pro rata round closed or was cancelled. Each funder other than the creator gets `floor(contribution * returned / pool)`; the creator's part is the rest (its own share and every rounding remainder) and goes to `refund_to`. On cancel every contributor gets back exactly what it added.
+
+| Attribute | Meaning |
+|---|---|
+| `round_id` | The round. |
+| `funder` | The contributor. |
+| `contribution` | What it added. |
+| `amount` | What it got back; may be 0. |
+| `to` | Where it went: the funder itself, or `refund_to` for the creator's part and for a funder the bank now refuses to pay. |
 
 ## `tab_vault_deposited`
 

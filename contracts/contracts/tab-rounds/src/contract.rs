@@ -7,25 +7,25 @@ use cosmwasm_std::{
     MessageInfo, Order, QuerierWrapper, Response, StdError, StdResult, Storage, Uint128,
 };
 use me_id::{Lookup, MeIdCache, Tier};
-use tab_merkle::{self as merkle, Hash, LeafLine, MAX_TREE_LINES};
+use tab_merkle::{self as merkle, v2, Hash, LeafLine, MAX_TREE_LINES};
 use tab_types::accounts::is_blocked_module_account;
 use tab_types::common::{
     is_hash, is_valid_denom, is_valid_region, is_valid_text, MigrateMsg, TITLE_MAX_LEN,
 };
 use tab_types::events::{self, key, kind, or_none};
 use tab_types::rounds::{
-    split_hash, Approval, Approver, ClaimInput, ClaimResult, ExecuteMsg, InstantiateMsg, Line,
-    LineInput, LineState, PayResult, RoundInfo, RoundMode, RoundStatus, SkipReason,
-    DEFAULT_MIN_KYC, MAX_APPROVERS, MAX_APPROVE_WINDOW_SECS, MAX_CLAIMS_PER_CALL, MAX_DID_LEN,
-    MAX_LINES, MAX_LINES_PER_APPEND, MAX_PAY_PER_CALL, MAX_PAY_WINDOW_SECS, MIN_PAY_WINDOW_SECS,
-    MIN_QUORUM,
+    split_hash, Approval, Approver, ClaimInput, ClaimResult, Contribution, ExecuteMsg,
+    InstantiateMsg, Line, LineInput, LineState, PayResult, ReturnRule, RoundInfo, RoundMode,
+    RoundStatus, SkipReason, DEFAULT_MIN_KYC, MAX_APPROVERS, MAX_APPROVE_WINDOW_SECS,
+    MAX_CLAIMS_PER_CALL, MAX_DID_LEN, MAX_FUNDERS, MAX_LINES, MAX_LINES_PER_APPEND,
+    MAX_PAY_PER_CALL, MAX_PAY_WINDOW_SECS, MIN_PAY_WINDOW_SECS, MIN_QUORUM,
 };
 use tab_types::{MeMsg, Payout};
 
 use crate::error::ContractError;
 use crate::state::{
-    Config, APPROVALS, CLAIMS, CONFIG, LINES, NEXT_ROUND_ID, PAID_ADDRESSES, PAID_DIDS,
-    PAYEE_ADDRESSES, PAYEE_DIDS, ROUNDS,
+    Config, APPROVALS, CLAIMS, CONFIG, CONTRIBUTIONS, LINES, NEXT_ROUND_ID, PAID_ADDRESSES,
+    PAID_DIDS, PAYEE_ADDRESSES, PAYEE_DIDS, ROUNDS,
 };
 
 const CONTRACT_NAME: &str = env!("CARGO_PKG_NAME");
@@ -33,6 +33,11 @@ const CONTRACT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Highest KYC level ME ID knows.
 const MAX_KYC: u8 = 5;
+
+/// The oldest stored version `migrate` takes: the version live on every
+/// network when 0.4.0 was written. Older layouts read under 0.3.0's rules
+/// and are migrated to 0.3.0 first.
+const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 3, 0);
 
 type ExecResult = Result<Response<MeMsg>, ContractError>;
 
@@ -55,7 +60,8 @@ pub fn instantiate(deps: DepsMut, _env: Env, info: MessageInfo, msg: Instantiate
         .add_attribute("max_chunk", msg.max_chunk.to_string()))
 }
 
-/// Migrates only a tab-rounds contract, and never to an older version.
+/// Migrates only a tab-rounds contract, never to an older version, and only
+/// from [`OLDEST_MIGRATABLE`] or later.
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(deps: DepsMut, _env: Env, _msg: MigrateMsg) -> ExecResult {
     let stored = cw2::get_contract_version(deps.storage)?;
@@ -64,17 +70,28 @@ pub fn migrate(deps: DepsMut, _env: Env, _msg: MigrateMsg) -> ExecResult {
             contract: stored.contract,
         });
     }
-    if parse_version(&stored.version)? > parse_version(CONTRACT_VERSION)? {
+    let old = parse_version(&stored.version)?;
+    if old > parse_version(CONTRACT_VERSION)? {
         return Err(ContractError::MigrateDowngrade {
             from: stored.version,
             to: CONTRACT_VERSION.to_string(),
         });
     }
+    if old < OLDEST_MIGRATABLE {
+        let (major, minor, patch) = OLDEST_MIGRATABLE;
+        return Err(ContractError::MigrateUnsupported {
+            from: stored.version,
+            oldest: format!("{major}.{minor}.{patch}"),
+        });
+    }
     // The layout never changes without a version bump, so at the same version
-    // the config must still read with this code's layout. 0.1.0 and 0.2.0
-    // share one layout; 0.3.0 adds `mode` (absent reads as `lines`) and `root`
-    // (absent reads as none) to a round and two new maps, so a round stored
-    // by 0.1.0 or 0.2.0 reads and pays unchanged and nothing is rewritten.
+    // the config must still read with this code's layout. 0.4.0 adds to a
+    // round `tree_version` (absent reads as none: a tree sealed before is
+    // version 1), `return_rule` (absent reads as `refund_to`, today's rule
+    // for every round created before) and `funders` (absent reads as 0), and
+    // the `contributions` map, which only rounds created from 0.4.0 on write;
+    // so a round stored by 0.3.0 reads, claims, pays and returns its pool
+    // exactly as before, and nothing is rewritten.
     if stored.version == CONTRACT_VERSION && CONFIG.load(deps.storage).is_err() {
         return Err(ContractError::MigrateLayout {
             version: stored.version,
@@ -150,7 +167,21 @@ pub fn execute(deps: DepsMut, env: Env, info: MessageInfo, msg: ExecuteMsg) -> E
             root,
             line_count,
             total,
-        } => seal_tree(deps, env, info, round_id, root, line_count, total),
+            tree_version,
+            top_hash,
+        } => seal_tree(
+            deps,
+            env,
+            info,
+            SealedTree {
+                round_id,
+                root,
+                line_count,
+                total,
+                tree_version,
+                top_hash,
+            },
+        ),
         ExecuteMsg::ApproveSplit {
             round_id,
             split_hash,
@@ -179,6 +210,16 @@ struct NewRound {
     title: String,
     purpose_hash: HexBinary,
     mode: RoundMode,
+}
+
+/// The fields of `seal_tree`.
+struct SealedTree {
+    round_id: u64,
+    root: HexBinary,
+    line_count: u32,
+    total: Uint128,
+    tree_version: Option<u32>,
+    top_hash: Option<HexBinary>,
 }
 
 pub(crate) fn load_round(storage: &dyn Storage, round_id: u64) -> Result<RoundInfo, ContractError> {
@@ -394,24 +435,132 @@ fn refund_recipient(api: &dyn Api, round: &RoundInfo) -> Addr {
     }
 }
 
-/// Sends what is left of the pool to its refund recipient and records the
-/// split of it. Returns the bank message (none when nothing is left), the
-/// amount sent and the recipient.
-fn settle_remainder(
-    api: &dyn Api,
-    round: &mut RoundInfo,
-) -> StdResult<(Option<BankMsg>, Uint128, Addr)> {
-    let returned = round.pool.checked_sub(round.paid)?;
-    round.refunded = returned.checked_sub(round.skipped)?;
-    let to = refund_recipient(api, round);
-    let msg = (!returned.is_zero()).then(|| BankMsg::Send {
-        to_address: to.to_string(),
-        amount: vec![Coin {
-            denom: round.denom.clone(),
-            amount: returned,
-        }],
-    });
-    Ok((msg, returned, to))
+/// What returning a round's unspent pool comes to.
+struct PoolReturn {
+    messages: Vec<CosmosMsg<MeMsg>>,
+    /// `pool - paid`: everything sent back.
+    returned: Uint128,
+    /// Where the creator's part went (all of it in a `refund_to` round).
+    to: Addr,
+    /// `pro_rata` rounds: one `tab_contribution_returned` per contributor.
+    events: Vec<Event>,
+}
+
+/// Sends what is left of the pool back and records the split of it: all to
+/// the refund recipient in a `refund_to` round, pro rata to the contributors
+/// in a `pro_rata` round. Reads no ME ID, so an exit never waits on one, and
+/// touches at most `MAX_FUNDERS` contributions.
+fn return_pool(deps: DepsMut, round: &mut RoundInfo) -> Result<PoolReturn, ContractError> {
+    let returned = round.pool.checked_sub(round.paid).map_err(StdError::from)?;
+    round.refunded = returned
+        .checked_sub(round.skipped)
+        .map_err(StdError::from)?;
+    let to = refund_recipient(deps.api, round);
+    match round.return_rule {
+        ReturnRule::RefundTo => {
+            let messages = if returned.is_zero() {
+                vec![]
+            } else {
+                vec![CosmosMsg::Bank(BankMsg::Send {
+                    to_address: to.to_string(),
+                    amount: vec![Coin {
+                        denom: round.denom.clone(),
+                        amount: returned,
+                    }],
+                })]
+            };
+            Ok(PoolReturn {
+                messages,
+                returned,
+                to,
+                events: vec![],
+            })
+        }
+        ReturnRule::ProRata => return_pro_rata(deps, round, returned, to),
+    }
+}
+
+/// The `pro_rata` return: each funder other than the creator gets
+/// `floor(contribution * returned / pool)` at its own address (or at the
+/// refund recipient if the bank now refuses to pay it); the creator's part is
+/// the rest, its own share and every rounding remainder, and goes to the
+/// refund recipient. Funding closes before quorum and paying opens after it,
+/// so every contribution was spent in the same proportion; on cancel nothing
+/// was paid and each contributor gets back exactly what it added.
+fn return_pro_rata(
+    deps: DepsMut,
+    round: &RoundInfo,
+    returned: Uint128,
+    to: Addr,
+) -> Result<PoolReturn, ContractError> {
+    let mut contributions: Vec<Contribution> = CONTRIBUTIONS
+        .prefix(round.id)
+        .range(deps.storage, None, None, Order::Ascending)
+        .take(MAX_FUNDERS as usize + 1)
+        .map(|item| item.map(|(_, contribution)| contribution))
+        .collect::<StdResult<_>>()?;
+    if contributions.len() > MAX_FUNDERS as usize {
+        return Err(StdError::generic_err("a round holds more contributions than it may").into());
+    }
+    let mut others = Uint128::zero();
+    for contribution in contributions.iter_mut() {
+        if contribution.funder == round.creator {
+            continue;
+        }
+        let share = contribution
+            .amount
+            .checked_multiply_ratio(returned, round.pool)
+            .map_err(|e| StdError::generic_err(e.to_string()))?;
+        others = add(others, share)?;
+        contribution.returned = Some(share);
+        contribution.returned_to = Some(
+            if is_blocked_module_account(deps.api, contribution.funder.as_str()) {
+                to.clone()
+            } else {
+                contribution.funder.clone()
+            },
+        );
+    }
+    let creator_part = returned.checked_sub(others).map_err(StdError::from)?;
+    let mut payouts: Vec<Payout> = Vec::with_capacity(contributions.len());
+    let mut events: Vec<Event> = Vec::with_capacity(contributions.len());
+    for contribution in contributions.iter_mut() {
+        if contribution.funder == round.creator {
+            contribution.returned = Some(creator_part);
+            contribution.returned_to = Some(to.clone());
+        }
+        let (amount, recipient) = match (&contribution.returned, &contribution.returned_to) {
+            (Some(amount), Some(recipient)) => (*amount, recipient.clone()),
+            _ => return Err(StdError::generic_err("a contribution was left unreturned").into()),
+        };
+        payouts.push(Payout {
+            address: recipient.to_string(),
+            amount: Coin {
+                denom: round.denom.clone(),
+                amount,
+            },
+        });
+        events.push(
+            events::event(kind::CONTRIBUTION_RETURNED)
+                .add_attribute(key::ROUND_ID, round.id.to_string())
+                .add_attribute(key::FUNDER, contribution.funder.as_str())
+                .add_attribute(key::CONTRIBUTION, contribution.amount.to_string())
+                .add_attribute(key::AMOUNT, amount.to_string())
+                .add_attribute(key::TO, recipient.as_str()),
+        );
+        CONTRIBUTIONS.save(deps.storage, (round.id, &contribution.funder), contribution)?;
+    }
+    let config = CONFIG.load(deps.storage)?;
+    let messages = tab_types::multi_send(deps.api, payouts, config.max_chunk as usize)?
+        .into_iter()
+        .map(CosmosMsg::Custom)
+        .collect();
+    Ok(PoolReturn {
+        messages,
+        returned,
+        to,
+        events,
+    })
 }
 
 /// `now < approve_by <= now + 21 days` and
@@ -706,8 +855,21 @@ fn create_round(deps: DepsMut, env: Env, info: MessageInfo, new: NewRound) -> Ex
         created_at: now,
         mode: new.mode,
         root: None,
+        tree_version: None,
+        return_rule: ReturnRule::ProRata,
+        funders: 1,
     };
     ROUNDS.save(deps.storage, id, &round)?;
+    CONTRIBUTIONS.save(
+        deps.storage,
+        (id, &round.creator),
+        &Contribution {
+            funder: round.creator.clone(),
+            amount: pool,
+            returned: None,
+            returned_to: None,
+        },
+    )?;
 
     let event = events::event(kind::ROUND_CREATED)
         .add_attribute(key::ROUND_ID, id.to_string())
@@ -724,10 +886,17 @@ fn create_round(deps: DepsMut, env: Env, info: MessageInfo, new: NewRound) -> Ex
     let mode_event = events::event(kind::ROUND_MODE)
         .add_attribute(key::ROUND_ID, id.to_string())
         .add_attribute(key::MODE, round.mode.name());
+    let contribution_event = events::event(kind::ROUND_CONTRIBUTION)
+        .add_attribute(key::ROUND_ID, id.to_string())
+        .add_attribute(key::FUNDER, round.creator.as_str())
+        .add_attribute(key::AMOUNT, pool.to_string())
+        .add_attribute(key::CONTRIBUTION, pool.to_string())
+        .add_attribute(key::FUNDERS, round.funders.to_string());
     Ok(Response::new()
         .add_attribute("action", "create_round")
         .add_event(event)
-        .add_event(mode_event))
+        .add_event(mode_event)
+        .add_event(contribution_event))
 }
 
 fn fund(deps: DepsMut, env: Env, info: MessageInfo, round_id: u64) -> ExecResult {
@@ -738,6 +907,48 @@ fn fund(deps: DepsMut, env: Env, info: MessageInfo, round_id: u64) -> ExecResult
     require_approval_window(&round, env.block.time.seconds())?;
     let amount = cw_utils::must_pay(&info, &round.denom)?;
     round.pool = add(round.pool, amount)?;
+
+    // A `pro_rata` round records the contribution, so its share comes back
+    // to the sender; a `refund_to` round (created before 0.4.0) keeps its rule.
+    let contribution_event = match round.return_rule {
+        ReturnRule::RefundTo => None,
+        ReturnRule::ProRata => {
+            // The share comes back to the sender, so it must be payable.
+            if is_blocked_module_account(deps.api, info.sender.as_str()) {
+                return Err(ContractError::BlockedRecipient {
+                    address: info.sender.into_string(),
+                });
+            }
+            let key = (round_id, &info.sender);
+            let contribution = match CONTRIBUTIONS.may_load(deps.storage, key)? {
+                Some(mut known) => {
+                    known.amount = add(known.amount, amount)?;
+                    known
+                }
+                None => {
+                    if round.funders >= MAX_FUNDERS {
+                        return Err(ContractError::TooManyFunders { max: MAX_FUNDERS });
+                    }
+                    round.funders += 1;
+                    Contribution {
+                        funder: info.sender.clone(),
+                        amount,
+                        returned: None,
+                        returned_to: None,
+                    }
+                }
+            };
+            CONTRIBUTIONS.save(deps.storage, key, &contribution)?;
+            Some(
+                events::event(kind::ROUND_CONTRIBUTION)
+                    .add_attribute(key::ROUND_ID, round_id.to_string())
+                    .add_attribute(key::FUNDER, info.sender.as_str())
+                    .add_attribute(key::AMOUNT, amount.to_string())
+                    .add_attribute(key::CONTRIBUTION, contribution.amount.to_string())
+                    .add_attribute(key::FUNDERS, round.funders.to_string()),
+            )
+        }
+    };
     ROUNDS.save(deps.storage, round_id, &round)?;
 
     let event = events::event(kind::ROUND_FUNDED)
@@ -747,7 +958,8 @@ fn fund(deps: DepsMut, env: Env, info: MessageInfo, round_id: u64) -> ExecResult
         .add_attribute(key::POOL, round.pool.to_string());
     Ok(Response::new()
         .add_attribute("action", "fund")
-        .add_event(event))
+        .add_event(event)
+        .add_events(contribution_event))
 }
 
 fn propose_split(
@@ -777,6 +989,7 @@ fn propose_split(
     round.draft_hash = Some(draft_hash.clone());
     round.split_hash = None;
     round.root = None;
+    round.tree_version = None;
     round.line_count = 0;
     round.total = Uint128::zero();
     round.approvals = 0;
@@ -921,15 +1134,15 @@ fn seal_split(deps: DepsMut, env: Env, info: MessageInfo, round_id: u64) -> Exec
         .add_event(event))
 }
 
-fn seal_tree(
-    deps: DepsMut,
-    env: Env,
-    info: MessageInfo,
-    round_id: u64,
-    root: HexBinary,
-    line_count: u32,
-    total: Uint128,
-) -> ExecResult {
+fn seal_tree(deps: DepsMut, env: Env, info: MessageInfo, seal: SealedTree) -> ExecResult {
+    let SealedTree {
+        round_id,
+        root,
+        line_count,
+        total,
+        tree_version,
+        top_hash,
+    } = seal;
     cw_utils::nonpayable(&info)?;
     let mut round = load_round(deps.storage, round_id)?;
     require_creator(&round, &info.sender)?;
@@ -955,14 +1168,27 @@ fn seal_tree(
         });
     }
 
-    let hash = HexBinary::from(merkle::tree_split_hash(
-        round_id,
-        round.split_version,
-        &root_hash,
-        line_count,
-        total,
-    ));
+    let version = tree_version.unwrap_or(1);
+    let hash = match (version, &top_hash) {
+        (1, None) => {
+            merkle::tree_split_hash(round_id, round.split_version, &root_hash, line_count, total)
+        }
+        (1, Some(_)) => return Err(ContractError::UnexpectedTopHash),
+        (2, None) => return Err(ContractError::MissingTopHash),
+        (2, Some(top)) => {
+            // The root must commit to the stated total: then the total is
+            // fixed with the root, and claims check every sum below it.
+            let top = hash_field(top, "top_hash")?;
+            if v2::root_of(&top, total) != root_hash {
+                return Err(ContractError::RootNotOverTotal { total });
+            }
+            v2::tree_split_hash(round_id, round.split_version, &root_hash, line_count, total)
+        }
+        (other, _) => return Err(ContractError::InvalidTreeVersion { version: other }),
+    };
+    let hash = HexBinary::from(hash);
     round.root = Some(root.clone());
+    round.tree_version = Some(version);
     round.line_count = line_count;
     round.total = total;
     round.split_hash = Some(hash.clone());
@@ -976,9 +1202,18 @@ fn seal_tree(
         .add_attribute(key::SPLIT_HASH, hash.to_hex())
         .add_attribute(key::LINE_COUNT, line_count.to_string())
         .add_attribute(key::TOTAL, total.to_string());
+    let version_event = events::event(kind::TREE_VERSION)
+        .add_attribute(key::ROUND_ID, round_id.to_string())
+        .add_attribute(key::SPLIT_VERSION, round.split_version.to_string())
+        .add_attribute(key::TREE_VERSION, version.to_string())
+        .add_attribute(
+            key::TOP_HASH,
+            top_hash.map_or_else(|| events::NONE.to_string(), |top| top.to_hex()),
+        );
     Ok(Response::new()
         .add_attribute("action", "seal_tree")
-        .add_event(event))
+        .add_event(event)
+        .add_event(version_event))
 }
 
 fn approve_split(
@@ -1243,13 +1478,7 @@ fn proven_line(
         });
     }
     let note_hash = hash_field(&input.note_hash, "note_hash")?;
-    let proof: Vec<Hash> = input
-        .proof
-        .iter()
-        .map(|hash| hash.as_slice().try_into())
-        .collect::<Result<_, _>>()
-        .map_err(|_| ContractError::InvalidProof { index })?;
-    let leaf = merkle::leaf_hash(&LeafLine {
+    let line = LeafLine {
         round_id: round.id,
         split_version: round.split_version,
         index,
@@ -1257,8 +1486,44 @@ fn proven_line(
         did: &input.did,
         amount: input.amount,
         note_hash: &note_hash,
-    });
-    if !merkle::verify(root, round.line_count, &leaf, index, &proof) {
+    };
+    // The contract hashes the leaf from the claimed line itself; a leaf hash
+    // or a leaf sum is never taken from the claimant.
+    let proven = match round.tree_version.unwrap_or(1) {
+        1 => {
+            let proof: Vec<Hash> = input
+                .proof
+                .iter()
+                .map(|hash| hash.as_slice().try_into())
+                .collect::<Result<_, _>>()
+                .map_err(|_| ContractError::InvalidProof { index })?;
+            merkle::verify(
+                root,
+                round.line_count,
+                &merkle::leaf_hash(&line),
+                index,
+                &proof,
+            )
+        }
+        2 => {
+            let proof: Vec<v2::Value> = input
+                .proof
+                .iter()
+                .map(|value| v2::Value::from_bytes(value.as_slice()))
+                .collect::<Option<_>>()
+                .ok_or(ContractError::InvalidProof { index })?;
+            v2::verify(
+                root,
+                round.total,
+                round.line_count,
+                &v2::leaf(&line),
+                index,
+                &proof,
+            )
+        }
+        other => return Err(ContractError::InvalidTreeVersion { version: other }),
+    };
+    if !proven {
         return Err(ContractError::InvalidProof { index });
     }
     Ok(Line {
@@ -1357,7 +1622,7 @@ fn claim(
     finish_claims(deps, &round, batch)
 }
 
-fn close_round(deps: DepsMut, env: Env, info: MessageInfo, round_id: u64) -> ExecResult {
+fn close_round(mut deps: DepsMut, env: Env, info: MessageInfo, round_id: u64) -> ExecResult {
     cw_utils::nonpayable(&info)?;
     let mut round = load_round(deps.storage, round_id)?;
     let now = env.block.time.seconds();
@@ -1376,41 +1641,43 @@ fn close_round(deps: DepsMut, env: Env, info: MessageInfo, round_id: u64) -> Exe
     if now < opens_at {
         return Err(ContractError::CannotCloseYet { from: opens_at });
     }
-    let (refund, returned, to) = settle_remainder(deps.api, &mut round)?;
+    let back = return_pool(deps.branch(), &mut round)?;
     round.status = RoundStatus::Closed;
     ROUNDS.save(deps.storage, round_id, &round)?;
 
     let event = events::event(kind::ROUND_CLOSED)
         .add_attribute(key::ROUND_ID, round_id.to_string())
-        .add_attribute(key::RETURNED, returned.to_string())
+        .add_attribute(key::RETURNED, back.returned.to_string())
         .add_attribute(key::SKIPPED, round.skipped.to_string())
-        .add_attribute(key::REFUND_TO, to.as_str());
+        .add_attribute(key::REFUND_TO, back.to.as_str());
     Ok(Response::new()
-        .add_messages(refund)
+        .add_messages(back.messages)
         .add_attribute("action", "close_round")
-        .add_event(event))
+        .add_event(event)
+        .add_events(back.events))
 }
 
-fn cancel_round(deps: DepsMut, info: MessageInfo, round_id: u64) -> ExecResult {
+fn cancel_round(mut deps: DepsMut, info: MessageInfo, round_id: u64) -> ExecResult {
     cw_utils::nonpayable(&info)?;
     let mut round = load_round(deps.storage, round_id)?;
     require_creator(&round, &info.sender)?;
     if !before_quorum(&round) {
         return Err(invalid_status("cancel", &round));
     }
-    let (refund, returned, to) = settle_remainder(deps.api, &mut round)?;
+    let back = return_pool(deps.branch(), &mut round)?;
     round.status = RoundStatus::Cancelled;
     ROUNDS.save(deps.storage, round_id, &round)?;
 
     let event = events::event(kind::ROUND_CANCELLED)
         .add_attribute(key::ROUND_ID, round_id.to_string())
-        .add_attribute(key::RETURNED, returned.to_string())
+        .add_attribute(key::RETURNED, back.returned.to_string())
         .add_attribute(key::SKIPPED, round.skipped.to_string())
-        .add_attribute(key::REFUND_TO, to.as_str());
+        .add_attribute(key::REFUND_TO, back.to.as_str());
     Ok(Response::new()
-        .add_messages(refund)
+        .add_messages(back.messages)
         .add_attribute("action", "cancel_round")
-        .add_event(event))
+        .add_event(event)
+        .add_events(back.events))
 }
 
 #[cfg(test)]

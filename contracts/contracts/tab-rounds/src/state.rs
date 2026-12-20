@@ -7,11 +7,15 @@
 //! written only by `claim`, which runs after quorum, when the split can no
 //! longer change, so they always belong to the round's one approved split
 //! version.
+//!
+//! `CONTRIBUTIONS` holds what each address added to a `pro_rata` round (at
+//! most `MAX_FUNDERS` entries per round), written by `create_round` and
+//! `fund` and, once, by the close or cancel that returns the pool.
 
 use cosmwasm_schema::cw_serde;
 use cosmwasm_std::Addr;
 use cw_storage_plus::{Item, Map};
-use tab_types::rounds::{Approval, Line, LineState, RoundInfo};
+use tab_types::rounds::{Approval, Contribution, Line, LineState, RoundInfo};
 
 #[cw_serde]
 pub struct Config {
@@ -41,3 +45,6 @@ pub const PAID_DIDS: Map<(u64, &str), u32> = Map::new("paid_dids");
 /// address, so an address is paid at most once per round even if the tree
 /// lists it at two leaves under two DIDs.
 pub const PAID_ADDRESSES: Map<(u64, &Addr), u32> = Map::new("paid_addresses");
+/// `pro_rata` rounds: `(round_id, funder)` -> what that address added, and
+/// what it got back once the round is closed or cancelled.
+pub const CONTRIBUTIONS: Map<(u64, &Addr), Contribution> = Map::new("contributions");

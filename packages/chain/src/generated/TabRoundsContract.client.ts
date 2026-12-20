@@ -6,7 +6,7 @@
 
 import type { ICosmWasmClient, ISigningCosmWasmClient } from "../contract-client.js";
 import type { Coin, StdFee } from "../contract-client.js";
-import type { InstantiateMsg, ExecuteMsg, RoundMode, HexBinary, Uint128, LineInput, ClaimInput, QueryMsg, MigrateMsg, Addr, ApprovalsResponse, Approval, LineState, SkipReason, ClaimStateResponse, ClaimsResponse, ClaimStatus, ConfigResponse, LinesResponse, Line, RoundStatus, RoundResponse, RoundInfo, Approver, RoundsResponse } from "./TabRoundsContract.types.js";
+import type { InstantiateMsg, ExecuteMsg, RoundMode, HexBinary, Uint128, LineInput, ClaimInput, QueryMsg, MigrateMsg, Addr, ApprovalsResponse, Approval, LineState, SkipReason, ClaimStateResponse, ClaimsResponse, ClaimStatus, ConfigResponse, LinesResponse, Line, ReturnRule, RoundStatus, RoundResponse, Contribution, RoundInfo, Approver, RoundsResponse } from "./TabRoundsContract.types.js";
 export interface TabRoundsContractReadOnlyInterface {
   contractAddress: string;
   config: () => Promise<ConfigResponse>;
@@ -215,12 +215,16 @@ export interface TabRoundsContractInterface extends TabRoundsContractReadOnlyInt
     lineCount,
     root,
     roundId,
-    total
+    topHash,
+    total,
+    treeVersion
   }: {
     lineCount: number;
     root: HexBinary;
     roundId: number;
+    topHash?: HexBinary;
     total: Uint128;
+    treeVersion?: number;
   }, fee_?: number | StdFee | "auto", memo_?: string, funds_?: Coin[]) => Promise<any>;
   approveSplit: ({
     roundId,
@@ -387,19 +391,25 @@ export class TabRoundsContractClient extends TabRoundsContractQueryClient implem
     lineCount,
     root,
     roundId,
-    total
+    topHash,
+    total,
+    treeVersion
   }: {
     lineCount: number;
     root: HexBinary;
     roundId: number;
+    topHash?: HexBinary;
     total: Uint128;
+    treeVersion?: number;
   }, fee_: number | StdFee | "auto" = "auto", memo_?: string, funds_?: Coin[]): Promise<any> => {
     return await this.client.execute(this.sender, this.contractAddress, {
       seal_tree: {
         line_count: lineCount,
         root,
         round_id: roundId,
-        total
+        top_hash: topHash,
+        total,
+        tree_version: treeVersion
       }
     }, fee_, memo_, funds_);
   };

@@ -349,8 +349,8 @@ const ROUND_THREE_LINES = [
 
 const merkleNote = (n: number): string => `Cleaned street ${(n % 40) + 1}`;
 const merkleLine = (n: number, amount: string) => ({ address: merklePayee(n), did: String(MERKLE_DID_BASE + n), amount, note_hash: noteHash(merkleNote(n)) });
-const built = (roundId: number, lines: Parameters<typeof buildMerkleTree>[0]["lines"]): MerkleTree => {
-  const tree = buildMerkleTree({ roundId, splitVersion: 1, lines });
+const built = (roundId: number, lines: Parameters<typeof buildMerkleTree>[0]["lines"], version: 1 | 2 = 1): MerkleTree => {
+  const tree = buildMerkleTree({ roundId, splitVersion: 1, lines, version });
   if (!tree.ok) throw new Error(tree.error.message);
   return tree.value;
 };
@@ -362,7 +362,11 @@ const memo = <T>(make: () => T): (() => T) => {
 /** Round 4's pool: 1,000 MEC. */
 export const ROUND_FOUR_POOL = "100000000000";
 /** The tree the AI drafts for round 4: 5,000 payees. */
-export const roundFourTree = memo(() => built(4, Array.from({ length: 5_000 }, (_, n) => merkleLine(n, String(19_000_000 + (n % 7) * 10_000)))));
+const roundFourLines = () => Array.from({ length: 5_000 }, (_, n) => merkleLine(n, String(19_000_000 + (n % 7) * 10_000)));
+const roundFourV1 = memo(() => built(4, roundFourLines()));
+const roundFourV2 = memo(() => built(4, roundFourLines(), 2));
+/** The tree the AI drafts for round 4 in `version` (1 unless the contract lists 2): 5,000 payees. */
+export const roundFourTree = (version: 1 | 2 = 1): MerkleTree => (version === 2 ? roundFourV2() : roundFourV1());
 /** Round 5's sealed tree: 300 payees of 0.01 MEC. */
 export const roundFiveTree = memo(() => built(5, Array.from({ length: 300 }, (_, n) => merkleLine(n, "1000000"))));
 /** A tree for round 5 whose first line pays twice as much: it rebuilds, but not to the sealed root. */
@@ -378,9 +382,9 @@ export const roundSixTree = memo(() =>
   ),
 );
 
-/** The AI service's Merkle-mode draft for round 4, as it would answer it. */
-export function merkleDraftAnswer() {
-  const tree = roundFourTree();
+/** The AI service's Merkle-mode draft for round 4, as it would answer it, in the tree version asked for. */
+export function merkleDraftAnswer(version: 1 | 2 = 1) {
+  const tree = roundFourTree(version);
   const pool = BigInt(ROUND_FOUR_POOL);
   return {
     mode: "merkle",
@@ -419,7 +423,9 @@ export function merkleDraftAnswer() {
 
 /** What the Merkle rounds have become through the messages the fake wallet signed and the trees published. */
 interface MerkleWorld {
-  four: { status: string; splitVersion: number; draftHash: string | null; root: string | null; lineCount: number; total: string; splitHash: string | null };
+  four: { status: string; splitVersion: number; draftHash: string | null; root: string | null; lineCount: number; total: string; splitHash: string | null; treeVersion?: number | null };
+  /** The tree versions the rounds contract's config lists: absent (tab-rounds 0.3.0) unless a test asks for 0.4.0's. */
+  treeVersions?: readonly number[];
   fourStored: boolean;
   fourPosts: number;
   fiveStored: boolean;
@@ -436,7 +442,10 @@ function applyToMerkle(world: MerkleWorld, msg: Record<string, Record<string, un
     const root = String(args["root"]);
     const lineCount = Number(args["line_count"]);
     const total = String(args["total"]);
-    world.four = { ...world.four, status: "sealed", root, lineCount, total, splitHash: treeSplitHashHex(4n, BigInt(world.four.splitVersion), root, lineCount, BigInt(total)) };
+    // As tab-rounds 0.4.0 seals it: the version named (1 when absent), its split hash in that version.
+    const version = args["tree_version"] === 2 ? 2 : 1;
+    const splitHash = treeSplitHashHex(4n, BigInt(world.four.splitVersion), root, lineCount, BigInt(total), version);
+    world.four = { ...world.four, status: "sealed", root, lineCount, total, splitHash, treeVersion: version };
   } else if (id === 5 && name === "approve_split") {
     world.fiveApprovals.push({ address: signer, did: didOf(signer), approved_at: NOW(), split_version: 1 });
   } else if (id === 6 && name === "claim") {
@@ -457,7 +466,25 @@ function merkleRounds(world: MerkleWorld, now: number) {
   const sixPaid = [...world.sixClaimed].reduce((sum, index) => sum + BigInt(six.lines[index]?.amount ?? "0"), 0n);
   const four = world.four;
   return [
-    { ...base, id: 4, title: "Every street, December", status: four.status, pool: ROUND_FOUR_POOL, total: four.total, paid: "0", skipped: "0", line_count: four.lineCount, processed: 0, approvals: 0, split_version: four.splitVersion, split_hash: four.splitHash, root: four.root, draft_hash: four.draftHash },
+    {
+      ...base,
+      id: 4,
+      title: "Every street, December",
+      status: four.status,
+      pool: ROUND_FOUR_POOL,
+      total: four.total,
+      paid: "0",
+      skipped: "0",
+      line_count: four.lineCount,
+      processed: 0,
+      approvals: 0,
+      split_version: four.splitVersion,
+      split_hash: four.splitHash,
+      root: four.root,
+      draft_hash: four.draftHash,
+      // tab-rounds 0.4.0 serves a round's tree version; 0.3.0 has no such field.
+      ...(world.treeVersions === undefined ? {} : { tree_version: four.treeVersion ?? null, return_rule: "pro_rata", funders: 1 }),
+    },
     {
       ...base,
       id: 5,
@@ -554,7 +581,7 @@ function roundsAnswer(msg: Record<string, Record<string, unknown>>, two: RoundTw
   const id = Number(args["round_id"]);
   switch (name) {
     case "config":
-      return { max_chunk: 100 };
+      return merkle.treeVersions === undefined ? { max_chunk: 100 } : { max_chunk: 100, tree_versions: merkle.treeVersions, max_funders: 50 };
     case "rounds":
       return { rounds };
     case "round":
@@ -652,6 +679,8 @@ export interface WorldOptions {
   readonly merkleTree?: "good" | "tampered" | "missing";
   /** Round 4 starts sealed with its tree published, as it is after the draft journey. */
   readonly roundFourSealed?: boolean;
+  /** The rounds contract is tab-rounds 0.4.0: its config lists tree versions 1 and 2, and it seals and serves version 2 trees. */
+  readonly roundsV040?: boolean;
 }
 
 /** What a test can ask the fake world after the page acted. */
@@ -661,6 +690,8 @@ export interface WorldHandle {
   postedTree(): unknown;
   /** Every request the fake wallet signed, across page loads. */
   signed(): { contractAddress: string; msg: Record<string, unknown> }[];
+  /** Every body the page posted to the AI draft route. */
+  draftRequests(): Record<string, unknown>[];
 }
 
 /** The summary the fake AI service writes when it behaves. */
@@ -743,10 +774,12 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
     fiveStored: false,
     fiveApprovals: [],
     sixClaimed: new Set(),
+    ...(options.roundsV040 === true ? { treeVersions: [1, 2] } : {}),
   };
   let postedTree: unknown;
   const signed: { contractAddress: string; msg: Record<string, unknown> }[] = [];
-  const handle: WorldHandle = { treePosts: () => merkle.fourPosts, postedTree: () => postedTree, signed: () => [...signed] };
+  const drafts: Record<string, unknown>[] = [];
+  const handle: WorldHandle = { treePosts: () => merkle.fourPosts, postedTree: () => postedTree, signed: () => [...signed], draftRequests: () => [...drafts] };
   let lastSigned: Record<string, Record<string, unknown>> | undefined;
   if (options.noWallet !== true) {
     // The fake wallet tells the fake chain what it signed, so state moves as it would on chain.
@@ -943,7 +976,7 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
     }
     if (treeOf !== null) {
       const notFound = () => json(404, { error: { category: "NOT_FOUND", code: "TREE_NOT_FOUND", message: `no tree is stored for round ${treeOf[1]}'s sealed root yet` } });
-      if (treeOf[1] === "4") return merkle.fourStored ? json(200, treeDocument(roundFourTree())) : notFound();
+      if (treeOf[1] === "4") return merkle.fourStored ? json(200, treeDocument(roundFourTree(merkle.four.treeVersion === 2 ? 2 : 1))) : notFound();
       if (treeOf[1] === "5") {
         const mode = options.merkleTree ?? "good";
         return mode === "missing" && !merkle.fiveStored ? notFound() : json(200, treeDocument(mode === "tampered" ? tamperedFiveTree() : roundFiveTree()));
@@ -975,8 +1008,11 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
     });
   });
   await page.route("**/api/ai/draft", (route) => {
-    const merkleMode = (JSON.parse(route.request().postData() ?? "{}") as { mode?: string }).mode === "merkle";
-    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(merkleMode ? merkleDraftAnswer() : draftAnswer()) });
+    const body = JSON.parse(route.request().postData() ?? "{}") as { mode?: string; tree_version?: number };
+    drafts.push(body);
+    const merkleMode = body.mode === "merkle";
+    const answer = merkleMode ? merkleDraftAnswer(body.tree_version === 2 ? 2 : 1) : draftAnswer();
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(answer) });
   });
   return handle;
 }

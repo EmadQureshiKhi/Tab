@@ -11,8 +11,8 @@ use tab_rounds::ContractError;
 use tab_testing::{DidRecord, HOME_REGION, INVALID_ADDRESS_ERROR, OTHER_REGION, UMEC};
 use tab_types::common::MigrateMsg;
 use tab_types::rounds::{
-    ExecuteMsg, LineState, RoundStatus, SkipReason, MAX_APPROVE_WINDOW_SECS, MAX_PAY_WINDOW_SECS,
-    MAX_ROUND_SECS,
+    ExecuteMsg, LineState, ReturnRule, RoundStatus, SkipReason, MAX_APPROVE_WINDOW_SECS,
+    MAX_PAY_WINDOW_SECS, MAX_ROUND_SECS,
 };
 
 // ------------------------------------------------------------------ liveness
@@ -557,10 +557,12 @@ fn an_unreadable_approver_at_quorum_aborts_the_approval() {
     assert_eq!(r.round(id).approvals, 1);
 }
 
-// ------------------------------------------------------------------ funding on the creator's terms
+// ------------------------------------------------------------------ third-party funds
 
+/// From 0.4.0 a funder's money comes back to the funder: cancelling the
+/// round no longer hands it to the creator's `refund_to`.
 #[test]
-fn third_party_funds_follow_refund_to_when_the_creator_cancels() {
+fn third_party_funds_come_back_to_the_funder_when_the_creator_cancels() {
     let mut r = setup();
     let id = r.create(ONE);
     let funder = r.chain.people.level_one.clone();
@@ -573,8 +575,42 @@ fn third_party_funds_follow_refund_to_when_the_creator_cancels() {
         (101 * ONE).to_string()
     );
     assert_eq!(only_attr(&res, "tab_round_cancelled", "skipped"), "0");
-    assert_eq!(r.balance(&r.refund_to), 101 * ONE);
-    assert_eq!(r.balance(&funder), funder_before - 100 * ONE);
+    assert_eq!(r.balance(&r.refund_to), ONE);
+    assert_eq!(r.balance(&funder), funder_before);
+    r.assert_books();
+}
+
+/// A round created before 0.4.0 keeps today's rule after the upgrade, even
+/// for funds added after it: everything returned goes to `refund_to`, and no
+/// contribution is recorded or reported.
+#[test]
+fn a_round_created_before_0_4_0_returns_third_party_funds_to_refund_to() {
+    let mut r = setup();
+    let funder = r.chain.people.level_one.clone();
+    for cancel in [true, false] {
+        let id = r.create(ONE);
+        r.fund(id, &funder, &coins(3 * ONE, UMEC)).unwrap();
+        r.store_as_v030(&[id]);
+        assert_eq!(r.round(id).return_rule, ReturnRule::RefundTo);
+        assert_eq!(r.round_response(id).contributions, None);
+        // Funded again under the new code: still on the creator's terms.
+        let res = r.fund(id, &funder, &coins(2 * ONE, UMEC)).unwrap();
+        assert!(tab_events(&res, "tab_round_contribution").is_empty());
+        let funder_before = r.balance(&funder);
+        let treasury_before = r.balance(&r.refund_to);
+        let res = if cancel {
+            let creator = r.creator.clone();
+            r.cancel(id, &creator).unwrap()
+        } else {
+            let round = r.round(id);
+            r.at(round.approve_by);
+            r.close(id).unwrap()
+        };
+        assert!(tab_events(&res, "tab_contribution_returned").is_empty());
+        assert_eq!(r.balance(&r.refund_to) - treasury_before, 6 * ONE);
+        assert_eq!(r.balance(&funder), funder_before);
+        assert_eq!(r.round(id).funders, 0);
+    }
     r.assert_books();
 }
 
@@ -685,6 +721,10 @@ fn migrate_takes_only_tab_rounds_and_never_goes_back() {
     let other = stamped(&mut r, "tab-book", "0.1.0");
     let newer = stamped(&mut r, "tab-rounds", "9.0.0");
     let older = stamped(&mut r, "tab-rounds", "0.0.9");
+    // 0.2.0 shares 0.3.0's reading rules, but every network runs 0.3.0, so
+    // this code migrates only from 0.3.0 on.
+    let before_floor = stamped(&mut r, "tab-rounds", "0.2.0");
+    let floor = stamped(&mut r, "tab-rounds", "0.3.0");
     // At the same version, with no config this code can read.
     let same = stamped(&mut r, "tab-rounds", env!("CARGO_PKG_VERSION"));
     let code = r.code_id;
@@ -723,10 +763,24 @@ fn migrate_takes_only_tab_rounds_and_never_goes_back() {
             to: env!("CARGO_PKG_VERSION").into()
         }
     );
+    for (stamp, version) in [(older, "0.0.9"), (before_floor, "0.2.0")] {
+        let err = r
+            .chain
+            .app
+            .migrate_contract(admin.clone(), stamp, &MigrateMsg {}, code)
+            .unwrap_err();
+        assert_eq!(
+            contract_err(err),
+            ContractError::MigrateUnsupported {
+                from: version.into(),
+                oldest: "0.3.0".into()
+            }
+        );
+    }
     r.chain
         .app
-        .migrate_contract(admin, older.clone(), &MigrateMsg {}, code)
+        .migrate_contract(admin, floor.clone(), &MigrateMsg {}, code)
         .unwrap();
-    let info = cw2::query_contract_info(&r.chain.app.wrap(), &older).unwrap();
+    let info = cw2::query_contract_info(&r.chain.app.wrap(), &floor).unwrap();
     assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
 }

@@ -23,6 +23,7 @@ import {
   toBech32,
   treeMatchesRound,
   treeSplitHashHex,
+  verifyClaimForRound,
   verifyMerkleProof,
   type Result,
 } from "@tabai/shared";
@@ -480,6 +481,64 @@ test("POST /draft with mode merkle answers the tree, its split hash and seal_tre
   });
   const linesBody = (await lines.json()) as { error?: { code: string } };
   assert.equal(linesBody.error?.code, "MODEL_OUTPUT_INVALID", "a lines-mode draft reads the model's answer as lines, and a plan is not lines");
+});
+
+test("a version 2 draft builds the tree the contract's config asks for, and a version 1 draft is unchanged", async () => {
+  const people = crowd(60);
+  const one = merkle((await draftPlan(PLAN, { csv: people.csv, meIds: people.meIds })).result);
+  const two = merkle((await draftPlan(PLAN, { csv: people.csv, meIds: people.meIds, request: { tree_version: 2 } })).result);
+  // The same lines in both: only the tree's version differs.
+  assert.deepEqual(two.lines, one.lines);
+  assert.equal(one.tree.v, "tab-on-me/merkle-tree/v1");
+  assert.equal(two.tree.v, "tab-on-me/merkle-tree/v2");
+  assert.notEqual(two.tree.root, one.tree.root);
+  // Version 1 seals with exactly the fields tab-rounds 0.3.0 takes; version 2 adds its version and top hash.
+  assert.deepEqual(Object.keys(one.messages.seal_tree.seal_tree).sort(), ["line_count", "root", "round_id", "total"]);
+  const seal = two.messages.seal_tree.seal_tree as { root: string; line_count: number; total: string; tree_version?: number; top_hash?: string };
+  assert.equal(seal.tree_version, 2);
+  assert.match(seal.top_hash ?? "", /^[0-9a-f]{64}$/);
+  const rebuilt = readTreeDocument(JSON.parse(JSON.stringify(two.tree)));
+  assert.ok(rebuilt.ok);
+  if (!rebuilt.ok) return;
+  assert.equal(rebuilt.value.topHex, seal.top_hash);
+  const round = { id: 9, split_version: 2, root: seal.root, line_count: seal.line_count, total: seal.total, tree_version: 2 };
+  assert.ok(treeMatchesRound(rebuilt.value, round));
+  assert.ok(!treeMatchesRound(rebuilt.value, { ...round, tree_version: 1 }));
+  assert.equal(two.split_hash, treeSplitHashHex(9n, 2n, seal.root, seal.line_count, BigInt(seal.total), 2));
+  for (const leaf of [0, two.lines.length - 1]) {
+    const claim = claimInput(rebuilt.value, leaf);
+    assert.ok(claim !== undefined && verifyClaimForRound(claim, round));
+  }
+  // The draft document commits to the version and top hash, so the draft hash differs; version 1's says nothing new.
+  assert.deepEqual(Object.keys(one.draft["tree"] as object).sort(), ["line_count", "root", "total"]);
+  assert.deepEqual(two.draft["tree"], { root: seal.root, line_count: seal.line_count, total: seal.total, tree_version: 2, top_hash: seal.top_hash });
+  assert.notEqual(two.draft_hash, one.draft_hash);
+});
+
+test("POST /draft takes tree_version for a Merkle draft only", async () => {
+  const people = crowd(30);
+  const model = mockAnthropic(() => ({ status: 200, body: messageWith(PLAN) }));
+  const meIds = new FakeMeIds(people.meIds);
+  const server = createAiApp({
+    network: ME_TESTNET,
+    drafter: { claude: model.client, meIds, readRetry: { sleep: noWait } },
+    explainer: { meIds, chain: { smart: async () => ok({}) }, deployment: {}, claude: model.client },
+    log: memoryLogger(),
+    guard: { token: "test-token-that-is-long-enough-0001", allowedOrigins: [], perMinute: { "/draft": 100, "/explain": 100 }, perDay: { "/draft": 100, "/explain": 100 }, clientIp: () => "203.0.113.7" },
+  });
+  const post = (body: unknown) =>
+    server.request("/draft", {
+      method: "POST",
+      headers: { authorization: "Bearer test-token-that-is-long-enough-0001", "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const two = await post({ ...request(people.csv), tree_version: 2 });
+  assert.equal(two.status, 200);
+  assert.equal(((await two.json()) as MerkleDraftResult).tree.v, "tab-on-me/merkle-tree/v2");
+  for (const bad of [{ ...request(people.csv), tree_version: 3 }, { ...request(people.csv), mode: "lines", tree_version: 2 }]) {
+    const refused = await post(bad);
+    assert.equal(refused.status, 400, JSON.stringify(bad.tree_version));
+  }
 });
 
 test("the indexer's published tree: a document, none, or unknown", async () => {

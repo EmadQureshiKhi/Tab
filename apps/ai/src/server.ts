@@ -97,8 +97,13 @@ function draftBody(network: MeNetwork) {
       min_kyc: z.number().int().min(1).max(5).default(1),
       round_id: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
       split_version: z.number().int().min(1).max(4_294_967_295),
+      /** Merkle mode: the tree version to build (1 when absent); 2 only where the rounds contract lists it. */
+      tree_version: z.union([z.literal(1), z.literal(2)]).optional(),
     })
     .superRefine((body, context) => {
+      if (body.mode === "lines" && body.tree_version !== undefined) {
+        context.addIssue({ code: "custom", path: ["tree_version"], message: "tree_version is for Merkle-mode drafts only" });
+      }
       if (body.mode === "lines" && body.csv.length > MAX_CSV_CHARS) {
         context.addIssue({
           code: "custom",

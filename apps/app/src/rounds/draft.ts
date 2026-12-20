@@ -14,7 +14,7 @@
  */
 
 import { MAX_LINES_PER_APPEND, noteHash, splitHash } from "@tabai/explain";
-import { isMeAddress, ok, err, readTreeDocument, treeDocument, type MerkleTree, type Result, type TreeDocument } from "@tabai/shared";
+import { isMeAddress, ok, err, readTreeDocument, sealTreeMessage, treeDocument, type MerkleTree, type Result, type TreeDocument, type TreeVersion } from "@tabai/shared";
 
 export interface DraftLine {
   readonly index: number;
@@ -63,6 +63,12 @@ export interface DraftRequestBody {
   readonly split_version: number;
   /** Absent for a lines-mode round, so its request is byte for byte what it always was. */
   readonly mode?: "merkle";
+  /**
+   * Merkle mode: 2 where the rounds contract's `config.tree_versions` lists
+   * it; absent for version 1, so a request to a rounds contract or an AI
+   * service from before tab-rounds 0.4.0 is byte for byte what it was.
+   */
+  readonly tree_version?: TreeVersion;
   /** The network the round is on; the AI service refuses a draft for another network. */
   readonly chain_id?: string;
 }
@@ -226,6 +232,8 @@ export function checkMerkleDraft(answer: unknown, request: DraftRequestBody): Re
   if (!rebuilt.ok) return bad(`the draft's tree does not rebuild (${rebuilt.error.message})`);
   const tree = rebuilt.value;
   if (tree.roundId !== BigInt(request.round_id) || tree.splitVersion !== BigInt(request.split_version)) return bad("the draft's tree is for another round or version");
+  const wanted = request.tree_version ?? 1;
+  if (tree.version !== wanted) return bad(`the draft's tree is version ${tree.version}, and the round's contract seals version ${wanted} here`);
   if (tree.lineCount !== draft.lines.length) return bad(`the draft lists ${draft.lines.length} lines and its tree holds ${tree.lineCount}`);
   for (const [position, line] of draft.lines.entries()) {
     const leaf = tree.lines[position];
@@ -293,7 +301,8 @@ export function merkleSteps(round: RoundNow, draft: CheckedMerkleDraft): Result<
   const seal: MerkleStep = {
     kind: "seal",
     title: "Seal the tree",
-    msg: { seal_tree: { round_id: answer.round_id, root: tree.rootHex, line_count: tree.lineCount, total: tree.total.toString() } },
+    // Version 1 sends exactly what tab-rounds 0.3.0 takes; version 2 adds its version and top hash.
+    msg: sealTreeMessage(tree),
   };
   const open = round.status === "open" || round.status === "drafting" || round.status === "sealed";
   if (open && round.split_version + 1 === answer.split_version) return ok([propose, seal]);

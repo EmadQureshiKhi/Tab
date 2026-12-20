@@ -10,7 +10,7 @@ import { rescanFrom } from "../src/rescan.js";
 import { applyBatch, readCursor, rebuild, rewindCursor } from "../src/store.js";
 import { CONTRACTS, FakeChain, FORGER, tabEvent } from "./fake-chain.js";
 import { dumpProjections, freshDatabase, postgresSkip } from "./pg.js";
-import { A, ACTORS, B, call, DID, MERKLE_ROUND, merkleStoryTree, playStory } from "./story.js";
+import { A, ACTORS, B, call, DID, MERKLE_ROUND, MERKLE_V2_ROUND, merkleStoryTree, merkleV2StoryTree, playStory } from "./story.js";
 
 const skip = await postgresSkip();
 if (skip !== false) console.log(`# indexer database tests skipped: ${skip}`);
@@ -36,11 +36,11 @@ const one = async <T>(sql: Sql, query: Promise<T[]>): Promise<T> => {
 test("migrations run up from an empty database once, and again changes nothing", { skip }, async () => {
   const sql = await freshDatabase();
   try {
-    assert.equal(await schemaVersion(sql), 5);
+    assert.equal(await schemaVersion(sql), 6);
     assert.deepEqual(await migrate(sql), []);
     await sql`DROP SCHEMA indexer CASCADE`;
     assert.equal(await schemaVersion(sql), 0);
-    assert.deepEqual(await migrate(sql), [1, 2, 3, 4, 5]);
+    assert.deepEqual(await migrate(sql), [1, 2, 3, 4, 5, 6]);
     const tables = await sql<{ n: number }[]>`SELECT count(*)::bigint AS n FROM information_schema.tables WHERE table_schema = 'indexer'`;
     assert.ok((tables[0]?.n ?? 0) >= 28);
   } finally {
@@ -148,7 +148,7 @@ test("every event kind is ingested into its projection", { skip }, async () => {
 
     // Payments, for "paid before".
     const payments = await sql`SELECT kind, from_address, to_address, amount::text FROM indexer.payment ORDER BY height, tx_index, line`;
-    assert.deepEqual(payments.map((p) => p["kind"]), ["dispute_release", "settlement", "prepayment", "settlement", "round_payout", "round_payout", "round_payout", "financing", "round_payout", "round_payout"]);
+    assert.deepEqual(payments.map((p) => p["kind"]), ["dispute_release", "settlement", "prepayment", "settlement", "round_payout", "round_payout", "round_payout", "financing", "round_payout", "round_payout", "round_payout", "round_payout", "round_payout"]);
     assert.equal(payments[0]?.["from_address"], ACTORS.owner);
 
     // Rounds.
@@ -183,12 +183,30 @@ test("every event kind is ingested into its projection", { skip }, async () => {
     const cancelled = await one(sql, sql`SELECT status, returned::text, skipped::text, refunded::text FROM indexer.round WHERE round_id = 2`);
     assert.deepEqual(cancelled, { status: "cancelled", returned: "5000", skipped: "0", refunded: "5000" });
 
-    // Modes: round 1 predates tab_round_mode (lines), round 2 names lines, round 3 is a Merkle round.
-    const modes = await sql`SELECT round_id, mode, root, done FROM indexer.round ORDER BY round_id`;
+    // Modes: round 1 predates tab_round_mode (lines), round 2 names lines, rounds 3 and 4 are Merkle rounds.
+    const modes = await sql`SELECT round_id, mode, root, done, tree_version, return_rule, funders FROM indexer.round ORDER BY round_id`;
     const tree = merkleStoryTree(2);
+    const v2Tree = merkleV2StoryTree();
     assert.deepEqual(
-      modes.map((r) => [r["round_id"], r["mode"], r["root"], r["done"]]),
-      [[1, "lines", null, true], [2, "lines", null, false], [MERKLE_ROUND, "merkle", tree.rootHex, false]],
+      modes.map((r) => [r["round_id"], r["mode"], r["root"], r["done"], r["tree_version"], r["return_rule"], r["funders"]]),
+      [
+        [1, "lines", null, true, 1, "refund_to", 0],
+        [2, "lines", null, false, 1, "refund_to", 0],
+        [MERKLE_ROUND, "merkle", tree.rootHex, false, 1, "refund_to", 0],
+        [MERKLE_V2_ROUND, "merkle", v2Tree.rootHex, true, 2, "pro_rata", 2],
+      ],
+    );
+    // Round 4 (tab-rounds 0.4.0): its version 2 tree's top hash, and each contribution with what it got back.
+    const v2Round = await one(sql, sql`SELECT status, top_hash, split_hash, returned::text, refunded::text FROM indexer.round WHERE round_id = ${MERKLE_V2_ROUND}`);
+    assert.deepEqual(v2Round, { status: "closed", top_hash: v2Tree.topHex, split_hash: v2Tree.splitHashHex, returned: "1000", refunded: "1000" });
+    const contributions = await sql`SELECT funder, amount::text, returned::text, returned_to FROM indexer.round_contribution
+      WHERE round_id = ${MERKLE_V2_ROUND} ORDER BY amount DESC`;
+    assert.deepEqual(
+      contributions.map((c) => [c["funder"], c["amount"], c["returned"], c["returned_to"]]),
+      [
+        [ACTORS.creator, "5000", "625", ACTORS.refundTo],
+        [ACTORS.payer, "3000", "375", ACTORS.payer],
+      ],
     );
     // Split version 2's tree replaced version 1's; two claims: leaf 0 paid, leaf 1 skipped twice (counted once), leaf 2 paid, leaf 3 pending.
     const merkle = await one(

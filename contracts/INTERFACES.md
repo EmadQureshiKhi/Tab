@@ -68,7 +68,7 @@ This file is the overview; the doc comments are the detail.
 - Every Tab contract's own `migrate` accepts only state stored under its own cw2 name, at the same or an older version.
   Bump the crate version whenever stored state changes shape, and backfill the new state in `migrate`.
   At the same version a migration checks that the stored config still reads with the code's layout and is refused (`migrate_layout`) otherwise.
-- Versions: tab-registry 0.2.0 (adds `migrate_delay_secs` and `upgrades_renounced`; migrating from 0.1.x needs `migrate_delay_secs` and rewrites the config), tab-bond 0.3.0 (adds `retiring` to the config, read as empty from before), tab-rounds 0.3.0 (Merkle mode, below) and tab-book 0.5.0 (below).
+- Versions: tab-registry 0.2.0 (adds `migrate_delay_secs` and `upgrades_renounced`; migrating from 0.1.x needs `migrate_delay_secs` and rewrites the config), tab-bond 0.3.0 (adds `retiring` to the config, read as empty from before), tab-rounds 0.4.0 (contributions and version 2 trees, below) and tab-book 0.5.0 (below).
 - A denom is accepted exactly when the service has a collection address for it; a collection address that is a blocked module account, the registry or a listed Tab contract is refused.
 - Windows must satisfy `0 < dispute_window_secs <= settlement_window_secs <= max_settlement_window_secs`, so settling on time never cuts off a dispute; the maximum is at most 30 days.
 - Deliveries keep the windows in force when they were recorded; a lowered maximum leaves existing services' windows as they are.
@@ -202,18 +202,18 @@ This file is the overview; the doc comments are the detail.
 | Message | Who may send | Reads ME ID | Funds |
 |---|---|---|---|
 | `create_round` | Anyone with an active ME ID at KYC level 1 or more | Yes (creator and every approver) | Exactly one coin in `denom` (the pool) |
-| `fund` | Anyone, before quorum and before `approve_by` | No | Exactly one coin in the round's denom |
+| `fund` | Anyone, before quorum and before `approve_by`; in a `pro_rata` round not a blocked module account, and a new contributor only while the round has fewer than 50 | No | Exactly one coin in the round's denom |
 | `propose_split` | The creator, before quorum and before `approve_by` | No | None |
 | `append_lines` | The creator, up to 50 lines, before `approve_by` (lines mode) | Yes (each payee) | None |
 | `seal_split` | The creator, before `approve_by` (lines mode) | No | None |
-| `seal_tree` | The creator, while drafting, before `approve_by` (Merkle mode) | No | None |
+| `seal_tree` | The creator, while drafting, before `approve_by` (Merkle mode); tree version 1 or 2 | No | None |
 | `approve_split` | An approver of the round, before `approve_by` | Yes (the approver; at quorum, every approver who approved) | None |
 | `revoke_approval` | The approver, before quorum | No | None |
 | `pay` | Anyone, after quorum and before `pay_by`, up to 50 pending lines from the cursor (lines mode) | Yes (each payee again) | None |
 | `pay_lines` | Anyone, after quorum and before `pay_by`, 1 to 50 named lines; paid ones are passed over (lines mode) | Yes (each payee again) | None |
 | `claim` | Anyone, after quorum and before `pay_by`, 1 to 50 leaves with proofs; paid ones, and ones whose address was paid at another leaf, are passed over (Merkle mode) | Yes (each payee) | None |
-| `close_round` | Anyone, once every line is paid, or from `approve_by` without quorum, or from `pay_by` | No | None |
-| `cancel_round` | The creator, before quorum | No | None |
+| `close_round` | Anyone, once every line is paid, or from `approve_by` without quorum, or from `pay_by`; returns the rest by the round's `return_rule` | No | None |
+| `cancel_round` | The creator, before quorum; returns the pool by the round's `return_rule` | No | None |
 
 - A round has a mode, fixed by `create_round`'s optional `mode`: `lines` (the default) or `merkle`.
   `tab_round_mode` follows `tab_round_created`; a round created before tab-rounds 0.3.0 has no such event and is in lines mode.
@@ -235,28 +235,46 @@ This file is the overview; the doc comments are the detail.
   Each paid line emits `tab_line_paid` and each skip `tab_line_skipped`, again on every retry that skips it.
   The round is done when `processed` (lines paid or skipped) equals `line_count`.
 - Money: `paid` went to payees, `skipped` is held for skipped lines, and `refunded` is set at close or cancel to the rest of the pool; once closed or cancelled `paid + skipped + refunded = pool`.
-  `refund_to` receives `skipped + refunded`, which `tab_round_closed` and `tab_round_cancelled` report as `returned`, with `skipped` beside it.
-  Lines still pending at a deadline close stay `pending` and their amounts are returned; a zero remainder sends no bank message.
-- Funds from `fund` join the pool on the creator's terms: whatever is not paid goes to the creator's `refund_to`, including on cancel.
+  `skipped + refunded = pool - paid` is returned, which `tab_round_closed` and `tab_round_cancelled` report as `returned`, with `skipped` beside it.
+  Lines still pending at a deadline close stay `pending` and their amounts are returned; a zero remainder sends nothing.
   Coins sent to the contract by a plain bank send belong to no round and are never paid out or returned.
+- Who gets the return is the round's `return_rule`, fixed when it is created.
+  Every round created from tab-rounds 0.4.0 on is `pro_rata`: it records each address's contribution (the creator's pool at `create_round`, then each `fund`), and its close or cancel returns `pool - paid` to the contributors in the same transaction.
+  Each funder other than the creator gets `floor(contribution * returned / pool)` at its own address; the creator's part is the rest, its own share and every rounding remainder, and goes to `refund_to` (or the creator, as below).
+  Funding closes at quorum and paying opens after it, so every contribution was spent in the same proportion; on cancel nothing was paid and every contributor gets back exactly what it added.
+  `tab_round_contribution` reports each contribution and `tab_contribution_returned` each share returned (one per contributor, a zero share included, right after `tab_round_closed` or `tab_round_cancelled`); the `round` query lists the contributions with what each got back and where it went.
+  A round holds at most 50 contributors, the creator included (`MAX_FUNDERS`), so a close or cancel sends at most 50 outputs, as many as one `pay` (estimated 2.2 million gas for 50, `tests/gas.rs`).
+  A new contributor past that is refused (`too many funders`) and keeps its coins; a contributor can always add more.
+  Refusing rather than accepting the extra funds on the creator's terms means no funder's money ever changes rule silently.
+  Fifty small contributions can fill a round's places; that blocks only new funders of that one round, never a payout or an exit, and the creator can still add funds or cancel and start again before quorum.
+  `fund` refuses a blocked module account in a `pro_rata` round, since its share could never be returned; a contributor the bank refuses by the time the round ends (a later version of the list, after a migration) has its share sent with the creator's part instead, so an exit never fails.
+  A round created before 0.4.0 has no `return_rule` and reads as `refund_to`: it keeps that rule for good, including for funds `fund` adds after the upgrade, and sends everything returned to `refund_to`.
 - `refund_to` may not be this contract, and neither `refund_to` nor any payee may be one of the 23 module accounts on the fixed list from me-hub v2.0.20 (`tab_types::accounts`).
   A module account added by a later chain upgrade is not on that list; a line paying one would fail its `multi_send`, and `pay_lines` pays around it.
   If `refund_to` is on the list by the time a round closes or is cancelled (a later version of the list, after a migration), the rest of the pool goes to the creator instead.
 - Up to 200 lines per round in lines mode, 65,536 in Merkle mode; payouts go out as `multi_send` messages of at most `max_chunk` outputs.
-- `migrate` accepts only a contract whose cw2 name is `tab-rounds` and a version not newer than the code's; at the same version the stored config must read with the code's layout.
-  0.3.0 adds `mode` (absent reads as `lines`) and `root` (absent reads as none) to a stored round, and two new maps; a round stored by 0.1.0 or 0.2.0 reads and pays unchanged, and the migration rewrites nothing.
-- Queries: `config`, `round`, `rounds`, `lines`, `approvals`, `claim_state`, `claims`; `pay` and `pay_lines` set a `PayResult` as response data, `claim` a `ClaimResult`.
+- `migrate` accepts only a contract whose cw2 name is `tab-rounds` and a version from 0.3.0 (every network's version when 0.4.0 was written) up to the code's; at the same version the stored config must read with the code's layout.
+  0.3.0 added `mode` (absent reads as `lines`) and `root` (absent reads as none) to a stored round, and two new maps.
+  0.4.0 adds `tree_version` (absent reads as none: a tree sealed before is version 1), `return_rule` (absent reads as `refund_to`) and `funders` (absent reads as 0) to a stored round, and the `contributions` map, which only rounds created from 0.4.0 on write; a round stored by 0.3.0 reads, claims, pays and returns its pool exactly as before, and the migration rewrites nothing.
+  The rounds of both networks at their 2026-12-15 snapshots are tested to read unchanged after it, and mainnet round 1 to finish with its published tree (`tests/upgrade.rs`).
+- Queries: `config` (from 0.4.0 also `tree_versions`, the tree versions `seal_tree` takes, and `max_funders`), `round` (from 0.4.0 also `contributions` for a `pro_rata` round), `rounds`, `lines`, `approvals`, `claim_state`, `claims`; `pay` and `pay_lines` set a `PayResult` as response data, `claim` a `ClaimResult`.
+  A client decides what to build from the contract it talks to, never from the network's name: a version 2 tree only where `config.tree_versions` lists 2, and a round's tree by that round's `tree_version`.
 
 ### Merkle mode
 
 For rounds of thousands of payees the lines stay off chain and the round holds one Merkle root.
 
-- After `propose_split`, the creator sends `seal_tree { root, line_count, total }`: 1 to 65,536 lines, a total above zero and at most the pool.
-  `split_hash` becomes the tree split hash below, and `tab_tree_sealed` reports root, split hash, line count and total.
-- Approvers approve that split hash with `approve_split`, exactly as in lines mode.
-  The contract cannot add up the leaves: an approver's device rebuilds the tree from the published lines and checks root, count and total before approving.
+- After `propose_split`, the creator sends `seal_tree { root, line_count, total, tree_version, top_hash }`: 1 to 65,536 lines, a total above zero and at most the pool, and tree version 1 (the default when absent, with no `top_hash`) or 2 (with `top_hash`).
+  `split_hash` becomes the tree split hash below for that version; `tab_tree_sealed` reports root, split hash, line count and total, and `tab_tree_version` (from 0.4.0, right after it) the version and the top hash.
+  The round keeps the version as `tree_version` until the next `propose_split` clears it with the root.
+- Version 1 fixes the lines but not their total: the contract cannot add up the leaves, so an approver's device rebuilds the tree from the published lines and checks root, count and total before approving.
+- Version 2 fixes the total too: every node commits to the sum of the amounts below it and the root to the total, and `seal_tree` refuses a root that is not the version 2 root over `top_hash` and the stated total (`root is not the version 2 root`).
+  Every claim adds up the sums along its proof and must reach the sealed total at the top, so a sum that differs from what the tree committed to never verifies, and the leaves that can be claimed never add up to more than the total.
+  A tree whose leaves add up to more than the total it was sealed with pays nothing at all, rather than paying the first claims until the total runs out.
+  Approvers still check who is paid what; the app builds version 2 wherever the contract lists it.
+- Approvers approve the split hash with `approve_split`, exactly as in lines mode; the hash names the version, so an approval of one version's hash never counts for the other.
 - After quorum and before `pay_by`, anyone sends `claim { claims }` with 1 to 50 `{ index, address, did, amount, note_hash, proof }`, each index once.
-  Each claim must prove its leaf (index below `line_count`, exactly `ceil(log2 line_count)` proof hashes, leading to the root); a bad proof, a malformed field or a blocked module account fails the whole message.
+  Each claim must prove its leaf (index below `line_count`, exactly `ceil(log2 line_count)` proof elements, leading to the root: 32-byte hashes for version 1, 48-byte values for version 2); a bad proof, a malformed field or a blocked module account fails the whole message.
   The payee's ME ID is read as `pay_lines` reads a line's: active, the round's region, at least `min_kyc`, and still holding the DID in the leaf; otherwise the leaf is skipped (`no_id`, `inactive`, `region`, `kyc`) and may be claimed again until `pay_by`.
   An unreadable ME ID fails the message, so a keeper claims the other leaves around it.
 - Each round pays each leaf, each DID and each address at most once.
@@ -269,8 +287,9 @@ For rounds of thousands of payees the lines stay off chain and the round holds o
 - `processed` counts leaves paid or skipped, `cursor` stays 0, and `close_round` and `cancel_round` work exactly as in lines mode.
 - Each paid leaf emits `tab_line_paid` and each skip `tab_line_skipped`, with the leaf index as `index`; each call emits `tab_round_claimed`.
 - Gas: a claim of 50 leaves over a 5,000-leaf tree (depth 13) works out at about 3.7 million gas, 53.5 KB of message; at depth 16 about 3.8 million gas and 64 KB (`contracts/contracts/tab-rounds/tests/gas.rs`); per leaf that is a claim-state, a paid-DID and a paid-address read and write, one ME ID read and the proof hashes.
+  Version 2 does the same storage work; each proof element carries 16 more bytes and each claim one more hash, so 50 claims at depth 16 come to about 4.1 million gas and 89 KB.
 
-Leaf, node and padding hashes (all SHA-256, each preimage starting with its own tag byte, so a leaf can never pass for an inner node):
+Version 1 leaf, node and padding hashes (all SHA-256, each preimage starting with its own tag byte, so a leaf can never pass for an inner node):
 
 ```text
 leaf  = SHA-256( 0x00 || "tab-on-me/merkle-leaf/v1" || round_id u64 BE || split_version u32 BE
@@ -284,7 +303,7 @@ The tree over `n` lines has depth `ceil(log2 n)` (0 for one line, whose root is 
 A proof is the sibling hashes from the leaf up; bit `k` of the index set means the sibling at level `k` is on the left.
 Round id, split version and index are inside the leaf, so a proof is good for one position of one split only.
 
-The tree split hash approvers approve is SHA-256 of these lines, joined by `\n` with no trailing newline:
+The version 1 tree split hash approvers approve is SHA-256 of these lines, joined by `\n` with no trailing newline:
 
 ```text
 tab-on-me/merkle-split/v1
@@ -295,8 +314,28 @@ tab-on-me/merkle-split/v1
 <total>
 ```
 
-The `tab-merkle` crate (`contracts/packages/tab-merkle`, a crate of its own so the other contracts' bytes do not change) builds all of it in Rust and `@tabai/shared` in TypeScript; its `golden/merkle.json` has vectors (leaves, padding, nodes, trees of 1 to 13 lines with every proof, split hashes) that both check.
-A published tree is the JSON document `{ v: "tab-on-me/merkle-tree/v1", round_id, split_version, root, line_count, total, lines: [{ address, did, amount, note_hash }] }`; a reader rebuilds it and checks it against the round on chain before trusting it.
+Version 2 gives every subtree a 48-byte value, its 32-byte hash followed by the sum of the amounts below it as a 16-byte big-endian number (`u128 BE`); a sum past `u128` makes the tree invalid:
+
+```text
+leaf  = SHA-256( 0x00 || "tab-on-me/merkle-leaf/v2" || round_id u64 BE || split_version u32 BE
+                 || index u32 BE || amount u128 BE || SHA-256(address UTF-8) || SHA-256(did UTF-8)
+                 || note_hash (32 bytes) )                                   153-byte preimage, sum = amount
+node  = SHA-256( 0x03 || left hash || left sum u128 BE || right hash || right sum u128 BE )
+                                                                             97-byte preimage, sum = left + right
+empty = SHA-256( 0x02 || "tab-on-me/merkle-empty/v2" )                       padding, sum 0
+root  = SHA-256( 0x04 || "tab-on-me/merkle-root/v2" || top hash || total u128 BE )   73-byte preimage
+```
+
+The tree has the same shape as version 1: depth `ceil(log2 n)`, each level of odd length padded on the right with that level's empty subtree (`empty(k + 1) = node(empty(k), empty(k))`, sum 0), children in index order.
+The top value is the top node, or the leaf of a one-line tree; the root commits to its hash and the total, and the top's sum must equal the total.
+A proof is the sibling values (48 bytes each) from the leaf up; a verifier hashes the leaf from the claimed line, adds the sums on the way up refusing an overflow, and accepts only if the top sum equals the sealed total and the root over the top hash and that total is the sealed root.
+Because each node commits to both of its children's sums, a claimant cannot move value between siblings: a forged sum changes the node's hash.
+Every tag and every domain differs from version 1's, so nothing of one version passes for part of the other.
+The version 2 tree split hash is as version 1's with the first line `tab-on-me/merkle-split/v2`.
+
+The `tab-merkle` crate (`contracts/packages/tab-merkle`, a crate of its own so the other contracts' bytes do not change) builds all of it in Rust (`tab_merkle` for version 1, `tab_merkle::v2`) and `@tabai/shared` in TypeScript.
+Its `golden/merkle.json` (version 1, unchanged and pinned by digest) and `golden/merkle-v2.json` have vectors (leaves, padding, nodes, roots, trees of 1 to 13 lines with every proof, split hashes) that both check, and `tests/independent_vectors.py` and `tests/independent_vectors_v2.py` are second implementations in Python whose vectors both check too.
+A published tree is the JSON document `{ v, round_id, split_version, root, line_count, total, lines: [{ address, did, amount, note_hash }] }` with `v` `tab-on-me/merkle-tree/v1` or `tab-on-me/merkle-tree/v2`, naming the tree version; a reader rebuilds it in that version and checks it against the round on chain (its `tree_version`, absent meaning 1) before trusting it.
 
 ### Split hash
 
@@ -452,5 +491,5 @@ Contract tests run `tab_types::events::check` on what they emit, and the test ha
 - Registry: `service_registered`, `change_queued`, `change_applied`, `change_cancelled`, `change_dropped`, `service_tier`, `service_paused`, `upgrades_renounced`.
 - Bond: `bond_deposited`, `bond_withdraw_requested`, `bond_withdraw_cancelled`, `bond_withdrawn`, `bond_taken`, `vault_set`, `vault_proposed`, `vault_proposal_cancelled`, `vault_released`, `vault_removal_proposed`, `vault_removed`.
 - Book: `owner_registered`, `guardian_set`, `agent_added`, `agent_updated`, `agent_revoked`, `frozen`, `unfrozen`, `authorised`, `authorisation_revoked`, `delegate_set`, `delegate_revoked`, `counterparty_removed`, `delivery_recorded`, `delivery_rejected`, `settled`, `history_recorded`, `prepaid`, `delinquent_marked`, `delinquent_cleared`, `limit_refreshed`, `credit_returned`, `financed`, `vault_hook_held`, `vault_hook_delivered`, `dispute_opened`, `dispute_accepted`, `dispute_contested`, `dispute_escalated`, `dispute_ruled`, `dispute_expired`, `vault_proposed`, `vault_proposal_cancelled`, `vault_set`.
-- Rounds: `round_created`, `round_mode`, `round_funded`, `split_proposed`, `lines_appended`, `split_sealed`, `tree_sealed`, `split_approved`, `approval_revoked`, `approval_dropped`, `round_paid`, `round_claimed`, `line_paid`, `line_skipped`, `round_closed`, `round_cancelled`.
+- Rounds: `round_created`, `round_mode`, `round_funded`, `round_contribution`, `split_proposed`, `lines_appended`, `split_sealed`, `tree_sealed`, `tree_version`, `split_approved`, `approval_revoked`, `approval_dropped`, `round_paid`, `round_claimed`, `line_paid`, `line_skipped`, `round_closed`, `round_cancelled`, `contribution_returned`.
 - Vault: `vault_deposited`, `vault_redeem_requested`, `vault_queue_filled`, `vault_withdrawn`, `vault_recovery_claimed`, `vault_advanced`, `vault_collected`, `vault_loss`, `vault_service_paid`, `vault_params_proposed`, `vault_params_set`, `vault_params_cancelled`.

@@ -252,10 +252,13 @@ fn without_quorum_the_whole_pool_returns() {
         .all(|p| round.world.balance(p) == 100 * MEC));
 }
 
+/// From tab-rounds 0.4.0 a funder's coins come back to the funder when the
+/// creator cancels; the creator's pool goes to `refund_to`.
 #[test]
-fn the_creator_cancels_before_quorum_and_a_funder_follows_the_creators_terms() {
+fn the_creator_cancels_before_quorum_and_a_funder_gets_its_own_back() {
     let mut round = sealed_round();
     let funder = round.world.person("funder", "261213400001", 1, HOME_REGION);
+    let funder_before = round.world.balance(&funder);
     round.world.rounds_ok(
         &funder,
         ExecuteMsg::Fund { round_id: round.id },
@@ -272,19 +275,21 @@ fn the_creator_cancels_before_quorum_and_a_funder_follows_the_creators_terms() {
         attr(one(&res, kind::ROUND_CANCELLED), key::RETURNED),
         (round.pool + SHARE).to_string()
     );
-    assert_eq!(round.world.balance(&round.refund_to), round.pool + SHARE);
+    assert_eq!(round.world.balance(&round.refund_to), round.pool);
+    assert_eq!(round.world.balance(&funder), funder_before);
     assert_eq!(round.info().status, RoundStatus::Cancelled);
 }
 
-/// A round approved under tab-rounds 0.2.0 (stored without `mode` and `root`)
-/// reads as a lines round after the registry migrates rounds to this code,
-/// and closes with its remainder. This round's `pay_by` falls 1,200 s after
-/// its creation, under the 1,800 s testnet migrate delay, as every round's 28
+/// A round approved under tab-rounds 0.3.0 (stored without `tree_version`,
+/// `return_rule` and `funders`, and without contributions) keeps its rules
+/// after the registry migrates rounds to this code, and closes with its whole
+/// remainder to `refund_to`. This round's `pay_by` falls 1,200 s after its
+/// creation, under the 1,800 s testnet migrate delay, as every round's 28
 /// days end under the 35-day mainnet delay, so by the time the migration lands
-/// the round can only close; paying a 0.2.0 round under this code is covered
+/// the round can only close; paying a 0.3.0 round under this code is covered
 /// in the tab-rounds crate tests.
 #[test]
-fn a_round_approved_under_0_2_0_closes_after_the_migration() {
+fn a_round_approved_under_0_3_0_closes_after_the_migration() {
     use cosmwasm_std::to_json_vec;
 
     let mut round = sealed_round();
@@ -306,21 +311,30 @@ fn a_round_approved_under_0_2_0_closes_after_the_migration() {
             .load(storage.as_ref(), round.id)
             .unwrap();
         let json = String::from_utf8(to_json_vec(&stored).unwrap()).unwrap();
-        let old = json.replace(",\"mode\":\"lines\",\"root\":null", "");
-        assert_ne!(old, json, "the 0.3.0 fields were there to remove");
+        let old = json.replace(
+            ",\"tree_version\":null,\"return_rule\":\"pro_rata\",\"funders\":1",
+            "",
+        );
+        assert_ne!(old, json, "the 0.4.0 fields were there to remove");
+        assert!(!old.contains("return_rule") && !old.contains("funders"));
         storage
             .as_mut()
             .set(&tab_rounds::state::ROUNDS.key(round.id), old.as_bytes());
-        cw2::set_contract_version(storage.as_mut(), "tab-rounds", "0.2.0").unwrap();
+        tab_rounds::state::CONTRIBUTIONS.remove(storage.as_mut(), (round.id, &stored.creator));
+        cw2::set_contract_version(storage.as_mut(), "tab-rounds", "0.3.0").unwrap();
     }
     let code = round.world.chain.app.store_code(rounds_contract());
     round.world.migrate_through_registry(&rounds, code);
     let info = cw2::query_contract_info(&round.world.chain.app.wrap(), rounds.to_string()).unwrap();
-    assert_eq!(info.version, "0.3.0");
+    assert_eq!(info.version, "0.4.0");
     let info = round.info();
     assert_eq!(
         (info.mode, info.root, info.processed),
         (tab_types::rounds::RoundMode::Lines, None, 2)
+    );
+    assert_eq!(
+        (info.return_rule, info.funders, info.tree_version),
+        (tab_types::rounds::ReturnRule::RefundTo, 0, None)
     );
     let res = round
         .world

@@ -306,7 +306,7 @@ The bar it tests is that every holding of a person or service has an exit that n
 | Dispute escrow | Refunded when the service or curation stays silent past its deadline (silence favours the payer), released to the service when the owner walks away after a contest, also across a book migration |
 | A settlement or a batch | Passes straight through to the service, the treasury and any financing in the same message; `settle` takes exactly the due, so nothing is left behind and a raced settle is refused instead of overpaying |
 | A prepayment | Forwarded at once; the book holds nothing |
-| A payout round's pool | Returned to the creator's `refund_to` when approvers never act, after quorum when a payee's ID read fails, across a rounds migration; `paid + skipped + refunded = pool` once a round ends |
+| A payout round's pool | Returned when approvers never act, after quorum when a payee's ID read fails, and across a rounds migration: to each contributor in proportion to what it added for a round created from tab-rounds 0.4.0 on, the creator's share to its `refund_to`; all to `refund_to` for an older round; `paid + skipped + refunded = pool` once a round ends |
 
 - Settling, prepaying, revoking, freezing, disputing and every refund never read ME ID (`tests-integration/tests/guards.rs`, `settling_works_when_the_id_lapses_the_owner_freezes_or_curation_pauses_the_service`).
 - Settlement never fails because of the credit limit (`settling_never_fails_because_the_limit_refuses_its_input`).

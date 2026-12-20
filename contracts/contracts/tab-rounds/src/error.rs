@@ -32,6 +32,9 @@ pub enum ContractError {
     #[error("the stored state does not match this code's layout at version {version}: bump the version and migrate it")]
     MigrateLayout { version: String },
 
+    #[error("cannot migrate tab-rounds from version {from}: the oldest this code migrates from is {oldest}")]
+    MigrateUnsupported { from: String, oldest: String },
+
     #[error("version {version:?} is not major.minor.patch")]
     InvalidVersion { version: String },
 
@@ -210,4 +213,20 @@ pub enum ContractError {
 
     #[error("claims would pass the sealed total of {total}")]
     ClaimsExceedTotal { total: Uint128 },
+
+    #[error("tree version {version} is not known: seal a version 1 or 2 tree")]
+    InvalidTreeVersion { version: u32 },
+
+    #[error("a version 2 tree needs its top_hash")]
+    MissingTopHash,
+
+    #[error("a version 1 tree takes no top_hash")]
+    UnexpectedTopHash,
+
+    #[error("the root is not the version 2 root of this top hash and a total of {total}")]
+    RootNotOverTotal { total: Uint128 },
+
+    // ------------------------------------------------------------ contributions
+    #[error("this round already has {max} contributors, the most a round holds; only they can add to it")]
+    TooManyFunders { max: u32 },
 }

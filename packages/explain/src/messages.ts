@@ -178,7 +178,7 @@ export const ROUNDS_MESSAGES = {
     lines: z.array(z.strictObject({ address: text, amount: uint128, note_hash: hex })),
   }),
   seal_split: z.strictObject(roundRef),
-  seal_tree: z.strictObject({ ...roundRef, root: hex, line_count: u32, total: uint128 }),
+  seal_tree: z.strictObject({ ...roundRef, root: hex, line_count: u32, total: uint128, tree_version: optional(u32), top_hash: optional(hex) }),
   approve_split: z.strictObject({ ...roundRef, split_hash: hex }),
   revoke_approval: z.strictObject(roundRef),
   pay: z.strictObject({ ...roundRef, limit: optional(u32) }),

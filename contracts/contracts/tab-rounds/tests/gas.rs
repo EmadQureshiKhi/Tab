@@ -18,7 +18,7 @@ use cosmwasm_std::{
     Querier, QuerierResult, QueryRequest, Record, Response, Storage, SystemResult, Timestamp,
     Uint128,
 };
-use tab_merkle::{self as merkle, Hash, LeafLine};
+use tab_merkle::{self as merkle, v2, Hash, LeafLine};
 use tab_rounds::contract::{execute, instantiate};
 use tab_testing::{DidRecord, MeApi, DID_NOT_FOUND_ERROR, HOME_REGION, UMEC};
 use tab_types::rounds::{
@@ -312,9 +312,15 @@ impl Bench {
         (msgs, result, work)
     }
 
-    /// A Merkle-mode round over every payee at one MEC each, sealed and
-    /// approved; returns the round id and every leaf's claim with its proof.
+    /// A Merkle-mode round over every payee at one MEC each, sealed with a
+    /// version 1 tree and approved; returns the round id and every leaf's
+    /// claim with its proof.
     fn approved_tree(&mut self) -> (u64, Vec<ClaimInput>) {
+        self.approved_tree_version(1)
+    }
+
+    /// As [`Bench::approved_tree`], with a tree of `version`.
+    fn approved_tree_version(&mut self, version: u32) -> (u64, Vec<ClaimInput>) {
         let creator = self.creator.clone();
         let pool = self.payees.len() as u128 * 100_000_000;
         self.run(
@@ -348,36 +354,68 @@ impl Bench {
         let dids: Vec<String> = (0..self.payees.len())
             .map(|i| format!("26121720{i:05}"))
             .collect();
-        let leaves: Vec<Hash> = self
+        let lines: Vec<LeafLine> = self
             .payees
             .iter()
             .zip(&dids)
             .enumerate()
-            .map(|(index, (address, did))| {
-                merkle::leaf_hash(&LeafLine {
-                    round_id,
-                    split_version: 1,
-                    index: index as u32,
-                    address,
-                    did,
-                    amount: Uint128::new(100_000_000),
-                    note_hash: &note,
-                })
+            .map(|(index, (address, did))| LeafLine {
+                round_id,
+                split_version: 1,
+                index: index as u32,
+                address,
+                did,
+                amount: Uint128::new(100_000_000),
+                note_hash: &note,
             })
             .collect();
-        let levels = merkle::levels(&leaves);
-        let root = merkle::root(&leaves).unwrap();
-        let count = leaves.len() as u32;
-        let (sealed, _) = self.run(
-            &creator,
-            0,
-            ExecuteMsg::SealTree {
+        let count = lines.len() as u32;
+        let (seal, proofs): (ExecuteMsg, Vec<Vec<HexBinary>>) = if version == 1 {
+            let leaves: Vec<Hash> = lines.iter().map(merkle::leaf_hash).collect();
+            let levels = merkle::levels(&leaves);
+            let root = merkle::root(&leaves).unwrap();
+            let proofs = (0..count)
+                .map(|i| {
+                    merkle::proof(&levels, i)
+                        .unwrap()
+                        .into_iter()
+                        .map(HexBinary::from)
+                        .collect()
+                })
+                .collect();
+            let seal = ExecuteMsg::SealTree {
                 round_id,
                 root: HexBinary::from(root),
                 line_count: count,
                 total: Uint128::new(pool),
-            },
-        );
+                tree_version: None,
+                top_hash: None,
+            };
+            (seal, proofs)
+        } else {
+            let leaves: Vec<v2::Value> = lines.iter().map(v2::leaf).collect();
+            let levels = v2::levels(&leaves).unwrap();
+            let top = v2::top(&levels).unwrap();
+            let proofs = (0..count)
+                .map(|i| {
+                    v2::proof(&levels, i)
+                        .unwrap()
+                        .into_iter()
+                        .map(|value| HexBinary::from(value.to_bytes().as_slice()))
+                        .collect()
+                })
+                .collect();
+            let seal = ExecuteMsg::SealTree {
+                round_id,
+                root: HexBinary::from(v2::root_of(&top.hash, Uint128::new(pool))),
+                line_count: count,
+                total: Uint128::new(pool),
+                tree_version: Some(version),
+                top_hash: Some(HexBinary::from(top.hash)),
+            };
+            (seal, proofs)
+        };
+        let (sealed, _) = self.run(&creator, 0, seal);
         let split_hash = sealed.events[0]
             .attributes
             .iter()
@@ -389,18 +427,15 @@ impl Bench {
             .payees
             .iter()
             .zip(dids)
+            .zip(proofs)
             .enumerate()
-            .map(|(index, (address, did))| ClaimInput {
+            .map(|(index, ((address, did), proof))| ClaimInput {
                 index: index as u32,
                 address: address.clone(),
                 did,
                 amount: Uint128::new(100_000_000),
                 note_hash: HexBinary::from(note),
-                proof: merkle::proof(&levels, index as u32)
-                    .unwrap()
-                    .into_iter()
-                    .map(HexBinary::from)
-                    .collect(),
+                proof,
             })
             .collect();
         (round_id, claims)
@@ -455,9 +490,15 @@ const TX_PER_BYTE: u64 = 10;
 const PER_HASH: u64 = 200;
 
 /// SHA-256 calls to check one claim in a tree of depth `depth`: the address,
-/// the DID, the leaf, then one inner node per proof hash.
+/// the DID, the leaf, then one inner node per proof hash. A version 2 claim
+/// also hashes the root over the top hash and the total; every one of these
+/// preimages (at most 153 bytes) is 2 or 3 compression blocks, as in version 1.
 fn claim_hashes(depth: u32) -> u64 {
     3 + depth as u64
+}
+
+fn claim_hashes_v2(depth: u32) -> u64 {
+    claim_hashes(depth) + 1
 }
 
 /// What one `claim` call costs and carries.
@@ -470,6 +511,15 @@ struct ClaimGas {
 }
 
 fn claim_gas(bench: &mut Bench, round_id: u64, claims: Vec<ClaimInput>, depth: u32) -> ClaimGas {
+    claim_gas_with(bench, round_id, claims, claim_hashes(depth))
+}
+
+fn claim_gas_with(
+    bench: &mut Bench,
+    round_id: u64,
+    claims: Vec<ClaimInput>,
+    hashes_per_claim: u64,
+) -> ClaimGas {
     let count = claims.len() as u64;
     let msg = ExecuteMsg::Claim { round_id, claims };
     let message_bytes = cosmwasm_std::to_json_vec(&msg).unwrap().len() as u64;
@@ -487,7 +537,7 @@ fn claim_gas(bench: &mut Bench, round_id: u64, claims: Vec<ClaimInput>, depth: u
         .collect();
     assert_eq!(outputs(&msgs) as u64, count);
     let storage_estimate = estimate(&work, count);
-    let hashing = count * claim_hashes(depth) * PER_HASH;
+    let hashing = count * hashes_per_claim * PER_HASH;
     let total = storage_estimate + hashing + message_bytes * TX_PER_BYTE;
     ClaimGas {
         work,
@@ -723,4 +773,110 @@ fn outputs_are_chunked_with_exact_totals() {
         grand += sum;
     }
     assert_eq!(grand, 50 * 100_000_000);
+}
+
+#[test]
+fn a_version_2_claim_of_fifty_costs_the_same_storage_work_and_more_bytes() {
+    // The same 50 claims over trees of 512 leaves in both versions: storage
+    // work and ME ID reads are identical; each proof element carries 16 more
+    // bytes (32 more hex digits), and one more hash checks the root.
+    let mut one = Bench::new(100, 512);
+    let (round_id, claims) = one.approved_tree();
+    let depth = merkle::depth(512);
+    let first = claim_gas(
+        &mut one,
+        round_id,
+        claims[..MAX_CLAIMS_PER_CALL].to_vec(),
+        depth,
+    );
+    let mut two = Bench::new(100, 512);
+    let (round_id, claims) = two.approved_tree_version(2);
+    let second = claim_gas_with(
+        &mut two,
+        round_id,
+        claims[..MAX_CLAIMS_PER_CALL].to_vec(),
+        claim_hashes_v2(depth),
+    );
+    assert_eq!(first.work, second.work);
+    assert_eq!(
+        second.message_bytes - first.message_bytes,
+        50 * depth as u64 * 32,
+        "{} vs {}",
+        second.message_bytes,
+        first.message_bytes
+    );
+    // The largest tree, depth 16: each element is 96 hex digits plus quotes and a comma.
+    let max = merkle::MAX_TREE_DEPTH;
+    let worst_bytes = second.message_bytes + 50 * (max - depth) as u64 * 99;
+    let worst =
+        second.storage_estimate + 50 * claim_hashes_v2(max) * PER_HASH + worst_bytes * TX_PER_BYTE;
+    assert!(worst_bytes < 100_000, "{worst_bytes} bytes");
+    assert!(
+        worst < 5_500_000,
+        "version 2 claim of 50 at depth 16: about {worst} gas"
+    );
+    println!(
+        "estimated gas: version 2 claim(50, depth 9) {} ({} bytes), claim(50, depth 16) {worst} ({worst_bytes} bytes)",
+        second.total, second.message_bytes
+    );
+}
+
+#[test]
+fn closing_a_round_of_fifty_contributors_stays_within_bounded_work() {
+    use tab_types::rounds::MAX_FUNDERS;
+    let mut bench = Bench::new(100, 1);
+    let creator = bench.creator.clone();
+    bench.run(
+        &creator,
+        1_000_000,
+        ExecuteMsg::CreateRound {
+            region: HOME_REGION.into(),
+            min_kyc: None,
+            denom: UMEC.into(),
+            approvers: bench.approvers.clone(),
+            quorum: 2,
+            approve_by: 1_797_120_000 + 86_400,
+            pay_by: 1_797_120_000 + 7 * 86_400,
+            refund_to: creator.clone(),
+            title: "gas".into(),
+            purpose_hash: HexBinary::from([1u8; 32]),
+            mode: None,
+        },
+    );
+    let funders: Vec<String> = (1..MAX_FUNDERS)
+        .map(|i| bench.deps.api.account(&format!("funder-{i}")).into_string())
+        .collect();
+    let mut fund_work = Vec::new();
+    for funder in &funders {
+        let (_, work) = bench.run(funder, 1_000_003, ExecuteMsg::Fund { round_id: 1 });
+        fund_work.push(work);
+    }
+    // Funding reads and writes the round and one contribution, whatever the count.
+    for work in &fund_work {
+        assert_eq!((work.writes, work.iterated, work.did_reads), (2, 0, 0));
+        assert_eq!(work.reads, fund_work[0].reads);
+    }
+    bench.env.block.time = Timestamp::from_seconds(1_797_120_000 + 86_400);
+    let (response, work) = bench.run(&creator, 0, ExecuteMsg::CloseRound { round_id: 1 });
+    let msgs: Vec<MeMsg> = response
+        .messages
+        .into_iter()
+        .map(|sub| match sub.msg {
+            CosmosMsg::Custom(msg) => msg,
+            other => panic!("a pro rata close sends only multi_send, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(outputs(&msgs), MAX_FUNDERS as usize);
+    assert_eq!(work.did_reads, 0, "an exit reads no ME ID");
+    assert_eq!(work.iterated, MAX_FUNDERS as u64);
+    assert_eq!(work.writes, MAX_FUNDERS as u64 + 1);
+    let close_gas = estimate(&work, MAX_FUNDERS as u64);
+    assert!(
+        close_gas < 3_500_000,
+        "close of 50 contributors: about {close_gas} gas"
+    );
+    println!(
+        "estimated gas: fund (new contributor) {}, close_round(50 contributors) {close_gas}",
+        estimate(&fund_work[0], 0)
+    );
 }

@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildMerkleTree, claimInput, merkleProof, ME_TESTNET, toBech32, treeDocument, type MerkleTree } from "@tabai/shared";
+import { buildMerkleTree, claimInput, merkleProof, ME_TESTNET, toBech32, treeDocument, verifyClaimForRound, type ClaimInput, type MerkleTree } from "@tabai/shared";
 
 import { createApi, MAX_TREE_BYTES } from "../src/api.js";
 import { runTick } from "../src/ingest.js";
 import type { IndexerStatus } from "../src/service.js";
 import { rebuild } from "../src/store.js";
-import { levelLengths, nodeBytes, proofSlots } from "../src/trees.js";
+import { levelLengths, nodeBytes, nodeWidth, proofSlots } from "../src/trees.js";
 import { CONTRACTS, FakeChain } from "./fake-chain.js";
 import { freshDatabase, postgresSkip } from "./pg.js";
-import { ACTORS, MERKLE_ROUND, merkleStoryTree, playStory } from "./story.js";
+import { ACTORS, MERKLE_ROUND, MERKLE_V2_ROUND, merkleStoryTree, merkleV2StoryTree, playStory } from "./story.js";
 
 const skip = await postgresSkip();
 if (skip !== false) console.log(`# indexer database tests skipped: ${skip}`);
@@ -63,6 +63,88 @@ test("proofs read from the stored node bytes equal the library's proofs, for eve
         assert.equal(nodes.subarray(slot * 32, slot * 32 + 32).toString("hex"), expected[level], `${count} lines, leaf ${index}, level ${level}`);
       });
     }
+  }
+});
+
+test("version 2 proofs read from the stored 48-byte values equal the library's, for every leaf of trees of 1 to 40 lines", () => {
+  for (const count of Array.from({ length: 40 }, (_, i) => i + 1)) {
+    const t = unwrap2(count);
+    const nodes = nodeBytes(t);
+    assert.equal(nodes.length, levelLengths(count).reduce((sum, length) => sum + length, 0) * nodeWidth(2), `${count} lines`);
+    for (let index = 0; index < count; index += 1) {
+      const expected = merkleProof(t, index) ?? [];
+      proofSlots(count, index).forEach((slot, level) => {
+        if (slot === null) return;
+        assert.equal(nodes.subarray(slot * 48, slot * 48 + 48).toString("hex"), expected[level], `${count} lines, leaf ${index}, level ${level}`);
+      });
+    }
+  }
+});
+
+function unwrap2(lineCount: number): MerkleTree {
+  const built = buildMerkleTree({
+    version: 2,
+    roundId: 5,
+    splitVersion: 1,
+    lines: Array.from({ length: lineCount }, (_, index) => ({ address: payee(index), did: `did:me:p${index}`, amount: String(index + 1), note_hash: hex(index) })),
+  });
+  if (!built.ok) throw new Error(built.error.message);
+  return built.value;
+}
+
+test("a version 2 round stores only its version 2 tree and serves claims whose proofs carry the sums", { skip }, async () => {
+  const sql = await freshDatabase();
+  const chain = new FakeChain(100);
+  playStory(chain);
+  chain.idle(2);
+  try {
+    for (;;) {
+      const report = await runTick({ sql, source: chain, state: chain, contracts: CONTRACTS }, { startHeight: 101, chunkHeights: 1000, confirmations: 1 });
+      if (report.caughtUp) break;
+    }
+    const app = createApi({ sql, network: ME_TESTNET, status: () => status(chain.height) });
+    const path = `/rounds/${MERKLE_V2_ROUND}/tree`;
+    const post = async (body: unknown, expected: number): Promise<Record<string, any>> => {
+      const response = await app.request(path, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+      const answer = (await response.json()) as Record<string, any>;
+      assert.equal(response.status, expected, JSON.stringify(answer).slice(0, 300));
+      return answer;
+    };
+    const v2Tree = merkleV2StoryTree();
+    // The same lines as a version 1 tree: another root, and the wrong version for this round.
+    const asV1 = buildMerkleTree({ roundId: MERKLE_V2_ROUND, splitVersion: 1, lines: v2Tree.lines });
+    assert.ok(asV1.ok);
+    if (!asV1.ok) return;
+    const wrong = await post(treeDocument(asV1.value), 409);
+    assert.equal(wrong["error"].code, "TREE_MISMATCH");
+    // A version 1 document stating round 4's version 2 root: refused for its version before any rebuild.
+    assert.match((await post({ ...treeDocument(asV1.value), root: v2Tree.rootHex }, 409))["error"].message, /merkle-tree\/v2, the version round 4 sealed/);
+    assert.equal((await post(treeDocument(v2Tree), 201))["stored"], true);
+    const stored = await sql`SELECT tree_version, length(nodes) AS bytes FROM indexer.round_tree WHERE round_id = ${MERKLE_V2_ROUND}`;
+    assert.deepEqual(stored.map((row) => [row["tree_version"], row["bytes"]]), [[2, (3 + 2 + 1) * 48]]);
+    const round = { id: MERKLE_V2_ROUND, split_version: 1, root: v2Tree.rootHex, line_count: 3, total: v2Tree.total.toString(), tree_version: 2 };
+    for (const index of [0, 1, 2]) {
+      const response = await app.request(`/rounds/${MERKLE_V2_ROUND}/claims/${v2Tree.lines[index]?.address}`);
+      const answer = (await response.json()) as { claim: ClaimInput; state: string };
+      assert.equal(response.status, 200);
+      assert.deepEqual(answer.claim, claimInput(v2Tree, index));
+      assert.ok(verifyClaimForRound(answer.claim, round));
+      assert.equal(answer.state, "paid");
+    }
+    // The round as served: its tree version, top hash, rule and contributions.
+    const view = (await (await app.request(`/rounds/${MERKLE_V2_ROUND}`)).json()) as { round: Record<string, any> };
+    assert.equal(view.round["treeVersion"], 2);
+    assert.equal(view.round["topHash"], v2Tree.topHex);
+    assert.equal(view.round["returnRule"], "pro_rata");
+    assert.deepEqual(
+      (view.round["contributions"] as Record<string, unknown>[]).map((c) => [c["funder"], c["amount"], c["returned"], c["returnedTo"]]).sort(),
+      [
+        [ACTORS.creator, "5000", "625", ACTORS.refundTo],
+        [ACTORS.payer, "3000", "375", ACTORS.payer],
+      ].sort(),
+    );
+  } finally {
+    await sql.end();
   }
 });
 

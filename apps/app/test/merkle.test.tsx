@@ -276,6 +276,98 @@ test("a payee's leaf is proven against the chain's root, never the answer's", ()
   assert.match(claimStateWords({ skipped: { reason: "no_id" } }).detail, /held no ME ID/);
 });
 
+/* ---------------------------------------------------------------- version 2 trees (tab-rounds 0.4.0) */
+
+function treeV2Of(count: number): MerkleTree {
+  return unwrap(buildMerkleTree({ roundId: ROUND_ID, splitVersion: VERSION, lines: lines(count).map(({ reason: _reason, ...line }) => line), version: 2 }));
+}
+
+test("a version 2 tree is trusted only on a round that sealed version 2, and a round's version is its own", () => {
+  const two = treeV2Of(12);
+  const one = treeOf(12);
+  const round = roundFor(two, { tree_version: 2 });
+  assert.ok(checkTreeForRound(treeDocument(two), round).ok);
+  assert.ok(treeIsSealed(two, round));
+  const refuse = (doc: unknown, r: Rounds.RoundInfo, words: RegExp) => {
+    const result = checkTreeForRound(doc, r);
+    assert.ok(!result.ok);
+    assert.match(result.error.message, words);
+  };
+  refuse(treeDocument(one), round, /version 1 tree, and the round sealed a version 2 tree/);
+  // A round sealed before 0.4.0 has no tree_version: version 1.
+  const { tree_version: _unused, ...before } = roundFor(one);
+  assert.ok(checkTreeForRound(treeDocument(one), before).ok);
+  refuse(treeDocument(two), roundFor(two), /version 2 tree, and the round sealed a version 1 tree/);
+  refuse(treeDocument(two), roundFor(two, { tree_version: 3 }), /version 3, which this app cannot check/);
+  // The version 1 hash of a version 2 root is not the round's split hash.
+  refuse(treeDocument(two), roundFor(two, { tree_version: 2, split_hash: one.splitHashHex }), /split hash is not the hash of its own root/);
+});
+
+test("a payee's version 2 leaf is proven with its sums, and a version 1 proof never passes on it", () => {
+  const two = treeV2Of(9);
+  const round = roundFor(two, { status: "approved", tree_version: 2 });
+  const me = two.lines[5]?.address ?? "";
+  const claim = claimInput(two, 5);
+  const good = verifyLeaf({ index: 5, split_version: 1, claim }, round, me);
+  assert.ok(good.ok);
+  assert.equal(good.value.claim.proof[0]?.length, 96, "48-byte values");
+  const refuse = (answer: unknown, r: Rounds.RoundInfo, words: RegExp) => {
+    const result = verifyLeaf(answer, r, me);
+    assert.ok(!result.ok);
+    assert.match(result.error.message, words);
+  };
+  refuse({ claim: claimInput(treeOf(9), 5) }, round, /48 bytes/);
+  refuse({ claim: { ...claim, amount: String(BigInt(claim?.amount ?? "0") + 1n) } }, round, /does not lead from this leaf/);
+  refuse({ claim }, roundFor(two, { status: "approved", tree_version: 2, total: "1" }), /does not lead from this leaf/);
+  refuse({ claim }, roundFor(two, { status: "approved" }), /32 bytes/);
+});
+
+test("a version 2 draft is offered only where the request asked for it, and seals with its version and top hash", () => {
+  const two = treeV2Of(4);
+  const answer = { ...merkleAnswer(4), tree: treeDocument(two), split_hash: two.splitHashHex };
+  const asked: DraftRequestBody = { ...REQUEST, tree_version: 2 };
+  const checked = unwrap(checkMerkleDraft(answer, asked));
+  assert.equal(checked.tree.version, 2);
+  const refused = checkMerkleDraft(answer, REQUEST);
+  assert.ok(!refused.ok);
+  assert.match(refused.error.message, /version 2, and the round's contract seals version 1 here/);
+  assert.ok(!checkMerkleDraft(merkleAnswer(4), asked).ok, "a version 1 tree where version 2 was asked for");
+  const [, seal] = unwrap(merkleSteps({ status: "open", split_version: 0 }, checked));
+  assert.deepEqual(seal?.msg, {
+    seal_tree: { round_id: ROUND_ID, root: two.rootHex, line_count: 4, total: two.total.toString(), tree_version: 2, top_hash: two.topHex },
+  });
+});
+
+test("a Merkle draft request names tree_version only for version 2, and the app's AI route forwards it untouched", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const answerWith = (body: unknown): typeof fetch =>
+    (async (_url: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof fetch;
+  const two = treeV2Of(4);
+  const v2Answer = { ...merkleAnswer(4), tree: treeDocument(two), split_hash: two.splitHashHex };
+  assert.ok((await requestMerkleDraft({ ...REQUEST, tree_version: 2 }, answerWith(v2Answer))).ok);
+  assert.ok((await requestMerkleDraft(REQUEST, answerWith(merkleAnswer(4)))).ok);
+  assert.equal(bodies[0]?.["tree_version"], 2);
+  assert.equal("tree_version" in (bodies[1] ?? {}), false, "a version 1 request is what it always was");
+  // The proxy passes the body through as it came.
+  let forwarded = "";
+  const response = await forwardDraft(new Request("http://app/api/ai/draft", { method: "POST", body: JSON.stringify(bodies[0]) }), {
+    aiUrl: "http://ai",
+    token: "t".repeat(40),
+    origin: undefined,
+    limiter: new RateLimiter(10, 60_000),
+    now: () => 0,
+    fetch: (async (_url: string | URL | Request, init?: RequestInit) => {
+      forwarded = String(init?.body);
+      return new Response(JSON.stringify(v2Answer), { status: 200 });
+    }) as typeof fetch,
+  });
+  assert.equal(response.status, 200);
+  assert.equal((JSON.parse(forwarded) as Record<string, unknown>)["tree_version"], 2);
+});
+
 /* ---------------------------------------------------------------- the indexer, through the app */
 
 const respond = (status: number, body: unknown): Awaited<ReturnType<TreeFetch>> => ({ status, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });

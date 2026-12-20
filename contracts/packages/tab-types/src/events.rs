@@ -110,6 +110,9 @@ pub mod kind {
     pub const ROUND_MODE: &str = "tab_round_mode";
     pub const TREE_SEALED: &str = "tab_tree_sealed";
     pub const ROUND_CLAIMED: &str = "tab_round_claimed";
+    pub const ROUND_CONTRIBUTION: &str = "tab_round_contribution";
+    pub const CONTRIBUTION_RETURNED: &str = "tab_contribution_returned";
+    pub const TREE_VERSION: &str = "tab_tree_version";
     pub const VAULT_HOOK_HELD: &str = "tab_vault_hook_held";
     pub const VAULT_HOOK_DELIVERED: &str = "tab_vault_hook_delivered";
     pub const VAULT_RELEASED: &str = "tab_vault_released";
@@ -146,6 +149,7 @@ pub mod key {
     pub const CLEARED: &str = "cleared";
     pub const CLAIM_HASH: &str = "claim_hash";
     pub const CODE: &str = "code";
+    pub const CONTRIBUTION: &str = "contribution";
     pub const COUNT: &str = "count";
     pub const CREATOR: &str = "creator";
     pub const CREATOR_DID: &str = "creator_did";
@@ -169,6 +173,8 @@ pub mod key {
     pub const FROM: &str = "from";
     pub const FROM_PREPAID: &str = "from_prepaid";
     pub const FROM_SEQ: &str = "from_seq";
+    pub const FUNDER: &str = "funder";
+    pub const FUNDERS: &str = "funders";
     pub const GUARDIAN: &str = "guardian";
     pub const INDEX: &str = "index";
     pub const KIND: &str = "kind";
@@ -223,10 +229,12 @@ pub mod key {
     pub const TIER: &str = "tier";
     pub const TO: &str = "to";
     pub const TOOL: &str = "tool";
+    pub const TOP_HASH: &str = "top_hash";
     pub const TOTAL: &str = "total";
     pub const TO_PREPAID: &str = "to_prepaid";
     pub const TO_SERVICE: &str = "to_service";
     pub const TO_VAULT: &str = "to_vault";
+    pub const TREE_VERSION: &str = "tree_version";
     pub const UNITS: &str = "units";
     pub const UNIT_PRICE: &str = "unit_price";
     pub const VAULT: &str = "vault";
@@ -933,6 +941,18 @@ pub const SPEC: &[EventSpec] = &[
         ],
     },
     EventSpec {
+        kind: kind::ROUND_CONTRIBUTION,
+        contract: ROUNDS,
+        doc: "A contribution to a round that returns its unspent pool pro rata (every round created from tab-rounds 0.4.0 on): emitted right after `tab_round_mode` for the creator's pool and right after `tab_round_funded` for each `fund`. A round created without it (before 0.4.0) returns everything unspent to `refund_to`.",
+        attrs: &[
+            a(k::ROUND_ID, "The round."),
+            a(k::FUNDER, "Who contributed (the creator for the pool `create_round` attached)."),
+            a(k::AMOUNT, "Amount added by this call."),
+            a(k::CONTRIBUTION, "Everything this funder has added to the round."),
+            a(k::FUNDERS, "Contributors after this call, the creator included (at most 50)."),
+        ],
+    },
+    EventSpec {
         kind: kind::SPLIT_PROPOSED,
         contract: ROUNDS,
         doc: "A new split version was opened; earlier lines and approvals are gone.",
@@ -982,7 +1002,24 @@ pub const SPEC: &[EventSpec] = &[
             a(k::LINE_COUNT, "Leaves in the tree."),
             a(
                 k::TOTAL,
-                "The total the creator stated for the leaves, at most the pool; the contract cannot add up the leaves, so approvers check it against the published tree.",
+                "The total of the leaves, at most the pool. A version 2 root commits to it, so claims never pay past it; for a version 1 tree (see `tab_tree_version`) the contract cannot add up the leaves, so approvers check it against the published tree.",
+            ),
+        ],
+    },
+    EventSpec {
+        kind: kind::TREE_VERSION,
+        contract: ROUNDS,
+        doc: "The version of the tree just sealed; emitted right after `tab_tree_sealed` from tab-rounds 0.4.0 on. A seal without it (before 0.4.0) is version 1.",
+        attrs: &[
+            a(k::ROUND_ID, "The round."),
+            a(k::SPLIT_VERSION, "The version."),
+            a(
+                k::TREE_VERSION,
+                "`1` (the root fixes the lines; approvers check the total) or `2` (every node commits to its sum and the root to the total, so claims never pay past it).",
+            ),
+            a(
+                k::TOP_HASH,
+                "Version 2: the hash of the tree's top value, which the root commits to with the total, hex; `none` for version 1.",
             ),
         ],
     },
@@ -1072,7 +1109,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::LINE_SKIPPED,
         contract: ROUNDS,
-        doc: "`pay`, `pay_lines` or `claim` skipped a line (in Merkle mode, a leaf); its amount returns to `refund_to` at close unless a later `pay_lines` or `claim` pays it. A retry that skips the line again emits this event again, with the current reason.",
+        doc: "`pay`, `pay_lines` or `claim` skipped a line (in Merkle mode, a leaf); its amount is returned at close (see `tab_round_closed`) unless a later `pay_lines` or `claim` pays it. A retry that skips the line again emits this event again, with the current reason.",
         attrs: &[
             a(k::ROUND_ID, "The round."),
             a(k::INDEX, "The line, or the leaf index."),
@@ -1084,26 +1121,47 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::ROUND_CLOSED,
         contract: ROUNDS,
-        doc: "A round closed and its remainder went back to `refund_to`.",
+        doc: "A round closed and its remainder went back: all of it to `refund_to` for a round created before tab-rounds 0.4.0, otherwise pro rata to its contributors (one `tab_contribution_returned` each, right after this event).",
         attrs: &[
             a(k::ROUND_ID, "The round."),
             a(
                 k::RETURNED,
-                "Amount sent to `refund_to`: the skipped lines plus the rest of the pool.",
+                "Amount returned: the skipped lines plus the rest of the pool.",
             ),
             a(k::SKIPPED, "Of that, the amount of the skipped lines."),
-            a(k::REFUND_TO, "Where it went."),
+            a(
+                k::REFUND_TO,
+                "Where the creator's part went (all of it for a round created before 0.4.0).",
+            ),
         ],
     },
     EventSpec {
         kind: kind::ROUND_CANCELLED,
         contract: ROUNDS,
-        doc: "The creator cancelled a round before quorum and the pool went back to `refund_to`.",
+        doc: "The creator cancelled a round before quorum and the pool went back: all of it to `refund_to` for a round created before tab-rounds 0.4.0, otherwise each contributor's own amount to that contributor (one `tab_contribution_returned` each, right after this event).",
         attrs: &[
             a(k::ROUND_ID, "The round."),
-            a(k::RETURNED, "Amount sent to `refund_to`: the whole pool."),
+            a(k::RETURNED, "Amount returned: the whole pool."),
             a(k::SKIPPED, "Amount of skipped lines in it (always 0 before quorum)."),
-            a(k::REFUND_TO, "Where it went."),
+            a(
+                k::REFUND_TO,
+                "Where the creator's part went (all of it for a round created before 0.4.0).",
+            ),
+        ],
+    },
+    EventSpec {
+        kind: kind::CONTRIBUTION_RETURNED,
+        contract: ROUNDS,
+        doc: "One contributor's share of the unspent pool, sent when a pro rata round closed or was cancelled. Each funder other than the creator gets `floor(contribution * returned / pool)`; the creator's part is the rest (its own share and every rounding remainder) and goes to `refund_to`. On cancel every contributor gets back exactly what it added.",
+        attrs: &[
+            a(k::ROUND_ID, "The round."),
+            a(k::FUNDER, "The contributor."),
+            a(k::CONTRIBUTION, "What it added."),
+            a(k::AMOUNT, "What it got back; may be 0."),
+            a(
+                k::TO,
+                "Where it went: the funder itself, or `refund_to` for the creator's part and for a funder the bank now refuses to pay.",
+            ),
         ],
     },
     // ------------------------------------------------------------- vault: lenders
@@ -1455,6 +1513,9 @@ mod tests {
             kind::ROUND_MODE,
             kind::TREE_SEALED,
             kind::ROUND_CLAIMED,
+            kind::ROUND_CONTRIBUTION,
+            kind::CONTRIBUTION_RETURNED,
+            kind::TREE_VERSION,
             kind::FINANCED,
             kind::VAULT_HOOK_HELD,
             kind::VAULT_HOOK_DELIVERED,

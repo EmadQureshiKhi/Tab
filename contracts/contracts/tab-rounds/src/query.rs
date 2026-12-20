@@ -5,22 +5,40 @@ use cw_storage_plus::Bound;
 use tab_types::common::page_limit;
 use tab_types::rounds::{
     Approval, ApprovalsResponse, ClaimStateResponse, ClaimStatus, ClaimsResponse, ConfigResponse,
-    Line, LineState, LinesResponse, QueryMsg, RoundInfo, RoundMode, RoundResponse, RoundsResponse,
+    Contribution, Line, LineState, LinesResponse, QueryMsg, ReturnRule, RoundInfo, RoundMode,
+    RoundResponse, RoundsResponse, MAX_FUNDERS, TREE_VERSIONS,
 };
 
 use crate::contract::load_round;
 use crate::error::ContractError;
-use crate::state::{APPROVALS, CLAIMS, CONFIG, LINES, ROUNDS};
+use crate::state::{APPROVALS, CLAIMS, CONFIG, CONTRIBUTIONS, LINES, ROUNDS};
 
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn query(deps: Deps, _env: Env, msg: QueryMsg) -> Result<Binary, ContractError> {
     Ok(match msg {
         QueryMsg::Config {} => to_json_binary(&ConfigResponse {
             max_chunk: CONFIG.load(deps.storage)?.max_chunk,
+            tree_versions: TREE_VERSIONS.to_vec(),
+            max_funders: MAX_FUNDERS,
         })?,
-        QueryMsg::Round { round_id } => to_json_binary(&RoundResponse {
-            round: load_round(deps.storage, round_id)?,
-        })?,
+        QueryMsg::Round { round_id } => {
+            let round = load_round(deps.storage, round_id)?;
+            let contributions = match round.return_rule {
+                ReturnRule::RefundTo => None,
+                ReturnRule::ProRata => Some(
+                    CONTRIBUTIONS
+                        .prefix(round_id)
+                        .range(deps.storage, None, None, Order::Ascending)
+                        .take(MAX_FUNDERS as usize)
+                        .map(|item| item.map(|(_, contribution)| contribution))
+                        .collect::<StdResult<Vec<Contribution>>>()?,
+                ),
+            };
+            to_json_binary(&RoundResponse {
+                round,
+                contributions,
+            })?
+        }
         QueryMsg::Rounds { start_after, limit } => {
             let rounds: Vec<RoundInfo> = ROUNDS
                 .range(

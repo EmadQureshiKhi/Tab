@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { TabRoundsContractTypes } from "@tabai/chain/node";
-import { buildMerkleTree, claimBatches, toBech32, treeDocument, verifyMerkleProof, merkleLeafHash, hexToBytes, type MerkleTree } from "@tabai/shared";
+import { buildMerkleTree, claimBatches, toBech32, treeDocument, verifyClaimForRound, verifyMerkleProof, merkleLeafHash, hexToBytes, type MerkleTree } from "@tabai/shared";
 
 import { claimable, describeLeaves, newClaimMemory } from "../src/claims.js";
 import { HaltTracker } from "../src/halts.js";
@@ -16,8 +16,9 @@ const ROUND = 11;
 /** A distinct payee per index. */
 const payee = (index: number): string => toBech32("me", Uint8Array.from({ length: 20 }, (_, i) => (i < 2 ? (index >> (8 * i)) & 0xff : 200 - i)));
 
-function merkleTree(count: number, splitVersion = 1): MerkleTree {
+function merkleTree(count: number, splitVersion = 1, version: 1 | 2 = 1): MerkleTree {
   const built = buildMerkleTree({
+    version,
     roundId: ROUND,
     splitVersion,
     lines: Array.from({ length: count }, (_, index) => ({
@@ -58,6 +59,8 @@ function setup(tree: MerkleTree, outcomeOf: (index: number) => Outcome = () => "
       line_count: tree.lineCount,
       total: tree.total.toString(),
       pool: tree.total.toString(),
+      // A version 1 round reads as tab-rounds 0.3.0 serves it: no tree_version at all.
+      ...(tree.version === 2 ? { tree_version: 2 } : {}),
     }),
   );
   chain.leafStates.set(ROUND, new Map());
@@ -134,6 +137,32 @@ test("claim: pending leaves are claimed in batches of 50 from a tree that matche
   assert.equal(k.chain.rounds.get(ROUND)?.paid, tree.total.toString());
   // A Merkle round is never sent `pay` or `pay_lines`.
   assert.ok(!report.actions.some((a) => a.kind === "pay" || a.kind === "pay_lines"));
+});
+
+test("claim: a version 2 round is claimed with version 2 proofs, and a version 1 tree is never used for it", async () => {
+  const tree = merkleTree(70, 1, 2);
+  const k = setup(tree);
+  const report = await k.tick();
+  assert.deepEqual(report.errors, []);
+  const sent = k.port.sent.map((s) => s.msg);
+  assert.deepEqual(claimed(k.port).map((b) => b.length), [50, 20]);
+  const round = { id: ROUND, split_version: 1, root: tree.rootHex, line_count: 70, total: tree.total.toString(), tree_version: 2 };
+  for (const claim of sent.slice(0, 2).flatMap((m) => m["claim"].claims as TabRoundsContractTypes.ClaimInput[])) {
+    assert.ok(verifyClaimForRound(claim, round), `leaf ${claim.index}`);
+    assert.equal(claim.proof[0]?.length, 96);
+  }
+  assert.deepEqual(sent[2], { close_round: { round_id: ROUND } });
+  // The same lines as a version 1 tree do not match a version 2 round, nor the other way round.
+  for (const [chainTree, served] of [
+    [tree, merkleTree(8, 1, 1)],
+    [merkleTree(8, 1, 1), merkleTree(8, 1, 2)],
+  ] as const) {
+    const m = setup(chainTree);
+    m.feed.trees.set(ROUND, treeDocument(served));
+    const refused = await m.tick();
+    assert.equal(m.port.simulated.length, 0);
+    assert.match(refused.actions.find((a) => a.kind === "claim")?.reason ?? "", /does not match the chain round/);
+  }
 });
 
 test("claim: a refused batch is split down to the bad leaf, every other leaf is paid, and the bad leaf waits for the retry cadence", async () => {

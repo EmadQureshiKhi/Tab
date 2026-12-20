@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { TabRoundsContractTypes as Rounds } from "@tabai/chain";
 import { sha256Hex } from "@tabai/explain";
-import { isMeAddress, ok, parseDisplayAmount, treeDocument, type MeAsset, type MerkleTree, type Result } from "@tabai/shared";
+import { isMeAddress, ok, parseDisplayAmount, preferredTreeVersion, treeDocument, type MeAsset, type MerkleTree, type Result } from "@tabai/shared";
 
 import { MAX_APPROVE_WINDOW_SECS, MAX_PAY_WINDOW_SECS, MIN_PAY_WINDOW_SECS, MIN_QUORUM, roundActions } from "../../../src/rounds/rules";
 
@@ -836,7 +836,17 @@ export function RoundScreen({ id }: { id: number }) {
         if (round.mode === "merkle") {
           setMerkleDraft({ state: "loading" });
           setProposeError(undefined);
-          void requestMerkleDraft(body).then((result) => setMerkleDraft(result.ok ? { state: "ready", value: result.value } : { state: "error", message: result.error.message }));
+          void (async () => {
+            // The tree version comes from the rounds contract itself, never from the network's name.
+            const config = await query<Rounds.ConfigResponse>(contract, { config: {} });
+            if (!config.ok) {
+              setMerkleDraft({ state: "error", message: `The rounds contract's settings could not be read, so no tree was drafted: ${config.error.message}` });
+              return;
+            }
+            const version = preferredTreeVersion(config.value);
+            const result = await requestMerkleDraft(version === 2 ? { ...body, tree_version: 2 } : body);
+            setMerkleDraft(result.ok ? { state: "ready", value: result.value } : { state: "error", message: result.error.message });
+          })();
           return;
         }
         setDraft({ state: "loading" });

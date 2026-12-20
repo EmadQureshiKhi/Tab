@@ -265,6 +265,11 @@ export const TAB_EVENTS = {
     emittedBy: ["tab-rounds"],
     attributes: ["round_id", "from", "amount", "pool"],
   },
+  /** A contribution to a round that returns its unspent pool pro rata (every round created from tab-rounds 0.4.0 on): emitted right after `tab_round_mode` for the creator's pool and right after `tab_round_funded` for each `fund`. A round created without it (before 0.4.0) returns everything unspent to `refund_to`. */
+  round_contribution: {
+    emittedBy: ["tab-rounds"],
+    attributes: ["round_id", "funder", "amount", "contribution", "funders"],
+  },
   /** A new split version was opened; earlier lines and approvals are gone. */
   split_proposed: {
     emittedBy: ["tab-rounds"],
@@ -284,6 +289,11 @@ export const TAB_EVENTS = {
   tree_sealed: {
     emittedBy: ["tab-rounds"],
     attributes: ["round_id", "split_version", "root", "split_hash", "line_count", "total"],
+  },
+  /** The version of the tree just sealed; emitted right after `tab_tree_sealed` from tab-rounds 0.4.0 on. A seal without it (before 0.4.0) is version 1. */
+  tree_version: {
+    emittedBy: ["tab-rounds"],
+    attributes: ["round_id", "split_version", "tree_version", "top_hash"],
   },
   /** An approver approved the sealed split. */
   split_approved: {
@@ -315,20 +325,25 @@ export const TAB_EVENTS = {
     emittedBy: ["tab-rounds"],
     attributes: ["round_id", "index", "address", "amount"],
   },
-  /** `pay`, `pay_lines` or `claim` skipped a line (in Merkle mode, a leaf); its amount returns to `refund_to` at close unless a later `pay_lines` or `claim` pays it. A retry that skips the line again emits this event again, with the current reason. */
+  /** `pay`, `pay_lines` or `claim` skipped a line (in Merkle mode, a leaf); its amount is returned at close (see `tab_round_closed`) unless a later `pay_lines` or `claim` pays it. A retry that skips the line again emits this event again, with the current reason. */
   line_skipped: {
     emittedBy: ["tab-rounds"],
     attributes: ["round_id", "index", "address", "amount", "reason"],
   },
-  /** A round closed and its remainder went back to `refund_to`. */
+  /** A round closed and its remainder went back: all of it to `refund_to` for a round created before tab-rounds 0.4.0, otherwise pro rata to its contributors (one `tab_contribution_returned` each, right after this event). */
   round_closed: {
     emittedBy: ["tab-rounds"],
     attributes: ["round_id", "returned", "skipped", "refund_to"],
   },
-  /** The creator cancelled a round before quorum and the pool went back to `refund_to`. */
+  /** The creator cancelled a round before quorum and the pool went back: all of it to `refund_to` for a round created before tab-rounds 0.4.0, otherwise each contributor's own amount to that contributor (one `tab_contribution_returned` each, right after this event). */
   round_cancelled: {
     emittedBy: ["tab-rounds"],
     attributes: ["round_id", "returned", "skipped", "refund_to"],
+  },
+  /** One contributor's share of the unspent pool, sent when a pro rata round closed or was cancelled. Each funder other than the creator gets `floor(contribution * returned / pool)`; the creator's part is the rest (its own share and every rounding remainder) and goes to `refund_to`. On cancel every contributor gets back exactly what it added. */
+  contribution_returned: {
+    emittedBy: ["tab-rounds"],
+    attributes: ["round_id", "funder", "contribution", "amount", "to"],
   },
   /** A lender deposited and received shares at the realised share price. */
   vault_deposited: {

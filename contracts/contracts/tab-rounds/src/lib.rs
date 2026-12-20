@@ -39,6 +39,18 @@
 //! `mode` and `root` with defaults (`lines`, none), so rounds stored earlier
 //! read unchanged and `migrate` rewrites nothing, plus the `claims`,
 //! `paid_dids` and `paid_addresses` maps, which only Merkle-mode rounds write.
+//! 0.4.0 adds a round's `tree_version`, `return_rule` and `funders` (absent:
+//! none, `refund_to`, 0, so a round stored by 0.3.0 keeps its version 1 tree
+//! and its return rule) and the `contributions` map, which only rounds created
+//! from 0.4.0 on write; `migrate` takes 0.3.0 or later and rewrites nothing.
+//!
+//! - Version 2 trees: `seal_tree` checks that the root commits to the stated
+//!   total over the given top hash, and `claim` checks the sums along each
+//!   proof (`tab_merkle::v2`), so no set of claims pays past the total.
+//! - Pro rata returns: `create_round` and `fund` record each contribution (at
+//!   most `MAX_FUNDERS`), and `close_round` and `cancel_round` return the
+//!   unspent pool to the contributors in proportion, remainders to the
+//!   creator's `refund_to`, in one `multi_send`, reading no ME ID.
 #![forbid(unsafe_code)]
 pub mod contract;
 pub mod error;

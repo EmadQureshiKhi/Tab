@@ -26,7 +26,7 @@
  *    each payee's own records.
  *
  * Flagged lines keep their amount out of the proposal; it stays unallocated
- * and returns to the round's refund address at close. The result carries the
+ * and is returned when the round closes. The result carries the
  * exact `propose_split`, `append_lines` (at most 50 lines each) and
  * `seal_split` messages, `records_hash` (SHA-256 of the CSV bytes),
  * `draft_hash` (SHA-256 of the canonical draft document) and `split_hash`
@@ -46,7 +46,7 @@
  * tried again a few times, and a read that still fails fails the draft.
  */
 
-import { buildMerkleTree, err, isMeAddress, ok, treeDocument, type Result, type TabError, type TreeDocument } from "@tabai/shared";
+import { buildMerkleTree, err, isMeAddress, ok, sealTreeMessage, treeDocument, type Result, type TabError, type TreeDocument, type TreeVersion } from "@tabai/shared";
 import {
   amountOf,
   blockedModuleAccount,
@@ -86,6 +86,11 @@ export interface DraftRequest {
   readonly split_version: number;
   /** The round's mode; `lines` when absent. */
   readonly mode?: DraftMode | undefined;
+  /**
+   * Merkle mode: the tree version to build, 1 when absent. The caller asks
+   * for 2 only where the rounds contract's `config.tree_versions` lists it.
+   */
+  readonly tree_version?: TreeVersion | undefined;
 }
 
 export type Flag =
@@ -139,7 +144,7 @@ export interface CheckedDraft {
   readonly adjustment: "none" | "largest_remainder";
   /** Sum of the proposal. */
   readonly allocated: string;
-  /** Pool minus the proposal: flagged shares, returned to the refund address at close. */
+  /** Pool minus the proposal: flagged shares, returned when the round closes. */
   readonly unallocated: string;
 }
 
@@ -215,7 +220,7 @@ export interface MerkleDraftResult {
   readonly draft: Record<string, unknown>;
   readonly messages: {
     readonly propose_split: { propose_split: { round_id: number; records_hash: string; draft_hash: string } };
-    readonly seal_tree: { seal_tree: { round_id: number; root: string; line_count: number; total: string } };
+    readonly seal_tree: ReturnType<typeof sealTreeMessage>;
   };
   readonly model: { readonly requested: string; readonly served_by: string; readonly fallback: boolean };
   readonly warnings: readonly string[];
@@ -702,7 +707,7 @@ export async function draftSplit(request: DraftRequest, deps: DrafterDeps): Prom
     warnings.push(`The model's amounts added up to ${draft.model_total} base units, not ${request.pool}; the rounding difference was spread by largest remainder.`);
   }
   if (draft.flagged.length > 0) {
-    warnings.push(`${draft.flagged.length} line(s) were kept out of the proposal; ${draft.unallocated} base units stay unallocated and return to the refund address at close.`);
+    warnings.push(`${draft.flagged.length} line(s) were kept out of the proposal; ${draft.unallocated} base units stay unallocated and are returned when the round closes.`);
   }
   if (answer.value.fallback) warnings.push(`The requested model declined; ${answer.value.served_by} wrote this draft.`);
   return ok({
@@ -819,6 +824,7 @@ async function draftMerkle(
     roundId: request.round_id,
     splitVersion: request.split_version,
     lines: lines.map((line) => ({ address: line.address, did: line.me_id.did, amount: line.amount, note_hash: line.note_hash })),
+    version: request.tree_version ?? 1,
   });
   if (!built.ok) return built;
   const tree = built.value;
@@ -839,7 +845,11 @@ async function draftMerkle(
     plan: plan.value,
     lines: lines.map(({ index, row, address, amount, reason, note_hash, me_id }) => ({ index, row, address, did: me_id.did, amount, reason, note_hash })),
     flagged: flagged.map(({ index, row, address, amount, reason, flag }) => ({ index, row, address, amount, reason, flag })),
-    tree: { root: tree.rootHex, line_count: tree.lineCount, total: tree.total.toString() },
+    // A version 1 tree is described as before tab-rounds 0.4.0, so its draft hash is unchanged.
+    tree:
+      tree.version === 1
+        ? { root: tree.rootHex, line_count: tree.lineCount, total: tree.total.toString() }
+        : { root: tree.rootHex, line_count: tree.lineCount, total: tree.total.toString(), tree_version: 2, top_hash: tree.topHex },
   };
   const canonical = canonicalJson(document);
   if (!canonical.ok) return canonical;
@@ -847,7 +857,7 @@ async function draftMerkle(
 
   const warnings: string[] = [];
   if (flagged.length > 0) {
-    warnings.push(`${flagged.length} line(s) were kept out of the tree; their shares stay unallocated and return to the refund address at close.`);
+    warnings.push(`${flagged.length} line(s) were kept out of the tree; their shares stay unallocated and are returned when the round closes.`);
   }
   if (applied.value.unmatched > 0) warnings.push(`${applied.value.unmatched} record(s) match no group of the plan and are not paid.`);
   applied.value.groups.forEach((group, position) => {
@@ -875,7 +885,7 @@ async function draftMerkle(
     draft: document,
     messages: {
       propose_split: { propose_split: { round_id: request.round_id, records_hash: recordsHash, draft_hash: draftHash } },
-      seal_tree: { seal_tree: { round_id: request.round_id, root: tree.rootHex, line_count: tree.lineCount, total: tree.total.toString() } },
+      seal_tree: sealTreeMessage(tree),
     },
     model: { requested: MODEL_ID, served_by: answer.value.served_by, fallback: answer.value.fallback },
     warnings,
