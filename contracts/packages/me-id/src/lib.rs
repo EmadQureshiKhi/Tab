@@ -14,8 +14,11 @@
 //! - an answer whose record names the queried address as its `sub_account` is
 //!   [`Lookup::NotFound`]: that address is not a main address (today's chain
 //!   answers code 111 for a sub-account, so this guards a future change);
-//! - the error text `codespace: did, code: 111`, exactly (after trimming), is the
-//!   chain saying "no ME ID for this address", so it is [`Lookup::NotFound`];
+//! - an error that names the codespace `did` and code 111 (the chain saying
+//!   "no ME ID for this address"; wasmd writes it `codespace: did, code: 111`)
+//!   is [`Lookup::NotFound`]. The pair is parsed from the text
+//!   ([`error_code`]), so words around it do not matter, but the text must
+//!   name exactly one codespace and one code, well formed;
 //! - every other error, and every answer that cannot be read exactly, is a
 //!   [`MeIdError`] that must abort the transaction: a missing or unknown
 //!   status or KYC level, an empty `did` or `address`, or a record for another
@@ -47,11 +50,17 @@ pub use proto::query_did_bytes;
 /// Stargate path of the identity query, as whitelisted in ME Hub.
 pub const DID_QUERY_PATH: &str = "/metaearth.did.Query/Did";
 
-/// Error text a contract sees when the address has no ME ID.
+/// Error text a contract sees today when the address has no ME ID.
 ///
 /// wasmd redacts query errors to `codespace: <codespace>, code: <code>`,
 /// and the did module registers "DID not found" as code 111.
 pub const DID_NOT_FOUND_TEXT: &str = "codespace: did, code: 111";
+
+/// The codespace of the did module's errors.
+pub const DID_CODESPACE: &str = "did";
+
+/// The did module's code for "DID not found".
+pub const DID_NOT_FOUND_CODE: u32 = 111;
 
 /// The parts of `metaearth.did.DidInfo` a contract acts on.
 #[cw_serde]
@@ -209,11 +218,61 @@ pub fn classify(address: &str, result: QuerierResult) -> Result<Lookup, MeIdErro
     }
 }
 
-/// Whether a query error is exactly the did module's "DID not found" (code 111),
-/// ignoring surrounding whitespace. Any other text, including one that merely
-/// contains it, is a different failure.
+/// Whether a query error is the did module's "DID not found": its codespace
+/// is `did` and its code 111, as [`error_code`] reads them. Any other pair,
+/// and any text that does not name exactly one pair, is a different failure.
 pub fn is_did_not_found(text: &str) -> bool {
-    text.trim() == DID_NOT_FOUND_TEXT
+    error_code(text) == Some((DID_CODESPACE, DID_NOT_FOUND_CODE))
+}
+
+/// The codespace and code a query error names, or `None` when the text does
+/// not name exactly one pair, well formed.
+///
+/// wasmd redacts a query error to `codespace: <codespace>, code: <code>`.
+/// Words may stand around that pair, but the text must hold `codespace:`
+/// exactly once and `code:` exactly once, in this shape: `codespace:` at the
+/// start or after a character that is not a letter, digit or `_`; spaces;
+/// the codespace, one or more of `[a-z0-9_]`; spaces; `,`; spaces; `code:`;
+/// spaces; the code in decimal, with no sign and no leading zero, that fits a
+/// `u32`; then the end of the text or a character that is not a letter,
+/// digit, `_` or `.`. Spaces are zero or more `' '`. Anything else is `None`,
+/// so an unexpected text never reads as a known code.
+pub fn error_code(text: &str) -> Option<(&str, u32)> {
+    const CODESPACE: &str = "codespace:";
+    const CODE: &str = "code:";
+    if text.matches(CODESPACE).count() != 1 || text.matches(CODE).count() != 1 {
+        return None;
+    }
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let start = text.find(CODESPACE)?;
+    if text[..start].chars().next_back().is_some_and(word) {
+        return None;
+    }
+    let rest = text[start + CODESPACE.len()..].trim_start_matches(' ');
+    let end = rest
+        .find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+        .unwrap_or(rest.len());
+    let (codespace, rest) = rest.split_at(end);
+    if codespace.is_empty() {
+        return None;
+    }
+    let rest = rest
+        .trim_start_matches(' ')
+        .strip_prefix(',')?
+        .trim_start_matches(' ')
+        .strip_prefix(CODE)?
+        .trim_start_matches(' ');
+    let end = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
+    let (digits, after) = rest.split_at(end);
+    if digits.is_empty() || (digits.len() > 1 && digits.starts_with('0')) {
+        return None;
+    }
+    if after.chars().next().is_some_and(|c| word(c) || c == '.') {
+        return None;
+    }
+    Some((codespace, digits.parse().ok()?))
 }
 
 /// Parses a `Did` answer: proto-JSON, or protobuf bytes when the first byte is
@@ -561,17 +620,21 @@ mod tests {
     }
 
     #[test]
-    fn code_111_must_be_the_whole_text() {
-        let wrapped = lookup_with(
-            &FixedQuerier::new(err("Querier contract error: codespace: did, code: 111")),
-            "me1x",
-        );
-        assert!(matches!(wrapped, Err(MeIdError::MeIdQueryFailed { .. })));
-        let padded = lookup_with(
-            &FixedQuerier::new(err("  codespace: did, code: 111\n")),
-            "me1x",
-        );
-        assert_eq!(padded, Ok(Lookup::NotFound));
+    fn code_111_is_read_from_the_words_around_it() {
+        // Words around the pair do not hide it, so a reworded error from a
+        // later chain version still reads as "no ME ID".
+        for text in [
+            "Querier contract error: codespace: did, code: 111",
+            "  codespace: did, code: 111\n",
+            "codespace: did, code: 111: DID not found",
+            "codespace:did,code:111",
+        ] {
+            assert_eq!(
+                lookup_with(&FixedQuerier::new(err(text)), "me1x"),
+                Ok(Lookup::NotFound),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]
@@ -829,14 +892,63 @@ mod tests {
     }
 
     #[test]
-    fn code_111_must_be_the_exact_text() {
-        assert!(!is_did_not_found(
+    fn code_111_is_matched_by_codespace_and_code() {
+        assert!(is_did_not_found(DID_NOT_FOUND_TEXT));
+        assert!(is_did_not_found(
             "Querier contract error: codespace: did, code: 111"
         ));
-        assert!(!is_did_not_found(
+        assert!(is_did_not_found(
             "codespace: did, code: 111 (DID not found)"
         ));
         assert!(is_did_not_found(" codespace: did, code: 111\n"));
+        assert!(is_did_not_found("codespace: did , code: 111, log: none"));
+        assert!(!is_did_not_found("codespace: did, code: 112"));
+        assert!(!is_did_not_found("codespace: wasm, code: 111"));
+    }
+
+    #[test]
+    fn error_code_reads_exactly_one_well_formed_pair() {
+        assert_eq!(error_code(DID_NOT_FOUND_TEXT), Some(("did", 111)));
+        assert_eq!(
+            error_code("codespace: undefined, code: 1"),
+            Some(("undefined", 1))
+        );
+        assert_eq!(error_code("codespace: sdk, code: 0"), Some(("sdk", 0)));
+        assert_eq!(
+            error_code("x (codespace: wasm_2, code: 4294967295)"),
+            Some(("wasm_2", u32::MAX))
+        );
+        for text in [
+            "",
+            "out of gas",
+            "codespace did code 111: DID not found",
+            // Two pairs, or a second field of either name: ambiguous.
+            "codespace: did, code: 111, codespace: did, code: 111",
+            "codespace: sdk, code: 5; codespace: did, code: 111",
+            "codespace: did, code: 111, code: 5",
+            "decode: codespace: did, code: 111",
+            // The pair in another order, apart, or glued to a word.
+            "code: 111, codespace: did",
+            "codespace: did, reason: x, code: 111",
+            "codespace: did code: 111",
+            "xcodespace: did, code: 111",
+            "codespace: did\n, code: 111",
+            // A codespace or code that is not exactly a name or a number.
+            "codespace: , code: 111",
+            "codespace: DID, code: 111",
+            "codespace: d-id, code: 111",
+            "codespace: did, code: ",
+            "codespace: did, code: -111",
+            "codespace: did, code: +111",
+            "codespace: did, code: 0111",
+            "codespace: did, code: 111x",
+            "codespace: did, code: 111_1",
+            "codespace: did, code: 111.0",
+            "codespace: did, code: 4294967296",
+        ] {
+            assert_eq!(error_code(text), None, "{text:?}");
+            assert!(!is_did_not_found(text), "{text:?}");
+        }
     }
 
     #[test]
@@ -851,7 +963,11 @@ mod tests {
             "codespace: did, code: 112",
             "codespace: staking, code: 111",
             "codespace did code 111: DID not found",
-            "Querier contract error: codespace: did, code: 111",
+            "codespace: did, code: 111, codespace: did, code: 111",
+            "code: 111, codespace: did",
+            "codespace: DID, code: 111",
+            "codespace: did, code: 0111",
+            "codespace: did, code: 111x",
             "out of gas",
             "",
         ] {

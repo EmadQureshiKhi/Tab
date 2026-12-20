@@ -104,8 +104,9 @@ Each stored code therefore records `built_from`, the commit whose `deploy/checks
 - Outcomes:
   - a readable record that names the queried address is `Lookup::Found(MeId)`;
   - a record that names the queried address as its `sub_account` is `Lookup::NotFound` (not a main address);
-  - the error text `codespace: did, code: 111`, exactly after trimming, is `Lookup::NotFound`;
-  - everything else aborts with a `MeIdError`: any other error text, an unknown or missing status or KYC level, an empty `did` or `address`, or a record for another address.
+  - an error that names the codespace `did` and code 111 is `Lookup::NotFound` (wasmd writes it `codespace: did, code: 111`);
+    `me_id::error_code` parses the pair, so words around it do not matter, but the text must hold `codespace:` and `code:` exactly once each, adjacent and well formed (a lowercase codespace, a decimal code with no sign or leading zero), or it is no code at all;
+  - everything else aborts with a `MeIdError`: any other codespace or code, a text that names none or two, an unknown or missing status or KYC level, an empty `did` or `address`, or a record for another address.
 - Status and level map only the values in me-hub v2.0.20 `proto/metaearth/did/did.proto`: `DID_STATUS_INACTIVE`/`DID_STATUS_ACTIVE` (0, 1) and `KYC_LEVEL_NONE` to `KYC_LEVEL_FIVE` (0 to 5).
 - Tiers: no ID, inactive or KYC level 0 is tier 0; level 1 is tier 1; levels 2 to 5 are tier 2.
 - Levels rise as well as fall (a level-1 ID can be upgraded to level 2 on the same DID), so a tier always comes from a live read in the current transaction.
