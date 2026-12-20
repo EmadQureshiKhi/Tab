@@ -113,6 +113,13 @@ export interface DeliveryQueue {
   inFlight(match: (item: QueuedDelivery) => boolean): readonly QueuedDelivery[];
   /** Queued items, waiting to be recorded. */
   size(): number;
+  /**
+   * Whether recording is failing right now: {@link FAILURES_TO_STOP} flushes in
+   * a row failed, the last within {@link RETRY_AFTER_FAILURE_MS}. The gateway
+   * takes no call on credit meanwhile, because it could not bill it. Once that
+   * time passes with no success, calls are let in again to try.
+   */
+  failing(): boolean;
   /** Records up to one batch now. */
   flush(): Promise<Result<RecordedBatch | undefined>>;
   /** Records until nothing is queued or a flush fails. */
@@ -120,6 +127,11 @@ export interface DeliveryQueue {
   start(): void;
   stop(): void;
 }
+
+/** Failed flushes in a row after which the gateway stops serving on credit. */
+export const FAILURES_TO_STOP = 3;
+/** How long after the last failed flush it stays stopped. */
+export const RETRY_AFTER_FAILURE_MS = 60_000;
 
 export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueue {
   const now = options.now ?? Date.now;
@@ -131,6 +143,8 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
   let unknown: { readonly txHash: string; readonly items: readonly QueuedDelivery[] } | undefined;
   let sending: readonly QueuedDelivery[] = [];
   let timer: ReturnType<typeof setInterval> | undefined;
+  let failures = 0;
+  let lastFailureAt = 0;
   let flushing: Promise<unknown> = Promise.resolve();
 
   const report = (items: readonly Unrecorded[]): void => {
@@ -157,11 +171,14 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
         .map((entry) => ({ item: items[entry.index] as QueuedDelivery, reason: entry.reason, code: entry.code, txHash: batch.txHash })),
     );
     batchSize = maxItems;
+    failures = 0;
     options.onRecorded?.(batch, items);
   };
 
   const failed = (error: TabError, items: number): Result<never> => {
     batchSize = Math.max(1, Math.floor(batchSize / 2));
+    failures += 1;
+    lastFailureAt = now();
     options.onFlushFailed?.(error, items);
     return err(error);
   };
@@ -242,6 +259,7 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
       return total;
     },
     size: () => queued.length,
+    failing: () => failures >= FAILURES_TO_STOP && now() - lastFailureAt < RETRY_AFTER_FAILURE_MS,
     flush,
     async drain() {
       for (let round = 0; round < 100 && queued.length > 0; round += 1) {

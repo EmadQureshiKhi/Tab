@@ -54,6 +54,7 @@ import type { ServiceConfig, ToolConfig } from "./config.js";
 import type { DenyList } from "./deny.js";
 import type { PrepayLedger } from "./ledger.js";
 import type { Logger } from "./log.js";
+import { createMinuteLimiter, type MinuteLimiter } from "./limiter.js";
 import type { DeliveryQueue, QueuedDelivery } from "./queue.js";
 import type { GatewayReads } from "./reads.js";
 
@@ -109,6 +110,10 @@ export interface GatewayOptions {
    * the gateway never serves work it cannot record.
    */
   readonly feeBudget?: GatewayFeeBudget;
+  /** Requests a minute from one client address, before anything is read for it. Default {@link CLIENT_CALLS_PER_MINUTE}. */
+  readonly clientLimiter?: MinuteLimiter;
+  /** Signed calls a minute from one agent. Default {@link AGENT_CALLS_PER_MINUTE}. */
+  readonly agentLimiter?: MinuteLimiter;
 }
 
 /** What the gateway reads of the operator key's daily fee budget. */
@@ -122,6 +127,20 @@ export interface GatewayFeeBudget {
  * adjustment. Metered calls stop while less than this is left today.
  */
 export const FLUSH_FEE_RESERVE = 150_000n;
+
+/** Generous for agents sharing an address, and far below what it takes to wear out the node. */
+export const CLIENT_CALLS_PER_MINUTE = 600;
+export const AGENT_CALLS_PER_MINUTE = 120;
+
+/**
+ * The address a request came from: the last `X-Forwarded-For` hop, which the
+ * host in front of the gateway writes, or the socket's peer.
+ */
+function clientOf(c: Context): string {
+  const hop = (c.req.header("x-forwarded-for") ?? "").split(",").at(-1)?.trim();
+  if (hop !== undefined && hop !== "") return hop;
+  return (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? "unknown";
+}
 
 export const GATEWAY_TOKEN_HEADER = "X-Tab-Gateway-Token";
 
@@ -204,6 +223,7 @@ export function createGatewayApp(options: GatewayOptions): Hono {
   app.get("/status", (c) =>
     c.json({
       queued: queue.size(),
+      recording: queue.failing() ? "failing" : "ok",
       chainClockOffsetSeconds: options.clock.offsetSeconds(),
       denied: options.deny.size(),
       ...(options.status?.() ?? {}),
@@ -245,7 +265,18 @@ export function createGatewayApp(options: GatewayOptions): Hono {
 
   // ------------------------------------------------------------- the metered route
 
+  const clientLimiter = options.clientLimiter ?? createMinuteLimiter(CLIENT_CALLS_PER_MINUTE);
+  const agentLimiter = options.agentLimiter ?? createMinuteLimiter(AGENT_CALLS_PER_MINUTE);
+  const tooMany = (who: string, waitSeconds: number): Response =>
+    json(
+      429,
+      { ok: false, error: { category: "UNAVAILABLE", code: "RATE_LIMITED", message: `${who} sent too many calls this minute; nothing was charged`, retryable: true, retryAfterMs: waitSeconds * 1000 } },
+      { "Retry-After": String(waitSeconds) },
+    );
+
   app.post("/:serviceId/meter/:tool", async (c) => {
+    const wait = clientLimiter.take(clientOf(c));
+    if (wait > 0) return tooMany("this address", wait);
     const service = byId.get(c.req.param("serviceId"));
     if (service === undefined) return fail(tabError("NOT_FOUND", "SERVICE_UNKNOWN", "this gateway meters no such service"));
     const tool = service.tools.find((entry) => entry.tool === c.req.param("tool"));
@@ -303,6 +334,11 @@ export function createGatewayApp(options: GatewayOptions): Hono {
         }),
       );
     }
+    if (queue.failing()) {
+      return fail(
+        tabError("UNAVAILABLE", "RECORDING_FAILING", "this gateway could not record its last calls on chain, so it takes none on credit for a minute; nothing was charged", { retryable: true, retryAfterMs: 60_000 }),
+      );
+    }
     const read = readClaim(c.req.raw.headers);
     if (!read.ok) return fail(read.error);
     const { agent, claim } = read.value;
@@ -330,6 +366,9 @@ export function createGatewayApp(options: GatewayOptions): Hono {
         details: { ...verified.error.details, ...details },
       });
     }
+    // Counted only once the signature holds, so nobody can use up another agent's calls.
+    const agentWait = agentLimiter.take(agent);
+    if (agentWait > 0) return tooMany("this agent", agentWait);
     // The body is read here, before the chain reads below: those size the
     // reservation and must be fresh when it is made, and a body that cannot
     // be read must leave nothing reserved.
@@ -386,11 +425,13 @@ export function createGatewayApp(options: GatewayOptions): Hono {
     const tabPrepaid = tab.value === null ? 0n : BigInt(tab.value.prepaid) - queue.pending((item) => waiting(item) && item.did === did && item.serviceId === service.serviceId && item.denom === denom);
     const fromPrepaid = tabPrepaid > 0n ? (tabPrepaid < amount ? tabPrepaid : amount) : 0n;
     const openOnTab = (tab.value === null ? 0n : BigInt(tab.value.open)) + queue.pending((item) => waiting(item) && item.did === did && item.serviceId === service.serviceId && item.denom === denom);
+    // Used up before the answer, whatever it is: a claim answered with a 402 cannot be sent
+    // again for another round of chain reads and another offer.
+    const nonce = options.nonces.accept(agent, service.serviceId, claim.nonce);
+    if (!nonce.ok) return fail(nonce.error);
     if (amount - fromPrepaid > available) {
       return limitExceeded(c, service, tool, agent, amount, openOnTab, available > 0n ? available : 0n);
     }
-    const nonce = options.nonces.accept(agent, service.serviceId, claim.nonce);
-    if (!nonce.ok) return fail(nonce.error);
     const reservation = queue.reserve({
       agent,
       did,

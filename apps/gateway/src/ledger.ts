@@ -56,6 +56,9 @@ export interface PrepayLedger extends PrepayRefLedger {
 
 export const LEDGER_FILE = "prepay-ledger.jsonl";
 
+/** An offer nobody paid is forgotten after a day, 288 times the five minutes it is meant to stay open. */
+export const UNPAID_OFFER_MS = 24 * 60 * 60_000;
+
 /** Opens (creating if needed) the ledger under `dataDir`. Throws only if the directory or file cannot be opened. */
 export async function openPrepayLedger(dataDir: string, now: () => number = Date.now): Promise<PrepayLedger> {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -85,6 +88,14 @@ export async function openPrepayLedger(dataDir: string, now: () => number = Date
     else if (line.t === "served") served.add(line.ref);
   }
 
+  /** Forgets offers nobody paid in a day; a paid one is kept until it is served, however late. */
+  const forget = (): void => {
+    const oldest = now() - UNPAID_OFFER_MS;
+    for (const [ref, offer] of offers) if (offer.at < oldest && !paid.has(ref)) offers.delete(ref);
+  };
+  forget();
+  let forgottenAt = now();
+
   const handle: FileHandle = await open(path, "a", 0o600);
   let writes: Promise<void> = Promise.resolve();
   const append = (line: Line): Promise<void> => {
@@ -98,6 +109,10 @@ export async function openPrepayLedger(dataDir: string, now: () => number = Date
 
   return {
     async issue(offer) {
+      if (now() - forgottenAt >= 60 * 60_000) {
+        forgottenAt = now();
+        forget();
+      }
       await append({ t: "offer", ...offer });
       offers.set(offer.ref, offer);
     },

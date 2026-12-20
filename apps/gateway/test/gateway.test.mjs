@@ -8,12 +8,15 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { parseChargeHeaders, readPaymentRequired, X402_HEADER } from "@tabai/sdk";
 
 import { DailyFeeBudget } from "@tabai/chain";
 
+import { createMinuteLimiter } from "../dist/limiter.js";
 import { DID, value, world } from "./helpers.mjs";
 
 const codeOf = async (response) => (await response.clone().json()).error?.code;
@@ -522,4 +525,66 @@ test("a restored call whose claim is too old by now is dropped and reported, lik
   assert.equal(await next.gateway.restore(), 1);
   assert.equal(value(await next.gateway.queue.flush()), undefined);
   assert.deepEqual(next.gateway.unrecorded.map((entry) => entry.reason), ["CLAIM_EXPIRED_IN_QUEUE"]);
+});
+
+test("a claim answered with a 402 is used up: sending it again reads nothing more and mints no second offer", async () => {
+  const w = await world({ limit: 500_000n });
+  const headers = await w.signed();
+  const first = await w.call("tab.demo.a", "quote.generate", headers);
+  assert.equal(first.status, 402);
+  const again = await w.call("tab.demo.a", "quote.generate", headers);
+  assert.equal(await codeOf(again), "NONCE_NOT_INCREASING");
+  assert.equal(again.headers.get("payment-required"), null);
+  assert.equal(readFileSync(join(w.dataDir, "prepay-ledger.jsonl"), "utf8").trim().split("\n").length, 1, "one offer on disk");
+});
+
+test("when recording keeps failing the gateway stops serving on credit, then lets calls in again to try", async () => {
+  const w = await world();
+  const down = { category: "UPSTREAM", code: "READ_FAILED", message: "node down", retryable: true };
+  assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
+  for (let i = 0; i < 3; i += 1) {
+    w.chain.failNextExecute = down;
+    assert.equal((await w.gateway.queue.flush()).ok, false);
+  }
+  const stopped = await w.call("tab.demo.a", "quote.generate", await w.signed());
+  assert.equal(stopped.status, 503);
+  assert.equal(await codeOf(stopped), "RECORDING_FAILING");
+  assert.equal(w.calls.length, 1, "nothing was served that could not be billed");
+  const status = await (await w.gateway.app.request("http://gateway.test/status")).json();
+  assert.equal(status.recording, "failing");
+
+  // A minute on, one call is let in, and a flush that lands opens the gateway again.
+  await w.advance(61);
+  assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
+  value(await w.gateway.queue.drain());
+  assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
+  assert.equal((await (await w.gateway.app.request("http://gateway.test/status")).json()).recording, "ok");
+});
+
+test("too many requests from one address stop before any chain read, and one agent's limit cannot be spent by another", async () => {
+  const w = await world({ clientLimiter: createMinuteLimiter(3), agentLimiter: createMinuteLimiter(1) });
+  const post = (headers, from) => w.call("tab.demo.a", "quote.generate", { ...headers, "x-forwarded-for": `203.0.113.9, ${from}` });
+  // A forged signature naming the agent never counts against that agent.
+  const forged = await w.signed("tab.demo.a", "quote.generate", w.signerFor(w.stranger, { agent: w.agent }));
+  delete forged["Tab-Claim-Delegate"];
+  assert.equal(await codeOf(await post(forged, "198.51.100.1")), "CLAIM_SIGNATURE_INVALID");
+  assert.equal((await post(await w.signed(), "198.51.100.1")).status, 200);
+  const second = await post(await w.signed(), "198.51.100.1");
+  assert.equal(second.status, 429);
+  assert.match((await second.json()).error.message, /this agent sent too many calls/);
+  const fourth = await post(await w.signed(), "198.51.100.1");
+  assert.equal(fourth.status, 429);
+  assert.match((await fourth.json()).error.message, /this address sent too many calls/);
+  assert.notEqual((await post({}, "198.51.100.2")).status, 429, "another address is unaffected");
+  assert.equal(w.calls.length, 1);
+});
+
+test("the public status names no agent", async () => {
+  const w = await world();
+  assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
+  w.chain.revokeAgent(w.agent);
+  value(await w.gateway.queue.flush());
+  const status = await (await w.gateway.app.request("http://gateway.test/status")).json();
+  assert.deepEqual(status.unrecorded.map((entry) => entry.reason), ["agent_revoked"]);
+  assert.ok(!JSON.stringify(status).includes(w.agent));
 });

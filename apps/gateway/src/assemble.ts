@@ -20,6 +20,7 @@ import type { ServiceConfig } from "./config.js";
 import { createDenyList, type DenyList } from "./deny.js";
 import type { DeliveryJournal } from "./journal.js";
 import type { PrepayLedger } from "./ledger.js";
+import type { MinuteLimiter } from "./limiter.js";
 import type { Logger } from "./log.js";
 import { createDeliveryQueue, type DeliveryQueue, type QueuedDelivery, type RecordedBatch, type Unrecorded } from "./queue.js";
 import { createGatewayReads, type GatewayReads } from "./reads.js";
@@ -51,6 +52,9 @@ export interface AssembleOptions {
   readonly log: Logger;
   readonly deliver?: Deliver;
   readonly upstreamToken?: string;
+  /** Calls a minute from one client address and from one agent; the server's defaults when absent. */
+  readonly clientLimiter?: MinuteLimiter;
+  readonly agentLimiter?: MinuteLimiter;
   /** The local clock in milliseconds; injected in tests. */
   readonly localNowMs?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
@@ -202,6 +206,8 @@ export function assembleGateway(options: AssembleOptions): Gateway {
     ...(options.deliver === undefined ? {} : { deliver: options.deliver }),
     ...(options.upstreamToken === undefined ? {} : { upstreamToken: options.upstreamToken }),
     ...(options.feeBudget === undefined ? {} : { feeBudget: options.feeBudget }),
+    ...(options.clientLimiter === undefined ? {} : { clientLimiter: options.clientLimiter }),
+    ...(options.agentLimiter === undefined ? {} : { agentLimiter: options.agentLimiter }),
     operator: signing.address,
     status: () => ({
       operator: signing.address,
@@ -209,7 +215,6 @@ export function assembleGateway(options: AssembleOptions): Gateway {
       feeBudget: options.feeBudget?.status() ?? null,
       unrecorded: unrecorded.slice(-20).map((entry) => ({
         service: entry.item.serviceId,
-        agent: entry.item.agent,
         amount: entry.item.amount.toString(10),
         reason: entry.reason,
         tx: entry.txHash,

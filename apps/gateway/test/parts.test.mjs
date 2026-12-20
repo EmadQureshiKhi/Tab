@@ -16,6 +16,7 @@ import { DEFAULT_SERVICES_FILE, loadGatewayConfig, parseServicesFile, readServic
 import { createDenyList } from "../dist/deny.js";
 import { openDeliveryJournal } from "../dist/journal.js";
 import { LEDGER_FILE, openPrepayLedger } from "../dist/ledger.js";
+import { createMinuteLimiter } from "../dist/limiter.js";
 import { createDeliveryQueue } from "../dist/queue.js";
 import { createOperatorSender } from "../dist/sender.js";
 import { tempDir } from "./helpers.mjs";
@@ -354,4 +355,31 @@ test("a journal file that is torn or not one is reported and left alone, and the
   assert.deepEqual(problems, ["read: Error", "read: SyntaxError"]);
   await journal.adopted();
   assert.deepEqual(readdirSync(dir).sort(), ["unbilled-odd.json", "unbilled-torn.json"]);
+});
+
+test("an offer nobody paid is forgotten after a day; a paid one is kept until it is served", async () => {
+  const dir = tempDir();
+  let at = 1_000_000;
+  const ledger = await openPrepayLedger(dir, () => at);
+  const offer = (ref) => ({ ref, serviceId: "tab.demo.a", tool: "t", denom: "umec", amount: "1", payTo: "me1book", network: "n", at });
+  await ledger.issue(offer("unpaid"));
+  await ledger.issue(offer("paid"));
+  assert.equal(await ledger.claim("paid", "AB"), true);
+  ledger.release("paid");
+  at += 25 * 60 * 60_000;
+  await ledger.issue(offer("fresh"));
+  assert.deepEqual(["unpaid", "paid", "fresh"].map((ref) => ledger.state(ref)), ["unknown", "paid", "offered"]);
+  await ledger.close();
+});
+
+test("the minute limiter counts each key alone, opens again after a minute, and never grows without bound", () => {
+  let at = 0;
+  const limiter = createMinuteLimiter(2, () => at);
+  assert.deepEqual([limiter.take("a"), limiter.take("a"), limiter.take("a"), limiter.take("b")], [0, 0, 60, 0]);
+  at = 59_000;
+  assert.equal(limiter.take("a"), 1);
+  at = 60_000;
+  assert.equal(limiter.take("a"), 0);
+  for (let i = 0; i < 20_000; i += 1) limiter.take(`k${i}`);
+  assert.equal(limiter.take("k19999"), 0);
 });
