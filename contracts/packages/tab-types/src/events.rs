@@ -824,7 +824,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::COVER_FUNDED,
         contract: BOOK,
-        doc: "Someone added to the cover pool of a denom with `fund_cover`. The pool's share of each protocol fee has no event of its own: it is the `fee` of `tab_settled`, `tab_prepaid` or a dispute release times the book's `cover_share_bps`, rounded down, in a denom with credit terms (zero in any other).",
+        doc: "Someone added to the cover pool of a denom with `fund_cover`. The pool's share of each protocol fee (`cover_share_bps` of it, rounded down, in a denom with credit terms) has no event of its own; the book's `cover_pool` query reads the pool.",
         attrs: &[
             a(k::DENOM, "The denom."),
             a(k::AMOUNT, "Amount added."),

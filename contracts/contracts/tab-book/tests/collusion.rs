@@ -277,11 +277,11 @@ fn the_bond_cap_bounds_the_ring_and_a_default_then_blocks_it() {
 
 /// A person and the services they control can take from the cover pool at
 /// most what the person was allowed to owe: each service claims its tab's
-/// unpaid deliveries (at most the tier-two baseline per tab), the sum never
+/// overdue deliveries (at most the tier-two baseline per tab), the sum never
 /// passes the person's open total, which the limit bounded, no Bond is taken,
 /// and the person stays delinquent, every agent blocked, until they pay the
-/// pool back. Curation, which decides which services count, is the defence
-/// against rings with many IDs.
+/// pool back. `claim_cover` does not check the service's tier, so with no
+/// history this is the baseline per ME ID.
 #[test]
 fn a_ring_takes_from_the_cover_pool_at_most_what_the_person_could_owe() {
     let (mut t, a) = Book::ready();

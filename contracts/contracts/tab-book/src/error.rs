@@ -234,10 +234,7 @@ pub enum ContractError {
     #[error("this tab is not marked delinquent")]
     NotDelinquent {},
 
-    #[error("delivery {seq} can still be disputed until {dispute_by}; cover is paid only after")]
-    CoverTooEarly { seq: u64, dispute_by: u64 },
-
-    #[error("nothing to cover: the tab's unpaid deliveries are covered up to the baseline, or the pool is empty")]
+    #[error("nothing to cover: no overdue delivery is left uncovered (up to the baseline), or the pool is empty")]
     NothingToCover {},
 
     #[error("the cover pool paid the service for this tab; it is paid back before the tab can be financed")]

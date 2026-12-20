@@ -545,7 +545,7 @@ Money held for the vault was delivered with its hook.
 ## `tab_cover_funded`
 
 Emitted by tab-book.
-Someone added to the cover pool of a denom with `fund_cover`. The pool's share of each protocol fee has no event of its own: it is the `fee` of `tab_settled`, `tab_prepaid` or a dispute release times the book's `cover_share_bps`, rounded down, in a denom with credit terms (zero in any other).
+Someone added to the cover pool of a denom with `fund_cover`. The pool's share of each protocol fee (`cover_share_bps` of it, rounded down, in a denom with credit terms) has no event of its own; the book's `cover_pool` query reads the pool.
 
 | Attribute | Meaning |
 |---|---|

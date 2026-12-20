@@ -429,13 +429,13 @@ pub enum ExecuteMsg {
     FundCover {},
     /// Pays a service from the cover pool for a tab its person has not paid.
     /// The service's operator or owner only, for a tab marked delinquent
-    /// (`mark_delinquent`). It covers the tab's open deliveries up to the
-    /// marked one that the vault did not finance, once every one of them is
-    /// past its `dispute_by` (so none can still be disputed): it pays the
-    /// service's collection address (its owner if that cannot be paid)
-    /// `min(that amount, the denom's tier-two baseline) - covered`, at most
-    /// the pool, where `covered` is what the pool already paid on the tab and
-    /// has not had back. Nothing changes for the person: they still owe the
+    /// (`mark_delinquent`). It covers the tab's open deliveries the vault did
+    /// not finance that are past their `settle_by` (and so past their
+    /// `dispute_by`: none can still be disputed); a later claim covers more
+    /// as more fall due. It pays the service's collection address (its owner
+    /// if that cannot be paid) `min(that amount, the denom's tier-two
+    /// baseline) - covered`, at most the pool, where `covered` is what the
+    /// pool already paid on the tab and has not had back. Nothing changes for the person: they still owe the
     /// whole due and stay delinquent until they settle past the mark. When
     /// they settle, the covered part goes back to the pool first and only the
     /// rest to the service (no protocol fee on the covered part). A covered

@@ -149,7 +149,7 @@ This file is the overview; the doc comments are the detail.
 | `cancel_vault` | Curation, before the proposal is accepted | No | None |
 | `retry_vault_hook` | Anyone: delivers money held after a failed hook to the vault it belongs to (the one that financed it); only held money, never a hook in flight | No | None |
 | `fund_cover` | Anyone | No | Exactly one coin, in a denom with credit terms, added to the cover pool |
-| `claim_cover` | The service's operator or owner, for a tab marked delinquent whose open, unfinanced deliveries up to the mark are all past their `dispute_by` | No | None; pays the service from the cover pool |
+| `claim_cover` | The service's operator or owner, for a tab marked delinquent with an open, unfinanced, overdue delivery not yet covered | No | None; pays the service from the cover pool |
 
 - Curation is never stored by the book: `rule_dispute`, `set_vault` and `cancel_vault` read it from the registry's `config` each time, and instantiation checks that `curation` equals it.
 - Answers from the registry and bond are read into lenient local types that ignore unknown fields, so a field added there never stops metering or settlement; the registry's `billing` may carry `paused` (absent means false).
@@ -166,12 +166,12 @@ This file is the overview; the doc comments are the detail.
   If the treasury can no longer be paid (curation lists its address as a Tab contract, or the blocked list grows), no fee is taken and the whole share goes to the service, so settling, prepaying and releasing escrow never fail on the treasury.
 - The cover pool (0.6.0) keeps `cover_share_bps` of every protocol fee (rounded down, so the treasury takes an odd base unit; 5000 when a migration does not set it), in each denom with credit terms only (no cover is ever paid in another), plus whatever anyone adds with `fund_cover`; nothing leaves it but `claim_cover`.
   The book's bank balance in a denom is its escrow plus money held for the vault plus the pool.
-  `claim_cover` pays a service for a tab marked delinquent: the open deliveries up to the marked one that the vault did not finance (a disputed one is settled through its dispute), only once every one of them is past its `dispute_by` (`cover_too_early` names the first that is not), so cover never pays for a delivery someone can still dispute.
+  `claim_cover` pays a service for a tab marked delinquent: the open deliveries the vault did not finance that are past their `settle_by`, and so past their `dispute_by` (a disputed one is settled through its dispute), wherever the mark is; one not yet due waits for a later claim, so cover never pays for a delivery someone can still dispute or that is not yet late.
   It pays `min(that amount, the denom's tier-two baseline) - covered`, at most the pool, to the collection address (the owner when that cannot be paid), and records it on the tab (`covered`); a claim with nothing to pay is refused (`nothing_to_cover`).
   Nothing changes for the person: they owe the whole due and stay delinquent until they settle past the mark.
-  Their settlements pay the pool back first (`to_cover`, with no fee on it), so settling through the mark pays the pool back in full.
+  Their settlements pay the pool back first (`to_cover`, with no fee on it), until it has back all it paid on the tab; clearing the mark does not need that, so `covered` can stay above zero on a tab that is no longer delinquent, and the next settlements repay it.
   `set_financed` is refused while a tab is covered (`covered_tab`), and cover never pays for a financed delivery, so a delivery is paid to the service once: by the person, by the vault or by the pool.
-  A person who colludes with a service can make the pool pay at most what they were allowed to owe, at most the baseline per tab, and then stays delinquent; no Bond is taken (`tests/collusion.rs`, `a_ring_takes_from_the_cover_pool_at_most_what_the_person_could_owe`).
+  `claim_cover` does not look at the service's tier, Bond or pause: any registered service the person owes may claim, so a person who colludes with a service, even one they register and bond themselves, can make the pool pay at most what they were allowed to owe (their limit; with no history, the baseline), at most the baseline per tab, and then stays delinquent; no Bond is taken (`tests/collusion.rs`, `a_ring_takes_from_the_cover_pool_at_most_what_the_person_could_owe`; `tests/cover.rs`, `any_registered_service_may_claim_even_permissionless_or_paused`).
 - `authorise` refuses a paused service; settling and disputes still work while it is paused. It reads the agent's owner on chain before it checks the service id, denom and expiry, so a malformed request costs one ME ID read and changes nothing.
 - An owner's `main` address is fixed at registration.
   If the person's ME ID moves to another main address, owner actions that read ME ID are refused while agents keep working within their caps until they expire, the guardian can still freeze and anyone can still settle; moving an owner record needs a migration.
@@ -207,7 +207,7 @@ This file is the overview; the doc comments are the detail.
 - Response data: `record_deliveries` sets a `RecordDeliveriesResult`; `settle`, `settle_batch`, `settle_own` and `settle_batch_own` set a `SettleResult`.
 - A settlement with something due emits `tab_history_recorded` right after its `tab_settled`, with the ring index and the `curated` and `bonded` flags it recorded (since 0.5.0).
 - Since 0.6.0 a settlement of a covered tab emits `tab_cover_refilled` after those, `fund_cover` emits `tab_cover_funded` and `claim_cover` emits `tab_cover_paid`.
-  The pool's share of a protocol fee has no event of its own: it is the event's `fee` times `cover_share_bps`, rounded down, in a denom with credit terms, so the pool is the sum of those shares, `tab_cover_funded`, `tab_cover_refilled` and minus `tab_cover_paid` (the `cover_pool` query reads it).
+  The pool's share of a protocol fee has no event of its own (dispute releases carry no `fee`), so the pool is read with the `cover_pool` query.
 
 ## tab-rounds
 

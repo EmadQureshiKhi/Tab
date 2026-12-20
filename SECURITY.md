@@ -303,7 +303,7 @@ The bar it tests is that every holding of a person or service has an exit that n
 | --- | --- |
 | A service's Bond, free or pending withdrawal | The owner's key alone, after the notice, also while paused, after a bond migration, and when ME ID reads fail |
 | Dispute escrow | Refunded when the service or curation stays silent past its deadline (silence favours the payer; from tab-book 0.6.0 a silent curation splits it in half), released to the service when the owner walks away after a contest, also across a book migration |
-| The cover pool (tab-book 0.6.0) | Leaves only as cover the service's own operator or owner claims for a tab marked delinquent: open, unfinanced deliveries up to the mark that no one can dispute any more, at most the tier-two baseline per tab; the person still owes it and pays the pool back first (`tests/cover.rs`) |
+| The cover pool (tab-book 0.6.0) | Leaves only as cover the service's own operator or owner claims for a tab marked delinquent: open, unfinanced, overdue deliveries that no one can dispute any more, at most the tier-two baseline per tab; the person still owes it and pays the pool back first (`tests/cover.rs`) |
 | A settlement or a batch | Passes straight through to the service, the treasury and any financing in the same message; `settle` takes exactly the due, so nothing is left behind and a raced settle is refused instead of overpaying |
 | A prepayment | Forwarded at once; the book holds nothing |
 | A payout round's pool | Returned to the creator's `refund_to` when approvers never act, after quorum when a payee's ID read fails, across a rounds migration; `paid + skipped + refunded = pool` once a round ends |
@@ -334,8 +334,9 @@ Two fixes in tab-book 0.5.0 (testnet code 167, mainnet code 13) and `tab-limit`,
   What they then leave unpaid is the loss of whichever service served them last: a Bond caps credit, and on mainnet it pays nobody back.
   Today the gate is curation, which lists every service that counts; the next contract version counts different owners and leaves out services the person owns ([roadmap](README.md#the-next-contract-version)), and `apps/sim` measures what rings take under each Bond size ([Parameters](https://tab-on-me-docs.vercel.app/operations/parameters)).
 - **The cover pool pays at most what a person was allowed to owe** (tab-book 0.6.0).
-  A person who colludes with a service can make the pool pay that service for deliveries the person never pays: at most the tier-two baseline per tab, never more than the person's open total, which the limit bounded, and only for deliveries past their dispute window and not financed.
-  The person stays delinquent, every agent blocked, until they pay the pool back, and no Bond is taken; curation, which decides which services count, is the defence against rings with many IDs (`tab-book/tests/collusion.rs`, `a_ring_takes_from_the_cover_pool_at_most_what_the_person_could_owe`).
+  A person who colludes with a service can make the pool pay that service for deliveries the person never pays: at most the tier-two baseline per tab, never more than the person's open total, which the limit bounded, and only for overdue deliveries past their dispute window and not financed.
+  `claim_cover` does not check the service's tier, Bond or pause, so the service can be one the person registers and bonds themselves: with no history the person's limit is the baseline (0.05 MEC or 0.5 USDT on mainnet), which is then what one level-2 ME ID can take from the pool.
+  The person stays delinquent, every agent blocked, until they pay the pool back, and no Bond is taken (`tab-book/tests/collusion.rs`, `a_ring_takes_from_the_cover_pool_at_most_what_the_person_could_owe`).
 - **A settlement grant pays only the granter's own tabs.**
   Before, a delegate holding an authz grant for `settle` could spend the granter's budget on anyone's tab, because anyone may settle any tab.
   Now Tab grants only `settle_own` and `settle_batch_own`, which tab-book refuses for any DID that is not the sender's own registered owner DID; plain `settle` stays open to anyone paying with their own money.

@@ -2,11 +2,12 @@
 //! with `fund_cover`), kept by the book per denom, that pays a service for a
 //! tab its person did not pay.
 //!
-//! Cover pays only for what the person owes and can no longer dispute: the
-//! open deliveries of a tab marked delinquent, up to the marked one, that the
-//! vault did not finance, each past its `dispute_by`. On one tab the pool
-//! holds out at most the denom's tier-two baseline at a time. The person
-//! still owes the whole due and stays delinquent; their settlements pay the
+//! Cover pays only for what the person owes, is late with and can no longer
+//! dispute: on a tab marked delinquent, the open deliveries the vault did not
+//! finance that are past their `settle_by` (and so past their `dispute_by`).
+//! A later claim covers more as more fall due. On one tab the pool holds out
+//! at most the denom's tier-two baseline at a time. The person still owes
+//! the whole due and stays delinquent as before; their settlements pay the
 //! pool back first. A covered tab is not financed until then, so a delivery
 //! is paid to the service once: by the person, the vault or the pool.
 //!
@@ -57,7 +58,9 @@ pub fn claim_cover(
     cw_utils::nonpayable(&info)?;
     let config = CONFIG.load(deps.storage)?;
     let mut tab = load_tab(deps.storage, &did, &service_id, &denom)?;
-    let mark = tab.delinquent_seq.ok_or(ContractError::NotDelinquent {})?;
+    if tab.delinquent_seq.is_none() {
+        return Err(ContractError::NotDelinquent {});
+    }
     let bill = external::billing(&deps.querier, &config.registry, &service_id, &denom, &[])?;
     let service = bill
         .service
@@ -71,29 +74,22 @@ pub fn claim_cover(
         ));
     }
 
-    // The open deliveries up to the mark that the vault did not finance,
-    // each past its dispute window: what the person owes and can no longer
-    // dispute. A disputed one is settled through its dispute instead.
+    // The open deliveries the vault did not finance that are overdue, and
+    // so past their dispute window: what the person owes, is late with and
+    // can no longer dispute. A disputed one is settled through its dispute,
+    // and one not yet due is covered by a later claim.
     let now = env.block.time.seconds();
-    let from = tab.settled_seq.max(tab.financed_seq);
     let mut unpaid = Uint128::zero();
-    if from < mark {
-        for entry in DELIVERIES.prefix(tab.id).range(
-            deps.storage,
-            Some(Bound::exclusive(from)),
-            Some(Bound::inclusive(mark)),
-            Order::Ascending,
-        ) {
-            let (seq, delivery) = entry?;
-            if delivery.state != DeliveryState::Open {
-                continue;
-            }
-            if now <= delivery.dispute_by {
-                return Err(ContractError::CoverTooEarly {
-                    seq,
-                    dispute_by: delivery.dispute_by,
-                });
-            }
+    for entry in DELIVERIES.prefix(tab.id).range(
+        deps.storage,
+        Some(Bound::exclusive(tab.settled_seq.max(tab.financed_seq))),
+        None,
+        Order::Ascending,
+    ) {
+        let delivery = entry?.1;
+        if delivery.state == DeliveryState::Open
+            && now > delivery.settle_by.max(delivery.dispute_by)
+        {
             unpaid = unpaid.checked_add(delivery.amount)?;
         }
     }

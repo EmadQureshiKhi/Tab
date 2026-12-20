@@ -423,14 +423,17 @@ fn a_tab_is_covered_up_to_the_baseline() {
     t.check_invariants();
 }
 
-/// Cover pays only for deliveries no one can dispute any more: every open
-/// one up to the mark must be past its `dispute_by`. Deliveries after the
-/// mark are not covered and do not hold the claim back.
+/// Cover pays for the overdue deliveries of a delinquent tab, which no one
+/// can dispute any more, wherever the mark is; one not yet due (an older one
+/// under a longer window, or a later one) waits for a later claim. The
+/// person's settlements pay the pool back first, and clearing the mark does
+/// not need the whole covered amount back.
 #[test]
-fn cover_waits_for_every_dispute_window_up_to_the_mark() {
+fn cover_pays_for_overdue_deliveries_and_more_as_they_fall_due() {
     let (mut t, a) = Book::ready();
+    let owner = t.owner_two();
     fund(&mut t, MEC);
-    // Delivery 1 under long windows, delivery 2 after the service shortened them.
+    // Delivery 1 under long windows, then the service shortens them.
     let long = ServiceInfo {
         service_id: SERVICE.into(),
         owner: t.service_owner.clone(),
@@ -447,35 +450,60 @@ fn cover_waits_for_every_dispute_window_up_to_the_mark() {
         registered_at: t.now(),
     };
     t.put_service_info(long.clone());
-    t.deliver_ok(&a, SERVICE, 1);
-    let one_dispute_by = t.deliveries(DID_TWO, SERVICE)[0].dispute_by;
+    let first = t.deliver_ok(&a, SERVICE, 1);
+    let first_due = t.deliveries(DID_TWO, SERVICE)[0].settle_by;
     t.put_service_info(ServiceInfo {
         settlement_window_secs: SETTLEMENT_WINDOW,
         dispute_window_secs: DISPUTE_WINDOW,
         ..long
     });
     let two = t.deliver_ok(&a, SERVICE, 2);
-    t.advance(SETTLEMENT_WINDOW + 1);
-    // Delivery 3 comes after delivery 2 is overdue, before the mark.
+    t.advance(100);
     let three = t.deliver_ok(&a, SERVICE, 4);
+    // Delivery 2 is overdue; 1 (long window) and 3 (recorded later) are not.
+    t.advance(SETTLEMENT_WINDOW + 1 - 100);
     let keeper = t.chain.account("keeper");
     t.ok(&keeper, mark_msg(SERVICE, two));
     let operator = t.operator.clone();
-    assert_eq!(
-        t.err(&operator, claim_msg(SERVICE)),
-        ContractError::CoverTooEarly {
-            seq: 1,
-            dispute_by: one_dispute_by
-        }
-    );
-    t.advance(one_dispute_by - t.now() + 1);
     let res = t.ok(&operator, claim_msg(SERVICE));
-    // Deliveries 1 and 2 only: three calls, not delivery 3's four.
     assert_eq!(
         attr(one(&res, kind::COVER_PAID), k::AMOUNT),
-        (3 * PRICE).to_string()
+        (2 * PRICE).to_string()
     );
-    assert_eq!(three, 3);
+    assert_eq!(
+        t.err(&operator, claim_msg(SERVICE)),
+        ContractError::NothingToCover {}
+    );
+    // Delivery 3 falls due: a second claim covers it.
+    t.advance(100);
+    let res = t.ok(&operator, claim_msg(SERVICE));
+    assert_eq!(
+        attr(one(&res, kind::COVER_PAID), k::AMOUNT),
+        (4 * PRICE).to_string()
+    );
+    // Delivery 1 falls due last.
+    t.advance(first_due - t.now() + 1);
+    let res = t.ok(&operator, claim_msg(SERVICE));
+    assert_eq!(
+        attr(one(&res, kind::COVER_PAID), k::AMOUNT),
+        PRICE.to_string()
+    );
+    assert_eq!(t.tab(DID_TWO, SERVICE).covered.u128(), 7 * PRICE);
+
+    // Settling through the mark pays the pool 3 calls back and clears the
+    // mark; the rest of the covered amount comes back from the next settlement.
+    let (res, result) = t.settle(&owner, DID_TWO, SERVICE, two, 3 * PRICE);
+    let s = &result.settlements[0];
+    adds_up(s);
+    assert_eq!((s.to_cover.u128(), s.to_service.u128()), (3 * PRICE, 0));
+    assert_eq!(events_of(&res, kind::DELINQUENT_CLEARED).len(), 1);
+    assert_eq!(t.tab(DID_TWO, SERVICE).covered.u128(), 4 * PRICE);
+    let (_, result) = t.settle(&owner, DID_TWO, SERVICE, three, 4 * PRICE);
+    adds_up(&result.settlements[0]);
+    assert_eq!(result.settlements[0].to_cover.u128(), 4 * PRICE);
+    assert_eq!(t.tab(DID_TWO, SERVICE).covered.u128(), 0);
+    assert_eq!(t.cover_pool(UMEC), MEC);
+    assert_eq!(first, 1);
     t.check_invariants();
 }
 
@@ -591,5 +619,31 @@ fn cover_goes_to_the_owner_when_the_collection_cannot_be_paid() {
         service_owner.as_str()
     );
     assert_eq!(t.balance(&service_owner) - before, 2 * PRICE);
+    t.check_invariants();
+}
+
+/// `claim_cover` does not look at the service's tier, Bond or pause: a
+/// permissionless service, and a paused one, claim like any other. This is
+/// the rule the cover collusion bound rests on (see `tests/collusion.rs`).
+#[test]
+fn any_registered_service_may_claim_even_permissionless_or_paused() {
+    let (mut t, a) = Book::ready();
+    fund(&mut t, MEC);
+    let (operator, _) = t.add_service(SERVICE_B, ServiceTier::Permissionless, 0);
+    t.authorise(&a, SERVICE_B, 10 * MEC);
+    let seq_a = t.deliver_ok(&a, SERVICE, 1);
+    let seq_b = t.deliver_ok(&a, SERVICE_B, 1);
+    t.advance(SETTLEMENT_WINDOW + 1);
+    let keeper = t.chain.account("keeper");
+    t.ok(&keeper, mark_msg(SERVICE, seq_a));
+    t.ok(&keeper, mark_msg(SERVICE_B, seq_b));
+    t.ok(&operator, claim_msg(SERVICE_B));
+    t.control_registry(common::doubles::RegistryControl::SetPaused {
+        service_id: SERVICE.into(),
+        paused: Some(true),
+    });
+    let operator_a = t.operator.clone();
+    t.ok(&operator_a, claim_msg(SERVICE));
+    assert_eq!(t.cover_pool(UMEC), MEC - 2 * PRICE);
     t.check_invariants();
 }
