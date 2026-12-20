@@ -26,6 +26,7 @@ import { directoryUrl, parseDirectory } from "../src/screens/service-directory";
 import { ApproveView, CreateRoundView, DraftReview, ReceiptsView, RoundView, RoundsListView, checkRoundForm, lineStateWords } from "../components/app/screens/rounds";
 import { recordRuns, RecordsView, runTitle, sourceWords } from "../components/app/screens/records";
 import { recordsFromJson, recordsFromMarkdown, mergeRecords } from "../src/records/parse";
+import { recordsNaming } from "../src/rounds/draft";
 import { checkAgentForm, parsePastedKey, pubkeyBytes } from "../src/screens/agent-input";
 import { deliveryWords, disputeEligibility, disputeEscrow, foldResolved, foldSettled, loadSettlePlan, openTabsOf, settleHref, type Query } from "../src/screens/owner";
 import { sheetFromExplanation } from "../src/sheet/model";
@@ -425,10 +426,15 @@ test("the draft review shows the flagged line with its reason and the hash it wi
     unallocated: "10",
     warnings: [],
   };
-  const out = html(<DraftReview draft={draft} proposing={{ step: 2, of: 3, title: "Add lines 1 to 1" }} onPropose={noop} />);
+  const out = html(<DraftReview draft={draft} csv={`address,task,hours\n${ADDR},"Cleaned, swept",4\n${OTHER},Organised,2`} proposing={{ step: 2, of: 3, title: "Add lines 1 to 1" }} onPropose={noop} />);
   assert.match(out, /Left out \(1\)/);
   assert.match(out, /Outside the round&#x27;s region/);
   assert.match(out, /Step 2 of 3: Add lines 1 to 1/);
+  // Each amount stands beside the payee's own records, and nobody else's.
+  assert.match(out, /From your records: Cleaned, swept, 4</);
+  assert.doesNotMatch(out, /From your records: Organised/);
+  assert.match(out, /the amounts are the AI&#x27;s suggestion, and you decide/);
+  assert.deepEqual(recordsNaming(`a,b\r\n${ADDR},"say ""hi"", now"\n${ADDR},x`, ADDR), ['say "hi", now', "x"]);
 });
 
 /* ---------------------------------------------------------------- records and helpers */

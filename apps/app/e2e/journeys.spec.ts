@@ -352,6 +352,14 @@ test("no wallet: Home, Charges, Agents and Identity show the live example, and a
   await expect(page.getByRole("heading", { name: "Spent against its caps" })).toBeVisible();
   await expect(banner).toBeVisible();
 
+  // Every example page has one button that opens a real message's sheet, with its amount and recipient.
+  await page.goto("/charges", READY);
+  await page.getByTestId("try-sheet").click();
+  await expect(sheet.getByTestId("sheet-preview")).toBeVisible();
+  await expect(sheet).toContainText("0.01 MEC");
+  await expect(sheet.getByTestId("sheet-sign")).toBeDisabled();
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+
   await page.goto("/identity", READY);
   await expect(banner).toBeVisible();
   await expect(page.getByTestId("identity-card")).toContainText("Verified human, KYC level 2");

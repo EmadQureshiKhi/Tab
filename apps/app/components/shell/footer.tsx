@@ -64,7 +64,7 @@ export function Footer({ docsUrl, explorerUrl, networkKind, networkName }: Foote
           </div>
 
           <div data-testid="footer-network" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2 lg:justify-start lg:px-0">
-            <p className="font-mono text-[13px] tracking-wide text-muted-foreground">
+            <p className="font-mono text-[13px] tracking-wide text-muted-foreground lg:sr-only">
               <span className="sr-only">This page shows </span>
               <span className={cn("font-medium uppercase", MARKER_CLASSES[networkKind])} data-testid="footer-network-marker">
                 {networkKind === "testnet" ? "Testnet" : "Mainnet"}

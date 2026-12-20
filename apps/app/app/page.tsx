@@ -32,6 +32,13 @@ const PILLARS = [
   },
 ];
 
+/** The product in a minute, with nothing to install or connect. */
+const TOUR = [
+  { href: "/home", heading: "1. Open a live account", body: "A real credit limit, what is owed and the agents behind it, read from the chain as you watch. No wallet needed." },
+  { href: "/agents", heading: "2. See what a person signs", body: "Press Try signing. Every amount, every recipient and any warning come first, in plain words, and nothing can be sent." },
+  { href: "/records", heading: "3. Check it on chain", body: "Every transaction Tab has made on mainnet and testnet, each one a click from the ME Network explorer." },
+];
+
 export default async function OverviewPage() {
   const context = await routeContext();
 
@@ -47,6 +54,22 @@ export default async function OverviewPage() {
           { label: "Status", value: "Live on mainnet" },
         ]}
       />
+
+      <section aria-labelledby="tour" className="flex flex-col gap-4" data-testid="tour">
+        <h2 id="tour" className="font-host text-2xl font-semibold text-foreground sm:text-3xl">
+          Look around in one minute
+        </h2>
+        <ul className="grid gap-4 md:grid-cols-3">
+          {TOUR.map((step) => (
+            <li key={step.href}>
+              <a href={step.href} className="raised-panel flex h-full flex-col gap-2 rounded-lg p-5 no-underline hover:border-accent/60">
+                <span className="font-host text-base font-semibold text-foreground">{step.heading}</span>
+                <span className="text-sm leading-relaxed text-muted-foreground">{step.body}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       {/*
         This section owns its own heading, because the heading has to stay stuck

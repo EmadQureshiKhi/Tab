@@ -20,7 +20,7 @@ import { MAX_APPROVE_WINDOW_SECS, MAX_PAY_WINDOW_SECS, MIN_PAY_WINDOW_SECS, MIN_
 
 /** The one rule for the payout deadline, as the hint and as the error: the contract's 60 s floor and 7 day cap after the approval deadline. */
 const PAY_BY_RULE = "A minute to 7 days after the approval deadline.";
-import { draftMessages, FLAG_WORDS, merkleSteps, requestDraft, requestMerkleDraft, type CheckedMerkleDraft, type DraftAnswer } from "../../../src/rounds/draft";
+import { recordsNaming, draftMessages, FLAG_WORDS, merkleSteps, requestDraft, requestMerkleDraft, type CheckedMerkleDraft, type DraftAnswer } from "../../../src/rounds/draft";
 import { treeFileName, treeFileText } from "../../../src/rounds/tree";
 import { utcInputValue } from "../../../src/screens/agent-input";
 import type { Query } from "../../../src/screens/owner";
@@ -528,7 +528,7 @@ export function RoundView(props: RoundViewProps) {
           ) : (
             <>
               {props.draft.state === "error" ? <Notice tone="danger" title="No draft">{props.draft.message}</Notice> : null}
-              {props.draft.state === "ready" ? <DraftReview draft={props.draft.value} proposing={props.proposing} onPropose={props.onPropose} /> : null}
+              {props.draft.state === "ready" ? <DraftReview draft={props.draft.value} csv={props.csv} proposing={props.proposing} onPropose={props.onPropose} /> : null}
             </>
           )}
         </Panel>
@@ -680,13 +680,13 @@ export function RoundView(props: RoundViewProps) {
   );
 }
 
-export function DraftReview({ draft, proposing, onPropose }: { draft: DraftAnswer; proposing: { step: number; of: number; title: string } | undefined; onPropose: () => void }) {
+export function DraftReview({ draft, csv = "", proposing, onPropose }: { draft: DraftAnswer; /** The pasted records, shown beside each amount. */ csv?: string; proposing: { step: number; of: number; title: string } | undefined; onPropose: () => void }) {
   return (
     <div className="flex flex-col gap-4 border-t border-border pt-4" data-testid="draft-review">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="font-host text-base font-semibold">The draft</h3>
         <span className="text-xs text-muted-foreground">
-          AI-drafted, then checked by code{draft.model === undefined ? "" : ` (${draft.model.served_by})`}
+          Amounts drafted by AI; addresses, ME IDs and the total checked by code{draft.model === undefined ? "" : ` (${draft.model.served_by})`}
         </span>
       </div>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -726,6 +726,7 @@ export function DraftReview({ draft, proposing, onPropose }: { draft: DraftAnswe
           </ul>
         </div>
       )}
+      <p className="text-sm text-foreground">Compare each amount with the rule and with that person's own records before you propose it: the amounts are the AI's suggestion, and you decide.</p>
       <ul className="flex flex-col divide-y divide-border/60">
         {draft.lines.map((line) => (
           <li key={line.address} className="flex flex-col gap-0.5 py-2" data-testid="draft-line">
@@ -737,6 +738,11 @@ export function DraftReview({ draft, proposing, onPropose }: { draft: DraftAnswe
               {line.reason}
               {line.me_id === undefined ? "" : ` · ME ID ${line.me_id.did}, KYC ${line.me_id.kyc_level}, ${regionName(line.me_id.region)}`}
             </span>
+            {recordsNaming(csv, line.address).map((record) => (
+              <span key={record} className="text-xs text-foreground/80" data-testid="draft-record">
+                From your records: {record}
+              </span>
+            ))}
           </li>
         ))}
       </ul>

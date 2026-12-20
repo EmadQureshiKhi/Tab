@@ -71,8 +71,8 @@ export function CreditGauge({
 
   const valueText =
     creditLimitBaseUnits <= 0n
-      ? `Owed ${open.text}. Credit limit ${limit.text}, so there is no headroom to draw on.`
-      : `Owed ${open.text} of a credit limit of ${limit.text}. Headroom ${headroom.text}.`;
+      ? `Owed ${open.text}. Credit limit ${limit.text}, so nothing is left to spend.`
+      : `Owed ${open.text} of a credit limit of ${limit.text}. ${headroom.text} left to spend.`;
 
   return (
     <section
@@ -115,7 +115,7 @@ export function CreditGauge({
           </dd>
         </div>
         <div className="flex items-center justify-between gap-4 border-t border-border py-2">
-          <dt className={LABEL_CLASS}>Headroom</dt>
+          <dt className={LABEL_CLASS}>Left to spend</dt>
           <dd>
             <AssetAmount baseUnits={headroomBaseUnits} asset={asset} />
           </dd>

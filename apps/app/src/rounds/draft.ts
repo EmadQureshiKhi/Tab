@@ -329,3 +329,38 @@ async function postDraft(body: DraftRequestBody, fetchImpl: typeof fetch): Promi
   }
   return ok(parsed);
 }
+
+/** One CSV line's cells; a quoted cell may hold commas and doubled quotes. */
+function cellsOf(line: string): string[] {
+  const cells: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i] as string;
+    if (quoted && char === '"' && line[i + 1] === '"') {
+      cell += '"';
+      i += 1;
+    } else if (char === '"') quoted = !quoted;
+    else if (char === "," && !quoted) {
+      cells.push(cell);
+      cell = "";
+    } else cell += char;
+  }
+  return [...cells, cell].map((value) => value.trim());
+}
+
+/**
+ * The pasted records that name `address`, each as its other cells in words:
+ * what a person compares the AI's amount with before signing it. At most
+ * three, each cut at 160 characters.
+ */
+export function recordsNaming(csv: string, address: string): string[] {
+  return csv
+    .split(/\r?\n/)
+    .map(cellsOf)
+    .filter((cells) => cells.includes(address))
+    .slice(0, 3)
+    .map((cells) => cells.filter((cell) => cell !== "" && cell !== address).join(", "))
+    .filter((text) => text !== "")
+    .map((text) => (text.length > 160 ? `${text.slice(0, 159)}…` : text));
+}

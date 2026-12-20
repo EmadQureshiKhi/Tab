@@ -17,6 +17,9 @@ import { useApp, type Loadable, type OwnerRecord } from "./app-state";
 import { Address } from "./kit";
 import { useRead } from "./use-read";
 
+/** The service the sample sign sheet names. */
+const SAMPLE_SERVICE = "tab.explain";
+
 export interface ExampleAccount {
   readonly address: string;
   readonly identity: Loadable<MeIdLookup>;
@@ -43,22 +46,28 @@ export function useExampleAccount(enabled: boolean): ExampleAccount | undefined 
 }
 
 /** The line above every example screen: whose account this is, and the way to one's own. */
-export function ExampleBannerView({ whose, address, explorerUrl }: { whose: string; address: string; explorerUrl: string }) {
+export function ExampleBannerView({ whose, address, explorerUrl, onTrySheet }: { whose: string; address: string; explorerUrl: string; onTrySheet?: (() => void) | undefined }) {
   return (
     <aside aria-label="Live example" className="flex flex-col gap-3 rounded-lg border border-accent/50 bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="example-banner">
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-sm font-semibold text-foreground">Live example: {whose}</p>
         <p className="text-sm text-muted-foreground">
           No wallet needed. Everything below is read from the chain right now for{" "}
-          <Address address={address} href={`${explorerUrl}/en-US/accountDetails/${address}`} />. Press any button to see what its owner would sign. Connect a
-          wallet to see your own.
+          <Address address={address} href={`${explorerUrl}/en-US/accountDetails/${address}`} />. Connect a wallet to see your own.
         </p>
       </div>
-      <Button asChild variant="customTallPrimary" size="sm" className="shrink-0 self-start sm:self-auto">
-        <a href="/connect" className="no-underline">
-          Connect
-        </a>
-      </Button>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        {onTrySheet === undefined ? null : (
+          <Button variant="outline" size="sm" onClick={onTrySheet} data-testid="try-sheet">
+            Try signing
+          </Button>
+        )}
+        <Button asChild variant="customTallPrimary" size="sm">
+          <a href="/connect" className="no-underline">
+            Connect
+          </a>
+        </Button>
+      </div>
     </aside>
   );
 }
@@ -66,7 +75,22 @@ export function ExampleBannerView({ whose, address, explorerUrl }: { whose: stri
 export function ExampleBanner() {
   const app = useApp();
   const example = exampleOwner(app.network);
-  return example === undefined ? null : <ExampleBannerView whose={example.whose} address={example.address} explorerUrl={app.explorerUrl} />;
+  if (example === undefined) return null;
+  const bond = app.contracts["tab-bond"];
+  // A real message, explained from the live chain: it has an amount, a recipient and a warning, and no wallet to send it.
+  const trySheet =
+    bond === undefined
+      ? undefined
+      : () =>
+          void app.sign({
+            type: "execute",
+            kind: "tab-bond",
+            contract: bond,
+            msg: { deposit: { service_id: SAMPLE_SERVICE } },
+            funds: [{ denom: "umec", amount: "1000000" }],
+            title: "Add to a service's Bond",
+          });
+  return <ExampleBannerView whose={example.whose} address={example.address} explorerUrl={app.explorerUrl} onTrySheet={trySheet} />;
 }
 
 /** Shown on Mainnet with no wallet: an owner there is a real person, so the live example is on Testnet. */

@@ -663,16 +663,22 @@ export function ServiceDetailView(props: {
           <EmptyLine>No prices yet.</EmptyLine>
         ) : (
           <ul className="flex flex-col divide-y divide-border/60">
-            {prices.map((price) => (
-              <li key={`${price.tool}-${price.denom}`} className="flex justify-between gap-3 py-2 text-sm">
+            {[...new Set(prices.map((price) => price.tool))].map((name) => (
+              <li key={name} className="flex justify-between gap-3 py-2 text-sm">
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-mono">{price.tool}</span>
-                  {props.about?.tools.find((tool) => tool.tool === price.tool)?.description ? (
-                    <span className="text-xs break-words text-muted-foreground">{props.about.tools.find((tool) => tool.tool === price.tool)?.description}</span>
+                  <span className="font-mono">{name}</span>
+                  {props.about?.tools.find((tool) => tool.tool === name)?.description ? (
+                    <span className="text-xs break-words text-muted-foreground">{props.about.tools.find((tool) => tool.tool === name)?.description}</span>
                   ) : null}
                 </span>
-                <span className="shrink-0 text-right">
-                  <Amount base={price.unit_price} denom={price.denom} strong /> per call
+                <span className="flex shrink-0 flex-col text-right">
+                  {prices
+                    .filter((price) => price.tool === name)
+                    .map((price) => (
+                      <span key={price.denom}>
+                        <Amount base={price.unit_price} denom={price.denom} strong /> per call
+                      </span>
+                    ))}
                 </span>
               </li>
             ))}
