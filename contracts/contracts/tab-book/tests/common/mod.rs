@@ -773,18 +773,6 @@ impl Book {
             .to_string()
     }
 
-    /// Adds `amount` of prepaid credit to an existing tab, as a settle
-    /// surplus left it before 0.4.0 (those coins went to the service at
-    /// once, so the book's balance is unchanged).
-    pub fn seed_credit(&mut self, did: &str, service_id: &str, amount: u128) {
-        let book = self.book.clone();
-        let mut storage = self.chain.app.contract_storage_mut(&book);
-        let key = (did, service_id, UMEC);
-        let mut tab = TABS.load(storage.as_ref(), key).expect("a tab to credit");
-        tab.prepaid += Uint128::new(amount);
-        TABS.save(storage.as_mut(), key, &tab).unwrap();
-    }
-
     pub fn tab(&self, did: &str, service_id: &str) -> TabInfo {
         let res: TabResponse = self.query(&QueryMsg::Tab {
             did: did.to_string(),
@@ -919,18 +907,21 @@ impl Book {
                     u128::from(d.units) * d.unit_price.u128(),
                     "amount is units times price"
                 );
-                assert!(d.from_prepaid <= d.amount);
                 cum_total += d.amount.u128();
                 assert_eq!(d.cum_total.u128(), cum_total, "running total");
                 if seq > tab.settled_seq {
+                    // No prepaid credit since 0.6.0: nothing unsettled was paid from it.
+                    assert!(d.from_prepaid.is_zero());
+                    assert_eq!(d.cum_prepaid, tab.settled_cum_prepaid);
                     if d.state == DeliveryState::Open {
-                        open += (d.amount - d.from_prepaid).u128();
+                        open += d.amount.u128();
                     } else {
-                        // A dispute escrows the cash part only.
-                        disputed += (d.amount - d.from_prepaid).u128();
+                        disputed += d.amount.u128();
                     }
                 }
             }
+            assert!(tab.prepaid.is_zero(), "no prepaid credit");
+            assert_eq!(tab.cum_prepaid, tab.settled_cum_prepaid);
             assert_eq!(tab.open.u128(), open, "tab.open of {did} with {service_id}");
             assert_eq!(
                 tab.disputed.u128(),

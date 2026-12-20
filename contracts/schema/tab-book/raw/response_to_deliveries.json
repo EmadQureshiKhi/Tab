@@ -65,7 +65,7 @@
           ]
         },
         "cum_prepaid": {
-          "description": "Running total of `from_prepaid` over the tab, this delivery included.",
+          "description": "Running total of `from_prepaid` over the tab, this delivery included (unchanged since tab-book 0.6.0).",
           "allOf": [
             {
               "$ref": "#/definitions/Uint128"
@@ -87,7 +87,7 @@
           "minimum": 0.0
         },
         "from_prepaid": {
-          "description": "The part of `amount` paid from prepaid credit at once.",
+          "description": "The part of `amount` paid from prepaid credit at once: 0 for every delivery recorded since tab-book 0.6.0, which keeps no prepaid credit.",
           "allOf": [
             {
               "$ref": "#/definitions/Uint128"

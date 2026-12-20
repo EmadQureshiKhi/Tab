@@ -351,7 +351,7 @@ One delivery was recorded on a tab.
 | `units` | Units delivered. |
 | `unit_price` | Price per unit. |
 | `amount` | Units times price. |
-| `from_prepaid` | Part paid at once from prepaid credit. |
+| `from_prepaid` | Always `0` since tab-book 0.6.0, which keeps no prepaid credit; before, the part paid at once from prepaid credit. |
 | `nonce` | The claim nonce. |
 | `claim_hash` | SHA-256 of the signed claim bytes, hex. |
 
@@ -456,7 +456,7 @@ A person's cached limit was recomputed.
 ## `tab_credit_returned`
 
 Emitted by tab-book.
-A service paid a tab's prepaid credit back to the person; the tab's credit is now zero.
+A service paid a tab's prepaid credit back to the person; the tab's credit is now zero. Not emitted since tab-book 0.6.0, which keeps no prepaid credit.
 
 | Attribute | Meaning |
 |---|---|
@@ -545,7 +545,7 @@ Money held for the vault was delivered with its hook.
 ## `tab_dispute_opened`
 
 Emitted by tab-book.
-An owner flagged a delivery and escrowed the part not paid from prepaid credit (its credit part is on the dispute record; a delivery's `from_prepaid` gives it too).
+An owner flagged a delivery and escrowed its amount (from tab-book 0.4.0 to 0.5.0, the part not paid from prepaid credit).
 
 | Attribute | Meaning |
 |---|---|
@@ -560,7 +560,7 @@ An owner flagged a delivery and escrowed the part not paid from prepaid credit (
 ## `tab_dispute_accepted`
 
 Emitted by tab-book.
-The service accepted a dispute; the escrow went back to the owner, and the delivery's credit part (its `from_prepaid`) back to the tab's credit.
+The service accepted a dispute; the escrow went back to the owner.
 
 | Attribute | Meaning |
 |---|---|
@@ -600,7 +600,7 @@ The owner escalated a contested dispute to curation.
 ## `tab_dispute_ruled`
 
 Emitted by tab-book.
-Curation ruled on an escalated dispute; a refund also returns the delivery's credit part (its `from_prepaid`) to the tab's credit.
+Curation ruled on an escalated dispute.
 
 | Attribute | Meaning |
 |---|---|
@@ -615,7 +615,7 @@ Curation ruled on an escalated dispute; a refund also returns the delivery's cre
 ## `tab_dispute_expired`
 
 Emitted by tab-book.
-A dispute deadline passed and its default outcome applied; a refund also returns the delivery's credit part (its `from_prepaid`) to the tab's credit.
+A dispute deadline passed and its default outcome applied.
 
 | Attribute | Meaning |
 |---|---|

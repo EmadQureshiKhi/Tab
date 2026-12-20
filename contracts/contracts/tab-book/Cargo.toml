@@ -1,9 +1,9 @@
 [package]
 name = "tab-book"
 description = "Tab book on ME Network: owners, agents, metered deliveries, settlement, credit, delinquency and disputes"
-# Above the workspace version: 0.2.0, 0.3.0, 0.4.0 and 0.5.0 changed the stored layout
+# Above the workspace version: 0.2.0, 0.3.0, 0.4.0, 0.5.0 and 0.6.0 changed the stored layout
 # (see `migrate`).
-version = "0.5.0"
+version = "0.6.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

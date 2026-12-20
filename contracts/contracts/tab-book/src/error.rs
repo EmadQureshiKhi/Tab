@@ -161,9 +161,6 @@ pub enum ContractError {
         last_seq: u64,
     },
 
-    #[error("this tab holds no prepaid credit")]
-    NoCredit {},
-
     #[error("funds in {denom}: expected {expected}, got {got}")]
     FundsMismatch {
         denom: String,
@@ -188,9 +185,6 @@ pub enum ContractError {
 
     #[error("delivery {seq} is not open")]
     DeliveryNotOpen { seq: u64 },
-
-    #[error("delivery {seq} was paid from prepaid credit")]
-    DeliveryPrepaid { seq: u64 },
 
     #[error("delivery {seq} is not overdue before {settle_by}")]
     NotOverdue { seq: u64, settle_by: u64 },
@@ -274,8 +268,15 @@ pub enum ContractError {
     #[error("the stored state does not match this code's layout at version {version}: bump the version and migrate it")]
     MigrateLayout { version: String },
 
-    #[error("cannot migrate from version {stored}: no tab-book before {oldest} was deployed, and its layout is not read")]
+    #[error("cannot migrate from version {stored}: every tab-book on chain runs {oldest} or later, and older layouts are not read")]
     MigrateUnsupported { stored: String, oldest: String },
+
+    #[error("the tab of {did} with {service_id} in {denom} still has prepaid credit, which this version no longer keeps")]
+    LegacyCredit {
+        did: String,
+        service_id: String,
+        denom: String,
+    },
 
     #[error("arithmetic overflow")]
     Overflow {},

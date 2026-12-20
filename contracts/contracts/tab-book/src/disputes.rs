@@ -1,9 +1,7 @@
 //! Disputes on single deliveries, with the flagged amount in escrow.
 //!
-//! The owner escrows the part of the delivery not paid from prepaid credit,
-//! which takes the delivery out of `open`, `due` and the delinquency clock;
-//! the credit part is held as a number on the dispute, returned to the tab's
-//! credit on a refund and left spent on a release. The service accepts (refund) or
+//! The owner escrows the delivery's amount, which takes the delivery out of
+//! `open`, `due` and the delinquency clock. The service accepts (refund) or
 //! contests within the response window; after a contest the owner may
 //! escalate to curation within the escalation window; curation rules within
 //! the ruling window. `resolve_expired` applies a passed deadline, and
@@ -174,9 +172,7 @@ fn finish(
     let to = if for_owner {
         let owner = OWNERS.load(deps.storage, &target.did)?;
         payouts.push(payout(&owner.main, amount, denom));
-        // The credit part was never escrowed: it goes back to the tab's credit.
-        tab.prepaid = tab.prepaid.checked_add(dispute.credit)?;
-        // The vault that financed the cash part learns of its loss at once.
+        // The vault that financed the delivery learns of its loss at once.
         if dispute.financed {
             let vault = crate::vault::financing_vault(config, dispute.vault.as_ref())?;
             hooks.push(crate::vault::refund_hook(
@@ -303,10 +299,9 @@ pub fn open_dispute(
             dispute_by: delivery.dispute_by,
         });
     }
-    // Only the cash part is escrowed and refunded in coins; the part paid
-    // from prepaid credit is held as a number and returned as credit.
-    let credit = delivery.from_prepaid;
-    let amount = delivery.amount.checked_sub(credit)?;
+    // The whole delivery is escrowed: no unsettled delivery was paid from
+    // prepaid credit (see `settlement::due_parts`).
+    let amount = delivery.amount;
     let paid = if info.funds.is_empty() {
         cosmwasm_std::Uint128::zero()
     } else {
@@ -351,7 +346,7 @@ pub fn open_dispute(
     tab.open = tab.open.checked_sub(amount)?;
     tab.disputed = disputed;
     tab.open_disputes.push(seq);
-    // Financing covers only the cash part, so a dispute with none is never financed.
+    // A dispute with nothing in escrow is never financed.
     let financed = seq <= tab.financed_seq && !amount.is_zero();
     let financed_by = tab.financed_by.clone();
     TABS.save(deps.storage, tab_key, &tab)?;
@@ -373,7 +368,7 @@ pub fn open_dispute(
     let deadline = now.saturating_add(config.response_window_secs);
     let dispute = DisputeRecord {
         amount,
-        credit,
+        credit: cosmwasm_std::Uint128::zero(),
         opened_at: now,
         reason_hash: reason_hash.clone(),
         contest_hash: None,

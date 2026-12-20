@@ -406,8 +406,8 @@ fn migrate(t: &mut Book) -> anyhow::Result<cw_multi_test::AppResponse> {
 #[test]
 fn migrate_only_from_tab_book_and_never_to_an_older_version() {
     let mut t = Book::new();
-    // From an older deployed version of the book: allowed, and the version moves up.
-    set_stored_version(&mut t, "tab-book", "0.2.0");
+    // From the version every book on chain runs: allowed, and the version moves up.
+    set_stored_version(&mut t, "tab-book", "0.5.0");
     migrate(&mut t).unwrap();
     let info = cw2::query_contract_info(&t.chain.app.wrap(), &t.book).unwrap();
     assert_eq!(info.version, env!("CARGO_PKG_VERSION"));
@@ -427,14 +427,14 @@ fn migrate_only_from_tab_book_and_never_to_an_older_version() {
         contract_err(migrate(&mut t).unwrap_err()),
         ContractError::MigrateVersion { .. }
     ));
-    // Nothing before 0.2.0 was ever deployed: refused, not guessed at.
-    for never in ["0.1.0", "0.0.9"] {
+    // Every book on chain runs 0.5.0: older layouts are refused, not guessed at.
+    for never in ["0.4.0", "0.2.0", "0.1.0", "0.0.9"] {
         set_stored_version(&mut t, "tab-book", never);
         assert_eq!(
             contract_err(migrate(&mut t).unwrap_err()),
             ContractError::MigrateUnsupported {
                 stored: never.into(),
-                oldest: "0.2.0".into()
+                oldest: "0.5.0".into()
             }
         );
     }
@@ -631,45 +631,6 @@ fn a_person_has_at_most_the_live_agent_cap_and_revoking_frees_a_place() {
         },
     );
     t.ok(&owner, msg);
-}
-
-/// Migrating from 0.3.0 builds the index of unrevoked agents, so
-/// `remove_counterparty` still sees an agent added before the migration.
-#[test]
-fn migrating_from_0_3_0_indexes_every_unrevoked_agent() {
-    let (mut t, a) = Book::ready();
-    let owner = t.owner_two();
-    let revoked = agent("revoked before the migration");
-    t.add_agent(&owner, &revoked, PRICE);
-    t.ok(
-        &owner,
-        ExecuteMsg::RevokeAgent {
-            agent: revoked.addr.to_string(),
-        },
-    );
-    // The state as 0.3.0 left it: no index of live agents.
-    {
-        let book = t.book.clone();
-        let mut storage = t.chain.app.contract_storage_mut(&book);
-        tab_book::state::LIVE_AGENTS.remove(storage.as_mut(), (DID_TWO, &a.addr));
-        cw2::set_contract_version(storage.as_mut(), "tab-book", "0.3.0").unwrap();
-    }
-    migrate(&mut t).unwrap();
-    let storage = t.chain.app.contract_storage(&t.book);
-    assert!(tab_book::state::LIVE_AGENTS.has(storage.as_ref(), (DID_TWO, &a.addr)));
-    assert!(!tab_book::state::LIVE_AGENTS.has(storage.as_ref(), (DID_TWO, &revoked.addr)));
-    drop(storage);
-    // The live agent's authorisation still keeps the service.
-    assert!(matches!(
-        t.err(
-            &owner,
-            ExecuteMsg::RemoveCounterparty {
-                denom: UMEC.into(),
-                service_id: SERVICE.into(),
-            }
-        ),
-        ContractError::CounterpartyInUse { .. }
-    ));
 }
 
 /// At the same version, a migration changes nothing, and is refused if the

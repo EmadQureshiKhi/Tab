@@ -57,8 +57,8 @@ pub enum RejectCode {
     AuthorisationExpired = 18,
     /// The agent's authorisation for this service and denom has no room for the amount.
     AuthorisationExceeded = 19,
-    /// After prepaid credit, the shortfall plus the person's open total in this denom
-    /// does not fit their credit limit (also used when the amount does not fit in 128 bits).
+    /// The amount plus the person's open total in this denom does not fit
+    /// their credit limit (also used when the amount does not fit in 128 bits).
     LimitExceeded = 20,
     /// `units` is zero.
     ZeroUnits = 21,

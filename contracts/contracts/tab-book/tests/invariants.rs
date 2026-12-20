@@ -61,7 +61,7 @@ struct World {
     agents: Vec<(usize, Agent)>,
     services: Vec<String>,
     keeper: Addr,
-    counts: [u32; 10],
+    counts: [u32; 9],
 }
 
 const SERVICE_C: &str = "tab.demo.c";
@@ -109,7 +109,7 @@ impl World {
             agents,
             services,
             keeper,
-            counts: [0; 10],
+            counts: [0; 9],
         }
     }
 
@@ -139,7 +139,7 @@ impl World {
             _ => {
                 let secs = 1 + self.rng.below(120);
                 self.t.advance(secs);
-                self.counts[9] += 1;
+                self.counts[8] += 1;
             }
         }
         self.t.check_invariants();
@@ -207,9 +207,8 @@ impl World {
         let through = tab.settled_seq + 1 + self.rng.below(tab.last_seq - tab.settled_seq);
         let due = self.t.due(&tab.did, &tab.service_id, through).due.u128();
         let keeper = self.keeper.clone();
-        // A surplus is refused; legacy credit (left by surpluses before
-        // 0.4.0) is seeded instead, so prepaid paths still run.
-        let credit = if self.rng.chance(20) {
+        // A surplus is refused: settle takes exactly the due.
+        if self.rng.chance(20) {
             let surplus = 1 + self.rng.below(5) as u128 * PRICE;
             let refused = self.t.err_with(
                 &keeper,
@@ -225,19 +224,13 @@ impl World {
                 matches!(refused, ContractError::FundsMismatch { .. }),
                 "{refused:?}"
             );
-            self.rng.below(5) as u128 * PRICE
-        } else {
-            0
-        };
+        }
         self.t.chain.dids.reset_reads();
         let (_, result) = self
             .t
             .settle(&keeper, &tab.did, &tab.service_id, through, due);
         assert_eq!(self.t.chain.dids.reads(), 0, "settling read ME ID");
         assert_eq!(result.settlements[0].due.u128(), due);
-        if credit > 0 {
-            self.t.seed_credit(&tab.did, &tab.service_id, credit);
-        }
         self.counts[1] += 1;
     }
 
@@ -304,16 +297,10 @@ impl World {
             seq: d.seq,
             reason_hash: cosmwasm_std::HexBinary::from([3u8; 32]),
         };
-        // Only the part not paid from prepaid credit is escrowed (no coin when
-        // credit paid all of it). The cap or the count may refuse it; a
-        // refusal changes nothing.
-        let cash = (d.amount - d.from_prepaid).u128();
-        let funds = if cash == 0 { vec![] } else { umec(cash) };
-        if self.t.exec(&owner, &msg, &funds).is_ok() {
+        // The whole delivery is escrowed. The cap or the count may refuse
+        // it; a refusal changes nothing.
+        if self.t.exec(&owner, &msg, &umec(d.amount.u128())).is_ok() {
             self.counts[3] += 1;
-            if !d.from_prepaid.is_zero() {
-                self.counts[8] += 1;
-            }
         }
     }
 
@@ -456,7 +443,7 @@ impl World {
     }
 }
 
-fn run(seed: u64, steps: usize) -> [u32; 10] {
+fn run(seed: u64, steps: usize) -> [u32; 9] {
     let mut world = World::new(seed);
     for _ in 0..steps {
         world.step();
@@ -475,7 +462,7 @@ fn env_number(name: &str, default: u64) -> u64 {
 fn random_runs_keep_every_invariant() {
     let seeds = env_number("TAB_BOOK_SEEDS", 6);
     let steps = env_number("TAB_BOOK_STEPS", 250) as usize;
-    let mut total = [0u32; 10];
+    let mut total = [0u32; 9];
     for seed in 1..=seeds {
         let counts = run(seed, steps);
         for (sum, c) in total.iter_mut().zip(counts) {
@@ -492,7 +479,6 @@ fn random_runs_keep_every_invariant() {
         "delinquency marks",
         "financings",
         "prepays",
-        "disputes of deliveries paid from credit",
         "time steps",
     ];
     for (i, name) in names.iter().enumerate() {

@@ -80,7 +80,7 @@
           "minimum": 0.0
         },
         "open": {
-          "description": "Sum of unsettled `Open` deliveries not paid from prepaid credit.",
+          "description": "Sum of unsettled `Open` deliveries.",
           "allOf": [
             {
               "$ref": "#/definitions/Uint128"
@@ -88,7 +88,7 @@
           ]
         },
         "prepaid": {
-          "description": "Prepaid credit on this tab, spent before credit.",
+          "description": "Always 0 since tab-book 0.6.0, which keeps no prepaid credit (before, credit a settle surplus left on the tab).",
           "allOf": [
             {
               "$ref": "#/definitions/Uint128"

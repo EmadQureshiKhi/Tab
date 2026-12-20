@@ -202,7 +202,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Removes a service from the owner's counterparties in `denom`, freeing a slot of the 32. Owner; no ME ID read. Refused while the person has an unsettled delivery, an open dispute or prepaid credit with that service in `denom` (a removed service bills nothing, so the credit would lie dormant), while a live (unrevoked, unexpired) agent of theirs holds an unexpired authorisation for it, or while the history ring holds a settlement with it that can count toward the limit (curated, bonded, on time, after a delivery). An agent that authorises the service again adds it back; a service not in the list bills nothing (`authorisation_missing`).",
+      "description": "Removes a service from the owner's counterparties in `denom`, freeing a slot of the 32. Owner; no ME ID read. Refused while the person has an unsettled delivery or an open dispute with that service in `denom`, while a live (unrevoked, unexpired) agent of theirs holds an unexpired authorisation for it, or while the history ring holds a settlement with it that can count toward the limit (curated, bonded, on time, after a delivery). An agent that authorises the service again adds it back; a service not in the list bills nothing (`authorisation_missing`).",
       "type": "object",
       "required": [
         "remove_counterparty"
@@ -575,37 +575,7 @@
       "additionalProperties": false
     },
     {
-      "description": "Pays a tab's unspent prepaid credit back to the person. Credit came only from settle surpluses before 0.4.0, and the book forwarded those coins to the service at once, so it holds nothing to refund: the service (operator or owner) sends exactly the tab's `prepaid` in `denom`, the book forwards it to the owner's main address in the same message and the credit drops to zero (`tab_credit_returned`). Until then the credit stays spendable on the tab's deliveries. No ME ID read.",
-      "type": "object",
-      "required": [
-        "return_credit"
-      ],
-      "properties": {
-        "return_credit": {
-          "type": "object",
-          "required": [
-            "denom",
-            "did",
-            "service_id"
-          ],
-          "properties": {
-            "denom": {
-              "type": "string"
-            },
-            "did": {
-              "type": "string"
-            },
-            "service_id": {
-              "type": "string"
-            }
-          },
-          "additionalProperties": false
-        }
-      },
-      "additionalProperties": false
-    },
-    {
-      "description": "Flags one delivery. The owner's main address only, with funds equal to the part of the delivery not paid from prepaid credit (no coin when credit paid all of it), held in escrow. A refund returns the escrow to the owner and the credit part to the tab's prepaid credit; a release pays the escrow to the service and leaves the credit spent. Allowed while the delivery is `Open`, unsettled and within its `dispute_by`; the tab's unsettled disputed value may not exceed `dispute_cap_bps` of its unsettled delivery value, and at most `max_open_disputes` may be open. No ME ID read. The cap is measured over the person's unsettled charges in the denom across all their tabs, and a tab with no open dispute may always open one.",
+      "description": "Flags one delivery. The owner's main address only, with funds equal to the delivery's amount, held in escrow. A refund returns the escrow to the owner; a release pays it to the service. Allowed while the delivery is `Open`, unsettled and within its `dispute_by`; at most `max_open_disputes` may be open per tab, and the person's disputed value in the denom, this one included, may not exceed `dispute_cap_bps` of their unsettled charges in it over all their tabs. A tab with no open dispute may always open one. No ME ID read.",
       "type": "object",
       "required": [
         "open_dispute"

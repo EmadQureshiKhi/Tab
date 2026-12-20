@@ -265,12 +265,13 @@ fn every_exit_fits_under_the_migrate_delay() {
         .unwrap();
 }
 
-/// tab-book 0.4.0 and tab-bond 0.2.0 state migrates: a tab financed before
-/// 0.5.0 (no recorded financing vault) still repays the vault in force, a
-/// config without `min_bond` and a cached limit without `bonds_used` read,
-/// and a bond config without `retiring` reads as none retiring.
+/// tab-book 0.5.0 holding records written before 0.5.0 (as the testnet book
+/// does) and tab-bond 0.2.0 state migrate: a tab financed before 0.5.0 (no
+/// recorded financing vault) still repays the vault in force, a config
+/// without `min_bond` and a cached limit without `bonds_used` read, and a
+/// bond config without `retiring` reads as none retiring.
 #[test]
-fn book_from_0_4_0_and_bond_from_0_2_0_migrate_with_their_layouts() {
+fn book_from_0_5_0_with_older_records_and_bond_from_0_2_0_migrate() {
     use cosmwasm_std::to_json_vec;
     use tab_testing::UMEC;
 
@@ -289,7 +290,8 @@ fn book_from_0_4_0_and_bond_from_0_2_0_migrate_with_their_layouts() {
     let seq = world.deliver_ok(&a, SERVICE_A, 5);
     world.take_advance(SERVICE_A, DID_A, seq).unwrap();
 
-    // Rewrite the state as 0.4.0 and 0.2.0 stored it.
+    // Rewrite the state as the testnet book (0.5.0, records from 0.4.0) and
+    // a 0.2.0 bond stored it.
     let (book, bond) = (world.book.clone(), world.bond.clone());
     {
         let mut storage = world.chain.app.contract_storage_mut(&book);
@@ -318,7 +320,7 @@ fn book_from_0_4_0_and_bond_from_0_2_0_migrate_with_their_layouts() {
         storage
             .as_mut()
             .set(&key, format!("{}}}", &json[..cut]).as_bytes());
-        cw2::set_contract_version(storage.as_mut(), "tab-book", "0.4.0").unwrap();
+        cw2::set_contract_version(storage.as_mut(), "tab-book", "0.5.0").unwrap();
     }
     {
         let mut storage = world.chain.app.contract_storage_mut(&bond);
@@ -336,7 +338,10 @@ fn book_from_0_4_0_and_bond_from_0_2_0_migrate_with_their_layouts() {
     let next_bond = world.chain.app.store_code(bond_contract());
     world.migrate_through_registry(&book, next_book);
     world.migrate_through_registry(&bond, next_bond);
-    for (contract, version) in [(&book, "0.5.0"), (&bond, "0.3.0")] {
+    for (contract, version) in [
+        (&book, tab_book::contract::CONTRACT_VERSION),
+        (&bond, "0.3.0"),
+    ] {
         let info = cw2::query_contract_info(&world.chain.app.wrap(), contract.to_string()).unwrap();
         assert_eq!(info.version, version);
     }

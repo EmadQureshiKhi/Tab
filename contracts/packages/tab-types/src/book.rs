@@ -194,9 +194,7 @@ pub enum ExecuteMsg {
     Unfreeze {},
     /// Removes a service from the owner's counterparties in `denom`, freeing a
     /// slot of the 32. Owner; no ME ID read. Refused while the person has an
-    /// unsettled delivery, an open dispute or prepaid credit with that
-    /// service in `denom` (a removed service bills nothing, so the credit
-    /// would lie dormant),
+    /// unsettled delivery or an open dispute with that service in `denom`,
     /// while a live (unrevoked, unexpired) agent of theirs holds an unexpired
     /// authorisation for it, or while the history ring holds a settlement with
     /// it that can count toward the limit (curated, bonded, on time, after a
@@ -297,30 +295,16 @@ pub enum ExecuteMsg {
     },
     /// Recomputes the cached limit with a live ME ID read. Anyone.
     RefreshLimit { did: String, denom: String },
-    /// Pays a tab's unspent prepaid credit back to the person. Credit came
-    /// only from settle surpluses before 0.4.0, and the book forwarded those
-    /// coins to the service at once, so it holds nothing to refund: the
-    /// service (operator or owner) sends exactly the tab's `prepaid` in
-    /// `denom`, the book forwards it to the owner's main address in the same
-    /// message and the credit drops to zero (`tab_credit_returned`). Until
-    /// then the credit stays spendable on the tab's deliveries. No ME ID read.
-    ReturnCredit {
-        did: String,
-        service_id: String,
-        denom: String,
-    },
 
     // ------------------------------------------------------------- disputes
     /// Flags one delivery. The owner's main address only, with funds equal to
-    /// the part of the delivery not paid from prepaid credit (no coin when
-    /// credit paid all of it), held in escrow. A refund returns the escrow to
-    /// the owner and the credit part to the tab's prepaid credit; a release
-    /// pays the escrow to the service and leaves the credit spent. Allowed
-    /// while the delivery is `Open`, unsettled and within its `dispute_by`; the tab's unsettled disputed value may not exceed
-    /// `dispute_cap_bps` of its unsettled delivery value, and at most
-    /// `max_open_disputes` may be open. No ME ID read. The cap is measured
-    /// over the person's unsettled charges in the denom across all their tabs,
-    /// and a tab with no open dispute may always open one.
+    /// the delivery's amount, held in escrow. A refund returns the escrow to
+    /// the owner; a release pays it to the service. Allowed while the
+    /// delivery is `Open`, unsettled and within its `dispute_by`; at most
+    /// `max_open_disputes` may be open per tab, and the person's disputed
+    /// value in the denom, this one included, may not exceed `dispute_cap_bps`
+    /// of their unsettled charges in it over all their tabs. A tab with no
+    /// open dispute may always open one. No ME ID read.
     OpenDispute {
         did: String,
         service_id: String,
@@ -685,9 +669,10 @@ pub struct TabInfo {
     pub last_seq: u64,
     /// Every delivery up to here is settled.
     pub settled_seq: u64,
-    /// Sum of unsettled `Open` deliveries not paid from prepaid credit.
+    /// Sum of unsettled `Open` deliveries.
     pub open: Uint128,
-    /// Prepaid credit on this tab, spent before credit.
+    /// Always 0 since tab-book 0.6.0, which keeps no prepaid credit (before,
+    /// credit a settle surplus left on the tab).
     pub prepaid: Uint128,
     pub first_delivery_at: Option<u64>,
     /// The delivery a delinquency mark was set on; cleared by settling past it.
@@ -743,11 +728,13 @@ pub struct Delivery {
     pub dispute_by: u64,
     /// SHA-256 of the claim bytes the agent signed.
     pub claim_hash: HexBinary,
-    /// The part of `amount` paid from prepaid credit at once.
+    /// The part of `amount` paid from prepaid credit at once: 0 for every
+    /// delivery recorded since tab-book 0.6.0, which keeps no prepaid credit.
     pub from_prepaid: Uint128,
     /// Running total of `amount` over the tab, this delivery included.
     pub cum_total: Uint128,
-    /// Running total of `from_prepaid` over the tab, this delivery included.
+    /// Running total of `from_prepaid` over the tab, this delivery included
+    /// (unchanged since tab-book 0.6.0).
     pub cum_prepaid: Uint128,
     pub state: DeliveryState,
     /// Derived: `seq <= settled_seq`.
@@ -769,11 +756,11 @@ pub struct DueResponse {
     pub through_seq: u64,
     /// Delivery value in the range.
     pub total: Uint128,
-    /// Of which paid from prepaid credit at delivery.
+    /// Always 0 since tab-book 0.6.0 (before, the part paid from prepaid credit).
     pub prepaid: Uint128,
     /// Of which in dispute (escrowed separately).
     pub disputed: Uint128,
-    /// `total - prepaid - disputed`: what `settle` charges.
+    /// `total - disputed`: what `settle` charges.
     pub due: Uint128,
     /// Of `due`, the part owed to the vault (financed deliveries).
     pub financed: Uint128,
@@ -872,12 +859,11 @@ pub struct DisputeInfo {
     pub service_id: String,
     pub denom: String,
     pub seq: u64,
-    /// The escrowed amount: the part of the delivery not paid from prepaid
-    /// credit (before tab-book 0.4.0, the whole delivery amount).
+    /// The escrowed amount: the delivery's amount (from tab-book 0.4.0 to
+    /// 0.5.0, the part not paid from prepaid credit).
     pub amount: Uint128,
-    /// The part of the delivery paid from prepaid credit; a refund returns it
-    /// to the tab's credit, a release leaves it spent. Zero for disputes
-    /// opened before tab-book 0.4.0.
+    /// The part of the delivery paid from prepaid credit: 0 for every dispute
+    /// on chain, and for every dispute opened since tab-book 0.6.0.
     pub credit: Uint128,
     pub opened_at: u64,
     pub reason_hash: HexBinary,
@@ -933,6 +919,7 @@ pub struct RecordedDelivery {
     pub denom: String,
     pub seq: u64,
     pub amount: Uint128,
+    /// Always 0 since tab-book 0.6.0, which keeps no prepaid credit.
     pub from_prepaid: Uint128,
 }
 

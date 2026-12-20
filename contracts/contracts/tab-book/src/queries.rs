@@ -133,7 +133,7 @@ pub fn query(deps: Deps, env: Env, msg: QueryMsg) -> StdResult<Binary> {
                 from_seq: parts.from_seq,
                 through_seq: parts.through_seq,
                 total: parts.total,
-                prepaid: parts.prepaid,
+                prepaid: Uint128::zero(),
                 disputed: parts.disputed,
                 due: parts.due,
                 financed: parts.financed,

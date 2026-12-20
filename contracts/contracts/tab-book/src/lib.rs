@@ -14,10 +14,11 @@
 //! lenient local types, so a field added there never breaks the book.
 //!
 //! Invariants (each has a test in `tests/`):
-//! - the book's bank balance in each denom equals the dispute escrow in it,
-//!   because settlement and prepay forward every coin in the same message;
-//! - a tab's `open` is the sum of `amount - from_prepaid` over its unsettled
-//!   `Open` deliveries, and a person's open total is the sum over their tabs;
+//! - the book's bank balance in each denom equals the dispute escrow in it
+//!   plus money held for the vault, because settlement and prepay forward
+//!   every coin in the same message;
+//! - a tab's `open` is the sum of `amount` over its unsettled `Open`
+//!   deliveries, and a person's open total is the sum over their tabs;
 //! - an agent's spending never exceeds its cap, and an authorisation's
 //!   `spent` never exceeds its `max`;
 //! - a delivery's amount is its units times the registry price in that block;

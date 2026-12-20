@@ -972,22 +972,6 @@ impl World {
         (res, result)
     }
 
-    /// Adds `amount` of prepaid credit to an existing tab, as a settle surplus
-    /// left it before tab-book 0.4.0 (the coins went to the service then, so
-    /// the book's balance is unchanged). Nothing on chain creates credit now.
-    pub fn seed_credit(&mut self, did: &str, service_id: &str, amount: u128) {
-        let book = self.book.clone();
-        let mut storage = self.chain.app.contract_storage_mut(&book);
-        let key = (did, service_id, UMEC);
-        let mut tab = tab_book::state::TABS
-            .load(storage.as_ref(), key)
-            .expect("a tab to credit");
-        tab.prepaid += Uint128::new(amount);
-        tab_book::state::TABS
-            .save(storage.as_mut(), key, &tab)
-            .unwrap();
-    }
-
     /// Settles every unsettled delivery of `did` with `service_id` for its due.
     pub fn settle_all(&mut self, payer: &Addr, did: &str, service_id: &str) -> SettleResult {
         let tab = self.tab(did, service_id);

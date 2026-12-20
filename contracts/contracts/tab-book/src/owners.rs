@@ -418,9 +418,6 @@ pub fn remove_counterparty(
         if !tab.open_disputes.is_empty() {
             return Err(in_use("the tab has open disputes"));
         }
-        if !tab.prepaid.is_zero() {
-            return Err(in_use("the tab holds prepaid credit"));
-        }
     }
     // No live agent of the person may still be able to bill it (a revoked or
     // expired agent never bills again, whatever it authorised). Only

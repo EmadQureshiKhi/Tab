@@ -299,57 +299,6 @@ fn a_replaced_vault_keeps_the_repayments_of_what_it_financed() {
     );
 }
 
-/// M-1: `write_down` is dated by the oldest financed delivery still owed in
-/// cash, never by an old delivery paid entirely from prepaid credit (one
-/// that is never delinquent and never in the vault's face). An advance made
-/// minutes ago to a person in good standing, whose financed deliveries are
-/// not yet due, cannot be written down, and the service's Bond is not taken
-/// for it.
-#[test]
-fn a_fresh_advance_is_not_written_down_behind_an_old_prepaid_delivery() {
-    let mut v = setup(World::vault_params());
-    let l = funded(&mut v.w, "lender");
-    v.w.lend(&l, 10 * MEC);
-    let owner = v.owner.clone();
-    let s1 = v.w.deliver_ok(&v.agent, SERVICE_A, 1);
-    // Two units of prepaid credit on the tab (a settle surplus from before
-    // tab-book 0.4.0; settle takes exactly the due).
-    v.w.settle(&owner, DID_A, SERVICE_A, s1, PRICE_A);
-    v.w.seed_credit(DID_A, SERVICE_A, 2 * PRICE_A);
-    let s2 = v.w.deliver_ok(&v.agent, SERVICE_A, 2);
-    let d2 = &v.w.deliveries(DID_A, SERVICE_A)[s2 as usize - 1];
-    assert_eq!(d2.from_prepaid, d2.amount, "paid from prepaid credit");
-    let who = funded(&mut v.w, "anyone");
-    // Nothing is owed on it, so it can never make the person delinquent.
-    assert!(v
-        .w
-        .book_exec(
-            &who,
-            &BookMsg::MarkDelinquent {
-                did: DID_A.into(),
-                service_id: SERVICE_A.into(),
-                denom: UMEC.into(),
-                seq: s2,
-            },
-            &[],
-        )
-        .is_err());
-
-    v.w.advance(3 * SETTLEMENT_WINDOW + 1);
-    let s3 = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
-    v.w.take_advance(SERVICE_A, DID_A, s3).unwrap();
-    let d3 = v.w.deliveries(DID_A, SERVICE_A)[s3 as usize - 1].clone();
-    assert!(v.w.now() < d3.settle_by, "nothing financed is due yet");
-
-    let free_before = v.w.free_bonds(&[SERVICE_A.to_string()])[0].amount.u128();
-    assert!(
-        write_down(&mut v.w, &who).is_err(),
-        "an advance to a person in good standing, nothing yet due, cannot be written down"
-    );
-    let free_after = v.w.free_bonds(&[SERVICE_A.to_string()])[0].amount.u128();
-    assert_eq!(free_after, free_before, "the service's Bond is untouched");
-}
-
 /// M-2: losses are realised only when someone calls `write_down` (or
 /// `recover_dispute`), at a time anyone can foresee, while redemptions fill
 /// at once from idle cash at the realised price. `bond_cover_bps` is at most

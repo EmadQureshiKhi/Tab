@@ -30,7 +30,7 @@
       ]
     },
     "due": {
-      "description": "`total - prepaid - disputed`: what `settle` charges.",
+      "description": "`total - disputed`: what `settle` charges.",
       "allOf": [
         {
           "$ref": "#/definitions/Uint128"
@@ -52,7 +52,7 @@
       "minimum": 0.0
     },
     "prepaid": {
-      "description": "Of which paid from prepaid credit at delivery.",
+      "description": "Always 0 since tab-book 0.6.0 (before, the part paid from prepaid credit).",
       "allOf": [
         {
           "$ref": "#/definitions/Uint128"

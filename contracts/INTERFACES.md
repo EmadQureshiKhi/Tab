@@ -124,7 +124,7 @@ This file is the overview; the doc comments are the detail.
 | `revoke_agent` | The owner | No | None |
 | `freeze` | The owner (`did: None`) or that DID's guardian (`did: Some`) | No | None |
 | `unfreeze` | The owner, never the guardian | Yes (owner) | None |
-| `remove_counterparty` | The owner, for a service with no unsettled delivery, open dispute or prepaid credit in that denom, no live agent's unexpired authorisation, and no history record that can count toward the limit | No | None |
+| `remove_counterparty` | The owner, for a service with no unsettled delivery or open dispute in that denom, no live agent's unexpired authorisation, and no history record that can count toward the limit | No | None |
 | `authorise` | An agent | Yes (its owner) | None |
 | `revoke_authorisation` | The agent | No | None |
 | `set_delegate` | An agent | No | None |
@@ -137,8 +137,7 @@ This file is the overview; the doc comments are the detail.
 | `prepay` | Anyone, for a service that is not paused | No | Exactly one coin in a denom the service accepts |
 | `mark_delinquent` | Anyone, once the delivery is past its `settle_by` | No | None |
 | `refresh_limit` | Anyone | Yes (the person) | None |
-| `return_credit` | The service's operator or owner | No | Exactly the tab's prepaid credit, forwarded to the owner's main address |
-| `open_dispute` | The owner's main address | No | Exactly the part of the delivery not paid from prepaid credit (no coin when credit paid all of it), held in escrow |
+| `open_dispute` | The owner's main address | No | Exactly the delivery's amount, held in escrow |
 | `accept_dispute` | The service's operator or owner, within the response window | No | None |
 | `contest_dispute` | The service's operator or owner, within the response window | No | None |
 | `escalate_dispute` | The owner's main address, within the escalation window | No | None |
@@ -153,11 +152,10 @@ This file is the overview; the doc comments are the detail.
 - Curation is never stored by the book: `rule_dispute`, `set_vault` and `cancel_vault` read it from the registry's `config` each time, and instantiation checks that `curation` equals it.
 - Answers from the registry and bond are read into lenient local types that ignore unknown fields, so a field added there never stops metering or settlement; the registry's `billing` may carry `paused` (absent means false).
 - The book never pays a collection address that is itself, the registry, the bond or the vault (nor a blocked module account): settlement and dispute releases pay the service owner instead, and `prepay` is refused.
-- `migrate` accepts only a stored cw2 contract `tab-book` at the same or an older version.
-  No tab-book before 0.2.0 was deployed (testnet code 141 was instantiated at 0.2.0), so `migrate` refuses any older stored version rather than read an older layout.
-  0.3.0 stores the proposing curation with a pending vault: migrating from 0.2.x drops a pending proposal, and curation proposes it again.
-  0.4.0 keeps an index of unrevoked agents (migrating from before builds it) and a credit part on each dispute (disputes stored before read it as zero).
-  0.5.0 adds the vault hook records and, on tabs and disputes, the vault that financed them (absent before, read as the vault in force); each denom's `min_bond` (absent before, read as zero, which means one base unit, the earlier rule); and the Bonds a cached limit relies on (absent before, so every older cache is recomputed at its next use); nothing to backfill.
+- `migrate` accepts only a stored cw2 contract `tab-book` at the same or an older version, from 0.5.0 on.
+  Every tab-book on chain runs 0.5.0 (mainnet code 13, testnet codes 167 and 180), so `migrate` refuses any older stored version rather than read an older layout.
+  Records written before 0.5.0 still read as they are, as the testnet book holds them: tabs and disputes without the vault that financed them (read as the vault in force), a config without `min_bond` (read as zero, which means one base unit), cached limits without the Bonds they rely on (recomputed at their next use) and disputes without a credit part (read as zero).
+  From 0.5.0 to 0.6.0: tab-book 0.6.0 keeps no prepaid credit, so the migration is refused while any tab holds some, has an unsettled delivery paid from it or has an open dispute with a credit part (none does on any network, and 0.5.0 creates none where none is held); it reads every tab once and each open dispute, never a delivery.
 - Instantiation refuses a `min_bond` of zero in any credit entry.
 - Instantiation refuses a treasury that is the book, the registry, the bond or a Tab contract the registry lists, and dispute windows (response plus escalation plus ruling) of the registry's `migrate_delay_secs` or more.
 - The Tab contracts never paid as a service also include every address in the registry's `tab_contracts` (read leniently; absent means none).
@@ -186,11 +184,8 @@ This file is the overview; the doc comments are the detail.
   A record becomes held only when its hook fails; a reply that finds no record changes nothing.
   A new vault finances a tab only once the range another vault financed is settled (`FinancedByAnother`).
   When the owner wins a dispute on a financed delivery, the book reports it to that vault (`on_dispute_refund`, no funds, a failure ignored), which books the loss at once.
-- Prepaid credit exists only where a settle surplus left it before 0.4.0; those coins went to the service at once, so the book holds nothing for it.
-  It stays spendable on the tab's deliveries first, and `return_credit` lets the service pay it back: exactly the credit, forwarded to the owner's main address in the same message (`tab_credit_returned`).
-  A refund of credit therefore needs the service's payment; while credit remains, `remove_counterparty` keeps the service.
-- A delivery partly or wholly paid from credit can still be disputed: the owner escrows the cash part only, a refund returns the cash and adds the credit part back to the tab's credit, and a release pays the cash to the service and leaves the credit spent. Only the cash part counts toward `dispute_cap_bps`, so a delivery paid wholly from credit opens a zero-escrow dispute bounded by `max_open_disputes` alone; such deliveries exist only on tabs that carried credit from before 0.4.0, and no mainnet tab does.
-  Only the cash part of a delivery is ever financed, so for a financed delivery only that part reaches the vault on a release, and only that part is the vault's loss on a refund.
+- There is no prepaid credit since 0.6.0: every delivery is owed in full (`from_prepaid` is 0), a dispute escrows the whole delivery, and `return_credit` is gone.
+  Prepaid credit came only from settle surpluses before 0.4.0, and every tab that held some spent it before 0.5.0 ran; the testnet book still shows 45 settled deliveries paid from it, and their stored running totals (`cum_prepaid`, equal to `settled_cum_prepaid` on every tab) are carried unchanged and no longer read.
 - A settlement record counts toward credit only if the oldest delivery it paid was inside its settlement window (`on_time`).
 - Disputes: silence favours the payer (a silent service or curation means a refund, a silent owner after a contest means release); the cap is `dispute_cap_bps` (20% on testnet, 30% on mainnet) of the person's unsettled charges in the denom over all their tabs, a tab with no open dispute may always open one, and at most 16 are open per tab; a release of a financed delivery pays the vault through `on_dispute_release`, any other release pays the service minus the protocol fee.
 - Queries: `config`, `owner`, `owner_by_address`, `agents`, `agent`, `authorisations`, `delegates`, `nonce`, `tab`, `tabs`, `deliveries`, `due`, `credit_limit` (full recomputation with a live ME ID read), `headroom`, `history`, `disputes`, `dispute`, `service_stats`, `vault_hooks`.
@@ -438,7 +433,7 @@ Numbers never change; new codes go at the end.
 | 17 | `authorisation_missing` | The agent never authorised this service and denom, or the service is no longer one of the person's counterparties |
 | 18 | `authorisation_expired` | The authorisation has expired |
 | 19 | `authorisation_exceeded` | The authorisation has no room |
-| 20 | `limit_exceeded` | The shortfall after prepaid credit does not fit the credit limit |
+| 20 | `limit_exceeded` | The amount does not fit the credit limit |
 | 21 | `zero_units` | Zero units |
 | 22 | `denom_not_accepted` | The service does not accept the denom |
 | 23 | `service_paused` | Curation paused the service in the registry; settling and disputes still work |

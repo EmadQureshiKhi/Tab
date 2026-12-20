@@ -613,7 +613,10 @@ pub const SPEC: &[EventSpec] = &[
             a(k::UNITS, "Units delivered."),
             a(k::UNIT_PRICE, "Price per unit."),
             a(k::AMOUNT, "Units times price."),
-            a(k::FROM_PREPAID, "Part paid at once from prepaid credit."),
+            a(
+                k::FROM_PREPAID,
+                "Always `0` since tab-book 0.6.0, which keeps no prepaid credit; before, the part paid at once from prepaid credit.",
+            ),
             a(k::NONCE, "The claim nonce."),
             a(k::CLAIM_HASH, "SHA-256 of the signed claim bytes, hex."),
         ],
@@ -730,7 +733,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::CREDIT_RETURNED,
         contract: BOOK,
-        doc: "A service paid a tab's prepaid credit back to the person; the tab's credit is now zero.",
+        doc: "A service paid a tab's prepaid credit back to the person; the tab's credit is now zero. Not emitted since tab-book 0.6.0, which keeps no prepaid credit.",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),
@@ -811,7 +814,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::DISPUTE_OPENED,
         contract: BOOK,
-        doc: "An owner flagged a delivery and escrowed the part not paid from prepaid credit (its credit part is on the dispute record; a delivery's `from_prepaid` gives it too).",
+        doc: "An owner flagged a delivery and escrowed its amount (from tab-book 0.4.0 to 0.5.0, the part not paid from prepaid credit).",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),
@@ -825,7 +828,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::DISPUTE_ACCEPTED,
         contract: BOOK,
-        doc: "The service accepted a dispute; the escrow went back to the owner, and the delivery's credit part (its `from_prepaid`) back to the tab's credit.",
+        doc: "The service accepted a dispute; the escrow went back to the owner.",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),
@@ -862,7 +865,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::DISPUTE_RULED,
         contract: BOOK,
-        doc: "Curation ruled on an escalated dispute; a refund also returns the delivery's credit part (its `from_prepaid`) to the tab's credit.",
+        doc: "Curation ruled on an escalated dispute.",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),
@@ -879,7 +882,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::DISPUTE_EXPIRED,
         contract: BOOK,
-        doc: "A dispute deadline passed and its default outcome applied; a refund also returns the delivery's credit part (its `from_prepaid`) to the tab's credit.",
+        doc: "A dispute deadline passed and its default outcome applied.",
         attrs: &[
             a(k::DID, "The person."),
             a(k::SERVICE_ID, "The service."),

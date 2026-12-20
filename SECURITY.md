@@ -239,9 +239,9 @@ It found nothing critical or high and no way for an outsider to take funds.
 
 | Finding | What it was | Fix |
 | --- | --- | --- |
-| F1 (medium) | `settle` accepted more than the due and booked the surplus as credit with no refund path | `settle` takes exactly the due; `return_credit` returns credit left from earlier versions to its owner |
+| F1 (medium) | `settle` accepted more than the due and booked the surplus as credit with no refund path | `settle` takes exactly the due; tab-book 0.6.0 keeps no prepaid credit at all, and its migration is refused while any tab holds some (none does on any network) |
 | F2 (medium) | A raced or repeated `settle` turned the payer's money into forced credit | The same exact-due rule: the second settle is refused instead of overpaying |
-| F3 (medium) | One base unit of credit made the next delivery partly credit-paid, and such a delivery could not be disputed | The credit-paid part of a delivery can be disputed |
+| F3 (medium) | One base unit of credit made the next delivery partly credit-paid, and such a delivery could not be disputed | The credit-paid part of a delivery can be disputed; since tab-book 0.6.0 no delivery is paid from credit, and a dispute escrows the whole delivery |
 | F4 (medium, vault) | A failing vault could lock Bond exits, financed settlement and financed dispute escrow | Vault hooks run as sub-messages with a reply; a failed hook's payment is held and sent again with `retry_vault_hook`; a vault can be replaced |
 | F5 (medium, needs 2 of 3 stewards) | A migration could land before exits finished | A migrate delay fixed at instantiation that no change lowers, every exit sized under it, and a one-way `renounce_upgrades` |
 | F6 (low) | A plain bank send to a Tab contract is stranded | Documented and deliberately not swept; Tab's own client refuses to build such a send |

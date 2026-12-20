@@ -148,121 +148,6 @@ fn a_settle_above_or_below_the_due_is_refused_and_nothing_becomes_credit() {
     t.check_invariants();
 }
 
-/// Credit a settle surplus left before 0.4.0 stays spendable, first.
-#[test]
-fn legacy_prepaid_credit_is_spent_before_credit() {
-    let (mut t, a) = Book::ready();
-    let owner = t.owner_two();
-    t.deliver_ok(&a, SERVICE, 1);
-    t.settle(&owner, DID_TWO, SERVICE, 1, PRICE);
-    t.seed_credit(DID_TWO, SERVICE, 9 * PRICE);
-    assert_eq!(t.tab(DID_TWO, SERVICE).prepaid.u128(), 9 * PRICE);
-
-    // Fully from prepaid credit: nothing opens.
-    t.deliver_ok(&a, SERVICE, 5);
-    let tab = t.tab(DID_TWO, SERVICE);
-    assert_eq!((tab.prepaid.u128(), tab.open.u128()), (4 * PRICE, 0));
-    // Partly: the shortfall opens.
-    let operator = t.operator.clone();
-    let item = t.item(&a, SERVICE, 6, PRICE, 3);
-    let (res, result) = t.record_as(&operator, vec![item]);
-    assert_eq!(result.recorded[0].from_prepaid.u128(), 4 * PRICE);
-    assert_eq!(
-        attr(one(&res, kind::DELIVERY_RECORDED), k::FROM_PREPAID),
-        (4 * PRICE).to_string()
-    );
-    let tab = t.tab(DID_TWO, SERVICE);
-    assert_eq!((tab.prepaid.u128(), tab.open.u128()), (0, 2 * PRICE));
-
-    let due = t.due(DID_TWO, SERVICE, 3);
-    assert_eq!((due.from_seq, due.through_seq), (2, 3));
-    assert_eq!(due.total.u128(), 11 * PRICE);
-    assert_eq!(due.prepaid.u128(), 9 * PRICE);
-    assert_eq!(due.due.u128(), 2 * PRICE);
-    let (_, result) = t.settle(&owner, DID_TWO, SERVICE, 3, 2 * PRICE);
-    assert_eq!(result.settlements[0].due.u128(), 2 * PRICE);
-    t.check_invariants();
-}
-
-fn return_credit_msg() -> ExecuteMsg {
-    ExecuteMsg::ReturnCredit {
-        did: DID_TWO.into(),
-        service_id: SERVICE.into(),
-        denom: UMEC.into(),
-    }
-}
-
-/// Legacy credit has an exit in coins: the service pays exactly the credit
-/// and the book forwards it to the owner's main address at once.
-#[test]
-fn the_service_pays_legacy_credit_back_to_the_owner() {
-    let (mut t, a) = Book::ready();
-    let owner = t.owner_two();
-    t.deliver_ok(&a, SERVICE, 1);
-    t.settle(&owner, DID_TWO, SERVICE, 1, PRICE);
-    t.seed_credit(DID_TWO, SERVICE, 3 * PRICE);
-    let operator = t.operator.clone();
-    let service_owner = t.service_owner.clone();
-    t.chain.fund(&operator, MEC, UMEC);
-    t.chain.fund(&service_owner, MEC, UMEC);
-
-    // Nobody else may pay it, and only exactly the credit.
-    let stranger = t.chain.account("stranger");
-    t.chain.fund(&stranger, MEC, UMEC);
-    assert!(matches!(
-        t.err_with(&stranger, return_credit_msg(), &umec(3 * PRICE)),
-        ContractError::Unauthorized { .. }
-    ));
-    for got in [3 * PRICE - 1, 3 * PRICE + 1] {
-        assert_eq!(
-            t.err_with(&operator, return_credit_msg(), &umec(got)),
-            ContractError::FundsMismatch {
-                denom: UMEC.into(),
-                expected: Uint128::new(3 * PRICE),
-                got: Uint128::new(got),
-            }
-        );
-    }
-    assert!(matches!(
-        t.err(&operator, return_credit_msg()),
-        ContractError::Payment(PaymentError::NoFunds {})
-    ));
-
-    let before = t.balance(&owner);
-    let res = t.ok_with(&operator, return_credit_msg(), &umec(3 * PRICE));
-    assert_eq!(t.balance(&owner) - before, 3 * PRICE);
-    assert_eq!(t.tab(DID_TWO, SERVICE).prepaid.u128(), 0);
-    assert_eq!(t.balance(&t.book.clone()), 0);
-    let e = one(&res, kind::CREDIT_RETURNED);
-    assert_eq!(attr(e, k::AMOUNT), (3 * PRICE).to_string());
-    assert_eq!(attr(e, k::TO), owner.as_str());
-    assert_eq!(attr(e, k::BY), operator.as_str());
-    // Nothing is left to return; the service's owner may return later credit.
-    assert_eq!(
-        t.err_with(&service_owner, return_credit_msg(), &umec(PRICE)),
-        ContractError::NoCredit {}
-    );
-    t.seed_credit(DID_TWO, SERVICE, PRICE);
-    t.ok_with(&service_owner, return_credit_msg(), &umec(PRICE));
-    assert_eq!(t.balance(&owner) - before, 4 * PRICE);
-    t.check_invariants();
-}
-
-#[test]
-fn a_tier_one_person_spends_prepaid_credit_but_no_credit() {
-    let (mut t, a) = Book::ready();
-    let owner = t.owner_two();
-    t.deliver_ok(&a, SERVICE, 1);
-    t.settle(&owner, DID_TWO, SERVICE, 1, PRICE);
-    t.seed_credit(DID_TWO, SERVICE, 3 * PRICE);
-    t.chain.dids.set_level(&owner, 1);
-    assert_eq!(t.deliver(&a, SERVICE, 3), 0);
-    assert_eq!(
-        t.deliver(&a, SERVICE, 1),
-        RejectCode::LimitExceeded.as_u16()
-    );
-}
-
 #[test]
 fn settle_refusals() {
     let (mut t, a) = Book::ready();
@@ -892,7 +777,6 @@ fn mark_delinquent_refusals() {
     ));
     t.deliver_ok(&a, SERVICE, 1);
     t.settle(&owner, DID_TWO, SERVICE, 1, PRICE);
-    t.seed_credit(DID_TWO, SERVICE, 2 * PRICE);
     t.deliver_ok(&a, SERVICE, 2);
     t.advance(SETTLEMENT_WINDOW + 1);
     assert_eq!(
@@ -906,11 +790,6 @@ fn mark_delinquent_refusals() {
     assert_eq!(
         t.err(&keeper, mark(1)),
         ContractError::DeliverySettled { seq: 1 }
-    );
-    // Delivery 2 was paid entirely from prepaid credit: nothing is owed.
-    assert_eq!(
-        t.err(&keeper, mark(2)),
-        ContractError::DeliveryPrepaid { seq: 2 }
     );
     t.chain.fund(&keeper, MEC, UMEC);
     assert_eq!(
@@ -1362,56 +1241,4 @@ fn a_settled_delivery_cannot_be_settled_twice_and_balances_add_up() {
         ContractError::InvalidRange { .. }
     ));
     assert_eq!(start - t.balance(&owner), 2 * PRICE);
-}
-
-#[test]
-fn on_time_skips_deliveries_paid_entirely_from_prepaid_credit() {
-    let (mut t, a) = Book::ready();
-    let owner = t.owner_two();
-    t.deliver_ok(&a, SERVICE, 1);
-    // Two calls of legacy prepaid credit.
-    t.settle(&owner, DID_TWO, SERVICE, 1, PRICE);
-    t.seed_credit(DID_TWO, SERVICE, 2 * PRICE);
-    t.deliver_ok(&a, SERVICE, 2); // paid in full from prepaid credit
-    t.advance(SETTLEMENT_WINDOW + 1);
-    let seq = t.deliver_ok(&a, SERVICE, 1); // owed on credit, fresh
-    let (_, result) = t.settle(&owner, DID_TWO, SERVICE, seq, PRICE);
-    assert!(result.settlements[0].on_time);
-    assert!(t.history(DID_TWO).records[1].record.on_time);
-}
-
-#[test]
-fn a_partly_prepaid_delivery_still_runs_the_clock() {
-    let (mut t, a) = Book::ready();
-    let owner = t.owner_two();
-    t.deliver_ok(&a, SERVICE, 1);
-    // One call of legacy credit; the next delivery of two calls owes one.
-    t.settle(&owner, DID_TWO, SERVICE, 1, PRICE);
-    t.seed_credit(DID_TWO, SERVICE, PRICE);
-    t.deliver_ok(&a, SERVICE, 2);
-    t.advance(SETTLEMENT_WINDOW + 1);
-    let seq = t.deliver_ok(&a, SERVICE, 1);
-    let (_, result) = t.settle(&owner, DID_TWO, SERVICE, seq, 2 * PRICE);
-    assert!(!result.settlements[0].on_time);
-}
-
-#[test]
-fn on_time_finds_the_oldest_owed_delivery_in_a_long_prepaid_run() {
-    let (mut t, a) = Book::ready();
-    let owner = t.owner_two();
-    t.deliver_ok(&a, SERVICE, 1);
-    // Forty calls of legacy prepaid credit, spent over forty deliveries.
-    t.settle(&owner, DID_TWO, SERVICE, 1, PRICE);
-    t.seed_credit(DID_TWO, SERVICE, 40 * PRICE);
-    for _ in 0..40 {
-        t.deliver_ok(&a, SERVICE, 1);
-    }
-    let first_owed = t.deliver_ok(&a, SERVICE, 1);
-    t.advance(SETTLEMENT_WINDOW);
-    let last = t.deliver_ok(&a, SERVICE, 1);
-    // Exactly at the first owed delivery's `settle_by`: on time.
-    let (_, result) = t.settle(&owner, DID_TWO, SERVICE, last, 2 * PRICE);
-    assert!(result.settlements[0].on_time);
-    assert_eq!(result.settlements[0].from_seq, 2);
-    assert_eq!(first_owed, 42);
 }

@@ -314,24 +314,21 @@ fn meter_one(
         _ => return Ok(Err(AuthorisationExceeded)),
     };
 
-    // 20: prepaid credit first, then the shortfall must fit the limit.
+    // 20: the amount must fit the limit.
     let tab_key = (did, item.service_id.as_str(), item.denom.as_str());
     let existing = TABS.may_load(deps.storage, tab_key)?;
     let mut tab = existing.clone().unwrap_or_else(|| TabRecord::new(0));
-    let from_prepaid = tab.prepaid.min(amount);
-    let shortfall = amount - from_prepaid;
     let Ok(cum_total) = tab.cum_total.checked_add(amount) else {
         return Ok(Err(LimitExceeded));
     };
-    let cum_prepaid = tab.cum_prepaid.checked_add(from_prepaid)?;
     let person_key = (did, item.denom.as_str());
     let person_open = PERSON_OPEN
         .may_load(deps.storage, person_key)?
         .unwrap_or_default();
-    let Ok(person_open_after) = person_open.checked_add(shortfall) else {
+    let Ok(person_open_after) = person_open.checked_add(amount) else {
         return Ok(Err(LimitExceeded));
     };
-    if !shortfall.is_zero() {
+    if !amount.is_zero() {
         let limit = delivery_limit(deps, m, did, &item.denom, tier)?;
         if person_open_after > limit {
             return Ok(Err(LimitExceeded));
@@ -379,17 +376,17 @@ fn meter_one(
                 .max(m.config.min_dispute_window_secs),
         ),
         claim_hash: HexBinary::from(digest.as_slice()),
-        from_prepaid,
+        // There is no prepaid credit since 0.6.0: the legacy running total
+        // is carried unchanged.
+        from_prepaid: Uint128::zero(),
         cum_total,
-        cum_prepaid,
+        cum_prepaid: tab.cum_prepaid,
         state: DeliveryState::Open,
     };
     DELIVERIES.save(deps.storage, (tab.id, seq), &delivery)?;
     tab.last_seq = seq;
     tab.cum_total = cum_total;
-    tab.cum_prepaid = cum_prepaid;
-    tab.prepaid -= from_prepaid;
-    tab.open = tab.open.checked_add(shortfall)?;
+    tab.open = tab.open.checked_add(amount)?;
     tab.first_delivery_at.get_or_insert(now);
     TABS.save(deps.storage, tab_key, &tab)?;
     PERSON_OPEN.save(deps.storage, person_key, &person_open_after)?;
@@ -429,7 +426,7 @@ fn meter_one(
             .a(k::UNITS, item.units.to_string())
             .a(k::UNIT_PRICE, price.to_string())
             .a(k::AMOUNT, amount.to_string())
-            .a(k::FROM_PREPAID, from_prepaid.to_string())
+            .a(k::FROM_PREPAID, "0")
             .a(k::NONCE, item.nonce.to_string())
             .a(k::CLAIM_HASH, hex(&digest))
             .done(),
@@ -441,7 +438,7 @@ fn meter_one(
         denom: item.denom.clone(),
         seq,
         amount,
-        from_prepaid,
+        from_prepaid: Uint128::zero(),
     }))
 }
 

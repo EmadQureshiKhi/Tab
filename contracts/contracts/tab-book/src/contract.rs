@@ -16,9 +16,7 @@ use crate::metering;
 use crate::owners;
 use crate::queries;
 use crate::settlement;
-use crate::state::{
-    Config, AGENTS, AGENTS_BY_DID, CONFIG, LIVE_AGENTS, NEXT_TAB_ID, PENDING_VAULT,
-};
+use crate::state::{Config, CONFIG, DISPUTES, NEXT_TAB_ID, TABS};
 use crate::vault;
 
 pub const CONTRACT_NAME: &str = env!("CARGO_PKG_NAME");
@@ -184,21 +182,21 @@ fn version_parts(version: &str) -> Option<(u64, u64, u64)> {
     Some((major, minor, patch))
 }
 
-/// The oldest stored version `migrate` accepts. No tab-book before 0.2.0 was
-/// ever deployed (testnet code 141 was instantiated at 0.2.0), so no older
+/// The oldest stored version `migrate` accepts: every tab-book on chain
+/// (mainnet code 13, testnet codes 167 and 180) runs 0.5.0, so no older
 /// layout is read.
-pub const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 2, 0);
+pub const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 5, 0);
 
-/// Migrates only from tab-book itself, from 0.2.0 on, and never to an older
-/// version. From 0.2.x, a pending vault proposal (stored without its
-/// proposing curation) is dropped; curation proposes it again. From before
-/// 0.4.0, the index of unrevoked agents is built (one pass over every agent;
-/// a few dozen on testnet). Disputes stored before 0.4.0 read with a zero
-/// credit part. 0.5.0 adds storage for held vault hooks (empty after
-/// migrating), each denom's `min_bond` (read as zero, which means one base
-/// unit, the earlier rule) and the Bonds a cached limit relies on (absent, so
-/// every older cache is recomputed at its next use). At the same version (the layout never changes without a
-/// version bump) the config must still read with this code's layout.
+/// Migrates only from tab-book itself, from 0.5.0 on, and never to an older
+/// version. At the same version (the layout never changes without a version
+/// bump) the config must still read with this code's layout.
+///
+/// From 0.5.0: 0.6.0 has no prepaid credit, so the migration is refused if
+/// any tab still holds some, has an unsettled delivery paid from it
+/// (`cum_prepaid` above `settled_cum_prepaid`), or has an open dispute with
+/// a credit part. None does on any network, and 0.5.0 cannot create any
+/// where none is held; the check makes sure. It reads every tab once (and
+/// each open dispute), never a delivery.
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(
     deps: DepsMut,
@@ -230,18 +228,8 @@ pub fn migrate(
             oldest: format!("{major}.{minor}.{patch}"),
         });
     }
-    if old < (0, 3, 0) && new >= (0, 3, 0) {
-        PENDING_VAULT.remove(deps.storage);
-    }
-    if old < (0, 4, 0) && new >= (0, 4, 0) {
-        let agents: Vec<(String, cosmwasm_std::Addr)> = AGENTS_BY_DID
-            .keys(deps.storage, None, None, cosmwasm_std::Order::Ascending)
-            .collect::<StdResult<_>>()?;
-        for (did, agent) in agents {
-            if !AGENTS.load(deps.storage, &agent)?.revoked {
-                LIVE_AGENTS.save(deps.storage, (&did, &agent), &cosmwasm_std::Empty {})?;
-            }
-        }
+    if old < (0, 6, 0) {
+        refuse_legacy_credit(deps.storage)?;
     }
     if old == new && CONFIG.load(deps.storage).is_err() {
         return Err(ContractError::MigrateLayout {
@@ -250,6 +238,29 @@ pub fn migrate(
     }
     cw2::set_contract_version(deps.storage, CONTRACT_NAME, CONTRACT_VERSION)?;
     Ok(Response::new())
+}
+
+/// Fails if any tab still holds prepaid credit, has an unsettled delivery
+/// paid from it, or has an open dispute with a credit part.
+fn refuse_legacy_credit(storage: &dyn cosmwasm_std::Storage) -> Result<(), ContractError> {
+    for entry in TABS.range(storage, None, None, cosmwasm_std::Order::Ascending) {
+        let ((did, service_id, denom), tab) = entry?;
+        let mut credit = !tab.prepaid.is_zero() || tab.cum_prepaid != tab.settled_cum_prepaid;
+        for seq in &tab.open_disputes {
+            credit |= !DISPUTES
+                .load(storage, (&did, &service_id, (&denom, *seq)))?
+                .credit
+                .is_zero();
+        }
+        if credit {
+            return Err(ContractError::LegacyCredit {
+                did,
+                service_id,
+                denom,
+            });
+        }
+    }
+    Ok(())
 }
 
 #[cfg_attr(not(feature = "library"), entry_point)]
@@ -343,11 +354,6 @@ pub fn execute(
         ExecuteMsg::RefreshLimit { did, denom } => {
             settlement::refresh_limit(deps, env, info, did, denom)
         }
-        ExecuteMsg::ReturnCredit {
-            did,
-            service_id,
-            denom,
-        } => settlement::return_credit(deps, info, did, service_id, denom),
         ExecuteMsg::OpenDispute {
             did,
             service_id,
