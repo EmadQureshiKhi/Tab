@@ -79,15 +79,33 @@ async function setDeliveryState(tx: Tx, e: Applied, state: string): Promise<void
   await recomputeOpen(tx, did, serviceId, denom, e.height);
 }
 
+/** The cover pool of the event's denom, as the event leaves it. */
+async function setPool(tx: Tx, e: Applied): Promise<void> {
+  await tx`INSERT INTO indexer.cover_pool (denom, amount, height) VALUES (${e.v.text("denom")}, ${e.v.text("pool")}, ${e.height})
+    ON CONFLICT (denom) DO UPDATE SET amount = EXCLUDED.amount, height = EXCLUDED.height`;
+}
+
+/** What the pool has paid on the event's tab and not had back. */
+async function setCovered(tx: Tx, e: Applied): Promise<void> {
+  const v = e.v;
+  await tx`UPDATE indexer.tab SET covered = ${v.text("covered")}, updated_height = ${e.height}
+    WHERE did = ${v.text("did")} AND service_id = ${v.text("service_id")} AND denom = ${v.text("denom")}`;
+}
+
 const disputeKey = (e: Applied) => ({ did: e.v.text("did"), serviceId: e.v.text("service_id"), denom: e.v.text("denom"), seq: e.v.num("seq") });
 
-async function resolveDispute(tx: Tx, e: Applied, outcome: "refunded" | "upheld", by: "service" | "curation" | "deadline", to: string | null): Promise<void> {
+async function resolveDispute(tx: Tx, e: Applied, outcome: "refunded" | "upheld" | "split", by: "service" | "curation" | "deadline", to: string | null): Promise<void> {
   const k = disputeKey(e);
   await tx`UPDATE indexer.dispute SET status = ${outcome}, resolved_by = ${by}, resolved_at = ${e.time}, paid_to = ${to}, updated_height = ${e.height}
     WHERE did = ${k.did} AND service_id = ${k.serviceId} AND denom = ${k.denom} AND seq = ${k.seq}`;
   await setDeliveryState(tx, e, outcome);
   if (outcome === "upheld") {
     await recordPayment(tx, e, "dispute_release", await ownerMain(tx, k.did), to, k.denom, e.v.text("amount"));
+  } else if (outcome === "split") {
+    // tab-book 0.6.0: the service gets the lower half, the payer the rest
+    // (`tab_dispute_refunded` follows).
+    const released = (BigInt(e.v.text("amount")) / 2n).toString();
+    await recordPayment(tx, e, "dispute_release", await ownerMain(tx, k.did), to, k.denom, released);
   } else {
     // A refund gives the delivery's credit part back as credit on the tab (tab-book 0.4.0 on; a
     // delivery disputed before was never paid from credit, so its part is zero).
@@ -352,7 +370,29 @@ export const bookHandlers = {
   },
   dispute_expired: async (tx, e) => {
     const outcome = e.v.text("outcome");
-    if (outcome !== "refunded" && outcome !== "upheld") throw new Error(`dispute outcome ${outcome} is not refunded or upheld`);
+    if (outcome !== "refunded" && outcome !== "upheld" && outcome !== "split") throw new Error(`dispute outcome ${outcome} is not refunded, upheld or split`);
     await resolveDispute(tx, e, outcome, "deadline", e.v.text("to"));
+  },
+  // tab-book 0.6.0: the part of the escrow that went back comes off the
+  // agent's spending, never below zero, as the book lowers it.
+  dispute_refunded: async (tx, e) => {
+    const v = e.v;
+    await tx`UPDATE indexer.agent_spent SET spent = GREATEST(spent - ${v.text("amount")}::numeric, 0)
+      WHERE agent = ${v.text("agent")} AND denom = ${v.text("denom")}`;
+  },
+
+  // ------------------------------------------------------------- terms and the cover pool (0.6.0)
+  // The terms themselves are read from the book's config.
+  book_terms_set: async () => {},
+  cover_funded: async (tx, e) => {
+    await setPool(tx, e);
+  },
+  cover_paid: async (tx, e) => {
+    await setCovered(tx, e);
+    await setPool(tx, e);
+  },
+  cover_refilled: async (tx, e) => {
+    await setCovered(tx, e);
+    await setPool(tx, e);
   },
 } satisfies Handlers;

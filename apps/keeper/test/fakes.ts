@@ -301,6 +301,7 @@ export const tabInfo = (did: string, serviceId: string, settledSeq = 0, delinque
   first_delivery_at: 1,
   delinquent_seq: delinquentSeq,
   financed_seq: 0,
+  covered: "0",
 });
 
 export const delivery = (seq: number, at: number, window: number, state: TabBookContractTypes.DeliveryState = "open"): TabBookContractTypes.Delivery => ({

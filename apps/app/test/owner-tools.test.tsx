@@ -163,7 +163,7 @@ test("a Bond on its way out: held, under notice with a countdown, withdrawable, 
 
 test("settle everything due: one item per tab with something due, one coin per denom", () => {
   const due = (service: string, denom: string, amount: string, through: number) => ({
-    tab: { did: "7", service_id: service, denom, last_seq: through, settled_seq: 0, open: amount, prepaid: "0", financed_seq: 0 },
+    tab: { did: "7", service_id: service, denom, last_seq: through, settled_seq: 0, open: amount, prepaid: "0", financed_seq: 0, covered: "0" },
     due: { did: "7", service_id: service, denom, from_seq: 1, through_seq: through, total: amount, prepaid: "0", disputed: "0", financed: "0", due: amount },
   });
   const plan = settleAllPlan("7", [due("a", "umec", "100", 3), due("b", "umec", "50", 1), due("c", "uusdt", "7", 2), due("d", "umec", "0", 4)]);

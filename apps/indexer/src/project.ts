@@ -75,6 +75,7 @@ export const PROJECTION_TABLES = [
   "prepayment",
   "delinquency",
   "limit_cache",
+  "cover_pool",
   "dispute",
   "payment",
   "round",

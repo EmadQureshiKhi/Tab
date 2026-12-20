@@ -70,7 +70,7 @@ test("service rules: a change's window, and what keeps a counterparty", async ()
   assert.match(counterpartyBlocked({ ...clear, liveAuthorisations: 2 }) ?? "", /authorisation/);
   assert.match(counterpartyBlocked({ ...clear, historyRecords: 1 }) ?? "", /history/);
   assert.match(
-    counterpartyBlocked({ ...clear, tab: { did: "7", service_id: "s", denom: "umec", last_seq: 3, settled_seq: 1, open: "1", prepaid: "0", financed_seq: 0 } }) ?? "",
+    counterpartyBlocked({ ...clear, tab: { did: "7", service_id: "s", denom: "umec", last_seq: 3, settled_seq: 1, open: "1", prepaid: "0", financed_seq: 0, covered: "0" } }) ?? "",
     /unsettled/,
   );
 });

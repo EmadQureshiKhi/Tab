@@ -36,11 +36,11 @@ const one = async <T>(sql: Sql, query: Promise<T[]>): Promise<T> => {
 test("migrations run up from an empty database once, and again changes nothing", { skip }, async () => {
   const sql = await freshDatabase();
   try {
-    assert.equal(await schemaVersion(sql), 6);
+    assert.equal(await schemaVersion(sql), 8);
     assert.deepEqual(await migrate(sql), []);
     await sql`DROP SCHEMA indexer CASCADE`;
     assert.equal(await schemaVersion(sql), 0);
-    assert.deepEqual(await migrate(sql), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(await migrate(sql), [1, 2, 3, 4, 5, 6, 7, 8]);
     const tables = await sql<{ n: number }[]>`SELECT count(*)::bigint AS n FROM information_schema.tables WHERE table_schema = 'indexer'`;
     assert.ok((tables[0]?.n ?? 0) >= 28);
   } finally {
@@ -115,8 +115,9 @@ test("every event kind is ingested into its projection", { skip }, async () => {
     assert.deepEqual(agent, { label: null, expiry: 2_100_000_000, caps: [{ denom: "umec", maxSpend: "9000" }, { denom: "uusdt", maxSpend: "10" }], revoked: true, services: [A, B] });
     assert.equal((await one(sql, sql`SELECT active FROM indexer.delegate`))["active"], false);
     const auths = await sql`SELECT service_id, spent::text, active FROM indexer.authorisation ORDER BY service_id`;
-    assert.deepEqual(auths.map((r) => [r["service_id"], r["spent"], r["active"]]), [[A, "800", true], [B, "250", false]]);
-    assert.equal((await one(sql, sql`SELECT spent::text FROM indexer.agent_spent`))["spent"], "1050");
+    // The split's refunded half (60) comes off the agent's spending, not off its authorisation's.
+    assert.deepEqual(auths.map((r) => [r["service_id"], r["spent"], r["active"]]), [[A, "920", true], [B, "250", false]]);
+    assert.equal((await one(sql, sql`SELECT spent::text FROM indexer.agent_spent`))["spent"], "1110");
     const counterparties = await sql`SELECT service_id, ordinal FROM indexer.counterparty WHERE did = ${DID} ORDER BY ordinal`;
     assert.deepEqual(counterparties.map((r) => r["service_id"]), [A, B]);
 
@@ -124,20 +125,21 @@ test("every event kind is ingested into its projection", { skip }, async () => {
     const deliveries = await sql`SELECT seq, state, settled, settle_by - at AS window, cum_total::text FROM indexer.delivery WHERE service_id = ${A} ORDER BY seq`;
     assert.deepEqual(
       deliveries.map((d) => [d["seq"], d["state"], d["settled"], d["window"], d["cum_total"]]),
-      [[1, "open", true, 300, "100"], [2, "upheld", true, 300, "300"], [3, "open", true, 300, "600"], [4, "open", true, 300, "700"], [5, "refunded", true, 300, "800"]],
+      [[1, "open", true, 300, "100"], [2, "upheld", true, 300, "300"], [3, "open", true, 300, "600"], [4, "open", true, 300, "700"], [5, "refunded", true, 300, "800"], [6, "split", false, 300, "920"]],
     );
     assert.equal((await one(sql, sql`SELECT state FROM indexer.delivery WHERE service_id = ${B}`))["state"], "refunded");
     // Only the delivery whose claim was bound to its request carries the hash.
     const bound = await sql`SELECT seq, request_hash FROM indexer.delivery WHERE service_id = ${A} AND request_hash IS NOT NULL`;
     assert.deepEqual(bound.map((d) => [d["seq"], d["request_hash"]]), [[3, (90).toString(16).padStart(64, "0")]]);
-    const tab = await one(sql, sql`SELECT last_seq, settled_seq, open::text, prepaid::text, delinquent_seq, financed_seq FROM indexer.tab WHERE service_id = ${A}`);
-    assert.deepEqual(tab, { last_seq: 5, settled_seq: 5, open: "0", prepaid: "0", delinquent_seq: null, financed_seq: 3 });
+    const tab = await one(sql, sql`SELECT last_seq, settled_seq, open::text, prepaid::text, delinquent_seq, financed_seq, covered::text FROM indexer.tab WHERE service_id = ${A}`);
+    assert.deepEqual(tab, { last_seq: 6, settled_seq: 5, open: "0", prepaid: "0", delinquent_seq: null, financed_seq: 3, covered: "20" });
+    assert.deepEqual(await one(sql, sql`SELECT denom, amount::text FROM indexer.cover_pool`), { denom: "umec", amount: "480" });
     const rejection = await one(sql, sql`SELECT item_index, code, reason FROM indexer.rejection`);
     assert.deepEqual(rejection, { item_index: 2, code: 10, reason: "price_changed_mid_call" });
     const disputes = await sql`SELECT service_id, seq, status, resolved_by, paid_to FROM indexer.dispute ORDER BY service_id, seq`;
     assert.deepEqual(
       disputes.map((d) => [d["service_id"], d["seq"], d["status"], d["resolved_by"], d["paid_to"]]),
-      [[A, 2, "upheld", "curation", ACTORS.collection], [A, 5, "refunded", "deadline", ACTORS.owner], [B, 1, "refunded", "service", ACTORS.owner]],
+      [[A, 2, "upheld", "curation", ACTORS.collection], [A, 5, "refunded", "deadline", ACTORS.owner], [A, 6, "split", "deadline", ACTORS.collection], [B, 1, "refunded", "service", ACTORS.owner]],
     );
     const history = await sql`SELECT ring_index, amount::text, curated, bonded, on_time, first_delivery_at FROM indexer.history ORDER BY ordinal`;
     assert.equal(history.length, 2);
@@ -151,7 +153,9 @@ test("every event kind is ingested into its projection", { skip }, async () => {
 
     // Payments, for "paid before".
     const payments = await sql`SELECT kind, from_address, to_address, amount::text FROM indexer.payment ORDER BY height, tx_index, line`;
-    assert.deepEqual(payments.map((p) => p["kind"]), ["dispute_release", "settlement", "prepayment", "settlement", "round_payout", "round_payout", "round_payout", "financing", "round_payout", "round_payout", "round_payout", "round_payout", "round_payout"]);
+    assert.deepEqual(payments.map((p) => p["kind"]), ["dispute_release", "settlement", "prepayment", "settlement", "round_payout", "round_payout", "round_payout", "financing", "round_payout", "round_payout", "round_payout", "round_payout", "round_payout", "dispute_release"]);
+    // The split's release is the service's lower half.
+    assert.equal(payments.at(-1)?.["amount"], "60");
     assert.equal(payments[0]?.["from_address"], ACTORS.owner);
 
     // Rounds.

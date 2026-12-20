@@ -212,7 +212,7 @@ test("the read API serves every view with provenance, in the shapes the SDK read
     assert.equal(health["status"], "ok");
     assert.equal(health["index"].lastHeight, chain.height - 1);
     assert.equal(health["index"].lagBlocks, 1);
-    assert.equal(health["schemaVersion"], 6);
+    assert.equal(health["schemaVersion"], 8);
     assert.equal((await get("/health"))["index"].lastHeight, health["index"].lastHeight);
     assert.equal((await get("/readyz"))["ready"], true);
 
@@ -243,13 +243,13 @@ test("the read API serves every view with provenance, in the shapes the SDK read
     assert.equal((await get(`/owners/by-address/${ACTORS.owner}`))["owner"].did, DID);
     assert.equal((await get(`/owners/by-address/${ACTORS.payer}`, 404))["error"].code, "OWNER_NOT_FOUND");
     const agents = await get(`/owners/${DID}/agents`);
-    assert.equal(agents["agents"][0].caps[0].spent, "1050");
+    assert.equal(agents["agents"][0].caps[0].spent, "1110");
     const agent = await get(`/agents/${ACTORS.agent}`);
     assert.equal(agent["agent"].authorisations.length, 2);
     assert.equal(agent["agent"].delegates.length, 1);
 
     const tabs = await get(`/owners/${DID}/tabs`);
-    assert.deepEqual(tabs["tabs"].map((t: any) => [t.serviceId, t.openAmount, t.lastSeq, t.settledSeq, t.delinquent]), [[A, "0", 5, 5, null], [B, "0", 1, 1, null]]);
+    assert.deepEqual(tabs["tabs"].map((t: any) => [t.serviceId, t.openAmount, t.lastSeq, t.settledSeq, t.delinquent]), [[A, "0", 6, 5, null], [B, "0", 1, 1, null]]);
     assert.equal(tabs["index"].lastHeight, chain.height - 1);
     assert.equal((await get(`/tabs/${DID}/${A}/umec`))["tab"].financedSeq, 3);
     assert.equal((await get(`/owners/${DID}/history/umec`))["records"].length, 2);
@@ -257,9 +257,9 @@ test("the read API serves every view with provenance, in the shapes the SDK read
     const page1 = await get(`/deliveries?did=${DID}&limit=2`);
     assert.equal(page1["deliveries"].length, 2);
     assert.equal(page1["deliveries"][0].did, DID);
-    assert.equal(page1["deliveries"][0].seq, 5);
+    assert.equal(page1["deliveries"][0].seq, 6);
     const page2 = await get(`/deliveries?did=${DID}&limit=10&cursor=${page1["nextCursor"]}`);
-    assert.deepEqual(page2["deliveries"].map((d: any) => [d.serviceId, d.seq]), [[B, 1], [A, 3], [A, 2], [A, 1]]);
+    assert.deepEqual(page2["deliveries"].map((d: any) => [d.serviceId, d.seq]), [[A, 4], [B, 1], [A, 3], [A, 2], [A, 1]]);
     assert.equal(page2["nextCursor"], null);
     assert.equal((await get(`/deliveries?state=refunded`))["deliveries"].length, 2);
     assert.equal((await get(`/deliveries?cursor=bogus`, 400))["error"].code, "CURSOR_VERSION_UNKNOWN");
@@ -298,11 +298,12 @@ test("the read API serves every view with provenance, in the shapes the SDK read
     assert.equal(paid["first"].txHash, paid["payments"][0].provenance.txHash);
     // Newest first, honouring limit; `first` stays the earliest; the AI service's reader asks with limit=1.
     const both = await get(`/payments?from=${ACTORS.owner}&to=${ACTORS.collection}`);
-    assert.deepEqual(both["payments"].map((p: any) => p.kind), ["settlement", "dispute_release"]);
+    // The newest is the released half of the split (tab-book 0.6.0).
+    assert.deepEqual(both["payments"].map((p: any) => p.kind), ["dispute_release", "settlement", "dispute_release"]);
     const latest = await get(`/payments?from=${ACTORS.owner}&to=${ACTORS.collection}&limit=1`);
-    assert.deepEqual(latest["payments"].map((p: any) => p.kind), ["settlement"]);
+    assert.deepEqual(latest["payments"].map((p: any) => [p.kind, p.amount]), [["dispute_release", "60"]]);
     assert.equal(latest["paidBefore"], true);
-    assert.equal(latest["first"].txHash, both["payments"][1].provenance.txHash);
+    assert.equal(latest["first"].txHash, both["payments"][2].provenance.txHash);
     assert.deepEqual((await get(`/payments?from=${ACTORS.collection}&to=${ACTORS.owner}&limit=1`))["payments"], []);
     assert.equal((await get(`/payments?from=${ACTORS.owner}&to=${ACTORS.payer}`))["paidBefore"], false);
     assert.equal((await get(`/payments?from=${ACTORS.owner}`, 400))["error"].code, "TO_INVALID");

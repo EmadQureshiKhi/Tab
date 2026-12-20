@@ -61,7 +61,7 @@ const delivery = (seq: number, patch: Partial<Book.Delivery> = {}): Book.Deliver
   claim_hash: "",
   ...patch,
 });
-const tab: Book.TabInfo = { did: "7", service_id: "tab.demo.a", denom: "umec", last_seq: 4, settled_seq: 1, open: "600000", prepaid: "0", delinquent_seq: null, financed_seq: 0 };
+const tab: Book.TabInfo = { did: "7", service_id: "tab.demo.a", denom: "umec", last_seq: 4, settled_seq: 1, open: "600000", prepaid: "0", delinquent_seq: null, financed_seq: 0, covered: "0" };
 const agent: Book.AgentInfo = { address: ADDR, did: "7", label: "research-bot", pubkey: "", caps: [{ denom: "umec", max_spend: "50000000", spent: "45000000" }], expiry: NOW + 100, revoked: false, added_at: NOW - 100 };
 
 /* ---------------------------------------------------------------- shared pieces */
@@ -326,7 +326,7 @@ test("services: browse, not deployed, register errors, and a service with a queu
     prices: [{ tool: "verify", denom: "umec", unit_price: "100000" }],
     pending: [{ id: 1, target: { service: { service_id: "tab.demo.a" } }, change: { set_prices: { prices: [{ tool: "verify", denom: "umec", unit_price: "120000" }] } }, proposer: ADDR, queued_at: NOW, eta: NOW + 60, expires_at: NOW + 60 + 7 * 86400 }],
     ledger: { service_id: "tab.demo.a", positions: [{ denom: "umec", staked: "500000000", withdrawn: "0", taken: "0", pending: "0", free: "500000000", notice_ends: null }] },
-    stats: { service_id: "tab.demo.a", open_disputes: 1, lost_disputes: 2, upheld_disputes: 0 },
+    stats: { service_id: "tab.demo.a", open_disputes: 1, lost_disputes: 2, upheld_disputes: 0, split_disputes: 0 },
     inbox: { disputes: [{ did: "7", service_id: "tab.demo.a", denom: "umec", seq: 3, amount: "300000", reason_hash: "", status: "open" as const, opened_at: NOW, deadline: NOW + 10, financed: false, credit: "0" }], source: { kind: "indexer" as const, lagBlocks: 0 } },
   } satisfies ServiceDetail;
   const page = html(<ServiceDetailView networkName="T" explorerUrl="x" detail={{ state: "ready", value: detail }} nowSeconds={NOW} me={ADDR} bondAmount="" bondDenom="umec" assets={[MEC]} onBondAmount={noop} onBondDenom={noop} onDeposit={noop} onApply={noop} onPrune={noop} onAccept={noop} onContest={noop} onRetry={noop} />);
@@ -511,7 +511,7 @@ test("settle: a tab already paid through its last charge owes nothing, without a
     const name = Object.keys(msg as object)[0] ?? "";
     asked.push(name);
     const answers: Record<string, unknown> = {
-      tab: { tab: { did: "7", service_id: "s", denom: "umec", last_seq: 19, settled_seq: 19, open: "0", prepaid: "0", first_delivery_at: 1, delinquent_seq: null, financed_seq: 0 } },
+      tab: { tab: { did: "7", service_id: "s", denom: "umec", last_seq: 19, settled_seq: 19, open: "0", prepaid: "0", first_delivery_at: 1, delinquent_seq: null, financed_seq: 0, covered: "0" } },
       config: { protocol_fee_bps: 50, treasury: "me1t" },
       deliveries: { deliveries: [] },
     };
@@ -713,7 +713,7 @@ test("a network's totals are added up from public lists, page by page, and carry
     services: ["a", "b"],
     calls: 3,
     settled: [{ denom: "umec", amount: "2500000", count: 2 }, { denom: "uusdt", amount: "200000", count: 1 }],
-    disputes: { refunded: 1, released: 1, open: 1 },
+    disputes: { refunded: 1, released: 1, split: 0, open: 1 },
     rounds: { count: 2, paid: [{ denom: "umec", amount: "200000" }] },
     partial: false,
   });

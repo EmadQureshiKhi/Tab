@@ -39,6 +39,7 @@ const STANDING: Record<DeliveryStanding, { text: string; tone: Tone }> = {
   escalated: { text: "Escalated", tone: "notice" },
   refunded: { text: "Refunded", tone: "muted" },
   upheld: { text: "Upheld", tone: "muted" },
+  split: { text: "Split", tone: "muted" },
 };
 
 const DISPUTE_WORDS: Record<Book.DisputeStatus, string> = {
@@ -47,14 +48,16 @@ const DISPUTE_WORDS: Record<Book.DisputeStatus, string> = {
   escalated: "Escalated; curation rules",
   refunded: "Refunded to you",
   upheld: "Released to the service",
+  split: "Split: half back to you, half to the service",
 };
 
-const DISPUTE_LABEL: Record<Book.DisputeStatus, string> = { open: "Open", contested: "Contested", escalated: "Escalated", refunded: "Refunded", upheld: "Upheld" };
+const DISPUTE_LABEL: Record<Book.DisputeStatus, string> = { open: "Open", contested: "Contested", escalated: "Escalated", refunded: "Refunded", upheld: "Upheld", split: "Split" };
 
 /** Who resolved a dispute. At the deadline, silence counts against whoever had to act next: the service on an open dispute, the owner on a contested one. */
 function resolvedWords(dispute: Book.DisputeInfo): string {
   if (dispute.resolved_by === "service") return "by the service";
   if (dispute.resolved_by === "curation") return "by curation";
+  if (dispute.status === "split") return "at the deadline: curation did not rule in time";
   return dispute.status === "refunded" ? "at the deadline: the service did not answer in time" : "at the deadline: it was not escalated in time";
 }
 
@@ -100,7 +103,7 @@ export function ChargesView(props: ChargesViewProps) {
                         Delivery {dispute.seq} with <span className="font-mono">{dispute.service_id}</span>, <Amount base={dispute.amount} denom={dispute.denom} />
                         {disputeActive(dispute) ? " in escrow" : ""}
                       </p>
-                      <StateBadge tone={dispute.status === "refunded" ? "settled" : dispute.status === "upheld" ? "muted" : "notice"}>{DISPUTE_LABEL[dispute.status]}</StateBadge>
+                      <StateBadge tone={dispute.status === "refunded" ? "settled" : dispute.status === "upheld" || dispute.status === "split" ? "muted" : "notice"}>{DISPUTE_LABEL[dispute.status]}</StateBadge>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {DISPUTE_WORDS[dispute.status]}

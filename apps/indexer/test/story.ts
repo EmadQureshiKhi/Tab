@@ -515,6 +515,32 @@ export function playStory(chain: FakeChain): Record<string, number> {
     ],
   ]);
   mark("merkleV2Closed");
+
+  // tab-book 0.6.0: an escalated dispute curation never rules on ends split,
+  // the payer's half coming off the agent's spending; curation's terms
+  // change; the cover pool is funded, pays the service for tab A and is paid
+  // back in part.
+  chain.block([[call(book, delivery(6, A, 120, 0))]]);
+  chain.block([[call(book, ["dispute_opened", { ...key(A, 6), amount: 120, reason_hash: hash(81), deadline: 1_900_001_000 }])]]);
+  chain.block([[call(book, ["dispute_contested", { ...key(A, 6), reason_hash: hash(82), deadline: 1_900_002_000 }])]]);
+  chain.block([[call(book, ["dispute_escalated", { ...key(A, 6), deadline: 1_900_003_000 }])]]);
+  chain.block([
+    [
+      call(
+        book,
+        ["dispute_expired", { ...key(A, 6), outcome: "split", amount: 120, to: ACTORS.collection }],
+        ["dispute_refunded", { ...key(A, 6), agent: ACTORS.agent, amount: 60 }],
+      ),
+    ],
+  ]);
+  mark("split");
+  chain.block([
+    [call(book, ["book_terms_set", { terms: "treasury,cover_share_bps" }])],
+    [call(book, ["cover_funded", { denom: "umec", amount: 500, by: ACTORS.payer, pool: 500 }])],
+    [call(book, ["cover_paid", { did: DID, service_id: A, denom: "umec", amount: 60, to: ACTORS.collection, covered: 60, pool: 440, by: ACTORS.operator }])],
+    [call(book, ["cover_refilled", { did: DID, service_id: A, denom: "umec", amount: 40, covered: 20, pool: 480 }])],
+  ]);
+  mark("cover");
   return at;
 }
 

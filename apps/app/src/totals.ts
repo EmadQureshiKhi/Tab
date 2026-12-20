@@ -12,7 +12,8 @@ export interface NetworkTotals {
   readonly services: readonly string[];
   readonly calls: number;
   readonly settled: readonly { readonly denom: string; readonly amount: string; readonly count: number }[];
-  readonly disputes: { readonly refunded: number; readonly released: number; readonly open: number };
+  /** `split`: an escalated dispute curation never ruled on (tab-book 0.6.0). */
+  readonly disputes: { readonly refunded: number; readonly released: number; readonly split: number; readonly open: number };
   readonly rounds: { readonly count: number; readonly paid: readonly { readonly denom: string; readonly amount: string }[] };
   /** Some list was longer than what was read. */
   readonly partial: boolean;
@@ -71,11 +72,12 @@ export async function readTotals(base: string, fetchImpl: TotalsFetch): Promise<
     const paidRounds = rounds.rows.filter((row) => whole(row["paid"]) > 0n);
     const refunded = ended("refunded");
     const released = ended("upheld");
+    const split = ended("split");
     return {
       services: services.rows.filter((row) => row["paused"] !== true && row["tier"] === "curated").map((row) => String(row["serviceId"])).sort(),
       calls: deliveries.rows.length,
       settled: byDenom(settlements.rows, "due"),
-      disputes: { refunded, released, open: disputes.rows.length - refunded - released },
+      disputes: { refunded, released, split, open: disputes.rows.length - refunded - released - split },
       rounds: { count: rounds.rows.length, paid: byDenom(paidRounds, "paid").map(({ denom, amount }) => ({ denom, amount })) },
       partial: [services, deliveries, settlements, disputes, rounds].some((list) => list.more),
     };

@@ -13,8 +13,13 @@ import { useApp } from "./app-state";
 import { Amount, Panel, Stat, StatGrid } from "./kit";
 
 export function NetworkTotalsView({ networkName, totals }: { networkName: string; totals: NetworkTotals }) {
-  const { refunded, released, open } = totals.disputes;
-  const endings = [refunded === 0 ? "" : `${refunded} refunded`, released === 0 ? "" : `${released} ruled for the service`, open === 0 ? "" : `${open} open`].filter((part) => part !== "");
+  const { refunded, released, split, open } = totals.disputes;
+  const endings = [
+    refunded === 0 ? "" : `${refunded} refunded`,
+    released === 0 ? "" : `${released} ruled for the service`,
+    split === 0 ? "" : `${split} split`,
+    open === 0 ? "" : `${open} open`,
+  ].filter((part) => part !== "");
   const paid = totals.rounds.paid;
   return (
     <Panel title={`Tab on ${networkName} so far`} aside={<a className="text-sm text-accent underline-offset-2 hover:underline" href="/records">Every transaction</a>}>
@@ -26,7 +31,7 @@ export function NetworkTotalsView({ networkName, totals }: { networkName: string
             value={totals.settled.length === 0 ? "Nothing yet" : totals.settled.map((sum) => <span key={sum.denom} className="block"><Amount base={sum.amount} denom={sum.denom} strong /></span>)}
             hint="Paid to services by the people behind the agents"
           />
-          <Stat label="Disputes" value={refunded + released + open} hint={endings.length === 0 ? "None raised" : endings.join(", ")} />
+          <Stat label="Disputes" value={refunded + released + split + open} hint={endings.length === 0 ? "None raised" : endings.join(", ")} />
           <Stat
             label="Payout rounds"
             value={totals.rounds.count}

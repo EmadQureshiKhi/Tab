@@ -555,13 +555,15 @@ export async function refundedCharges(query: Query, book: string, agent: Pick<Bo
   if (!disputes.ok) return {};
   const amounts = await Promise.all(
     disputes.value.disputes
-      .filter((dispute) => dispute.status === "refunded")
+      .filter((dispute) => dispute.status === "refunded" || dispute.status === "split")
       .map(async (dispute) => {
         const at = await query<Book.DeliveriesResponse>(book, {
           deliveries: { did: agent.did, service_id: dispute.service_id, denom: dispute.denom, start_after: dispute.seq - 1, limit: 1 },
         });
         const delivery = at.ok ? at.value.deliveries.find((entry) => entry.seq === dispute.seq) : undefined;
-        return delivery?.agent === agent.address ? { denom: dispute.denom, amount: BigInt(dispute.amount) } : undefined;
+        // A split (tab-book 0.6.0) gives the payer back all but the lower half.
+        const back = dispute.status === "split" ? BigInt(dispute.amount) - BigInt(dispute.amount) / 2n : BigInt(dispute.amount);
+        return delivery?.agent === agent.address ? { denom: dispute.denom, amount: back } : undefined;
       }),
   );
   const out: Record<string, string> = {};

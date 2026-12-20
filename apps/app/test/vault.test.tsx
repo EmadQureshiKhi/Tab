@@ -192,7 +192,7 @@ test("financing: an advance through the last open delivery, at the vault's split
     { seq: 4, agent: ME, tool: "t", units: 1, unit_price: "1000000", amount: "1000000", at: NOW, settle_by: NOW + 300, dispute_by: NOW + 240, from_prepaid: "0", state: "disputed", settled: false, cum_total: "0", cum_prepaid: "0", claim_hash: "" },
     { seq: 5, agent: ME, tool: "t", units: 1, unit_price: "1000000", amount: "1000000", at: NOW, settle_by: NOW + 300, dispute_by: NOW + 240, from_prepaid: "0", state: "open", settled: false, cum_total: "0", cum_prepaid: "0", claim_hash: "" },
   ];
-  const tab: Book.TabInfo = { did: "7", service_id: "tab.demo.a", denom: "umec", last_seq: 5, settled_seq: 2, open: "3000000", prepaid: "0", delinquent_seq: null, financed_seq: 0 };
+  const tab: Book.TabInfo = { did: "7", service_id: "tab.demo.a", denom: "umec", last_seq: 5, settled_seq: 2, open: "3000000", prepaid: "0", delinquent_seq: null, financed_seq: 0, covered: "0" };
   const { query, asked } = fixtures({
     [`${BOOK}:tab`]: { tab },
     [`${BOOK}:deliveries`]: { deliveries },

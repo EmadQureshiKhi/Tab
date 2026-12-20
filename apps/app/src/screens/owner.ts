@@ -137,7 +137,7 @@ export function deliveryWords(delivery: Book.Delivery, serviceId: string, denom:
   return `${who} called ${serviceId} \`${delivery.tool}\` ${times}, ${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
 }
 
-export type DeliveryStanding = "open" | "settled" | "disputed" | "contested" | "escalated" | "refunded" | "upheld" | "prepaid";
+export type DeliveryStanding = "open" | "settled" | "disputed" | "contested" | "escalated" | "refunded" | "upheld" | "split" | "prepaid";
 
 export function deliveryStanding(delivery: Book.Delivery): DeliveryStanding {
   if (delivery.state !== "open") return delivery.state;
@@ -229,7 +229,7 @@ function foldFinished<T>(items: readonly T[], finished: (item: T) => boolean): {
 
 /** Newest first: every charge still in play stays, as do the latest few paid or resolved ones; older ones fold. */
 export function foldSettled(deliveries: readonly Book.Delivery[]): { shown: Book.Delivery[]; folded: Book.Delivery[] } {
-  return foldFinished(deliveries, (delivery) => ["settled", "prepaid", "refunded", "upheld"].includes(deliveryStanding(delivery)));
+  return foldFinished(deliveries, (delivery) => ["settled", "prepaid", "refunded", "upheld", "split"].includes(deliveryStanding(delivery)));
 }
 
 /** Newest first: every dispute still open stays, as do the latest few resolved ones; older ones fold. */
