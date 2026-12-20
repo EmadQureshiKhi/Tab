@@ -232,7 +232,7 @@ export function SettlementWalkthrough({ className }: { readonly className?: stri
       arrive and leave on. It only exists from `lg`; below that the section is its
       own height and the timer drives it.
     */
-    <section ref={track} className={cn("relative lg:h-[360vh]", className)}>
+    <section ref={track} className={cn("relative lg:h-[220vh]", className)}>
       {/*
         The pinned block fills the screen below the masthead and centres what it
         holds. Pinned to the top instead, the card would leave a band of empty

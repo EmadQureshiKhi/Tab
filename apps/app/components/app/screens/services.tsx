@@ -60,6 +60,7 @@ export function ServicesView({
   onRetry,
   vault = false,
   directory = new Map(),
+  directoryLoading = false,
 }: {
   networkName: string;
   services: Loadable<readonly Registry.ServiceInfo[]> | "not-deployed";
@@ -68,6 +69,8 @@ export function ServicesView({
   vault?: boolean;
   /** What services say about themselves, from the service directory; empty shows only what the chain says. */
   directory?: ReadonlyMap<string, DirectoryEntry>;
+  /** The directory is still being read: each card keeps the room its words will take. */
+  directoryLoading?: boolean;
 }) {
   return (
     <section className="flex flex-col gap-6">
@@ -111,6 +114,11 @@ export function ServicesView({
                     <span className="text-sm font-semibold text-foreground">{directory.get(service.service_id)?.name}</span>
                     {directory.get(service.service_id)?.description ? <p className="line-clamp-3 text-sm text-muted-foreground">{directory.get(service.service_id)?.description}</p> : null}
                   </div>
+                ) : directoryLoading ? (
+                  <span aria-hidden="true" className="flex flex-col gap-2 py-1">
+                    <span className="h-4 w-2/5 animate-pulse rounded bg-muted" />
+                    <span className="h-14 animate-pulse rounded bg-muted" />
+                  </span>
                 ) : null}
                 <p className="text-sm text-muted-foreground">
                   Settle within {windowWords(service.settlement_window_secs)}; disputes within {windowWords(service.dispute_window_secs)}.
@@ -145,16 +153,17 @@ export function ServicesScreen() {
       networkName={app.networkName}
       services={registry === undefined ? "not-deployed" : services}
       onRetry={reload}
-      directory={directory}
+      directory={directory.entries}
+      directoryLoading={directory.loading}
       vault={app.contracts["tab-vault"] !== undefined}
     />
   );
 }
 
-/** The service directory for `network`, loaded once per network; empty until it answers. */
-function useDirectory(network: "testnet" | "mainnet"): ReadonlyMap<string, DirectoryEntry> {
+/** The service directory for `network`, loaded once per network; empty until it answers, or when it cannot be read. */
+function useDirectory(network: "testnet" | "mainnet"): { readonly entries: ReadonlyMap<string, DirectoryEntry>; readonly loading: boolean } {
   const [directory] = useRead(true, async () => ok(await loadDirectory(network)), [network]);
-  return directory.state === "ready" ? directory.value : new Map();
+  return { entries: directory.state === "ready" ? directory.value : new Map(), loading: directory.state === "idle" || directory.state === "loading" };
 }
 
 /* ------------------------------------------------------------------ register */
@@ -984,7 +993,7 @@ export function ServiceDetailScreen({ serviceId }: { serviceId: string }) {
   return (
     <ServiceDetailView
       financing={<ServiceFinancing serviceId={serviceId} show={financeable} />}
-      about={directory.get(serviceId)}
+      about={directory.entries.get(serviceId)}
       counterparty={counterparty}
       changes={changes}
       bondExit={bondExitProps}

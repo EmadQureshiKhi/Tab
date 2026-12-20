@@ -131,9 +131,10 @@ export const openTabsOf = (tabs: readonly Book.TabInfo[]): Book.TabInfo[] => tab
 /** One delivery, said plainly. */
 export function deliveryWords(delivery: Book.Delivery, serviceId: string, denom: string, agentLabel: string | undefined, amountText: (base: string, denom: string) => string): string {
   const who = agentLabel === undefined || agentLabel === "" ? `Agent ${delivery.agent.slice(0, 9)}…${delivery.agent.slice(-4)}` : agentLabel;
-  const times = delivery.units === 1 ? "once" : `${delivery.units} times`;
-  const clock = new Date(delivery.at * 1000).toISOString().slice(11, 16);
-  return `${who} called ${serviceId} \`${delivery.tool}\` ${times} at ${amountText(delivery.unit_price, denom)} each, ${clock} UTC`;
+  const price = amountText(delivery.unit_price, denom);
+  const times = delivery.units === 1 ? `once for ${price}` : `${delivery.units} times at ${price} each`;
+  const at = new Date(delivery.at * 1000).toISOString();
+  return `${who} called ${serviceId} \`${delivery.tool}\` ${times}, ${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
 }
 
 export type DeliveryStanding = "open" | "settled" | "disputed" | "contested" | "escalated" | "refunded" | "upheld" | "prepaid";

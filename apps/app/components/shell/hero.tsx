@@ -68,57 +68,30 @@ export function Hero({ heading, body, stats, docsUrl }: HeroProps) {
           }}
         />
       </div>
-      <div className="flex flex-col gap-8 lg:grid lg:min-h-[460px] lg:grid-cols-2 lg:items-stretch lg:gap-12">
-        <div className="order-1 flex flex-col gap-1 lg:hidden">
-          <SplitHeading className="font-host text-3xl leading-tight font-semibold text-foreground">
-            {heading}
-          </SplitHeading>
-          <motion.p {...fade} className="max-w-lg text-sm leading-relaxed text-foreground/80">
+      {/*
+        One heading, one logo and one set of actions, placed by the grid: a phone
+        reads them top to bottom, a desktop puts the logo beside the words and
+        the facts at the foot of their column.
+      */}
+      <div className="grid gap-8 lg:min-h-[460px] lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr] lg:gap-x-12 lg:gap-y-0">
+        <div className="flex max-w-xl flex-col gap-1 lg:col-start-1 lg:gap-3">
+          <SplitHeading className="font-host text-3xl leading-tight font-semibold text-foreground lg:text-4xl xl:text-5xl">{heading}</SplitHeading>
+          <motion.p {...fade} transition={{ ...fade.transition, delay: reduced ? 0 : 0.15 }} className="text-sm leading-relaxed text-foreground/80 lg:text-base">
             {body}
           </motion.p>
         </div>
 
-        <div className="order-2 lg:hidden">
-          <Logo3D className="h-[300px]" delay={reduced ? 0 : 0.4} />
+        <div className="h-[300px] lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:h-full">
+          <Logo3D className="h-full" delay={reduced ? 0 : 0.4} />
         </div>
 
-        <motion.div {...fade} className="order-3 flex flex-col gap-4 lg:hidden">
+        <motion.div {...fade} transition={{ ...fade.transition, delay: reduced ? 0 : 0.25 }} className="flex flex-col gap-4 lg:col-start-1 lg:row-start-2 lg:flex-row lg:flex-wrap lg:pt-9">
           <Actions docsUrl={docsUrl} />
         </motion.div>
 
-        <motion.div {...fade} className="order-4 lg:hidden">
+        <motion.div {...fade} transition={{ ...fade.transition, delay: reduced ? 0 : 0.35 }} className="lg:col-start-1 lg:row-start-3 lg:self-end lg:pt-10">
           <Stats stats={stats} />
         </motion.div>
-
-        <div className="hidden lg:order-1 lg:flex lg:h-full lg:flex-col lg:justify-between lg:gap-10">
-          <div className="flex max-w-xl flex-col gap-3">
-            <SplitHeading className="font-host text-4xl leading-tight font-semibold text-foreground xl:text-5xl">
-              {heading}
-            </SplitHeading>
-            <motion.p
-              {...fade}
-              transition={{ ...fade.transition, delay: reduced ? 0 : 0.15 }}
-              className="text-base leading-relaxed text-foreground/80"
-            >
-              {body}
-            </motion.p>
-            <motion.div
-              {...fade}
-              transition={{ ...fade.transition, delay: reduced ? 0 : 0.25 }}
-              className="flex flex-wrap gap-4 pt-6"
-            >
-              <Actions docsUrl={docsUrl} />
-            </motion.div>
-          </div>
-
-          <motion.div {...fade} transition={{ ...fade.transition, delay: reduced ? 0 : 0.35 }}>
-            <Stats stats={stats} />
-          </motion.div>
-        </div>
-
-        <div className="hidden lg:order-2 lg:block lg:h-full">
-          <Logo3D className="h-full" delay={reduced ? 0 : 0.4} />
-        </div>
       </div>
     </section>
   );
@@ -128,7 +101,7 @@ function Actions({ docsUrl }: { readonly docsUrl: string }) {
   return (
     <>
       <Button asChild variant="customTallPrimary" size="tall" className="w-full lg:w-auto lg:min-w-[220px]">
-        <a href="/connect" className="no-underline">
+        <a href="/home" className="no-underline">
           OPEN THE APP
         </a>
       </Button>

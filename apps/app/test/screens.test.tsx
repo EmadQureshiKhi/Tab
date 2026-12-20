@@ -477,7 +477,7 @@ test("pasted keys, delivery words, dispute eligibility and amounts", () => {
   assert.equal(parsePastedKey(`address: ${ADDR}\npubkey: ${hex}`).pubkey, hex);
   assert.equal(pubkeyBytes(hex)?.length, 33);
   assert.equal(pubkeyBytes("04" + "ab".repeat(32)), undefined);
-  assert.equal(deliveryWords(delivery(1, { units: 1 }), "svc", "umec", undefined, amountText), `Agent ${ADDR.slice(0, 9)}…${ADDR.slice(-4)} called svc \`verify\` once at 0.001 MEC each, ${new Date((NOW - 100) * 1000).toISOString().slice(11, 16)} UTC`);
+  assert.equal(deliveryWords(delivery(1, { units: 1 }), "svc", "umec", undefined, amountText), `Agent ${ADDR.slice(0, 9)}…${ADDR.slice(-4)} called svc \`verify\` once for 0.001 MEC, ${new Date((NOW - 100) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`);
   assert.equal(disputeEligibility(delivery(1), NOW).allowed, true);
   assert.equal(disputeEligibility(delivery(1), undefined).allowed, false);
   // A delivery paid from prepaid credit can be disputed; only its cash part is escrowed.
