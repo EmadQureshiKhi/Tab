@@ -11,7 +11,9 @@ The AI never decides who is paid, and the contract never judges whether the work
 
 1. **Create.** `create_round` with the pool as funds names the region, the minimum KYC level, the denom, 2 to 9 approvers and a quorum of 2 or more, the `approve_by` (at most 21 days away) and `pay_by` (60 seconds to 7 days after `approve_by`) deadlines and a `refund_to` address, so no pool is held past 28 days.
    The creator and every approver need an active ME ID at level 1 or more, in any region, and each approver is pinned to the DID read then.
-2. **Fund.** Anyone may add to the pool with `fund` before quorum; whatever is not paid goes back to `refund_to`.
+2. **Fund.** Anyone may add to the pool with `fund` before quorum.
+   A round created from tab-rounds 0.4.0 on records each contribution, the creator's pool included, for up to 50 contributors; whatever is not paid goes back to them in proportion to what each added.
+   A round created before 0.4.0 sends whatever is not paid to `refund_to`, including what others added.
 3. **Draft.** The creator pastes task records into the app, and the AI service drafts lines of address, amount and reason.
    Code then checks every line: whole numbers, the exact pool total, valid `me1` addresses that are in the records, no duplicates and each payee's ME ID, region and level; a line that fails is flagged and left out.
    The amounts are the AI's suggestion: code can check them alone only when the rule is equal shares, so the app shows each payee's own records beside their amount for the creator to compare before proposing.
@@ -22,8 +24,10 @@ The AI never decides who is paid, and the contract never judges whether the work
    The approval that reaches quorum re-reads every earlier approver and drops a stale one.
 6. **Pay.** After quorum and before `pay_by`, anyone sends `pay` (up to 50 lines from a cursor) or `pay_lines` (named lines).
    Each payee's ME ID is read again; eligible lines go out in `multi_send` messages and the others are skipped with a reason: `no_id`, `inactive`, `region` or `kyc`.
-7. **Close.** `close_round` once every line is paid, or from `approve_by` without quorum, or from `pay_by`; the remainder goes to `refund_to`, or to the creator if `refund_to` can no longer be paid.
-   The creator may `cancel_round` before quorum for a full refund.
+7. **Close.** `close_round` once every line is paid, or from `approve_by` without quorum, or from `pay_by`, in the same transaction, without reading any ME ID.
+   In a round created from 0.4.0 on, each funder gets back `floor(contribution * returned / pool)` at its own address, and the creator's share and every rounding remainder go to `refund_to`; in an older round the whole remainder goes to `refund_to`.
+   Either way the creator's part goes to the creator instead if `refund_to` can no longer be paid.
+   The creator may `cancel_round` before quorum for a full refund, in which every contributor gets back exactly what it added.
 
 ## The money always adds up
 
@@ -49,7 +53,9 @@ A round created with `mode: "merkle"` keeps its lines off chain and holds one Me
 
 1. **Draft.** For a large round the AI reads only the rule, the CSV header and a sample of rows, and proposes a small allocation plan (which column names the payee, equal or weighted shares, the note); code applies the plan to every row, runs the same checks on every line and builds the tree.
 2. **Seal.** After `propose_split`, the creator sends `seal_tree` with the root, the line count and the total (at most the pool), and the app publishes the tree to the indexer, which stores it only if it rebuilds to that sealed root.
-3. **Approve.** Approvers approve the tree split hash over root, count and total; the app rebuilds the published tree and checks it against the chain before offering approval.
+   From tab-rounds 0.4.0 the app seals a version 2 tree wherever the contract offers it: every node commits to the sum of the amounts below it and the root to the total, the contract refuses a root that does not commit to the stated total, and every claim checks the sums along its proof, so the leaves that can be claimed never add up to more than the total.
+   A version 1 tree, the only kind before 0.4.0, fixes the lines but not their total, which approvers check by rebuilding the tree.
+3. **Approve.** Approvers approve the tree split hash over root, count and total, which also names the tree's version; the app rebuilds the published tree in the round's own version and checks it against the chain before offering approval.
 4. **Claim.** After quorum and before `pay_by`, anyone sends `claim` with up to 50 leaves and their proofs; a payee can claim their own line from the round page, and the keeper claims the rest in batches.
    Each payee's ME ID is read as for a line; a skipped leaf can be claimed again until `pay_by`.
 5. **Close.** As in lines mode.
