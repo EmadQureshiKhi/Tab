@@ -37,6 +37,8 @@ This file is the overview; the doc comments are the detail.
 
 - One queue holds every change: `PendingChange { id, target: Service(service_id) | Config, change, proposer, queued_at, eta, expires_at }`.
 - A change waits the timelock in force when it was queued (48 h in production, 1 h at mainnet launch, 120 s on testnet), from 1 s to 30 days.
+- The timelock never goes below `min_timelock_secs`, a floor fixed at instantiation (from 1 s to the timelock) or by the migration to 0.3.0, which no change can lower: `set_timelock` below it is refused when queued and when applied (`timelock_below_floor`), so a change queued before the floor existed cannot go under it either.
+  So even a curation that sets the timelock as low as it can still announces every later change at least that far ahead: 24 h on mainnet, 60 s on testnet.
 - A `migrate` waits the longer of the timelock and `migrate_delay_secs`, which is fixed at instantiation (1 s to 120 days) and which no change can lower, so lowering the timelock first never shortens a migration.
   It is meant to be longer than every exit a Tab contract allows, so whoever starts leaving when a migration is queued is out before it can land.
   Enforced in code: tab-bond refuses a withdrawal notice whose slowest exit (twice the notice plus one second, a withdrawal while the vault does not answer) is not shorter than the delay, and tab-book refuses dispute windows that add up to the delay or more (both at instantiation, reading the registry).
@@ -68,7 +70,7 @@ This file is the overview; the doc comments are the detail.
 - Every Tab contract's own `migrate` accepts only state stored under its own cw2 name, at the same or an older version.
   Bump the crate version whenever stored state changes shape, and backfill the new state in `migrate`.
   At the same version a migration checks that the stored config still reads with the code's layout and is refused (`migrate_layout`) otherwise.
-- Versions: tab-registry 0.2.0 (adds `migrate_delay_secs` and `upgrades_renounced`; migrating from 0.1.x needs `migrate_delay_secs` and rewrites the config), tab-bond 0.3.0 (adds `retiring` to the config, read as empty from before), tab-rounds 0.3.0 (Merkle mode, below) and tab-book 0.5.0 (below).
+- Versions: tab-registry 0.3.0 (adds `min_timelock_secs`; migrating from 0.2.x needs `min_timelock_secs`, at most the stored timelock, and rewrites the config; 0.2.0 added `migrate_delay_secs` and `upgrades_renounced`, so migrating from 0.1.x needs both values), tab-bond 0.3.0 (adds `retiring` to the config, read as empty from before), tab-rounds 0.3.0 (Merkle mode, below) and tab-book 0.5.0 (below).
 - A denom is accepted exactly when the service has a collection address for it; a collection address that is a blocked module account, the registry or a listed Tab contract is refused.
 - Windows must satisfy `0 < dispute_window_secs <= settlement_window_secs <= max_settlement_window_secs`, so settling on time never cuts off a dispute; the maximum is at most 30 days.
 - Deliveries keep the windows in force when they were recorded; a lowered maximum leaves existing services' windows as they are.

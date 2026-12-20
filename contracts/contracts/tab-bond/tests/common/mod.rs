@@ -23,6 +23,8 @@ pub const NOTICE: u64 = 840;
 /// From a vault proposal to the earliest acceptance: twice the notice plus one second.
 pub const VAULT_DELAY: u64 = 2 * NOTICE + 1;
 pub const TIMELOCK: u64 = 120;
+/// The registry's timelock floor, as on testnet.
+pub const MIN_TIMELOCK: u64 = 60;
 /// The registry's least delay of a migration, as on testnet (above `NOTICE`).
 pub const MIGRATE_DELAY: u64 = 1_800;
 pub const VOTING_SECS: u64 = 7 * 86_400;
@@ -259,6 +261,7 @@ impl Suite {
                 &registry::InstantiateMsg {
                     curation: curation.to_string(),
                     timelock_secs: TIMELOCK,
+                    min_timelock_secs: MIN_TIMELOCK,
                     max_settlement_window_secs: MAX_WINDOW,
                     tab_contracts: vec![],
                     migrate_delay_secs: MIGRATE_DELAY,

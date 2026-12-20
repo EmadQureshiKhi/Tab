@@ -16,7 +16,7 @@ use tab_types::registry::{
 
 use crate::error::ContractError;
 use crate::state::{
-    price_key, target_key, Config, ConfigV1, Service, CONFIG, LAST_CHANGE_ID, PENDING,
+    price_key, target_key, Config, ConfigV1, ConfigV2, Service, CONFIG, LAST_CHANGE_ID, PENDING,
     PENDING_BY_KIND, PENDING_BY_SERVICE, PRICES, PRICE_COUNTS, SERVICES,
 };
 use crate::validate;
@@ -37,6 +37,7 @@ pub fn instantiate(
     cw_utils::nonpayable(&info)?;
     let curation = validate::contract(deps.as_ref(), "curation", &msg.curation)?;
     validate::timelock(msg.timelock_secs)?;
+    validate::min_timelock(msg.min_timelock_secs, msg.timelock_secs)?;
     validate::max_settlement_window(msg.max_settlement_window_secs)?;
     validate::migrate_delay(msg.migrate_delay_secs)?;
     // At genesis a Tab contract may not exist yet: bond and book read this
@@ -57,6 +58,7 @@ pub fn instantiate(
             tab_contracts,
             migrate_delay_secs: msg.migrate_delay_secs,
             upgrades_renounced: false,
+            min_timelock_secs: msg.min_timelock_secs,
         },
     )?;
     LAST_CHANGE_ID.save(deps.storage, &0)?;
@@ -78,9 +80,11 @@ fn version_parts(version: &str) -> Option<(u64, u64, u64)> {
 }
 
 /// Accepts only state written by this contract, at the same or an older
-/// version. From 0.1.x it adds the migrate delay `msg` must give; at the same
-/// version (the layout never changes without a version bump) it checks that
-/// the config still reads with this code's layout and changes nothing.
+/// version. From 0.1.x it adds the migrate delay `msg` must give, and from
+/// 0.1.x and 0.2.x the timelock floor it must give (1 to the stored
+/// timelock); at the same version (the layout never changes without a
+/// version bump) it checks that the config still reads with this code's
+/// layout and changes nothing. A value fixed for good is refused once set.
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(deps: DepsMut, _env: Env, msg: MigrateMsg) -> Result<Response, ContractError> {
     let stored = cw2::get_contract_version(deps.storage)?;
@@ -106,30 +110,55 @@ pub fn migrate(deps: DepsMut, _env: Env, msg: MigrateMsg) -> Result<Response, Co
         stored: stored.version.clone(),
         reason: reason.to_string(),
     };
-    if old < (0, 2, 0) {
-        let delay = msg
-            .migrate_delay_secs
-            .ok_or_else(|| mismatch("needs migrate_delay_secs"))?;
-        validate::migrate_delay(delay)?;
-        let v1: ConfigV1 = cosmwasm_std::from_json(
-            deps.storage
-                .get(CONFIG.as_slice())
-                .ok_or_else(|| cosmwasm_std::StdError::not_found("config"))?,
-        )?;
-        CONFIG.save(
-            deps.storage,
-            &Config {
+    if old < (0, 3, 0) {
+        let stored_config = deps
+            .storage
+            .get(CONFIG.as_slice())
+            .ok_or_else(|| cosmwasm_std::StdError::not_found("config"))?;
+        let v2 = if old < (0, 2, 0) {
+            let delay = msg
+                .migrate_delay_secs
+                .ok_or_else(|| mismatch("needs migrate_delay_secs"))?;
+            validate::migrate_delay(delay)?;
+            let v1: ConfigV1 = cosmwasm_std::from_json(stored_config)?;
+            ConfigV2 {
                 curation: v1.curation,
                 timelock_secs: v1.timelock_secs,
                 max_settlement_window_secs: v1.max_settlement_window_secs,
                 tab_contracts: v1.tab_contracts,
                 migrate_delay_secs: delay,
                 upgrades_renounced: false,
+            }
+        } else {
+            if msg.migrate_delay_secs.is_some() {
+                return Err(mismatch("cannot change migrate_delay_secs"));
+            }
+            cosmwasm_std::from_json(stored_config)?
+        };
+        // A floor above the timelock in force would leave the config one no
+        // `set_timelock` could reach, so it is refused.
+        let floor = msg
+            .min_timelock_secs
+            .ok_or_else(|| mismatch("needs min_timelock_secs"))?;
+        validate::min_timelock(floor, v2.timelock_secs)?;
+        CONFIG.save(
+            deps.storage,
+            &Config {
+                curation: v2.curation,
+                timelock_secs: v2.timelock_secs,
+                max_settlement_window_secs: v2.max_settlement_window_secs,
+                tab_contracts: v2.tab_contracts,
+                migrate_delay_secs: v2.migrate_delay_secs,
+                upgrades_renounced: v2.upgrades_renounced,
+                min_timelock_secs: floor,
             },
         )?;
     } else {
         if msg.migrate_delay_secs.is_some() {
             return Err(mismatch("cannot change migrate_delay_secs"));
+        }
+        if msg.min_timelock_secs.is_some() {
+            return Err(mismatch("cannot change min_timelock_secs"));
         }
         if old == new && CONFIG.load(deps.storage).is_err() {
             return Err(ContractError::MigrateLayout {
@@ -412,7 +441,7 @@ fn plan_config_change(
 ) -> Result<ConfigPlan, ContractError> {
     match change {
         Change::SetTimelock { timelock_secs } => {
-            validate::timelock(*timelock_secs)?;
+            validate::timelock_change(*timelock_secs, config.min_timelock_secs)?;
             Ok(ConfigPlan::Timelock(*timelock_secs))
         }
         Change::SetMaxSettlementWindow {
@@ -1029,21 +1058,36 @@ mod tests {
                 deps.as_mut(),
                 mock_env(),
                 MigrateMsg {
-                    migrate_delay_secs: Some(0)
+                    migrate_delay_secs: Some(0),
+                    min_timelock_secs: Some(60),
                 }
             ),
             Err(ContractError::InvalidMigrateDelay { .. })
+        ));
+        // From 0.1.x the timelock floor is needed too.
+        assert!(matches!(
+            migrate(
+                deps.as_mut(),
+                mock_env(),
+                MigrateMsg {
+                    migrate_delay_secs: Some(1_800),
+                    min_timelock_secs: None,
+                }
+            ),
+            Err(ContractError::MigrateMsgMismatch { .. })
         ));
         migrate(
             deps.as_mut(),
             mock_env(),
             MigrateMsg {
                 migrate_delay_secs: Some(1_800),
+                min_timelock_secs: Some(60),
             },
         )
         .unwrap();
         let config = CONFIG.load(&deps.storage).unwrap();
         assert_eq!(config.migrate_delay_secs, 1_800);
+        assert_eq!(config.min_timelock_secs, 60);
         assert_eq!(config.timelock_secs, 120);
         assert_eq!(config.tab_contracts, vec![Addr::unchecked("book")]);
         assert_eq!(
@@ -1077,23 +1121,156 @@ mod tests {
                     tab_contracts: v1.tab_contracts,
                     migrate_delay_secs: 1_800,
                     upgrades_renounced: false,
+                    min_timelock_secs: 60,
                 },
             )
             .unwrap();
-        assert!(matches!(
+        for fixed in [
+            MigrateMsg {
+                migrate_delay_secs: Some(1),
+                min_timelock_secs: None,
+            },
+            MigrateMsg {
+                migrate_delay_secs: None,
+                min_timelock_secs: Some(1),
+            },
+        ] {
+            assert!(matches!(
+                migrate(deps.as_mut(), mock_env(), fixed),
+                Err(ContractError::MigrateMsgMismatch { .. })
+            ));
+        }
+        migrate(deps.as_mut(), mock_env(), MigrateMsg::default()).unwrap();
+        let config = CONFIG.load(&deps.storage).unwrap();
+        assert_eq!(
+            (config.migrate_delay_secs, config.min_timelock_secs),
+            (1_800, 60)
+        );
+    }
+
+    /// The live 0.2.0 configs, as `config` answers them on each network.
+    const TESTNET_0_2_0: &str = r#"{"curation":"me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6","timelock_secs":120,"max_settlement_window_secs":300,"tab_contracts":["me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw","me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j","me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq","me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd"],"migrate_delay_secs":1800,"upgrades_renounced":false}"#;
+    const MAINNET_0_2_0: &str = r#"{"curation":"me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x","timelock_secs":172800,"max_settlement_window_secs":259200,"tab_contracts":["me1j2s09ukrw3fvxdqv566dr33gyusqqlrthjmlmmwk657szdkrsgpqvfky72","me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap","me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h"],"migrate_delay_secs":3024000,"upgrades_renounced":false}"#;
+
+    fn stored_0_2_0(raw: &str) -> cosmwasm_std::OwnedDeps<
+        cosmwasm_std::MemoryStorage,
+        cosmwasm_std::testing::MockApi,
+        cosmwasm_std::testing::MockQuerier,
+    > {
+        let mut deps = mock_dependencies();
+        cw2::set_contract_version(&mut deps.storage, CONTRACT_NAME, "0.2.0").unwrap();
+        deps.storage.set(CONFIG.as_slice(), raw.as_bytes());
+        deps
+    }
+
+    /// Each network's 0.2.0 config gains the floor the migrate message gives,
+    /// which must be from 1 to the stored timelock, and keeps every other
+    /// field; the migrate delay cannot be given again.
+    #[test]
+    fn migrate_from_0_2_0_adds_the_timelock_floor() {
+        for (raw, timelock, floor, delay) in [
+            (TESTNET_0_2_0, 120, 60, 1_800),
+            (MAINNET_0_2_0, 172_800, 86_400, 3_024_000),
+        ] {
+            let mut deps = stored_0_2_0(raw);
+            assert!(CONFIG.load(&deps.storage).is_err(), "the 0.2.0 layout");
+            let refused = |msg: MigrateMsg| -> ContractError {
+                let mut deps = stored_0_2_0(raw);
+                migrate(deps.as_mut(), mock_env(), msg).unwrap_err()
+            };
+            assert!(matches!(
+                refused(MigrateMsg::default()),
+                ContractError::MigrateMsgMismatch { .. }
+            ));
+            assert!(matches!(
+                refused(MigrateMsg {
+                    migrate_delay_secs: Some(delay),
+                    min_timelock_secs: Some(floor),
+                }),
+                ContractError::MigrateMsgMismatch { .. }
+            ));
+            for bad in [0, timelock + 1] {
+                assert_eq!(
+                    refused(MigrateMsg {
+                        migrate_delay_secs: None,
+                        min_timelock_secs: Some(bad),
+                    }),
+                    ContractError::InvalidMinTimelock { got: bad, timelock }
+                );
+            }
             migrate(
                 deps.as_mut(),
                 mock_env(),
                 MigrateMsg {
-                    migrate_delay_secs: Some(1)
+                    migrate_delay_secs: None,
+                    min_timelock_secs: Some(floor),
+                },
+            )
+            .unwrap();
+            let before: ConfigV2 = cosmwasm_std::from_json(raw).unwrap();
+            let after = CONFIG.load(&deps.storage).unwrap();
+            assert_eq!(
+                after,
+                Config {
+                    curation: before.curation,
+                    timelock_secs: before.timelock_secs,
+                    max_settlement_window_secs: before.max_settlement_window_secs,
+                    tab_contracts: before.tab_contracts,
+                    migrate_delay_secs: before.migrate_delay_secs,
+                    upgrades_renounced: before.upgrades_renounced,
+                    min_timelock_secs: floor,
                 }
-            ),
-            Err(ContractError::MigrateMsgMismatch { .. })
-        ));
-        migrate(deps.as_mut(), mock_env(), MigrateMsg::default()).unwrap();
-        assert_eq!(
-            CONFIG.load(&deps.storage).unwrap().migrate_delay_secs,
-            1_800
-        );
+            );
+            assert_eq!(after.migrate_delay_secs, delay);
+            assert_eq!(
+                cw2::get_contract_version(&deps.storage).unwrap().version,
+                CONTRACT_VERSION
+            );
+            let query: tab_types::registry::ConfigResponse = cosmwasm_std::from_json(
+                crate::query::query(deps.as_ref(), QueryMsg::Config {}).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(query.min_timelock_secs, floor);
+        }
+    }
+
+    /// A `set_timelock` queued below the floor before the floor existed (on
+    /// 0.2.0) is refused when someone applies it, and stays queued.
+    #[test]
+    fn a_timelock_queued_below_the_floor_before_it_existed_never_applies() {
+        let mut deps = stored_0_2_0(TESTNET_0_2_0);
+        let env = mock_env();
+        let now = env.block.time.seconds();
+        let curation = Addr::unchecked("me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6");
+        let pending = PendingChange {
+            id: 4,
+            target: ChangeTarget::Config {},
+            change: Change::SetTimelock { timelock_secs: 30 },
+            proposer: curation,
+            queued_at: now - 120,
+            eta: now,
+            expires_at: now + APPLY_GRACE_SECS,
+        };
+        PENDING.save(&mut deps.storage, 4, &pending).unwrap();
+        migrate(
+            deps.as_mut(),
+            env.clone(),
+            MigrateMsg {
+                migrate_delay_secs: None,
+                min_timelock_secs: Some(60),
+            },
+        )
+        .unwrap();
+        let anyone = cosmwasm_std::testing::mock_info("anyone", &[]);
+        let err = execute(
+            deps.as_mut(),
+            env,
+            anyone,
+            ExecuteMsg::ApplyChange { change_id: 4 },
+        )
+        .unwrap_err();
+        assert_eq!(err, ContractError::TimelockBelowFloor { got: 30, min: 60 });
+        assert_eq!(CONFIG.load(&deps.storage).unwrap().timelock_secs, 120);
+        assert_eq!(load_change(&deps.storage, 4).unwrap(), pending);
     }
 }

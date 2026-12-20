@@ -214,6 +214,7 @@ fn migrate_keeps_state_and_refuses_another_contract() {
             &tab_types::registry::InstantiateMsg {
                 curation,
                 timelock_secs: TIMELOCK,
+                min_timelock_secs: MIN_TIMELOCK,
                 max_settlement_window_secs: MAX_WINDOW,
                 tab_contracts: vec![],
                 migrate_delay_secs: MIGRATE_DELAY,

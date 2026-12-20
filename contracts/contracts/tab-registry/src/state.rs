@@ -14,6 +14,20 @@ pub struct Config {
     pub migrate_delay_secs: u64,
     /// Set for good by `renounce_upgrades` (0.2.0 on).
     pub upgrades_renounced: bool,
+    /// Lowest timelock `set_timelock` may set, fixed at instantiation or by
+    /// the migration to 0.3.0 (0.3.0 on).
+    pub min_timelock_secs: u64,
+}
+
+/// The config as 0.2.x stored it, read once by `migrate`.
+#[cw_serde]
+pub struct ConfigV2 {
+    pub curation: Addr,
+    pub timelock_secs: u64,
+    pub max_settlement_window_secs: u64,
+    pub tab_contracts: Vec<Addr>,
+    pub migrate_delay_secs: u64,
+    pub upgrades_renounced: bool,
 }
 
 /// The config as 0.1.x stored it, read once by `migrate`.

@@ -495,6 +495,7 @@ fn the_registry_migrates_a_listed_contract_and_itself_after_the_migrate_delay() 
             &tab_types::registry::InstantiateMsg {
                 curation,
                 timelock_secs: TIMELOCK,
+                min_timelock_secs: MIN_TIMELOCK,
                 max_settlement_window_secs: MAX_WINDOW,
                 tab_contracts: vec![],
                 migrate_delay_secs: MIGRATE_DELAY,
@@ -661,6 +662,7 @@ fn tab_contracts_listed_at_instantiation_guard_collections_from_genesis() {
     let msg = |contracts: Vec<String>| tab_types::registry::InstantiateMsg {
         curation: curation.clone(),
         timelock_secs: TIMELOCK,
+        min_timelock_secs: MIN_TIMELOCK,
         max_settlement_window_secs: MAX_WINDOW,
         tab_contracts: contracts,
         migrate_delay_secs: MIGRATE_DELAY,

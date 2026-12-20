@@ -84,6 +84,12 @@ pub enum ContractError {
     #[error("the timelock must be 1 to {max} seconds, got {got}")]
     InvalidTimelock { got: u64, max: u64 },
 
+    #[error("the timelock floor must be 1 to the timelock ({timelock} seconds), got {got}")]
+    InvalidMinTimelock { got: u64, timelock: u64 },
+
+    #[error("the timelock cannot go below its floor of {min} seconds, got {got}")]
+    TimelockBelowFloor { got: u64, min: u64 },
+
     #[error("the maximum settlement window must be 1 to {max} seconds, got {got}")]
     InvalidMaxSettlementWindow { got: u64, max: u64 },
 

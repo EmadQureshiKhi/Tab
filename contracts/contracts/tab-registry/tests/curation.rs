@@ -198,6 +198,54 @@ fn config_changes_go_through_the_multisig_and_the_timelock() {
     assert_eq!(suite.pending(id).unwrap().eta, queued_at + 172_800);
 }
 
+/// The timelock floor holds against curation itself: a `set_timelock` below
+/// it is refused when queued, the floor itself is accepted, and the floor
+/// stays where instantiation put it.
+#[test]
+fn the_timelock_never_goes_below_its_floor() {
+    let mut suite = Suite::with_min_timelock(TESTNET_MIN_TIMELOCK);
+    for below in [1, TESTNET_MIN_TIMELOCK - 1] {
+        let err = suite
+            .curate(&ExecuteMsg::QueueChange {
+                target: ChangeTarget::Config {},
+                change: Change::SetTimelock {
+                    timelock_secs: below,
+                },
+            })
+            .unwrap_err();
+        assert_eq!(
+            contract_err(err),
+            ContractError::TimelockBelowFloor {
+                got: below,
+                min: TESTNET_MIN_TIMELOCK
+            }
+        );
+    }
+    let to_floor = suite.curate_queue(
+        ChangeTarget::Config {},
+        Change::SetTimelock {
+            timelock_secs: TESTNET_MIN_TIMELOCK,
+        },
+    );
+    suite.chain.advance(TIMELOCK);
+    suite.apply(to_floor).unwrap();
+    let config: ConfigResponse = suite.query(&QueryMsg::Config {}).unwrap();
+    assert_eq!(
+        (config.timelock_secs, config.min_timelock_secs),
+        (TESTNET_MIN_TIMELOCK, TESTNET_MIN_TIMELOCK)
+    );
+    // At the floor, every change still waits the floor.
+    suite.register_default();
+    let queued_at = suite.now();
+    let id = suite.queue_service(Change::SetPrices {
+        prices: vec![set_price("search", "umec", 5)],
+    });
+    assert_eq!(
+        suite.pending(id).unwrap().eta,
+        queued_at + TESTNET_MIN_TIMELOCK
+    );
+}
+
 #[test]
 fn queued_changes_keep_their_eta_when_the_timelock_changes() {
     let mut suite = Suite::new();
