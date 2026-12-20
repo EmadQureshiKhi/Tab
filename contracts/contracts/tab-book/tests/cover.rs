@@ -622,11 +622,11 @@ fn cover_goes_to_the_owner_when_the_collection_cannot_be_paid() {
     t.check_invariants();
 }
 
-/// `claim_cover` does not look at the service's tier, Bond or pause: a
-/// permissionless service, and a paused one, claim like any other. This is
-/// the rule the cover collusion bound rests on (see `tests/collusion.rs`).
+/// Only a service whose registry tier is curated when it claims may claim:
+/// a permissionless one is refused, and so is a curated one demoted before
+/// it claims, while a paused curated service may still claim what it is owed.
 #[test]
-fn any_registered_service_may_claim_even_permissionless_or_paused() {
+fn only_a_curated_service_may_claim_and_a_paused_one_may() {
     let (mut t, a) = Book::ready();
     fund(&mut t, MEC);
     let (operator, _) = t.add_service(SERVICE_B, ServiceTier::Permissionless, 0);
@@ -637,13 +637,37 @@ fn any_registered_service_may_claim_even_permissionless_or_paused() {
     let keeper = t.chain.account("keeper");
     t.ok(&keeper, mark_msg(SERVICE, seq_a));
     t.ok(&keeper, mark_msg(SERVICE_B, seq_b));
-    t.ok(&operator, claim_msg(SERVICE_B));
+    assert_eq!(
+        t.err(&operator, claim_msg(SERVICE_B)),
+        ContractError::CoverNotCurated {
+            service_id: SERVICE_B.into()
+        }
+    );
+    // Curated when it delivered, demoted before it claims: refused.
+    t.control_registry(common::doubles::RegistryControl::SetTier {
+        service_id: SERVICE.into(),
+        tier: ServiceTier::Permissionless,
+    });
+    let operator_a = t.operator.clone();
+    assert_eq!(
+        t.err(&operator_a, claim_msg(SERVICE)),
+        ContractError::CoverNotCurated {
+            service_id: SERVICE.into()
+        }
+    );
+    assert_eq!(t.cover_pool(UMEC), MEC);
+    // Curated again and paused: it may claim.
+    t.control_registry(common::doubles::RegistryControl::SetTier {
+        service_id: SERVICE.into(),
+        tier: ServiceTier::Curated,
+    });
     t.control_registry(common::doubles::RegistryControl::SetPaused {
         service_id: SERVICE.into(),
         paused: Some(true),
     });
-    let operator_a = t.operator.clone();
     t.ok(&operator_a, claim_msg(SERVICE));
-    assert_eq!(t.cover_pool(UMEC), MEC - 2 * PRICE);
+    assert_eq!(t.cover_pool(UMEC), MEC - PRICE);
+    assert_eq!(t.tab(DID_TWO, SERVICE).covered.u128(), PRICE);
+    assert!(t.tab(DID_TWO, SERVICE_B).covered.is_zero());
     t.check_invariants();
 }

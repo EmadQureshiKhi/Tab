@@ -11,6 +11,11 @@
 //! pool back first. A covered tab is not financed until then, so a delivery
 //! is paid to the service once: by the person, the vault or the pool.
 //!
+//! Only a service whose registry tier is curated when it claims may claim:
+//! curation vouched for it, so a service anyone can register (one a person
+//! registers to pay themselves from the pool) never draws on it. A paused
+//! curated service may claim, since it may still be owed.
+//!
 //! No step reads ME ID. The book's bank balance in each denom equals the
 //! dispute escrow plus money held for the vault plus the pool.
 
@@ -72,6 +77,9 @@ pub fn claim_cover(
         return Err(ContractError::unauthorized(
             "only the service's operator or owner may claim cover",
         ));
+    }
+    if !service.curated() {
+        return Err(ContractError::CoverNotCurated { service_id });
     }
 
     // The open deliveries the vault did not finance that are overdue, and

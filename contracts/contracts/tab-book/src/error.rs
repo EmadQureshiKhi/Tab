@@ -243,6 +243,9 @@ pub enum ContractError {
     #[error("nothing to cover: no overdue delivery is left uncovered (up to the baseline), or the pool is empty")]
     NothingToCover {},
 
+    #[error("service {service_id} is not curated: only a curated service may claim cover")]
+    CoverNotCurated { service_id: String },
+
     #[error("the cover pool paid the service for this tab; it is paid back before the tab can be financed")]
     CoveredTab {},
 
