@@ -635,7 +635,6 @@ The service accepted a dispute; the escrow went back to the owner.
 | `denom` | The denom. |
 | `seq` | The delivery. |
 | `amount` | Amount refunded. |
-| `refunded` | Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0). |
 
 ## `tab_dispute_contested`
 
@@ -678,7 +677,6 @@ Curation ruled on an escalated dispute.
 | `for_owner` | `true` refunds the owner, `false` releases to the service. |
 | `amount` | Amount moved. |
 | `to` | Who received it. |
-| `refunded` | Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0). |
 
 ## `tab_dispute_expired`
 
@@ -691,10 +689,23 @@ A dispute deadline passed and its default outcome applied.
 | `service_id` | The service. |
 | `denom` | The denom. |
 | `seq` | The delivery. |
-| `outcome` | `refunded` (a silent service), `upheld` (a silent owner after a contest) or `split` (a silent curation, since tab-book 0.6.0: `refunded` goes back to the payer, the rest is released to `to`). |
-| `amount` | Amount moved. |
-| `to` | Who received it: the owner for a refund, the service (or the vault) for a release or a split. |
-| `refunded` | Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0). |
+| `outcome` | `refunded` (a silent service), `upheld` (a silent owner after a contest) or `split` (a silent curation, since tab-book 0.6.0: half the escrow, with any odd base unit, goes back to the payer, as `tab_dispute_refunded` says, and the rest is released to `to`). |
+| `amount` | The whole escrow. |
+| `to` | Who received it: the owner for a refund, the service (or the vault) for a release or the released half of a split. |
+
+## `tab_dispute_refunded`
+
+Emitted by tab-book.
+Since tab-book 0.6.0, right after `tab_dispute_accepted`, `tab_dispute_ruled` or `tab_dispute_expired` whenever part of the escrow went back to the payer: the spending of the agent that made the delivery fell by that part, never below zero, so the agent may spend it again (the authorisation's spent is unchanged). The events it follows keep their attributes from before 0.6.0.
+
+| Attribute | Meaning |
+|---|---|
+| `did` | The person. |
+| `service_id` | The service. |
+| `denom` | The denom. |
+| `seq` | The delivery. |
+| `agent` | The agent that made the delivery. |
+| `amount` | Amount returned to the payer. |
 
 ## `tab_book_terms_set`
 

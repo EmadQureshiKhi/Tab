@@ -253,7 +253,7 @@ export const TAB_EVENTS = {
   /** The service accepted a dispute; the escrow went back to the owner. */
   dispute_accepted: {
     emittedBy: ["tab-book"],
-    attributes: ["did", "service_id", "denom", "seq", "amount", "refunded"],
+    attributes: ["did", "service_id", "denom", "seq", "amount"],
   },
   /** The service contested a dispute. */
   dispute_contested: {
@@ -268,12 +268,17 @@ export const TAB_EVENTS = {
   /** Curation ruled on an escalated dispute. */
   dispute_ruled: {
     emittedBy: ["tab-book"],
-    attributes: ["did", "service_id", "denom", "seq", "for_owner", "amount", "to", "refunded"],
+    attributes: ["did", "service_id", "denom", "seq", "for_owner", "amount", "to"],
   },
   /** A dispute deadline passed and its default outcome applied. */
   dispute_expired: {
     emittedBy: ["tab-book"],
-    attributes: ["did", "service_id", "denom", "seq", "outcome", "amount", "to", "refunded"],
+    attributes: ["did", "service_id", "denom", "seq", "outcome", "amount", "to"],
+  },
+  /** Since tab-book 0.6.0, right after `tab_dispute_accepted`, `tab_dispute_ruled` or `tab_dispute_expired` whenever part of the escrow went back to the payer: the spending of the agent that made the delivery fell by that part, never below zero, so the agent may spend it again (the authorisation's spent is unchanged). The events it follows keep their attributes from before 0.6.0. */
+  dispute_refunded: {
+    emittedBy: ["tab-book"],
+    attributes: ["did", "service_id", "denom", "seq", "agent", "amount"],
   },
   /** The book's terms changed: through curation's `set_book_terms` change, which the registry sends when it applies (with `tab_change_applied`, kind `set_book_terms`), or through a migration that sets the treasury. Read the book's `config` again for the values. */
   book_terms_set: {

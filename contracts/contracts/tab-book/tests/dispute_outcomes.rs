@@ -100,7 +100,7 @@ fn an_accepted_dispute_gives_the_agents_cap_back() {
     let operator = t.operator.clone();
     let res = t.ok(&operator, accept_msg(seq));
     assert_eq!(
-        attr(one(&res, kind::DISPUTE_ACCEPTED), k::REFUNDED),
+        attr(one(&res, kind::DISPUTE_REFUNDED), k::AMOUNT),
         (2 * PRICE).to_string()
     );
     assert_eq!(spent(&t, &a), 3 * PRICE);
@@ -143,24 +143,28 @@ fn every_refund_and_no_release_gives_the_cap_back() {
 
     let res = t.ok(&curation, rule_msg(ruled_for_owner, true));
     assert_eq!(
-        attr(one(&res, kind::DISPUTE_RULED), k::REFUNDED),
+        attr(one(&res, kind::DISPUTE_REFUNDED), k::AMOUNT),
         (2 * PRICE).to_string()
     );
     assert_eq!(spent(&t, &a), 112 * PRICE);
     let res = t.ok(&curation, rule_msg(ruled_for_service, false));
-    assert_eq!(attr(one(&res, kind::DISPUTE_RULED), k::REFUNDED), "0");
+    one(&res, kind::DISPUTE_RULED);
+    assert!(events_of(&res, kind::DISPUTE_REFUNDED).is_empty());
     assert_eq!(spent(&t, &a), 112 * PRICE);
 
     t.advance(ESCALATION_WINDOW.max(RESPONSE_WINDOW) + 1);
     let res = t.ok(&keeper, expire_msg(silent_service));
     let e = one(&res, kind::DISPUTE_EXPIRED);
     assert_eq!(attr(e, k::OUTCOME), "refunded");
-    assert_eq!(attr(e, k::REFUNDED), (3 * PRICE).to_string());
+    assert_eq!(
+        attr(one(&res, kind::DISPUTE_REFUNDED), k::AMOUNT),
+        (3 * PRICE).to_string()
+    );
     assert_eq!(spent(&t, &a), 109 * PRICE);
     let res = t.ok(&keeper, expire_msg(silent_owner));
     let e = one(&res, kind::DISPUTE_EXPIRED);
     assert_eq!(attr(e, k::OUTCOME), "upheld");
-    assert_eq!(attr(e, k::REFUNDED), "0");
+    assert!(events_of(&res, kind::DISPUTE_REFUNDED).is_empty());
     assert_eq!(spent(&t, &a), 109 * PRICE);
     t.check_invariants();
 }
@@ -228,7 +232,10 @@ fn a_silent_curation_splits_the_escrow_in_half() {
     let e = one(&res, kind::DISPUTE_EXPIRED);
     assert_eq!(attr(e, k::OUTCOME), "split");
     assert_eq!(attr(e, k::AMOUNT), (4 * PRICE).to_string());
-    assert_eq!(attr(e, k::REFUNDED), half.to_string());
+    assert_eq!(
+        attr(one(&res, kind::DISPUTE_REFUNDED), k::AMOUNT),
+        half.to_string()
+    );
     assert_eq!(attr(e, k::TO), collection.as_str());
     assert_eq!(t.balance(&owner) - before.0, half);
     assert_eq!(t.balance(&collection) - before.1, half - fee(half));
@@ -280,7 +287,7 @@ fn an_odd_base_unit_goes_to_the_payer() {
     let res = t.ok(&keeper, expire_msg(seq));
     let released = price / 2;
     assert_eq!(
-        attr(one(&res, kind::DISPUTE_EXPIRED), k::REFUNDED),
+        attr(one(&res, kind::DISPUTE_REFUNDED), k::AMOUNT),
         (price - released).to_string()
     );
     assert_eq!(t.balance(&owner) - before.0, price - released);
@@ -306,7 +313,10 @@ fn a_financed_delivery_is_refunded_when_curation_is_silent() {
     let res = t.ok(&keeper, expire_msg(seq));
     let e = one(&res, kind::DISPUTE_EXPIRED);
     assert_eq!(attr(e, k::OUTCOME), "refunded");
-    assert_eq!(attr(e, k::REFUNDED), (4 * PRICE).to_string());
+    assert_eq!(
+        attr(one(&res, kind::DISPUTE_REFUNDED), k::AMOUNT),
+        (4 * PRICE).to_string()
+    );
     assert_eq!(t.balance(&owner) - before, 4 * PRICE);
     assert!(t
         .vault_calls()

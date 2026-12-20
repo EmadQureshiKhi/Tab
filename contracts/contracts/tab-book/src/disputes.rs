@@ -16,7 +16,7 @@
 //! bank balance in each denom equals `ESCROW` plus `HELD_FOR_VAULT` plus
 //! `COVER_POOL`.
 
-use cosmwasm_std::{Addr, DepsMut, Env, HexBinary, MessageInfo, Response, SubMsg, Uint128};
+use cosmwasm_std::{Addr, DepsMut, Env, Event, HexBinary, MessageInfo, Response, SubMsg, Uint128};
 use tab_types::book::{DeliveryState, DisputeResolver, DisputeStatus, VaultHookSource};
 use tab_types::common::is_hash;
 use tab_types::events::{key as k, kind};
@@ -155,11 +155,13 @@ fn advance(
 }
 
 /// What ending a dispute sends: the payments and vault hooks, who received
-/// the escrow, and what went back to the payer.
+/// the escrow, and `tab_dispute_refunded` when part of it went back to the
+/// payer (it follows the event that ends the dispute, which keeps its
+/// attributes from before 0.6.0).
 struct Finished {
     messages: Vec<SubMsg<MeMsg>>,
     to: Addr,
-    refunded: Uint128,
+    refund: Option<Event>,
 }
 
 /// How a dispute ends.
@@ -306,10 +308,17 @@ fn finish(
         .map(SubMsg::new)
         .collect();
     messages.append(&mut hooks);
+    let refund = (!refunded.is_zero()).then(|| {
+        target
+            .event(kind::DISPUTE_REFUNDED)
+            .a(k::AGENT, &delivery.agent)
+            .a(k::AMOUNT, refunded.to_string())
+            .done()
+    });
     Ok(Finished {
         messages,
         to,
-        refunded,
+        refund,
     })
 }
 
@@ -488,13 +497,15 @@ pub fn accept_dispute(mut deps: DepsMut, env: Env, info: MessageInfo, target: Ta
         Outcome::Refund,
         DisputeResolver::Service,
     )?;
-    Ok(Response::new().add_submessages(done.messages).add_event(
-        target
-            .event(kind::DISPUTE_ACCEPTED)
-            .a(k::AMOUNT, dispute.amount.to_string())
-            .a(k::REFUNDED, done.refunded.to_string())
-            .done(),
-    ))
+    Ok(Response::new()
+        .add_submessages(done.messages)
+        .add_event(
+            target
+                .event(kind::DISPUTE_ACCEPTED)
+                .a(k::AMOUNT, dispute.amount.to_string())
+                .done(),
+        )
+        .add_events(done.refund))
 }
 
 pub fn contest_dispute(
@@ -582,15 +593,17 @@ pub fn rule_dispute(
         },
         DisputeResolver::Curation,
     )?;
-    Ok(Response::new().add_submessages(done.messages).add_event(
-        target
-            .event(kind::DISPUTE_RULED)
-            .a(k::FOR_OWNER, flag(for_owner))
-            .a(k::AMOUNT, dispute.amount.to_string())
-            .a(k::TO, &done.to)
-            .a(k::REFUNDED, done.refunded.to_string())
-            .done(),
-    ))
+    Ok(Response::new()
+        .add_submessages(done.messages)
+        .add_event(
+            target
+                .event(kind::DISPUTE_RULED)
+                .a(k::FOR_OWNER, flag(for_owner))
+                .a(k::AMOUNT, dispute.amount.to_string())
+                .a(k::TO, &done.to)
+                .done(),
+        )
+        .add_events(done.refund))
 }
 
 pub fn resolve_expired(mut deps: DepsMut, env: Env, info: MessageInfo, target: Target) -> Res {
@@ -627,20 +640,22 @@ pub fn resolve_expired(mut deps: DepsMut, env: Env, info: MessageInfo, target: T
         outcome,
         DisputeResolver::Deadline,
     )?;
-    Ok(Response::new().add_submessages(done.messages).add_event(
-        target
-            .event(kind::DISPUTE_EXPIRED)
-            .a(
-                k::OUTCOME,
-                match outcome {
-                    Outcome::Refund => "refunded",
-                    Outcome::Release => "upheld",
-                    Outcome::Split => "split",
-                },
-            )
-            .a(k::AMOUNT, dispute.amount.to_string())
-            .a(k::TO, &done.to)
-            .a(k::REFUNDED, done.refunded.to_string())
-            .done(),
-    ))
+    Ok(Response::new()
+        .add_submessages(done.messages)
+        .add_event(
+            target
+                .event(kind::DISPUTE_EXPIRED)
+                .a(
+                    k::OUTCOME,
+                    match outcome {
+                        Outcome::Refund => "refunded",
+                        Outcome::Release => "upheld",
+                        Outcome::Split => "split",
+                    },
+                )
+                .a(k::AMOUNT, dispute.amount.to_string())
+                .a(k::TO, &done.to)
+                .done(),
+        )
+        .add_events(done.refund))
 }

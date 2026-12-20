@@ -68,6 +68,7 @@ pub mod kind {
     pub const VAULT_PROPOSAL_CANCELLED: &str = "tab_vault_proposal_cancelled";
     pub const COUNTERPARTY_REMOVED: &str = "tab_counterparty_removed";
     pub const BOOK_TERMS_SET: &str = "tab_book_terms_set";
+    pub const DISPUTE_REFUNDED: &str = "tab_dispute_refunded";
     pub const OWNER_REGISTERED: &str = "tab_owner_registered";
     pub const GUARDIAN_SET: &str = "tab_guardian_set";
     pub const AGENT_ADDED: &str = "tab_agent_added";
@@ -216,7 +217,6 @@ pub mod key {
     pub const REASON_HASH: &str = "reason_hash";
     pub const RECORDS_HASH: &str = "records_hash";
     pub const REF: &str = "ref";
-    pub const REFUNDED: &str = "refunded";
     pub const REFUND_TO: &str = "refund_to";
     pub const REGION: &str = "region";
     pub const REMOVE_AFTER: &str = "remove_after";
@@ -927,10 +927,6 @@ pub const SPEC: &[EventSpec] = &[
             a(k::DENOM, "The denom."),
             a(k::SEQ, "The delivery."),
             a(k::AMOUNT, "Amount refunded."),
-            a(
-                k::REFUNDED,
-                "Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0).",
-            ),
         ],
     },
     EventSpec {
@@ -973,10 +969,6 @@ pub const SPEC: &[EventSpec] = &[
             ),
             a(k::AMOUNT, "Amount moved."),
             a(k::TO, "Who received it."),
-            a(
-                k::REFUNDED,
-                "Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0).",
-            ),
         ],
     },
     EventSpec {
@@ -990,14 +982,23 @@ pub const SPEC: &[EventSpec] = &[
             a(k::SEQ, "The delivery."),
             a(
                 k::OUTCOME,
-                "`refunded` (a silent service), `upheld` (a silent owner after a contest) or `split` (a silent curation, since tab-book 0.6.0: `refunded` goes back to the payer, the rest is released to `to`).",
+                "`refunded` (a silent service), `upheld` (a silent owner after a contest) or `split` (a silent curation, since tab-book 0.6.0: half the escrow, with any odd base unit, goes back to the payer, as `tab_dispute_refunded` says, and the rest is released to `to`).",
             ),
-            a(k::AMOUNT, "Amount moved."),
-            a(k::TO, "Who received it: the owner for a refund, the service (or the vault) for a release or a split."),
-            a(
-                k::REFUNDED,
-                "Amount returned to the payer; the agent that made the delivery may spend it again, as its cap's spending fell by it (since tab-book 0.6.0).",
-            ),
+            a(k::AMOUNT, "The whole escrow."),
+            a(k::TO, "Who received it: the owner for a refund, the service (or the vault) for a release or the released half of a split."),
+        ],
+    },
+    EventSpec {
+        kind: kind::DISPUTE_REFUNDED,
+        contract: BOOK,
+        doc: "Since tab-book 0.6.0, right after `tab_dispute_accepted`, `tab_dispute_ruled` or `tab_dispute_expired` whenever part of the escrow went back to the payer: the spending of the agent that made the delivery fell by that part, never below zero, so the agent may spend it again (the authorisation's spent is unchanged). The events it follows keep their attributes from before 0.6.0.",
+        attrs: &[
+            a(k::DID, "The person."),
+            a(k::SERVICE_ID, "The service."),
+            a(k::DENOM, "The denom."),
+            a(k::SEQ, "The delivery."),
+            a(k::AGENT, "The agent that made the delivery."),
+            a(k::AMOUNT, "Amount returned to the payer."),
         ],
     },
     EventSpec {
@@ -1610,6 +1611,7 @@ mod tests {
             kind::DISPUTE_ESCALATED,
             kind::DISPUTE_RULED,
             kind::DISPUTE_EXPIRED,
+            kind::DISPUTE_REFUNDED,
             kind::ROUND_CREATED,
             kind::ROUND_FUNDED,
             kind::SPLIT_PROPOSED,
