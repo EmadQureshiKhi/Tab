@@ -318,8 +318,8 @@ fn deploy_vault(world: &mut World) -> Addr {
         .unwrap()
 }
 
-/// Curation proposes `vault` to the bond and anyone accepts it after twice
-/// the notice plus one second.
+/// Curation proposes `vault` to the bond and anyone accepts it after the
+/// longer of twice the notice plus one second and the migrate delay.
 fn set_bond_vault(world: &mut World, vault: &Addr) {
     let bond = world.bond.clone();
     world
@@ -330,13 +330,14 @@ fn set_bond_vault(world: &mut World, vault: &Addr) {
             },
         )
         .unwrap();
-    world.advance(2 * NOTICE + 1);
+    world.advance(VAULT_WAIT);
     let anyone = world.account("anyone");
     world.ok(&anyone, &bond, &bondmsg::ExecuteMsg::AcceptVault {}, &[]);
 }
 
 /// Curation proposes `vault` to the book and anyone accepts it after the
-/// bond's wait: twice the notice plus one second.
+/// bond's wait: the longer of twice the notice plus one second and the
+/// migrate delay.
 fn set_book_vault(world: &mut World, vault: &Addr) {
     let book = world.book.clone();
     world
@@ -347,7 +348,7 @@ fn set_book_vault(world: &mut World, vault: &Addr) {
             },
         )
         .unwrap();
-    world.advance(2 * NOTICE);
+    world.advance(VAULT_WAIT - 1);
     let anyone = world.account("anyone");
     assert!(
         world

@@ -455,7 +455,7 @@ pub const SPEC: &[EventSpec] = &[
     EventSpec {
         kind: kind::VAULT_PROPOSED,
         contract: "tab-bond, tab-book",
-        doc: "The registry's curation proposed the vault address; anyone may accept it from `accept_after` (tab-bond: proposal plus twice the notice plus one second; tab-book: proposal plus the registry's timelock).",
+        doc: "The registry's curation proposed the vault address; anyone may accept it from `accept_after`: the proposal plus the longer of twice the bond's notice plus one second and the registry's migrate delay (tab-book: or the registry's timelock, if longer still).",
         attrs: &[
             a(k::VAULT, "The proposed vault."),
             a(k::PROPOSED_BY, "The curation that proposed it."),

@@ -68,6 +68,7 @@ fn instantiate_refuses_bad_addresses_notice_and_funds() {
     let good = InstantiateMsg {
         registry: suite.registry.to_string(),
         notice_secs: NOTICE,
+        credit_grace_secs: CREDIT_GRACE,
     };
     let cases = [
         (
@@ -142,6 +143,7 @@ fn instantiate_refuses_bad_addresses_notice_and_funds() {
             &mut suite,
             &InstantiateMsg {
                 notice_secs,
+                credit_grace_secs: notice_secs - 1,
                 ..good.clone()
             },
         )
@@ -507,6 +509,7 @@ fn withdraw_pays_the_owner_at_the_end_of_the_notice_and_not_before() {
             taken: Uint128::zero(),
             pending: Uint128::zero(),
             notice_ends: None,
+            credit_ends: None,
             free: Uint128::new(400),
         }]
     );
@@ -1134,15 +1137,19 @@ fn free_sum_adds_up_to_32_distinct_services_in_request_order() {
         vec![
             FreeEntry {
                 service_id: OTHER.into(),
-                free: Uint128::new(250)
+                free: Uint128::new(250),
+                credit: Uint128::new(250),
             },
             FreeEntry {
                 service_id: "tab.unknown".into(),
-                free: Uint128::zero()
+                free: Uint128::zero(),
+                credit: Uint128::zero(),
             },
+            // The 100 just requested still counts toward credit.
             FreeEntry {
                 service_id: SERVICE.into(),
-                free: Uint128::new(900)
+                free: Uint128::new(900),
+                credit: Uint128::new(1_000),
             },
         ]
     );
@@ -1193,6 +1200,7 @@ fn ledger_lists_every_denom_in_order() {
                 taken: Uint128::zero(),
                 pending: Uint128::zero(),
                 notice_ends: None,
+                credit_ends: None,
                 free: Uint128::new(1_000),
             },
             BondPosition {
@@ -1202,6 +1210,7 @@ fn ledger_lists_every_denom_in_order() {
                 taken: Uint128::zero(),
                 pending: Uint128::new(30),
                 notice_ends: Some(requested + NOTICE),
+                credit_ends: Some(requested + CREDIT_GRACE),
                 free: Uint128::new(50),
             },
         ]

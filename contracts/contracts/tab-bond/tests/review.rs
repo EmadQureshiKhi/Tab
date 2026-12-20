@@ -250,6 +250,7 @@ fn the_bond_reads_registry_answers_with_unknown_fields() {
             &InstantiateMsg {
                 registry: newer.to_string(),
                 notice_secs: NOTICE,
+                credit_grace_secs: CREDIT_GRACE,
             },
             &[],
             "tab-bond-2",
@@ -365,8 +366,9 @@ fn free_queries_with_an_oversized_denom_never_reach_storage() {
 }
 
 /// An owner who requests at the very end of the first notice never meets the
-/// vault's acceptance in the same block: the vault is accepted one second
-/// later, so the withdrawal always comes strictly first.
+/// vault's acceptance in the same block: the vault is accepted no sooner than
+/// one second later (here the registry's migrate delay after the proposal,
+/// which is longer), so the withdrawal always comes strictly first.
 #[test]
 fn an_owner_who_requests_within_one_notice_withdraws_before_the_vault_can_take() {
     let mut suite = Suite::new();
@@ -381,6 +383,12 @@ fn an_owner_who_requests_within_one_notice_withdraws_before_the_vault_can_take()
         ContractError::VaultDelayRunning { .. }
     ));
     suite.withdraw(&owner, SERVICE, UMEC).unwrap();
+    const _: () = assert!(VAULT_DELAY > 2 * NOTICE);
+    suite.chain.advance(VAULT_DELAY - 2 * NOTICE - 1);
+    assert!(matches!(
+        contract_err(suite.accept_vault().unwrap_err()),
+        ContractError::VaultDelayRunning { .. }
+    ));
     suite.chain.advance(1);
     suite.accept_vault().unwrap();
     assert_eq!(suite.free(SERVICE, UMEC), 0);

@@ -393,9 +393,10 @@ pub enum ExecuteMsg {
     /// name is another Tab contract's (tab-book, tab-registry, tab-bond,
     /// tab-rounds). It may already be in the registry's `tab_contracts`,
     /// where a vault belongs. A new proposal replaces a pending one. It takes
-    /// effect only through `accept_vault`, after the longer of the registry's
-    /// timelock and twice the bond's withdrawal notice plus one second, both
-    /// read when proposed (the same wait as the bond's).
+    /// effect only through `accept_vault`, after the longest of the registry's
+    /// timelock, the registry's migrate delay and twice the bond's withdrawal
+    /// notice plus one second, all read when proposed (the bond's own wait, or
+    /// the timelock if longer).
     SetVault { vault: String },
     /// Makes the proposed vault the vault, in place of any earlier one.
     /// Anyone, once its `eta` has passed, and only while the registry still

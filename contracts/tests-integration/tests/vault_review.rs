@@ -195,7 +195,7 @@ fn a_replaced_vault_keeps_the_repayments_of_what_it_financed() {
     .unwrap();
 
     // While the replacement waits, the old vault still finances.
-    v.w.advance(2 * NOTICE + 1 - 60);
+    v.w.advance(VAULT_WAIT - 60);
     let seq = v.w.deliver_ok(&v.agent, SERVICE_A, 10);
     let face = 10 * PRICE_A;
     let collection = v.w.services[SERVICE_A].collection.clone();
@@ -1038,7 +1038,7 @@ fn a_vault_retrying_its_own_hook_never_stops_the_persons_settlement() {
         },
     )
     .unwrap();
-    w.advance(2 * NOTICE + 1);
+    w.advance(VAULT_WAIT);
     let who = funded(&mut w, "anyone");
     w.book_ok(&who, BookMsg::AcceptVault {}, &[]);
     let finance = |w: &mut World, who: &Addr, through_seq: u64, paid: u128| {
@@ -1092,12 +1092,12 @@ fn a_vault_retrying_its_own_hook_never_stops_the_persons_settlement() {
 /// compromised or buggy) holds the whole Bond, and only for as long as it
 /// keeps answering; an answer above the Bond never counts as no answer,
 /// which would let an honest vault's whole Bond leave (R-2). Curation frees
-/// the Bonds: it replaces the vault (twice the notice plus one second), then
-/// removes it from the retiring vaults one notice after proposing it (it
-/// answers above zero for the probe service, which has no Bond). The owner's
-/// own notice follows, so the exit completes exactly four notices plus one
-/// second after curation's proposal; this test checks that bound to the
-/// second.
+/// the Bonds: it replaces the vault (the vault wait, the longer of twice the
+/// notice plus one second and the migrate delay), then removes it from the
+/// retiring vaults one notice after proposing it (it answers above zero for
+/// the probe service, which has no Bond). The owner's own notice follows, so
+/// the exit completes exactly the vault wait plus two notices after
+/// curation's proposal; this test checks that bound to the second.
 #[test]
 fn a_vault_answering_a_huge_requirement_holds_the_bond_until_curation_removes_it() {
     let (mut w, _owner, _a, vault) = hostile_world(1_000_000 * MEC);
@@ -1109,7 +1109,7 @@ fn a_vault_answering_a_huge_requirement_holds_the_bond_until_curation_removes_it
         },
     )
     .unwrap();
-    w.advance(2 * NOTICE + 1);
+    w.advance(VAULT_WAIT);
     let who = funded(&mut w, "anyone");
     w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
     let service_owner = w.service_owner.clone();
@@ -1137,7 +1137,7 @@ fn a_vault_answering_a_huge_requirement_holds_the_bond_until_curation_removes_it
         },
     )
     .unwrap();
-    w.advance(2 * NOTICE + 1);
+    w.advance(VAULT_WAIT);
     w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
     assert!(
         w.step(&service_owner, &bond, &half, &[]).is_err(),
@@ -1168,13 +1168,13 @@ fn a_vault_answering_a_huge_requirement_holds_the_bond_until_curation_removes_it
         w.query(&bond, &tab_types::bond::QueryMsg::Config {});
     assert!(config.retiring.is_empty() && config.proposed_removal.is_none());
 
-    // The owner's exit then takes its own notice: four notices and one second
-    // after curation proposed the replacement.
+    // The owner's exit then takes its own notice: the vault wait and two
+    // notices after curation proposed the replacement.
     w.ok(&service_owner, &bond, &half, &[]);
     w.advance(NOTICE - 1);
     assert!(w.step(&service_owner, &bond, &withdraw, &[]).is_err());
     w.advance(1);
-    assert_eq!(w.now(), t0 + 4 * NOTICE + 1);
+    assert_eq!(w.now(), t0 + VAULT_WAIT + 2 * NOTICE);
     w.ok(&service_owner, &bond, &withdraw, &[]);
 }
 
@@ -1573,7 +1573,7 @@ fn a_retiring_vault_that_answers_again_is_not_removed() {
         },
     )
     .unwrap();
-    v.w.advance(2 * NOTICE + 1);
+    v.w.advance(VAULT_WAIT);
     v.w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
     let config: tab_types::bond::ConfigResponse =
         v.w.query(&bond, &tab_types::bond::QueryMsg::Config {});
@@ -1830,7 +1830,7 @@ fn a_retiring_vault_holding_a_real_service_above_its_bond_is_removed_on_that_wit
         },
     )
     .unwrap();
-    w.advance(2 * NOTICE + 1);
+    w.advance(VAULT_WAIT);
     w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
     let healthy = new_vault(&mut w, World::vault_params());
     w.curate(
@@ -1840,7 +1840,7 @@ fn a_retiring_vault_holding_a_real_service_above_its_bond_is_removed_on_that_wit
         },
     )
     .unwrap();
-    w.advance(2 * NOTICE + 1);
+    w.advance(VAULT_WAIT);
     w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
     let removal = |service_id: &str| BondMsg::ProposeRemoval {
         vault: vault.to_string(),
@@ -2063,7 +2063,7 @@ fn after_renouncing_upgrades_a_vault_answering_the_whole_bond_still_lets_the_ser
         },
     )
     .unwrap();
-    w.advance(2 * NOTICE + 1);
+    w.advance(VAULT_WAIT);
     w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
 
     // Curation renounces upgrades, then replaces the vault.
@@ -2081,7 +2081,7 @@ fn after_renouncing_upgrades_a_vault_answering_the_whole_bond_still_lets_the_ser
         },
     )
     .unwrap();
-    w.advance(2 * NOTICE + 1);
+    w.advance(VAULT_WAIT);
     w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
 
     // On every service it answers as a vault must, so no witness catches
@@ -2216,7 +2216,7 @@ fn a_vault_answering_exactly_the_bond_is_removed_after_the_migrate_delay() {
         },
     )
     .unwrap();
-    w.advance(2 * NOTICE + 1);
+    w.advance(VAULT_WAIT);
     w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
     let t0 = w.now();
     let healthy = new_vault(&mut w, World::vault_params());
@@ -2227,7 +2227,7 @@ fn a_vault_answering_exactly_the_bond_is_removed_after_the_migrate_delay() {
         },
     )
     .unwrap();
-    w.advance(2 * NOTICE + 1);
+    w.advance(VAULT_WAIT);
     w.ok(&who, &bond, &BondMsg::AcceptVault {}, &[]);
     let res = w
         .curate(
@@ -2254,7 +2254,7 @@ fn a_vault_answering_exactly_the_bond_is_removed_after_the_migrate_delay() {
     w.advance(1);
     w.ok(&service_owner, &bond, &half, &[]);
     w.advance(NOTICE);
-    assert_eq!(w.now(), t0 + 2 * NOTICE + 1 + MIGRATE_DELAY + NOTICE);
+    assert_eq!(w.now(), t0 + VAULT_WAIT + MIGRATE_DELAY + NOTICE);
     w.ok(
         &service_owner,
         &bond,

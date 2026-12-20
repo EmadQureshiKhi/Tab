@@ -428,6 +428,25 @@ impl Book {
             .unwrap();
     }
 
+    /// What the bond double answers as counting toward credit beside the free
+    /// Bond; `None` leaves the field out, as a bond before 0.4.0 does.
+    pub fn set_credit(&mut self, service_id: &str, denom: &str, amount: Option<u128>) {
+        let admin = self.chain.account("test-admin");
+        self.chain
+            .app
+            .execute_contract(
+                admin,
+                self.bond.clone(),
+                &BondControl::SetCredit {
+                    service_id: service_id.to_string(),
+                    denom: denom.to_string(),
+                    amount: amount.map(Uint128::new),
+                },
+                &[],
+            )
+            .unwrap();
+    }
+
     /// A second curated, bonded service with its own operator and collection.
     pub fn add_service(&mut self, service_id: &str, tier: ServiceTier, bond: u128) -> (Addr, Addr) {
         let operator = self.chain.account(&format!("operator {service_id}"));

@@ -100,11 +100,14 @@ pub fn propose_vault(deps: DepsMut, env: Env, info: MessageInfo, vault: String) 
         }
     }
     // The bond's wait: twice its notice plus one second, so a Bond owner who
-    // sees the proposal can leave first; never shorter than the timelock.
+    // sees the proposal can leave first, and at least the registry's migrate
+    // delay (a vault never arrives sooner than a code upgrade could); never
+    // shorter than the timelock.
     let notice = external::bond_notice(&deps.querier, &config.bond)?;
     let delay = notice
         .saturating_mul(2)
         .saturating_add(1)
+        .max(registry.migrate_delay_secs.unwrap_or(0))
         .max(registry.timelock_secs);
     let eta = env.block.time.seconds().saturating_add(delay);
     PENDING_VAULT.save(

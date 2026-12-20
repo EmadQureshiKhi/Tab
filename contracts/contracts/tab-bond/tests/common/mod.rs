@@ -20,8 +20,15 @@ use tab_types::MeMsg;
 pub const MAX_WINDOW: u64 = 300;
 /// Bond notice: 300 s settlement + 120 s response + 120 s escalation + 300 s ruling.
 pub const NOTICE: u64 = 840;
-/// From a vault proposal to the earliest acceptance: twice the notice plus one second.
-pub const VAULT_DELAY: u64 = 2 * NOTICE + 1;
+/// How long a requested withdrawal keeps counting toward credit, as on testnet.
+pub const CREDIT_GRACE: u64 = 300;
+/// From a vault proposal to the earliest acceptance: the longer of twice the
+/// notice plus one second and the registry's migrate delay (the delay here).
+pub const VAULT_DELAY: u64 = if 2 * NOTICE + 1 > MIGRATE_DELAY {
+    2 * NOTICE + 1
+} else {
+    MIGRATE_DELAY
+};
 pub const TIMELOCK: u64 = 120;
 /// The registry's timelock floor, as on testnet.
 pub const MIN_TIMELOCK: u64 = 60;
@@ -279,6 +286,7 @@ impl Suite {
                 &InstantiateMsg {
                     registry: registry.to_string(),
                     notice_secs: NOTICE,
+                    credit_grace_secs: CREDIT_GRACE,
                 },
                 &[],
                 "tab-bond",
