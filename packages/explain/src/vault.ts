@@ -159,6 +159,10 @@ export const VAULT_EXPLAINERS: Explainers<VaultMessages> = {
       if (billing?.paused === true) d.warn("refused", "SERVICE_PAUSED", `${m.service_id} is paused. The contract will refuse it.`);
     }
     let face: bigint | undefined;
+    // tab-book 0.6.0 refuses to finance a tab the cover pool paid, until a settlement repays the pool.
+    if (tab !== undefined && big(tab.covered ?? "0") > 0n) {
+      d.warn("refused", "COVERED_TAB", "The cover pool paid part of this tab, so tab-book will not let it be financed until a settlement pays the pool back. The contract will refuse it.");
+    }
     if (tab !== undefined) {
       const floor = Math.max(tab.settled_seq, tab.financed_seq);
       d.fact("Deliveries", `${floor + 1} to ${m.through_seq}`);

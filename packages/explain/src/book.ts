@@ -1180,13 +1180,18 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
   },
 
   async set_financed(d, m) {
-    const [config, billing, due] = await Promise.all([
+    const [config, billing, due, tab] = await Promise.all([
       d.read("tab-book's settings", d.queries.bookConfig()),
       d.read(`service ${m.service_id}`, d.queries.billing(m.service_id, m.denom)),
       d.read("what the deliveries are worth", d.queries.due(m.did, m.service_id, m.denom, m.through_seq)),
+      d.read("the tab", d.queries.tab(m.did, m.service_id, m.denom)),
     ]);
     if (config !== undefined && config.vault !== d.scope.sender) {
       d.warn("refused", "NOT_VAULT", "Only Tab Vault may mark deliveries financed. The contract will refuse it.");
+    }
+    // tab-book 0.6.0: a tab the cover pool paid is not financed until it is settled and the pool repaid.
+    if (tab !== undefined && big(tab.covered ?? "0") > 0n) {
+      d.warn("refused", "COVERED_TAB", `The cover pool paid ${amountOf(m.denom, big(tab.covered ?? "0")).display} on this tab, so it cannot be financed until a settlement pays the pool back. The contract will refuse it.`);
     }
     d.warn("info", "VAULT_MESSAGE", "This message is sent by Tab Vault, not signed by a person.");
     const coin = oneCoin(d, "Paid to the service", m.denom);
@@ -1208,7 +1213,10 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
   async fund_cover(d) {
     const coin = oneCoin(d, "You add");
     const [config, generation] = await Promise.all([d.read("tab-book's settings", d.queries.bookConfig()), generationOf(d, "tab-book")]);
-    newerOnly(d, generation, "fund_cover");
+    if (!newerOnly(d, generation, "fund_cover")) {
+      d.sentence = `You ask tab-book to add ${coin?.shown.display ?? "a coin"} to its cover pool, but only tab-book 0.6.0 keeps a cover pool.`;
+      return;
+    }
     if (coin !== undefined && config?.credit !== undefined && !config.credit.some((entry) => entry.denom === coin.denom)) {
       d.warn("refused", "NO_CREDIT_DENOM", `tab-book gives no credit in ${coin.denom}, so it keeps no cover pool in it. The contract will refuse it.`);
     }
@@ -1224,12 +1232,16 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     checkServiceId(d, m.service_id);
     const generation = await generationOf(d, "tab-book");
     const inForce = newerOnly(d, generation, "claim_cover");
+    if (!inForce) {
+      d.sentence = `You ask tab-book to pay ${m.service_id} from its cover pool for the tab of ${didText(m.did)}, but only tab-book 0.6.0 keeps a cover pool.`;
+      return;
+    }
     await requireServiceSide(d, m.service_id, m.denom, "claim cover");
     const [billing, tab, config, pool] = await Promise.all([
       d.read(`service ${m.service_id}`, d.queries.billing(m.service_id, m.denom)),
       d.read("the tab", d.queries.tab(m.did, m.service_id, m.denom)),
       d.read("tab-book's settings", d.queries.bookConfig()),
-      inForce ? d.read(`tab-book's cover pool in ${symbolOf(m.denom)}`, d.queries.coverPool(m.denom)) : Promise.resolve(undefined),
+      d.read(`tab-book's cover pool in ${symbolOf(m.denom)}`, d.queries.coverPool(m.denom)),
     ]);
     if (billing?.service != null && billing.service.tier !== "curated") {
       d.warn("refused", "NOT_CURATED", `${m.service_id} is not curated, and only a curated service may claim cover. The contract will refuse it.`);
@@ -1242,7 +1254,7 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     if (tab !== undefined) {
       if (tab.delinquent_seq == null) d.warn("refused", "NOT_DELINQUENT", "This tab is not marked delinquent. The contract will refuse it.");
       const covered = big(tab.covered ?? "0");
-      if (inForce && pool !== undefined && config !== undefined) {
+      if (pool !== undefined && config !== undefined) {
         const from = Math.max(tab.settled_seq, tab.financed_seq) + 1;
         const listed = from > tab.last_seq ? { deliveries: [], partial: false } : await d.read("the tab's deliveries", d.queries.deliveries(m.did, m.service_id, m.denom, from, tab.last_seq));
         const now = d.now();
@@ -1265,7 +1277,7 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
           }
         }
       }
-      if (inForce) d.amount("Covered on this tab so far", m.denom, covered);
+      d.amount("Covered on this tab so far", m.denom, covered);
     }
     if (baseline !== undefined) d.amount("Most covered on one tab", m.denom, big(baseline));
     if (billing?.service != null) {
@@ -1290,7 +1302,10 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
   async set_terms(d, m) {
     noFunds(d);
     const [config, generation] = await Promise.all([d.read("tab-book's settings", d.queries.bookConfig()), generationOf(d, "tab-book")]);
-    newerOnly(d, generation, "set_terms");
+    if (!newerOnly(d, generation, "set_terms")) {
+      d.sentence = "The registry asks tab-book to set every term at once, a message only tab-book 0.6.0 takes.";
+      return;
+    }
     if (config !== undefined && d.scope.sender !== config.registry) {
       d.warn("refused", "NOT_REGISTRY", "Only the registry sends set_terms, when curation's set_book_terms change applies. The contract will refuse it.");
     }

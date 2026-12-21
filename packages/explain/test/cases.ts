@@ -2050,6 +2050,37 @@ const BASE_CASES: readonly Case[] = [
     },
   },
   {
+    name: "book set_financed of a tab the cover pool paid, on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { set_financed: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", through_seq: 4 } },
+    sender: VAULT,
+    funds: [{ denom: "umec", amount: "600000" }],
+    world: all(withCredit, (w) => {
+      w.bookConfig["vault"] = VAULT;
+      const tab = w.tabs[0];
+      if (tab !== undefined) tab["covered"] = "300000";
+    }),
+  },
+  {
+    name: "vault advance on a tab the cover pool paid",
+    kind: "tab-vault",
+    msg: { advance: { service_id: "tab.demo.a", did: DID_ALICE, denom: "umec", through_seq: 4 } },
+    sender: OPERATOR,
+    world: all(withCredit, (w) => {
+      const tab = w.tabs[0];
+      if (tab !== undefined) tab["covered"] = "300000";
+    }),
+  },
+  {
+    name: "registry queue_change set_book_terms when the registry's version cannot be read",
+    kind: "tab-registry",
+    sender: CURATION,
+    msg: { queue_change: { target: { config: {} }, change: { set_book_terms: { book: BOOK, terms: { protocol_fee_bps: 60 } } } } },
+    world: all(v2, (w) => {
+      w.versions[REGISTRY] = "fail";
+    }),
+  },
+  {
     name: "rounds create_round on tab-rounds 0.4.0",
     kind: "tab-rounds",
     funds: umec("200000000"),

@@ -446,8 +446,10 @@ export const REGISTRY_EXPLAINERS: Explainers<RegistryMessages> = {
     }
     if (current?.paused && m.change.kind !== "set_paused") d.warn("info", "SERVICE_PAUSED", `${current.service_id} is paused. ${PAUSE_EFFECT}`);
     // tab-registry 0.2.0 does not know the set_book_terms change and refuses the whole message.
-    if (m.change.kind === "set_book_terms" && (await generationOf(d, "tab-registry")) === "older") {
-      d.warn("refused", "REGISTRY_TOO_OLD", "tab-registry 0.2.0 has no set_book_terms change. The contract will refuse it.");
+    if (m.change.kind === "set_book_terms") {
+      const generation = await generationOf(d, "tab-registry");
+      if (generation === "older") d.warn("refused", "REGISTRY_TOO_OLD", "tab-registry 0.2.0 has no set_book_terms change. The contract will refuse it.");
+      else if (generation === "unknown") d.warn("caution", "REGISTRY_NEEDS_030", "Only tab-registry 0.3.0 takes the set_book_terms change; 0.2.0 refuses the whole message.");
     }
     const phrase = await describeChange(d, serviceId, m.change, current, config, true);
     supersedeNote(d, m.change);

@@ -28,7 +28,8 @@ export interface ContractVersionInfo {
  * when the contract stores no cw2 record. Without it, the sheets that differ
  * between contract versions judge the version from the contract's own
  * `config` answer (a field the newer version always answers, the older never
- * does), and say so; see `versions.ts`.
+ * does), and only when that cannot be read either do they say the version is
+ * unknown; see `versions.ts`.
  */
 export interface ChainReader {
   smart(contract: string, query: Record<string, unknown>): Promise<Result<unknown>>;
