@@ -16,7 +16,8 @@ const inter = localFont({
 });
 
 export const metadata = {
-  title: "Tab Docs",
+  // Each page names itself first, as in a browser tab: "Wallets and ME Pass - Tab Docs".
+  title: { default: "Tab Docs", template: "%s - Tab Docs" },
   description:
     "Post-paid billing and a credit line for AI agents, keyed to a verified ME ID on ME Network.",
   // Both, and in this order. Fumadocs' own head requests `/icon.svg`; naming the

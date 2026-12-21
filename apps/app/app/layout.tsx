@@ -55,7 +55,9 @@ const geistMono = localFont({
   display: "swap",
 });
 
-const TITLE = "Tab - post-paid billing for AI agents on ME Network";
+// Short enough for a browser tab to show whole; link previews get the longer one.
+const TITLE = "Tab - Credit for AI agents";
+const SHARE_TITLE = "Tab - Credit for AI agents, backed by verified people";
 
 /**
  * Where this app is served from, so the social card resolves to an
@@ -78,7 +80,7 @@ export const metadata = {
   title: TITLE,
   description: DESCRIPTION,
   openGraph: {
-    title: TITLE,
+    title: SHARE_TITLE,
     description: DESCRIPTION,
     type: "website",
     siteName: "Tab",
