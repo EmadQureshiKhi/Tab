@@ -52,9 +52,9 @@ The verifier reads old commits with `git show`, so it needs the full history: a 
 The build is reproducible: the same source gives the same bytes on every host.
 The contracts share crates (`tab-types`, `me-id`, `tab-limit` and others), so a change to a shared crate changes the bytes of every contract built with it, even one whose own source did not change.
 The contracts testnet runs today are contract version 2, built from this checkout.
-Mainnet's contracts run contract version 1, built from the source of commit `6ad29ab`; `deploy/checksums.txt` lists them and CI's reproducible build job checks that build. The codes a migration replaced, with the probe, come from earlier source too: the probe on testnet (code 136) and on mainnet (code 8) holds `1cd9535f...`, while today's `deploy/checksums.txt` lists `03d2a3bc...` for `tab_probe.wasm`.
+Mainnet's contracts run contract version 1, built from the source of commit `b0a0ceb`; `deploy/checksums.txt` lists them and CI's reproducible build job checks that build. The codes a migration replaced, with the probe, come from earlier source too: the probe on testnet (code 136) and on mainnet (code 8) holds `1cd9535f...`, while today's `deploy/checksums.txt` lists `03d2a3bc...` for `tab_probe.wasm`.
 
-To rebuild what testnet runs today, use this checkout (`contracts/scripts/build.sh`, or `contracts/scripts/build-in-docker.sh --check` as above), and for what mainnet runs, the same build at commit `6ad29ab`.
+To rebuild what testnet runs today, use this checkout (`contracts/scripts/build.sh`, or `contracts/scripts/build-in-docker.sh --check` as above), and for what mainnet runs, the same build at commit `b0a0ceb`.
 To rebuild an earlier code, name its code id:
 
 ```sh
@@ -79,11 +79,11 @@ How the records name a build:
 | Code | Contract | SHA-256 (first 16) | Rebuild it from |
 | ---: | --- | --- | --- |
 | 137 (testnet), 9 (mainnet) | curation (cw3-fixed-multisig 1.1.2) | `1d6ca40f2918cb1e` | this checkout |
-| 170 (testnet), 10 (mainnet) | tab-rounds 0.3.0 | `a866a256b133867c` | commit `6ad29ab` |
-| 162 (testnet), 11 (mainnet) | tab-registry 0.2.0 | `53db594d63f81e98` | commit `6ad29ab` |
-| 168 (testnet), 12 (mainnet) | tab-bond 0.3.0 | `378f41d72bc7ea90` | commit `6ad29ab` |
-| 167 (testnet), 13 (mainnet) | tab-book 0.5.0 | `964d413c362a9a71` | commit `6ad29ab` |
-| 169 | tab-vault | `b2b106554983d1d3` | commit `6ad29ab` |
+| 170 (testnet), 10 (mainnet) | tab-rounds 0.3.0 | `a866a256b133867c` | commit `b0a0ceb` |
+| 162 (testnet), 11 (mainnet) | tab-registry 0.2.0 | `53db594d63f81e98` | commit `b0a0ceb` |
+| 168 (testnet), 12 (mainnet) | tab-bond 0.3.0 | `378f41d72bc7ea90` | commit `b0a0ceb` |
+| 167 (testnet), 13 (mainnet) | tab-book 0.5.0 | `964d413c362a9a71` | commit `b0a0ceb` |
+| 169 | tab-vault | `b2b106554983d1d3` | commit `b0a0ceb` |
 | 136 (testnet), 8 (mainnet) | tab-probe | `1cd9535f8f8e9bbf` | `rebuild-code.sh 136` or `8` |
 | 139, 142, 143 | tab-registry, superseded | `1a5d5fde...`, `29c1f6d7...`, `f67d8ddc...` | `rebuild-code.sh` with the code id |
 | 141, 144, 156, 164 | tab-book, superseded | `1a9907f7...`, `042e5e80...`, `057034f1...`, `a37a2b50...` | `rebuild-code.sh` with the code id |
@@ -107,7 +107,7 @@ Today's `deploy/checksums.txt` lists contract version 2, which testnet runs, eac
 | 235 | tab-rounds 0.4.0 | `56e70f907533a0e6` |
 | 236 | tab-vault | `fdcb456e9204d7bd` |
 
-Testnet's codes 162 and 167 to 170 are superseded by these, keep their `built_from` commits, and build from commit `6ad29ab` like mainnet's.
+Testnet's codes 162 and 167 to 170 are superseded by these, keep their `built_from` commits, and build from commit `b0a0ceb` like mainnet's.
 Mainnet's codes 10 to 13 move to the same hashes when its migration applies, after the registry's 35-day migrate delay.
 The migration to contract version 2 is queued on mainnet: on 2026-12-21 its codes were stored (tab-book 0.6.0 as code 17, tab-bond 0.4.0 as 18, tab-rounds 0.4.0 as 19 and tab-registry 0.3.0 as 20), and one curation proposal ([5B6C4A24...412A](https://explorer.mec.me/en-US/transactions/5B6C4A24948EDFC68C6F6F99C9DA2A84CA2A7DAF6A93A48F1E01DDEFC6DB412A)) queued changes 5 to 8, which may apply from 2027-01-25 03:53 UTC for seven days.
 

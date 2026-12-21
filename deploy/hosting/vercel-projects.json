@@ -7,7 +7,7 @@
     "url": "https://tabai.tech",
     "vercelUrl": "https://tab-on-me-app.vercel.app",
     "deployment": "https://tab-on-me-n7yvrst9x-emadqureshikhis-projects.vercel.app",
-    "commit": "0bfd74948cb6",
+    "commit": "fe13562abbbe",
     "protection": "all_except_custom_domains"
   },
   "docs": {
@@ -17,7 +17,7 @@
     "url": "https://docs.tabai.tech",
     "vercelUrl": "https://tab-on-me-docs.vercel.app",
     "deployment": "https://tab-on-me-docs-3dkkdrrbm-emadqureshikhis-projects.vercel.app",
-    "commit": "0bfd74948cb6",
+    "commit": "fe13562abbbe",
     "protection": "all_except_custom_domains"
   }
 }

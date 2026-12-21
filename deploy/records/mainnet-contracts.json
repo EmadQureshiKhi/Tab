@@ -30,7 +30,7 @@
     "tab-rounds": {
       "artifact": "tab_rounds.wasm",
       "sha256": "a866a256b133867c2058563d7a32ead6f003528d89398f52b42e889bb16bd25d",
-      "built_from": "e69b7520f25de23a45ed78fe30043ef0967c8cc7",
+      "built_from": "88e304e84ca80a6cb6662a3b8c8721b02c2adbd4",
       "bytes": 436571,
       "code_id": 10
     },
@@ -44,14 +44,14 @@
     "tab-bond": {
       "artifact": "tab_bond.wasm",
       "sha256": "378f41d72bc7ea901857a1aecdea7b2e70a9625ca212254c5a90e5f14fa5e461",
-      "built_from": "00c51b75fcd2e643dd796d8ae8729d12f1aa0566",
+      "built_from": "d26cff28751decf054c9be45d3974135d470f7c9",
       "bytes": 304653,
       "code_id": 12
     },
     "tab-book": {
       "artifact": "tab_book.wasm",
       "sha256": "964d413c362a9a719afe208ad90a01b1febab7710b955935ca38fa8a83c0cf31",
-      "built_from": "00c51b75fcd2e643dd796d8ae8729d12f1aa0566",
+      "built_from": "d26cff28751decf054c9be45d3974135d470f7c9",
       "bytes": 796204,
       "code_id": 13
     }
@@ -363,7 +363,7 @@
       "code_id": 17,
       "artifact": "tab_book.wasm",
       "sha256": "956ff6731604b7a37e7acbb22433db044027a50c1b73f2df5a56ce86f8f7693e",
-      "built_from": "5056d536c5faa37db632ed958d2b23d22c220730",
+      "built_from": "33e9b0d2c5b84b192bd500bc2b51d309020e9f4c",
       "bytes": 792065,
       "change_id": 5,
       "eta": 1800849220,
@@ -380,7 +380,7 @@
       "code_id": 18,
       "artifact": "tab_bond.wasm",
       "sha256": "8a7109dc973c7c95517510f92e678b7ac535c1917c2099385183d28aae86fea8",
-      "built_from": "23efcf30cba2bc62986f241bbc97bbdac793448a",
+      "built_from": "ef8678927932fc0662880fac0fa0903e8d217e81",
       "bytes": 311450,
       "change_id": 6,
       "eta": 1800849220,
@@ -395,7 +395,7 @@
       "code_id": 19,
       "artifact": "tab_rounds.wasm",
       "sha256": "56e70f907533a0e6782222374ea53fca79993b99743a2b3f35af36f71b558460",
-      "built_from": "5056d536c5faa37db632ed958d2b23d22c220730",
+      "built_from": "33e9b0d2c5b84b192bd500bc2b51d309020e9f4c",
       "bytes": 482158,
       "change_id": 7,
       "eta": 1800849220,
@@ -408,7 +408,7 @@
       "code_id": 20,
       "artifact": "tab_registry.wasm",
       "sha256": "53b6cb4aabff038c4ab3f1c2ef465c493371204784c305fbf4dc0d6986e82e3a",
-      "built_from": "5056d536c5faa37db632ed958d2b23d22c220730",
+      "built_from": "33e9b0d2c5b84b192bd500bc2b51d309020e9f4c",
       "bytes": 478311,
       "change_id": 8,
       "eta": 1800849220,

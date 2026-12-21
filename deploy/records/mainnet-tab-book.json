@@ -6,7 +6,7 @@
   "contract_link": "https://explorer.mec.me/en-US/accountDetails/me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h",
   "code_id": 13,
   "code_sha256": "964d413c362a9a719afe208ad90a01b1febab7710b955935ca38fa8a83c0cf31",
-  "code_built_from": "00c51b75fcd2e643dd796d8ae8729d12f1aa0566",
+  "code_built_from": "d26cff28751decf054c9be45d3974135d470f7c9",
   "artifact": "tab_book.wasm",
   "instantiated_code_id": 13,
   "admin": "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
