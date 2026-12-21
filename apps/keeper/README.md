@@ -6,7 +6,7 @@ It runs hosted against both networks: testnet and mainnet (https://tab-keeper-ma
 
 On each tick it reads the head, takes candidates from the indexer's keeper feeds, judges each one against the chain's latest state by the chain's own clock, simulates it, and sends what simulates clean from one key, one transaction at a time:
 
-- `resolve_expired` for a dispute still open, contested or escalated whose deadline has passed;
+- `resolve_expired` for a dispute still open, contested or escalated whose deadline has passed (on tab-book 0.6.0 an escalated one ends split 50/50, and a split one is left alone);
 - only with `KEEPER_DELEGATED_SETTLE=1`: a settlement for each person who gave the keeper's address a settlement grant (authz on tab-book, see the delegated settlement docs page), of their own tabs whose oldest delivery is within `KEEPER_DELEGATED_SETTLE_MARGIN_SECS` of its `settle_by`, only what fits in the grant's budget left, sent as `MsgExec` so the person pays and the keeper pays only the fee;
 - `mark_delinquent` for a tab whose oldest unsettled `open` delivery is past its own `settle_by`;
 - `pay` for an approved lines-mode round before `pay_by`, in chunks of up to 50 lines, halving a refused chunk down to one line, and `pay_lines` for the pending lines after a line that cannot be paid on its own (it leaves the cursor where it is);
@@ -18,7 +18,7 @@ On each tick it reads the head, takes candidates from the indexer's keeper feeds
 ## Merkle-mode rounds
 
 The chain holds only a Merkle round's root, so the leaves come from the tree the indexer stores (`GET /rounds/:id/tree`).
-The keeper does not depend on the indexer for safety: it rebuilds the tree from the document's lines and uses it only when the rebuilt root, line count, total and split version equal the chain round's.
+The keeper does not depend on the indexer for safety: it rebuilds the tree from the document's lines, in the tree version the round sealed (version 2 from tab-rounds 0.4.0), and uses it only when the rebuilt root, line count, total and split version equal the chain round's; its claims then carry that version's proofs.
 Which leaves are paid or skipped comes from the contract's `claims` query, never from the index.
 Pending leaves are claimed in batches of up to 50.
 A refused batch is split in halves down to single leaves, so one bad leaf (an unreadable ME ID, a blocked account, a DID already paid at another leaf) never holds up the others; a leaf refused on its own is reported with the contract's reason.
