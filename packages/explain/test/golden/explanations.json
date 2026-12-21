@@ -24040,6 +24040,479 @@
         "message_hash": "b8fd84b381c71be98da780acd1a43d685c816681ea7cda8742670f6fb5e972a2"
       }
     },
+    "book claim_cover for a tab of the person who owns the service": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "claim_cover",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+      "sentence": "You claim from tab-book's cover pool what ME ID 2612129581092 owes tab.demo.a on their delinquent tab: the overdue deliveries nobody financed, up to the tier-two baseline per tab and what the pool holds.",
+      "amounts": [
+        {
+          "label": "Covered on this tab so far",
+          "amount": {
+            "denom": "umec",
+            "base": "0",
+            "display": "0 MEC",
+            "words": "zero MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Most covered on one tab",
+          "amount": {
+            "denom": "umec",
+            "base": "20000000",
+            "display": "0.2 MEC",
+            "words": "zero point two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Receives the cover."
+        }
+      ],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "OWN_SERVICE",
+          "message": "tab.demo.a is owned by ME ID 2612129581092, the person whose tab this is, and a person's own service never draws cover for their tab. The contract will refuse it."
+        },
+        {
+          "level": "info",
+          "code": "STILL_OWED",
+          "message": "ME ID 2612129581092 still owes the whole tab and stays delinquent; their settlements pay the pool back first."
+        }
+      ],
+      "fee": {
+        "payer": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s\n\n{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "message_hash": "b8fd84b381c71be98da780acd1a43d685c816681ea7cda8742670f6fb5e972a2"
+      }
+    },
+    "book claim_cover for a service whose owner ME ID is unknown": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "claim_cover",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+      "sentence": "You claim 0.008 MEC from tab-book's cover pool for what ME ID 2612129581092 owes tab.demo.a on their delinquent tab and can no longer dispute.",
+      "amounts": [
+        {
+          "label": "Overdue, unfinanced and undisputed on this tab",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "In the cover pool now",
+          "amount": {
+            "denom": "umec",
+            "base": "500000000",
+            "display": "5 MEC",
+            "words": "five MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Covered on this tab so far",
+          "amount": {
+            "denom": "umec",
+            "base": "0",
+            "display": "0 MEC",
+            "words": "zero MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Most covered on one tab",
+          "amount": {
+            "denom": "umec",
+            "base": "20000000",
+            "display": "0.2 MEC",
+            "words": "zero point two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": {
+            "denom": "umec",
+            "base": "800000",
+            "display": "0.008 MEC",
+            "words": "zero point zero zero eight MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Paid from tab-book's cover pool, with no protocol fee."
+        }
+      ],
+      "parties": [],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "STILL_OWED",
+          "message": "ME ID 2612129581092 still owes the whole tab and stays delinquent; their settlements pay the pool back first."
+        }
+      ],
+      "fee": {
+        "payer": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s\n\n{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "message_hash": "b8fd84b381c71be98da780acd1a43d685c816681ea7cda8742670f6fb5e972a2"
+      }
+    },
+    "book claim_cover on a tab with more deliveries than one claim reads": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "claim_cover",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+      "sentence": "You claim 0.01 MEC from tab-book's cover pool for what ME ID 2612129581092 owes tab.demo.a on their delinquent tab and can no longer dispute.",
+      "amounts": [
+        {
+          "label": "Overdue, unfinanced and undisputed among the 1,000 oldest unsettled deliveries",
+          "amount": {
+            "denom": "umec",
+            "base": "1000000",
+            "display": "0.01 MEC",
+            "words": "zero point zero one MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "In the cover pool now",
+          "amount": {
+            "denom": "umec",
+            "base": "500000000",
+            "display": "5 MEC",
+            "words": "five MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Covered on this tab so far",
+          "amount": {
+            "denom": "umec",
+            "base": "0",
+            "display": "0 MEC",
+            "words": "zero MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Most covered on one tab",
+          "amount": {
+            "denom": "umec",
+            "base": "20000000",
+            "display": "0.2 MEC",
+            "words": "zero point two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": {
+            "denom": "umec",
+            "base": "1000000",
+            "display": "0.01 MEC",
+            "words": "zero point zero one MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Paid from tab-book's cover pool, with no protocol fee."
+        }
+      ],
+      "parties": [],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "COVER_READS_CAPPED",
+          "message": "One claim reads at most the 1,000 oldest unsettled deliveries of a tab, and this tab has more, so this claim counts only what is overdue among those; the later ones count once a settlement moves that window on."
+        },
+        {
+          "level": "info",
+          "code": "STILL_OWED",
+          "message": "ME ID 2612129581092 still owes the whole tab and stays delinquent; their settlements pay the pool back first."
+        }
+      ],
+      "fee": {
+        "payer": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s\n\n{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "message_hash": "b8fd84b381c71be98da780acd1a43d685c816681ea7cda8742670f6fb5e972a2"
+      }
+    },
+    "book claim_cover on a tab whose oldest 1,000 deliveries already reach the baseline": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "claim_cover",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+      "sentence": "You claim 0.2 MEC from tab-book's cover pool for what ME ID 2612129581092 owes tab.demo.a on their delinquent tab and can no longer dispute.",
+      "amounts": [
+        {
+          "label": "Overdue, unfinanced and undisputed among the 1,000 oldest unsettled deliveries",
+          "amount": {
+            "denom": "umec",
+            "base": "30000000",
+            "display": "0.3 MEC",
+            "words": "zero point three MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "In the cover pool now",
+          "amount": {
+            "denom": "umec",
+            "base": "500000000",
+            "display": "5 MEC",
+            "words": "five MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Covered on this tab so far",
+          "amount": {
+            "denom": "umec",
+            "base": "0",
+            "display": "0 MEC",
+            "words": "zero MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Most covered on one tab",
+          "amount": {
+            "denom": "umec",
+            "base": "20000000",
+            "display": "0.2 MEC",
+            "words": "zero point two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": {
+            "denom": "umec",
+            "base": "20000000",
+            "display": "0.2 MEC",
+            "words": "zero point two MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Paid from tab-book's cover pool, with no protocol fee."
+        }
+      ],
+      "parties": [],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "STILL_OWED",
+          "message": "ME ID 2612129581092 still owes the whole tab and stays delinquent; their settlements pay the pool back first."
+        }
+      ],
+      "fee": {
+        "payer": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s\n\n{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "message_hash": "b8fd84b381c71be98da780acd1a43d685c816681ea7cda8742670f6fb5e972a2"
+      }
+    },
+    "book claim_cover on a tab whose oldest 1,000 deliveries are all disputed": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "claim_cover",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+      "sentence": "You claim from tab-book's cover pool what ME ID 2612129581092 owes tab.demo.a on their delinquent tab: the overdue deliveries nobody financed, up to the tier-two baseline per tab and what the pool holds.",
+      "amounts": [
+        {
+          "label": "Overdue, unfinanced and undisputed among the 1,000 oldest unsettled deliveries",
+          "amount": {
+            "denom": "umec",
+            "base": "0",
+            "display": "0 MEC",
+            "words": "zero MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "In the cover pool now",
+          "amount": {
+            "denom": "umec",
+            "base": "500000000",
+            "display": "5 MEC",
+            "words": "five MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Covered on this tab so far",
+          "amount": {
+            "denom": "umec",
+            "base": "0",
+            "display": "0 MEC",
+            "words": "zero MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Most covered on one tab",
+          "amount": {
+            "denom": "umec",
+            "base": "20000000",
+            "display": "0.2 MEC",
+            "words": "zero point two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Receives the cover."
+        }
+      ],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "NOTHING_TO_COVER",
+          "message": "Nothing on this tab can be covered now: no delivery among the 1,000 oldest unsettled ones a claim reads is overdue and left to cover within the tier-two baseline, or the pool is empty. The contract will refuse it."
+        },
+        {
+          "level": "info",
+          "code": "COVER_READS_CAPPED",
+          "message": "One claim reads at most the 1,000 oldest unsettled deliveries of a tab, and this tab has more, so this claim counts only what is overdue among those; the later ones count once a settlement moves that window on."
+        },
+        {
+          "level": "info",
+          "code": "STILL_OWED",
+          "message": "ME ID 2612129581092 still owes the whole tab and stays delinquent; their settlements pay the pool back first."
+        }
+      ],
+      "fee": {
+        "payer": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s\n\n{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "message_hash": "b8fd84b381c71be98da780acd1a43d685c816681ea7cda8742670f6fb5e972a2"
+      }
+    },
     "book set_terms on tab-book 0.5.0": {
       "status": "explained",
       "contract": "tab-book",
@@ -25526,7 +25999,7 @@
         {
           "level": "refused",
           "code": "ZERO_WINDOW",
-          "message": "The claim age and every window must be above zero. The contract will refuse it."
+          "message": "Every window must be above zero. The contract will refuse it."
         },
         {
           "level": "caution",
@@ -25554,6 +26027,196 @@
         "msg_json": "{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"cover_share_bps\":10001,\"credit\":[{\"denom\":\"umec\",\"min_bond\":\"0\",\"tier_two\":{\"baseline\":\"300\",\"ceiling\":\"200\"}},{\"denom\":\"umec\",\"min_bond\":\"1\",\"tier_two\":{\"baseline\":\"100\",\"ceiling\":\"200\"}}],\"dispute_cap_bps\":10001,\"growth_factor_bps\":10001,\"lost_dispute_cooldown_secs\":0,\"max_open_disputes\":65,\"ramp_secs\":31,\"response_window_secs\":0}}},\"target\":{\"config\":{}}}}",
         "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk\nme12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\n\n{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"cover_share_bps\":10001,\"credit\":[{\"denom\":\"umec\",\"min_bond\":\"0\",\"tier_two\":{\"baseline\":\"300\",\"ceiling\":\"200\"}},{\"denom\":\"umec\",\"min_bond\":\"1\",\"tier_two\":{\"baseline\":\"100\",\"ceiling\":\"200\"}}],\"dispute_cap_bps\":10001,\"growth_factor_bps\":10001,\"lost_dispute_cooldown_secs\":0,\"max_open_disputes\":65,\"ramp_secs\":31,\"response_window_secs\":0}}},\"target\":{\"config\":{}}}}",
         "message_hash": "47f8b130ea9440046c504754b287b0b53b2d8408ed191463b6ba0990d0eeb31a"
+      }
+    },
+    "registry queue_change set_book_terms with a claim age above one hour": {
+      "status": "explained",
+      "contract": "tab-registry",
+      "contract_address": "me1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk",
+      "message": "queue_change",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+      "sentence": "You queue a change to change 1 term of tab-book me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps; it can be applied after the timelock of 2 minutes and expires 7 days later.",
+      "amounts": [],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Book",
+          "value": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+        },
+        {
+          "label": "Terms changed",
+          "value": "claim_max_age_secs"
+        },
+        {
+          "label": "Timelock",
+          "value": "2 minutes"
+        },
+        {
+          "label": "Applies from",
+          "value": "2026-11-13T00:02:00Z"
+        },
+        {
+          "label": "Expires at",
+          "value": "2026-11-20T00:02:00Z"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "BAD_CLAIM_AGE",
+          "message": "The claim age must be 1 second to 1 hour (3600 seconds). The contract will refuse it."
+        },
+        {
+          "level": "info",
+          "code": "BOOK_CHECKS",
+          "message": "tab-book checks the whole set of terms again when the change applies, and refuses it there if they do not fit together."
+        },
+        {
+          "level": "info",
+          "code": "SUPERSEDES",
+          "message": "When it applies, earlier queued changes of the same kind on the same target are dropped."
+        }
+      ],
+      "fee": {
+        "payer": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"claim_max_age_secs\":3601}}},\"target\":{\"config\":{}}}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk\nme12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\n\n{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"claim_max_age_secs\":3601}}},\"target\":{\"config\":{}}}}",
+        "message_hash": "ec10b0e321b4c226f6a7e6fb9cc959f40e770bcfb9032baf88c35bbda6a787da"
+      }
+    },
+    "registry queue_change set_book_terms with a claim age of zero": {
+      "status": "explained",
+      "contract": "tab-registry",
+      "contract_address": "me1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk",
+      "message": "queue_change",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+      "sentence": "You queue a change to change 1 term of tab-book me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps; it can be applied after the timelock of 2 minutes and expires 7 days later.",
+      "amounts": [],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Book",
+          "value": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+        },
+        {
+          "label": "Terms changed",
+          "value": "claim_max_age_secs"
+        },
+        {
+          "label": "Timelock",
+          "value": "2 minutes"
+        },
+        {
+          "label": "Applies from",
+          "value": "2026-11-13T00:02:00Z"
+        },
+        {
+          "label": "Expires at",
+          "value": "2026-11-20T00:02:00Z"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "BAD_CLAIM_AGE",
+          "message": "The claim age must be 1 second to 1 hour (3600 seconds). The contract will refuse it."
+        },
+        {
+          "level": "info",
+          "code": "BOOK_CHECKS",
+          "message": "tab-book checks the whole set of terms again when the change applies, and refuses it there if they do not fit together."
+        },
+        {
+          "level": "info",
+          "code": "SUPERSEDES",
+          "message": "When it applies, earlier queued changes of the same kind on the same target are dropped."
+        }
+      ],
+      "fee": {
+        "payer": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"claim_max_age_secs\":0}}},\"target\":{\"config\":{}}}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk\nme12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\n\n{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"claim_max_age_secs\":0}}},\"target\":{\"config\":{}}}}",
+        "message_hash": "ca26c1fc8e430a92bc396799d7d49c9457692acbf78011ef088d02b1e7040370"
+      }
+    },
+    "registry queue_change set_book_terms with a claim age of one hour": {
+      "status": "explained",
+      "contract": "tab-registry",
+      "contract_address": "me1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk",
+      "message": "queue_change",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+      "sentence": "You queue a change to change 1 term of tab-book me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps; it can be applied after the timelock of 2 minutes and expires 7 days later.",
+      "amounts": [],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Book",
+          "value": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps"
+        },
+        {
+          "label": "Terms changed",
+          "value": "claim_max_age_secs"
+        },
+        {
+          "label": "Timelock",
+          "value": "2 minutes"
+        },
+        {
+          "label": "Applies from",
+          "value": "2026-11-13T00:02:00Z"
+        },
+        {
+          "label": "Expires at",
+          "value": "2026-11-20T00:02:00Z"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "BOOK_CHECKS",
+          "message": "tab-book checks the whole set of terms again when the change applies, and refuses it there if they do not fit together."
+        },
+        {
+          "level": "info",
+          "code": "SUPERSEDES",
+          "message": "When it applies, earlier queued changes of the same kind on the same target are dropped."
+        }
+      ],
+      "fee": {
+        "payer": "me12z04sja5us0f4gpnd05naj5e5unnwprnx89swd",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"claim_max_age_secs\":3600}}},\"target\":{\"config\":{}}}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1ztr5z6ssh9kdrsxfdvtx35m70n0cwrlh9lemdk\nme12z04sja5us0f4gpnd05naj5e5unnwprnx89swd\n\n{\"queue_change\":{\"change\":{\"set_book_terms\":{\"book\":\"me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\",\"terms\":{\"claim_max_age_secs\":3600}}},\"target\":{\"config\":{}}}}",
+        "message_hash": "966c8995046282607e0ee78f87d1c07d321dc6f3e5ee56b9ddc3c6f636d1aaa3"
       }
     },
     "registry apply_change of set_book_terms when the book's version cannot be read": {
@@ -26594,6 +27257,269 @@
         "msg_json": "{\"seal_tree\":{\"line_count\":5,\"root\":\"477517a0cb77dbfdbcdbc57f687b4b6e4437c460695e1e1d318d9b3ec8abe5e4\",\"round_id\":5,\"total\":\"170000000\",\"tree_version\":1}}",
         "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"seal_tree\":{\"line_count\":5,\"root\":\"477517a0cb77dbfdbcdbc57f687b4b6e4437c460695e1e1d318d9b3ec8abe5e4\",\"round_id\":5,\"total\":\"170000000\",\"tree_version\":1}}",
         "message_hash": "c4220ad60c4e6c33a4ad215a3475d75449d79350c69e97f80fe3c18315ad66b1"
+      }
+    },
+    "rounds seal_tree of a version 2 tree on a host that cannot read versions, judged 0.3.0 from settings without tree_versions": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "seal_tree",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You fix split version 1 of round 5 \"December community clean-up\" as a Merkle tree of 5 lines totalling 1.7 MEC: the lines stay off chain, approvers approve the tree's hash, and each payee is paid by a claim with a proof.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Split total",
+          "amount": {
+            "denom": "umec",
+            "base": "170000000",
+            "display": "1.7 MEC",
+            "words": "one point seven MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Unallocated, returns to the refund address at close",
+          "amount": {
+            "denom": "umec",
+            "base": "30000000",
+            "display": "0.3 MEC",
+            "words": "zero point three MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "5 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more, Merkle mode"
+        },
+        {
+          "label": "Root",
+          "value": "88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2"
+        },
+        {
+          "label": "Lines",
+          "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "2: every node commits to its sum and the root to the total"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "TREE_FIELDS_UNKNOWN",
+          "message": "tab-rounds 0.3.0 seals only version 1 trees and refuses a seal that names tree_version or top_hash, even as null. The contract will refuse it."
+        },
+        {
+          "level": "info",
+          "code": "NOT_PAID_YET",
+          "message": "Nothing is paid now: leaves are paid only by claims after approvers approve the tree's hash."
+        },
+        {
+          "level": "info",
+          "code": "UNALLOCATED",
+          "message": "0.3 MEC of the pool is not in the tree and returns to me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q at close."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"top_hash\":\"6255fb897b8468eb99ad6646d32678f624583367a92525f14760b1eae8568c50\",\"total\":\"170000000\",\"tree_version\":2}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"top_hash\":\"6255fb897b8468eb99ad6646d32678f624583367a92525f14760b1eae8568c50\",\"total\":\"170000000\",\"tree_version\":2}}",
+        "message_hash": "d8567bbece15dd8f25473ff88e7d46babdbe99dc7da3318a667b8ba85f392c97"
+      }
+    },
+    "rounds fund on a host that cannot read versions, judged 0.3.0 from settings without max_funders": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "fund",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+      "sentence": "You add 0.5 MEC to the pool of round 1 \"December community clean-up\".",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "You add",
+          "amount": {
+            "denom": "umec",
+            "base": "50000000",
+            "display": "0.5 MEC",
+            "words": "zero point five MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "The round's pool",
+          "address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+          "amount": {
+            "denom": "umec",
+            "base": "50000000",
+            "display": "0.5 MEC",
+            "words": "zero point five MEC",
+            "known": true
+          },
+          "holder": "tab_contract",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Held by tab-rounds until the approved split is paid or the round closes."
+        }
+      ],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "1 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "caution",
+          "code": "REFUND_ELSEWHERE",
+          "message": "Your funds join the pool on the creator's terms: anything not paid out, even on cancel, goes to me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q, not back to you."
+        }
+      ],
+      "fee": {
+        "payer": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"fund\":{\"round_id\":1}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n\n50000000umec\n{\"fund\":{\"round_id\":1}}",
+        "message_hash": "f49481ba1dcf24260f3151c66e8393b011f78ef1e43cd1b1ea749f432c7a4943"
+      }
+    },
+    "rounds seal_tree of a version 2 tree on a host that cannot read versions, with max_funders answered as null": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "seal_tree",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You fix split version 1 of round 5 \"December community clean-up\" as a Merkle tree of 5 lines totalling 1.7 MEC: the lines stay off chain, approvers approve the tree's hash, and each payee is paid by a claim with a proof.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Split total",
+          "amount": {
+            "denom": "umec",
+            "base": "170000000",
+            "display": "1.7 MEC",
+            "words": "one point seven MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Unallocated, returns to the refund address at close",
+          "amount": {
+            "denom": "umec",
+            "base": "30000000",
+            "display": "0.3 MEC",
+            "words": "zero point three MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "5 \"December community clean-up\", drafting, region me_earth, KYC level 1 or more, Merkle mode"
+        },
+        {
+          "label": "Root",
+          "value": "88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2"
+        },
+        {
+          "label": "Lines",
+          "value": "5"
+        },
+        {
+          "label": "Tree version",
+          "value": "2: every node commits to its sum and the root to the total"
+        },
+        {
+          "label": "Split hash approvers will approve",
+          "value": "17cdb2610c144a609ab057466536481b23631f7465713ffe7f3e0a3a8a98a70a"
+        },
+        {
+          "label": "Lines checked",
+          "value": "the tree rebuilds to this root: 5 lines, each address and each DID once, totalling 1.7 MEC"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "info",
+          "code": "NOT_PAID_YET",
+          "message": "Nothing is paid now: leaves are paid only by claims after approvers approve the tree's hash."
+        },
+        {
+          "level": "info",
+          "code": "UNALLOCATED",
+          "message": "0.3 MEC of the pool is not in the tree and returns to me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q at close."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"top_hash\":\"6255fb897b8468eb99ad6646d32678f624583367a92525f14760b1eae8568c50\",\"total\":\"170000000\",\"tree_version\":2}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"seal_tree\":{\"line_count\":5,\"root\":\"88200cdaac4965e51b9436f322f065b6e4c891e21fb66966fd9ef539745444d2\",\"round_id\":5,\"top_hash\":\"6255fb897b8468eb99ad6646d32678f624583367a92525f14760b1eae8568c50\",\"total\":\"170000000\",\"tree_version\":2}}",
+        "message_hash": "d8567bbece15dd8f25473ff88e7d46babdbe99dc7da3318a667b8ba85f392c97"
       }
     },
     "rounds seal_tree of a version 2 tree on a host that cannot read versions": {

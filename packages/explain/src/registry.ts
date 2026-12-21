@@ -62,6 +62,8 @@ const MAX_PROTOCOL_FEE_BPS = 500;
 const MAX_OPEN_DISPUTES_LIMIT = 64;
 /** Longest lost-dispute cooldown (`book::MAX_LOST_DISPUTE_COOLDOWN_SECS`). */
 const MAX_LOST_DISPUTE_COOLDOWN_SECS = 365 * 86_400;
+/** Longest claim age (`book_terms::MAX_CLAIM_MAX_AGE_SECS`): one hour. */
+const MAX_CLAIM_MAX_AGE_SECS = 3_600;
 /** Most denoms with credit terms (`book_terms::MAX_CREDIT_DENOMS`). */
 const MAX_CREDIT_DENOMS = 16;
 /** A credit ramp is a whole number of these steps (`tab_limit::RAMP_STEPS`). */
@@ -81,15 +83,12 @@ function checkBookTerms(d: Draft, terms: BookTermsChange): void {
   if (cooldown != null && (cooldown === 0 || cooldown > MAX_LOST_DISPUTE_COOLDOWN_SECS)) {
     refuse("BAD_COOLDOWN", `The lost-dispute cooldown must be 1 second to ${durationText(MAX_LOST_DISPUTE_COOLDOWN_SECS)}.`);
   }
-  const windows = [
-    terms.claim_max_age_secs,
-    terms.response_window_secs,
-    terms.escalation_window_secs,
-    terms.ruling_window_secs,
-    terms.min_settlement_window_secs,
-    terms.min_dispute_window_secs,
-  ];
-  if (windows.some((secs) => secs === 0)) refuse("ZERO_WINDOW", "The claim age and every window must be above zero.");
+  const age = terms.claim_max_age_secs;
+  if (age != null && (age === 0 || age > MAX_CLAIM_MAX_AGE_SECS)) {
+    refuse("BAD_CLAIM_AGE", `The claim age must be 1 second to ${durationText(MAX_CLAIM_MAX_AGE_SECS)} (${MAX_CLAIM_MAX_AGE_SECS} seconds).`);
+  }
+  const windows = [terms.response_window_secs, terms.escalation_window_secs, terms.ruling_window_secs, terms.min_settlement_window_secs, terms.min_dispute_window_secs];
+  if (windows.some((secs) => secs === 0)) refuse("ZERO_WINDOW", "Every window must be above zero.");
   const open = terms.max_open_disputes;
   if (open != null && (open === 0 || open > MAX_OPEN_DISPUTES_LIMIT)) refuse("BAD_MAX_OPEN", `The most open disputes per tab must be 1 to ${MAX_OPEN_DISPUTES_LIMIT}.`);
   if (terms.growth_factor_bps != null && terms.growth_factor_bps > 10_000) refuse("BAD_GROWTH", "The growth factor may be at most 10000 basis points.");

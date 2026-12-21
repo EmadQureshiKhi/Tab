@@ -139,7 +139,7 @@ const service = (id: string, owner: string, extra: Json = {}): Json => ({
   ...extra,
 });
 
-const delivery = (seq: number, extra: Json = {}): Json => ({
+export const delivery = (seq: number, extra: Json = {}): Json => ({
   seq,
   agent: AGENT,
   tool: "verify",

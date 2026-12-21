@@ -447,8 +447,12 @@ export type RoundApproval = z.infer<typeof approval>;
 
 const roundsConfig = z.object({
   max_chunk: z.number().int().min(0),
-  /** Most contributors a round holds (tab-rounds 0.4.0 on; absent before). */
-  max_funders: z.number().int().min(0).optional(),
+  /**
+   * Most contributors a `pro_rata` round holds (tab-rounds 0.4.0 on). Absent
+   * (or `null`) before, which means no limit: such a contract records no
+   * contributions and returns everything it does not pay to `refund_to`.
+   */
+  max_funders: nullable(z.number().int().min(0)),
   /** The Merkle tree versions `seal_tree` takes (tab-rounds 0.4.0 on; absent before, when only version 1 exists). */
   tree_versions: z.array(z.number().int().min(0)).optional(),
 });

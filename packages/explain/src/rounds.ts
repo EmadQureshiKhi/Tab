@@ -50,6 +50,7 @@ import {
   checkHash,
   checkPayable,
   gateMeId,
+  groupedDigits,
   isRegion,
   isValidText,
   listText,
@@ -268,9 +269,6 @@ async function payoutLines(d: Draft, round: RoundInfo, payees: readonly Payee[],
   ].filter((part) => part !== "");
   return { eligible: eligible.length, paid, tail: tail.length === 0 ? "" : `, and ${listText(tail)}` };
 }
-
-/** `65536` as `65,536`. */
-const groupedDigits = (value: number): string => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /** Most payees of a Merkle tree an approve sheet reads ME IDs for (a lines-mode round has at most 200). */
 export const MERKLE_SAMPLE_SIZE = 50;

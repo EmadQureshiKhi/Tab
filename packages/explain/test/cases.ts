@@ -57,6 +57,7 @@ import {
   roundsV040,
   v2,
   claimOf,
+  delivery,
   merkleRound,
   crowdAddress,
   crowdDid,
@@ -101,6 +102,23 @@ const withCredit = (w: WorldState): void => {
 const withCreditOn050 = (w: WorldState): void => {
   w.bookConfig["credit"] = [{ denom: "umec", tier_two: { baseline: "20000000", ceiling: "200000000" }, min_counterparty_contribution: null }];
 };
+type Json = Record<string, unknown>;
+/**
+ * A delinquent tab with more unsettled deliveries than one `claim_cover`
+ * reads (1,000): deliveries 1 to 1,000 as `first` makes them, then delivery
+ * 1,001, open, overdue and worth 0.5 MEC, which a claim reading every
+ * delivery would count and tab-book does not.
+ */
+const pastTheReadCap =
+  (first: (seq: number) => Json) =>
+  (w: WorldState): void => {
+    withCredit(w);
+    w.tabs[0] = { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", last_seq: 1_001, settled_seq: 0, open: "51000000", prepaid: "0", first_delivery_at: NOW - 7_200, delinquent_seq: 1, financed_seq: 0, covered: "0" };
+    w.deliveries[tabKey(DID_ALICE, "tab.demo.a", "umec")] = [
+      ...Array.from({ length: 1_000 }, (_, i) => delivery(i + 1, first(i + 1))),
+      delivery(1_001, { amount: "50000000", units: 500, at: NOW - 3_600, settle_by: NOW - 1_800, dispute_by: NOW - 1_900 }),
+    ];
+  };
 /** Applies each world change in turn. */
 const all =
   (...changes: ((w: WorldState) => void)[]) =>
@@ -1806,6 +1824,45 @@ const BASE_CASES: readonly Case[] = [
     }),
   },
   {
+    name: "book claim_cover for a tab of the person who owns the service",
+    kind: "tab-book",
+    msg: { claim_cover: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },
+    sender: OPERATOR,
+    world: all(withCredit, (w) => {
+      Object.assign(w.services["tab.demo.a"] ?? {}, { owner_did: DID_ALICE });
+    }),
+  },
+  {
+    name: "book claim_cover for a service whose owner ME ID is unknown",
+    kind: "tab-book",
+    msg: { claim_cover: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },
+    sender: OPERATOR,
+    world: all(withCredit, (w) => {
+      Object.assign(w.services["tab.demo.a"] ?? {}, { owner_did: "" });
+    }),
+  },
+  {
+    name: "book claim_cover on a tab with more deliveries than one claim reads",
+    kind: "tab-book",
+    msg: { claim_cover: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },
+    sender: OPERATOR,
+    world: pastTheReadCap((seq) => ({ amount: "1000", units: 1, unit_price: "1000", at: NOW - 7_200 + seq, settle_by: NOW - 3_600 + seq, dispute_by: NOW - 3_700 + seq })),
+  },
+  {
+    name: "book claim_cover on a tab whose oldest 1,000 deliveries already reach the baseline",
+    kind: "tab-book",
+    msg: { claim_cover: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },
+    sender: OPERATOR,
+    world: pastTheReadCap((seq) => ({ amount: "30000", units: 1, unit_price: "30000", at: NOW - 7_200 + seq, settle_by: NOW - 3_600 + seq, dispute_by: NOW - 3_700 + seq })),
+  },
+  {
+    name: "book claim_cover on a tab whose oldest 1,000 deliveries are all disputed",
+    kind: "tab-book",
+    msg: { claim_cover: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },
+    sender: OPERATOR,
+    world: pastTheReadCap((seq) => ({ amount: "1000", units: 1, unit_price: "1000", state: "disputed", at: NOW - 7_200 + seq, settle_by: NOW - 3_600 + seq, dispute_by: NOW - 3_700 + seq })),
+  },
+  {
     name: "book set_terms on tab-book 0.5.0",
     kind: "tab-book",
     msg: {
@@ -2016,6 +2073,27 @@ const BASE_CASES: readonly Case[] = [
     world: v2,
   },
   {
+    name: "registry queue_change set_book_terms with a claim age above one hour",
+    kind: "tab-registry",
+    sender: CURATION,
+    msg: { queue_change: { target: { config: {} }, change: { set_book_terms: { book: BOOK, terms: { claim_max_age_secs: 3_601 } } } } },
+    world: v2,
+  },
+  {
+    name: "registry queue_change set_book_terms with a claim age of zero",
+    kind: "tab-registry",
+    sender: CURATION,
+    msg: { queue_change: { target: { config: {} }, change: { set_book_terms: { book: BOOK, terms: { claim_max_age_secs: 0 } } } } },
+    world: v2,
+  },
+  {
+    name: "registry queue_change set_book_terms with a claim age of one hour",
+    kind: "tab-registry",
+    sender: CURATION,
+    msg: { queue_change: { target: { config: {} }, change: { set_book_terms: { book: BOOK, terms: { claim_max_age_secs: 3_600 } } } } },
+    world: v2,
+  },
+  {
     name: "registry apply_change of set_book_terms when the book's version cannot be read",
     kind: "tab-registry",
     msg: { apply_change: { change_id: 9 } },
@@ -2155,6 +2233,38 @@ const BASE_CASES: readonly Case[] = [
     name: "rounds seal_tree naming tree_version 1 on tab-rounds 0.3.0",
     kind: "tab-rounds",
     msg: { seal_tree: { round_id: 5, root: TREE_5.rootHex, line_count: TREE_5.lineCount, total: TREE_5.total.toString(), tree_version: 1 } },
+  },
+  {
+    name: "rounds seal_tree of a version 2 tree on a host that cannot read versions, judged 0.3.0 from settings without tree_versions",
+    kind: "tab-rounds",
+    msg: { seal_tree: { round_id: 5, root: TREE_5_V2.rootHex, line_count: TREE_5_V2.lineCount, total: TREE_5_V2.total.toString(), tree_version: 2, top_hash: TREE_5_V2.topHex } },
+    noVersions: true,
+    world: (w) => {
+      w.roundsConfig = { max_chunk: 100 };
+      w.trees[5] = treeDocument(TREE_5_V2);
+    },
+  },
+  {
+    name: "rounds fund on a host that cannot read versions, judged 0.3.0 from settings without max_funders",
+    kind: "tab-rounds",
+    msg: { fund: { round_id: 1 } },
+    funds: umec("50000000"),
+    sender: CAROL,
+    noVersions: true,
+    world: (w) => {
+      w.roundsConfig = { max_chunk: 100 };
+    },
+  },
+  {
+    name: "rounds seal_tree of a version 2 tree on a host that cannot read versions, with max_funders answered as null",
+    kind: "tab-rounds",
+    msg: { seal_tree: { round_id: 5, root: TREE_5_V2.rootHex, line_count: TREE_5_V2.lineCount, total: TREE_5_V2.total.toString(), tree_version: 2, top_hash: TREE_5_V2.topHex } },
+    noVersions: true,
+    world: (w) => {
+      roundsV040(w);
+      w.roundsConfig = { max_chunk: 100, tree_versions: [1, 2], max_funders: null };
+      w.trees[5] = treeDocument(TREE_5_V2);
+    },
   },
   {
     name: "rounds seal_tree of a version 2 tree on a host that cannot read versions",

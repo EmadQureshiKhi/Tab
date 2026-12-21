@@ -31,6 +31,7 @@ import {
   compressedKey,
   didText,
   gateMeId,
+  groupedDigits,
   isRef,
   isValidText,
   keyLine,
@@ -54,6 +55,8 @@ const MAX_DELIVERIES_PER_BATCH = 50;
 const MAX_SETTLE_BATCH = 20;
 /** Most caps per agent. */
 const MAX_AGENT_CAPS = 8;
+/** Most unsettled deliveries one `claim_cover` reads, oldest first (tab-book's `MAX_COVER_READS`). */
+const MAX_COVER_READS = 1_000;
 
 const you = "this address";
 
@@ -1243,37 +1246,71 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
       d.read("tab-book's settings", d.queries.bookConfig()),
       d.read(`tab-book's cover pool in ${symbolOf(m.denom)}`, d.queries.coverPool(m.denom)),
     ]);
-    if (billing?.service != null && billing.service.tier !== "curated") {
+    const notCurated = billing?.service != null && billing.service.tier !== "curated";
+    if (notCurated) {
       d.warn("refused", "NOT_CURATED", `${m.service_id} is not curated, and only a curated service may claim cover. The contract will refuse it.`);
     }
+    // A service the person owns never draws cover for their own tab; an empty owner ME ID is unknown and not refused.
+    const ownService = !notCurated && billing?.service != null && billing.service.owner_did !== "" && billing.service.owner_did === m.did;
+    if (ownService) {
+      d.warn(
+        "refused",
+        "OWN_SERVICE",
+        `${m.service_id} is owned by ${didText(m.did)}, the person whose tab this is, and a person's own service never draws cover for their tab. The contract will refuse it.`,
+      );
+    }
     const baseline = config?.credit?.find((entry) => entry.denom === m.denom)?.tier_two.baseline;
-    // What the contract pays: the open deliveries the vault did not finance that are past
-    // their settlement and dispute deadlines, up to the tier-two baseline per tab less what
-    // the pool already paid on it, and no more than the pool holds.
+    // What the contract pays: of the oldest MAX_COVER_READS deliveries after the last settled or
+    // financed one, the open ones past their settlement and dispute deadlines, up to the tier-two
+    // baseline per tab less what the pool already paid on it, and no more than the pool holds.
+    // The contract stops reading early once that sum reaches the most it can pay, which never
+    // changes the amount, so the sheet sums all of them for the figure it shows.
     let cover: bigint | undefined;
     if (tab !== undefined) {
       if (tab.delinquent_seq == null) d.warn("refused", "NOT_DELINQUENT", "This tab is not marked delinquent. The contract will refuse it.");
       const covered = big(tab.covered ?? "0");
-      if (pool !== undefined && config !== undefined) {
+      if (pool !== undefined && config !== undefined && !notCurated && !ownService) {
         const from = Math.max(tab.settled_seq, tab.financed_seq) + 1;
         const listed = from > tab.last_seq ? { deliveries: [], partial: false } : await d.read("the tab's deliveries", d.queries.deliveries(m.did, m.service_id, m.denom, from, tab.last_seq));
         const now = d.now();
         if (listed !== undefined && now !== undefined) {
-          const unpaid = listed.deliveries
+          const window = listed.deliveries.slice(0, MAX_COVER_READS);
+          // Reading the whole window gives the contract's amount exactly, however many more there are.
+          const partial = listed.partial && window.length < MAX_COVER_READS;
+          const beyond = window.length === MAX_COVER_READS && (window[window.length - 1]?.seq ?? tab.last_seq) < tab.last_seq;
+          const unpaid = window
             .filter((delivery) => delivery.state === "open" && now > Math.max(delivery.settle_by, delivery.dispute_by))
             .reduce((total, delivery) => total + big(delivery.amount), 0n);
-          d.amount("Overdue, unfinanced and undisputed on this tab", m.denom, unpaid);
+          d.amount(
+            beyond ? `Overdue, unfinanced and undisputed among the ${groupedDigits(MAX_COVER_READS)} oldest unsettled deliveries` : "Overdue, unfinanced and undisputed on this tab",
+            m.denom,
+            unpaid,
+          );
           d.amount("In the cover pool now", m.denom, pool);
           const limit = baseline === undefined ? 0n : big(baseline);
           const capped = unpaid < limit ? unpaid : limit;
           const room = capped > covered ? capped - covered : 0n;
           cover = room < pool ? room : pool;
-          if (listed.partial) {
+          if (partial) {
             d.complete = false;
             d.warn("caution", "LIST_PARTIAL", "Only part of the tab's deliveries could be listed, so the cover shown may be too low. Check it before signing.");
           }
-          if (cover === 0n && !listed.partial) {
-            d.warn("refused", "NOTHING_TO_COVER", "Nothing on this tab can be covered now: no overdue delivery is left to cover within the tier-two baseline, or the pool is empty. The contract will refuse it.");
+          const most = limit < covered + pool ? limit : covered + pool;
+          if (beyond && unpaid < most) {
+            d.warn(
+              "info",
+              "COVER_READS_CAPPED",
+              `One claim reads at most the ${groupedDigits(MAX_COVER_READS)} oldest unsettled deliveries of a tab, and this tab has more, so this claim counts only what is overdue among those; the later ones count once a settlement moves that window on.`,
+            );
+          }
+          if (cover === 0n && !partial) {
+            d.warn(
+              "refused",
+              "NOTHING_TO_COVER",
+              beyond
+                ? `Nothing on this tab can be covered now: no delivery among the ${groupedDigits(MAX_COVER_READS)} oldest unsettled ones a claim reads is overdue and left to cover within the tier-two baseline, or the pool is empty. The contract will refuse it.`
+                : "Nothing on this tab can be covered now: no overdue delivery is left to cover within the tier-two baseline, or the pool is empty. The contract will refuse it.",
+            );
           }
         }
       }

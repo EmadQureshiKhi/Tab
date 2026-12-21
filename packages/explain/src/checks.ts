@@ -170,5 +170,8 @@ export function listText(items: readonly string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1] ?? ""}`;
 }
 
+/** `65536` as `65,536`. */
+export const groupedDigits = (value: number): string => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
 /** `1 delivery`, `2 deliveries`. */
 export const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
