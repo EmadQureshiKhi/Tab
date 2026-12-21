@@ -116,6 +116,8 @@ test("the route forwards only the indexer reads the app uses, and says when ther
   assert.ok(indexerAllowed("/disputes", new URLSearchParams("serviceId=a&limit=100")));
   assert.ok(indexerAllowed("/rounds/12/payouts", new URLSearchParams()));
   assert.ok(indexerAllowed("/payments", new URLSearchParams(`from=${A}&to=${B}&limit=1`)));
+  assert.ok(indexerAllowed("/tabs", new URLSearchParams("serviceId=a&delinquent=true&limit=100")));
+  assert.ok(!indexerAllowed("/tabs", new URLSearchParams("did=7")));
   assert.ok(!indexerAllowed("/keeper/overdue", new URLSearchParams()));
   assert.ok(!indexerAllowed("/disputes", new URLSearchParams("sql=1")));
   const seen: string[] = [];

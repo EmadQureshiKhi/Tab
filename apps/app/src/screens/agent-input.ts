@@ -19,6 +19,8 @@ import { Secp256k1, Secp256k1Signature, sha256 } from "@cosmjs/crypto";
 import { fromBase64, fromHex, keyAddress, toBase64, utf8Bytes } from "@tabai/explain";
 import { isMeAddress, parseDisplayAmount, type MeAsset } from "@tabai/shared";
 
+import { servicesError, typedServices } from "./v2";
+
 export interface PastedKey {
   readonly address: string | undefined;
   readonly pubkey: string | undefined;
@@ -100,14 +102,23 @@ export interface AgentForm {
   readonly expiry: string;
   /** The agent key's consent signature, as pasted. */
   readonly signature?: string;
+  /** Which services it may use (tab-book 0.6.0): any, or only those typed in `services`. */
+  readonly servicesMode?: "any" | "listed";
+  /** The service ids it may use, as typed: separated by commas, spaces or new lines. */
+  readonly services?: string;
 }
 
 /** How the consent signature stands, after checking it against the key and the owner. */
 export type ConsentCheck = "missing" | "malformed" | "valid" | "invalid";
 
 export interface AgentFormCheck {
-  readonly errors: Partial<Record<"address" | "pubkey" | "label" | "expiry" | "signature" | `cap:${string}`, string>>;
-  readonly msg: { add_agent: { agent: string; pubkey: string; caps: { denom: string; max_spend: string }[]; expiry: number; label: string; signature: string } } | undefined;
+  readonly errors: Partial<Record<"address" | "pubkey" | "label" | "expiry" | "signature" | "services" | `cap:${string}`, string>>;
+  readonly msg: { add_agent: { agent: string; pubkey: string; caps: { denom: string; max_spend: string }[]; expiry: number; label: string; signature: string; services?: string[] } } | undefined;
+}
+
+/** The services the form names, or `undefined` for any service. */
+export function formServices(form: Pick<AgentForm, "servicesMode" | "services">): string[] | undefined {
+  return form.servicesMode === "listed" ? typedServices(form.services ?? "") : undefined;
 }
 
 const CONSENT_ERRORS: Record<Exclude<ConsentCheck, "valid">, string> = {
@@ -120,9 +131,16 @@ const CONSENT_ERRORS: Record<Exclude<ConsentCheck, "valid">, string> = {
  * Checks the form; when it is valid, the exact `add_agent` message. `consent`
  * is the result of checking the pasted signature with `verifyAgentConsent`;
  * the book refuses an agent without one, so the form does too.
+ * `agentServices` says whether the book takes a service list (tab-book
+ * 0.6.0); an older book refuses the field, so it is never sent there.
  */
-export function checkAgentForm(form: AgentForm, assets: readonly MeAsset[], nowSeconds: number, mode: "add" | "edit" = "add", consent: ConsentCheck = "missing"): AgentFormCheck {
+export function checkAgentForm(form: AgentForm, assets: readonly MeAsset[], nowSeconds: number, mode: "add" | "edit" = "add", consent: ConsentCheck = "missing", agentServices = false): AgentFormCheck {
   const errors: AgentFormCheck["errors"] & Record<string, string> = {};
+  const services = agentServices ? formServices(form) : undefined;
+  if (services !== undefined) {
+    const wrong = servicesError(services);
+    if (wrong !== undefined) errors.services = wrong;
+  }
   if (mode === "add" && consent !== "valid") errors.signature = CONSENT_ERRORS[consent];
   const address = form.address.trim();
   if (!isMeAddress(address)) errors.address = "Paste the agent's me1 address.";
@@ -165,6 +183,8 @@ export function checkAgentForm(form: AgentForm, assets: readonly MeAsset[], nowS
         expiry: Math.floor(expiryMs / 1000),
         label: form.label.trim(),
         signature: toBase64(signatureBytes(form.signature ?? "") ?? new Uint8Array()),
+        // Left out for any service, which is what the book reads its absence as.
+        ...(services === undefined ? {} : { services }),
       },
     },
   };

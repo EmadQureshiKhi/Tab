@@ -208,6 +208,20 @@ export class IndexerClient {
     return ok({ value, lagBlocks });
   }
 
+  /** The tabs with a service that are marked overdue now, as the person and the denom that name each one. */
+  async delinquentTabs(serviceId: string): Promise<Result<{ value: { did: string; denom: string }[]; lagBlocks: number | null }>> {
+    const read = await this.#read<{ tabs?: Record<string, unknown>[] }>(`/tabs?serviceId=${encodeURIComponent(serviceId)}&delinquent=true&limit=100`);
+    if (!read.ok) return read;
+    const rows = read.value.tabs;
+    if (!Array.isArray(rows)) return failed("the indexer's tabs answer has no list");
+    const value: { did: string; denom: string }[] = [];
+    for (const row of rows) {
+      if (typeof row["did"] !== "string" || typeof row["denom"] !== "string") return failed("a tab from the indexer is missing a field");
+      value.push({ did: row["did"], denom: row["denom"] });
+    }
+    return ok({ value, lagBlocks: read.value.index?.lagBlocks ?? null });
+  }
+
   /** Whether `from` has paid `to` before, from the indexer's payments. */
   async paidBefore(from: string, to: string): Promise<Result<{ value: boolean; lagBlocks: number | null }>> {
     const read = await this.#read<{ paidBefore?: unknown }>(`/payments?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=1`);

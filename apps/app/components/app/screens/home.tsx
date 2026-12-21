@@ -19,11 +19,16 @@ import type { ExampleAccount } from "../example-owner";
 import { NetworkTotalsPanel } from "../network-totals";
 import { OwnerGate, useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
+import { coveredOf, durationWords } from "../../../src/screens/v2";
 
 export interface HomeViewProps {
   readonly networkName: string;
   readonly identity: Loadable<MeIdLookup>;
   readonly frozen: boolean;
+  /** When the freeze began (tab-book 0.6.0 keeps it): a call made before then can still be billed while its claim is fresh. */
+  readonly frozenAt?: number | null | undefined;
+  /** The book's claim age, for the freeze's words. */
+  readonly claimMaxAgeSecs?: number | undefined;
   readonly home: Loadable<OwnerHome>;
   /** The owner's ME ID, which the batch names. */
   readonly did?: string | undefined;
@@ -59,7 +64,15 @@ export function HomeView(props: HomeViewProps) {
 
       {props.frozen ? (
         <Notice tone="danger" title="Your agents are frozen" action={<ActionButton size="sm" variant="outline" onClick={props.onUnfreeze}>Unfreeze</ActionButton>}>
-          No agent of yours can be charged until you unfreeze. Your guardian can freeze, but only you can unfreeze.
+          {props.frozenAt === null || props.frozenAt === undefined ? (
+            "No agent of yours can be charged until you unfreeze. Your guardian can freeze, but only you can unfreeze."
+          ) : (
+            <>
+              No call your agents make from <span className="whitespace-nowrap">{new Date(props.frozenAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC</span> on can be charged until you
+              unfreeze; a call made before then can still be billed {props.claimMaxAgeSecs === undefined ? "for a few minutes" : `for up to ${durationWords(props.claimMaxAgeSecs)}`} after it
+              was made. Your guardian can freeze, but only you can unfreeze.
+            </>
+          )}
         </Notice>
       ) : null}
 
@@ -82,6 +95,9 @@ export function HomeView(props: HomeViewProps) {
             >
               Delivery {fix.seq} on your tab with {fix.tab.service_id} passed its settlement window unpaid and was marked overdue. Settling{" "}
               {amountText(fix.due.due, fix.tab.denom)} through it clears the mark at once.
+              {coveredOf(fix.tab) > 0n
+                ? ` Tab's cover pool has paid ${fix.tab.service_id} ${amountText(coveredOf(fix.tab), fix.tab.denom)} of what you owe here. You still owe all of it, and what you settle pays the pool back first.`
+                : null}
             </Notice>
           ))}
 
@@ -136,6 +152,7 @@ export function HomeView(props: HomeViewProps) {
                       <p className="text-xs text-muted-foreground">
                         {tab.last_seq === tab.settled_seq + 1 ? `Delivery ${tab.last_seq}` : `Deliveries ${tab.settled_seq + 1} to ${tab.last_seq}`} unpaid
                         {tab.delinquent_seq === null || tab.delinquent_seq === undefined ? "" : ", overdue"}
+                        {coveredOf(tab) > 0n ? `; ${amountText(coveredOf(tab), tab.denom)} of it goes back to the cover pool first` : ""}
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
@@ -191,14 +208,16 @@ export function HomeScreen() {
   const denoms = app.endpoints.network.assets.map((asset) => asset.denom);
   return (
     <OwnerGate title="Home" example="settle" elsewhere={<NetworkTotalsPanel />}>
-      {(gate) => <HomeLoaded did={gate.did} book={gate.book} frozen={gate.frozen} denoms={denoms} query={query} {...(gate.example === undefined ? {} : { example: gate.example })} />}
+      {(gate) => <HomeLoaded did={gate.did} book={gate.book} frozen={gate.frozen} frozenAt={gate.owner?.frozen_at} denoms={denoms} query={query} {...(gate.example === undefined ? {} : { example: gate.example })} />}
     </OwnerGate>
   );
 }
 
-function HomeLoaded({ did, book, frozen, denoms, query, example }: { did: string; book: string; frozen: boolean; denoms: string[]; query: ReturnType<typeof useQuery>; example?: ExampleAccount }) {
+function HomeLoaded({ did, book, frozen, frozenAt, denoms, query, example }: { did: string; book: string; frozen: boolean; frozenAt: number | null | undefined; denoms: string[]; query: ReturnType<typeof useQuery>; example?: ExampleAccount }) {
   const app = useApp();
   const [home, reload] = useRead(true, () => loadOwnerHome(query, book, did, denoms), [did, book, denoms.join(",")]);
+  // The claim age says how long a call made before a freeze can still be billed; read only when a freeze has a moment.
+  const [config] = useRead(frozen && frozenAt !== null && frozenAt !== undefined, () => query<{ claim_max_age_secs: number }>(book, { config: {} }), [book, frozen, frozenAt]);
   const nowSeconds = app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000);
   return (
     <HomeView
@@ -206,6 +225,8 @@ function HomeLoaded({ did, book, frozen, denoms, query, example }: { did: string
       identity={example === undefined ? app.identity : example.identity}
       example={example !== undefined}
       frozen={frozen}
+      frozenAt={frozenAt}
+      claimMaxAgeSecs={config.state === "ready" ? config.value.claim_max_age_secs : undefined}
       did={did}
       home={home}
       nowSeconds={nowSeconds}

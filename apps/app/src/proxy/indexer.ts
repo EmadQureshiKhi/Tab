@@ -5,7 +5,8 @@
  * Only these pass, each with only its own query keys: `health` (not
  * `healthz`, which Cloud Run's front end answers itself), `disputes`,
  * `rounds/<id>/payouts`, `rounds/<id>/tree`, `rounds/<id>/claims/<address>`,
- * `payees/<address>/receipts`, `payments` and `run-records`. The answer's status and body pass through
+ * `payees/<address>/receipts`, `payments`, `run-records` and `tabs` (by
+ * service, the overdue ones a service may claim cover for). The answer's status and body pass through
  * unchanged; a deployment with no indexer answers 503
  * `INDEXER_NOT_CONFIGURED`, which the app reads as "use the node".
  *
@@ -42,6 +43,7 @@ export const INDEXER_RULES: readonly Rule[] = [
   { path: new RegExp(`^/payees/${ADDRESS}/receipts$`), query: ["limit", "cursor"] },
   { path: /^\/payments$/, query: ["from", "to", "limit"] },
   { path: /^\/run-records$/, query: ["limit", "cursor", "kind", "contract"] },
+  { path: /^\/tabs$/, query: ["serviceId", "delinquent", "limit"] },
 ];
 
 const TREE_PATH = new RegExp(`^/rounds/(${ROUND})/tree$`);

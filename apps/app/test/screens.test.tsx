@@ -18,10 +18,10 @@ import { exampleGate, GateView, gateOf } from "../components/app/owner-gate";
 import { ConnectView } from "../components/app/screens/connect";
 import { IdentityView } from "../components/app/screens/identity";
 import { HomeView } from "../components/app/screens/home";
-import { AgentDetailView, AgentFormView, AgentsListView, refundedCharges, restoredCaps, type AgentDetail } from "../components/app/screens/agents";
+import { AgentDetailView, AgentFormView, AgentsListView, refundedCharges, refundKey, restoredCaps, type AgentDetail } from "../components/app/screens/agents";
 import { ChargesView, resolvedWords } from "../components/app/screens/charges";
 import { SettleView } from "../components/app/screens/settle";
-import { ServiceDetailView, type ServiceDetail, ServicesView, RegisterServiceView, changeWords, checkServiceForm, newServiceForm, serviceFormFromPaste, windowWords } from "../components/app/screens/services";
+import { ServiceDetailView, type ServiceDetail, ServicesView, RegisterServiceView, changeWords, checkServiceForm, disputeCountWords, newServiceForm, serviceFormFromPaste, windowWords } from "../components/app/screens/services";
 import { directoryUrl, parseDirectory } from "../src/screens/service-directory";
 import { ApproveView, CreateRoundView, DraftReview, ReceiptsView, RoundView, RoundsListView, checkRoundForm, lineStateWords } from "../components/app/screens/rounds";
 import { recordRuns, RecordsView, runTitle, sourceWords } from "../components/app/screens/records";
@@ -376,7 +376,10 @@ test("services: browse, not deployed, register errors, and a service with a queu
   assert.match(later, /agents cannot authorise it or prepay it/);
   assert.match(later, /Remove from my counterparties/);
   assert.match(later, /A dispute with this service is still open/);
-  assert.match(page, /2 refunded, 0 paid to the service, 1 open/);
+  // tab-book 0.6.0 counts split disputes; 0.5.0 has no such outcome and its stats carry no such field.
+  assert.match(page, /2 refunded, 0 paid to the service, 0 split, 1 open/);
+  assert.equal(disputeCountWords({ service_id: "s", open_disputes: 1, lost_disputes: 2, upheld_disputes: 3 }), "2 refunded, 3 paid to the service, 1 open");
+  assert.equal(disputeCountWords({ service_id: "s", open_disputes: 0, lost_disputes: 0, upheld_disputes: 0, split_disputes: 4 }), "0 refunded, 0 paid to the service, 4 split, 0 open");
   assert.match(page, /Accept and refund/);
   assert.match(page, /Free.*5 .*MEC/s);
   assert.equal(windowWords(86400), "1 day");
@@ -640,7 +643,7 @@ test("with no wallet a screen waits, then shows the example account, and falls b
   assert.equal(exampleGate(none, account({ state: "loading" }), "book").kind, "loading");
   assert.equal(exampleGate(none, account({ state: "error", message: "down" }), "book").kind, "no-wallet");
   assert.equal(exampleGate(none, account({ state: "ready", value: null }), "book").kind, "no-wallet");
-  assert.deepEqual(exampleGate(none, read, "book"), { kind: "ready", did: "7", book: "book", address: ADDR, frozen: false, example: read });
+  assert.deepEqual(exampleGate(none, read, "book"), { kind: "ready", did: "7", book: "book", address: ADDR, frozen: false, owner, example: read });
   assert.ok(isMeAddress(exampleOwner("testnet")?.address ?? ""));
   // An owner on Mainnet is a real person: no account of theirs is shown as an example.
   assert.equal(exampleOwner("mainnet"), undefined);
@@ -686,9 +689,15 @@ test("a refunded charge of this agent is shown beside its cap, with one step tha
     return ok({ deliveries: [delivery(seq, { agent: seq === 5 ? OTHER : ADDR })] } as T);
   };
   // Two refunds of this agent; the upheld one and the other agent's refund do not count.
-  assert.deepEqual(await refundedCharges(query, "book", agent), { umec: "1500" });
+  assert.deepEqual(await refundedCharges(query, "book", agent), { counting: { umec: "1500" }, givenBack: {} });
   const down: Query = async () => ({ ok: false, error: { message: "down" } }) as never;
-  assert.deepEqual(await refundedCharges(down, "book", agent), {});
+  assert.deepEqual(await refundedCharges(down, "book", agent), { counting: {}, givenBack: {} });
+  // tab-book 0.6.0: a refund that says so in its event lowered the agent's spending; one without (before the upgrade) still counts.
+  const lowered = async () => ok<ReadonlySet<string>>(new Set([refundKey("s", "umec", 2)]));
+  assert.deepEqual(await refundedCharges(query, "book", agent, lowered), { counting: { umec: "500" }, givenBack: { umec: "1000" } });
+  // The events cannot be read: nothing is said, rather than a guess either way.
+  const unread = async () => ({ ok: false as const, error: { category: "UPSTREAM" as const, code: "X", message: "down", retryable: true } });
+  assert.deepEqual(await refundedCharges(query, "book", agent, unread), { counting: {}, givenBack: {} });
   const two = { caps: [{ denom: "umec", max_spend: "100", spent: "90" }, { denom: "uusdt", max_spend: "7", spent: "1" }] };
   assert.deepEqual(restoredCaps(two, "umec", "15"), [{ denom: "umec", max_spend: "115" }, { denom: "uusdt", max_spend: "7" }]);
   const detail: AgentDetail = { agent, authorisations: [], delegates: [], allowance: null, paused: [], refunded: { umec: "1000000" } };
