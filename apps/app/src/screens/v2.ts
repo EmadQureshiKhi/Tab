@@ -62,32 +62,60 @@ export const coveredOf = (tab: { readonly covered?: string | null }): bigint => 
 /** A service's split disputes, or `undefined` from a book before 0.6.0, which has no such outcome. */
 export const splitCountOf = (stats: { readonly split_disputes?: number | null }): number | undefined => (typeof stats.split_disputes === "number" ? stats.split_disputes : undefined);
 
-/** What `claim_cover` would pay a service now, or why it would pay nothing. */
+/** Most deliveries one `claim_cover` reads, oldest first after the last settled or financed one (tab-book's `MAX_COVER_READS`). */
+export const MAX_COVER_READS = 1_000;
+
+/**
+ * What `claim_cover` would pay a service now, or why it would pay nothing.
+ * `windowed` says the tab has more deliveries than one claim reads, so
+ * `overdue` counts only the oldest {@link MAX_COVER_READS} of them.
+ */
 export type CoverClaim =
-  | { readonly kind: "claimable"; readonly amount: bigint; readonly overdue: bigint }
+  | { readonly kind: "claimable"; readonly amount: bigint; readonly overdue: bigint; readonly windowed: boolean }
   | { readonly kind: "none"; readonly reason: string };
 
 /**
- * `claim_cover` as tab-book 0.6.0 computes it: of the open deliveries after
- * both the last settlement and the last financed one, those past their
+ * `claim_cover` as tab-book 0.6.0 computes it. A service whose registry owner
+ * is the tab's person (`ownerDid`, when known) is refused. Otherwise, of the
+ * oldest {@link MAX_COVER_READS} deliveries after both the last settlement and
+ * the last financed one, whatever their state, the open ones past their
  * settlement and dispute windows; at most the denom's tier-two baseline per
- * tab, less what was covered already, and at most the pool.
+ * tab, less what was covered already, and at most the pool. The book stops
+ * reading sooner once it has found the most it can pay, which never changes
+ * the amount.
  */
 export function coverClaim(
-  tab: Pick<Book.TabInfo, "settled_seq" | "financed_seq" | "delinquent_seq"> & { readonly covered?: string | null },
+  tab: Pick<Book.TabInfo, "did" | "last_seq" | "settled_seq" | "financed_seq" | "delinquent_seq"> & { readonly covered?: string | null },
   deliveries: readonly Pick<Book.Delivery, "seq" | "state" | "amount" | "settle_by" | "dispute_by">[],
   baseline: bigint,
   pool: bigint,
   now: number,
+  ownerDid?: string,
 ): CoverClaim {
   if (tab.delinquent_seq === null || tab.delinquent_seq === undefined) return { kind: "none", reason: "This tab is not marked overdue." };
+  // An empty owner ME ID is unknown, and the book does not refuse it.
+  if (ownerDid !== undefined && ownerDid !== "" && ownerDid === tab.did) {
+    return { kind: "none", reason: "This tab belongs to the person who owns this service, and a person's own service never draws cover for their tab." };
+  }
   const after = Math.max(tab.settled_seq, tab.financed_seq ?? 0);
-  const overdue = deliveries.filter((d) => d.seq > after && d.state === "open" && now > Math.max(d.settle_by, d.dispute_by)).reduce((sum, d) => sum + BigInt(d.amount), 0n);
-  if (overdue === 0n) return { kind: "none", reason: "No delivery on it is both unpaid and past its windows." };
+  const read = deliveries
+    .filter((d) => d.seq > after)
+    .sort((a, b) => a.seq - b.seq)
+    .slice(0, MAX_COVER_READS);
+  const windowed = read.length === MAX_COVER_READS && (read[read.length - 1]?.seq ?? tab.last_seq) < tab.last_seq;
+  const overdue = read.filter((d) => d.state === "open" && now > Math.max(d.settle_by, d.dispute_by)).reduce((sum, d) => sum + BigInt(d.amount), 0n);
+  if (overdue === 0n) {
+    return {
+      kind: "none",
+      reason: windowed
+        ? `None of the ${MAX_COVER_READS.toLocaleString("en-US")} oldest deliveries one claim reads is both unpaid and past its windows. Later ones count once a settlement moves that window on.`
+        : "No delivery on it is both unpaid and past its windows.",
+    };
+  }
   const left = (overdue < baseline ? overdue : baseline) - coveredOf(tab);
   if (left <= 0n) return { kind: "none", reason: "The pool already paid this tab as much as one tab can draw." };
   if (pool === 0n) return { kind: "none", reason: "The cover pool is empty in this currency." };
-  return { kind: "claimable", amount: left < pool ? left : pool, overdue };
+  return { kind: "claimable", amount: left < pool ? left : pool, overdue, windowed };
 }
 
 /* ------------------------------------------------------------------ disputes */

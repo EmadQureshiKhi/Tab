@@ -259,10 +259,11 @@ function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { addre
   }
 }
 
-const SERVICES = (v2: boolean) => {
+/** The services the registry lists; `ownLateTab` makes the late tab's person tab.demo.a's registry owner. */
+const SERVICES = (v2: boolean, ownLateTab = false) => {
   const now = NOW();
   return [
-    { service_id: "tab.demo.a", owner: COLLECTOR, owner_did: didOf(COLLECTOR), operator: OPERATOR, collections: [{ denom: "umec", address: COLLECTOR }], settlement_window_secs: 300, dispute_window_secs: 240, tier: "curated", registered_at: now - 90_000, paused: false },
+    { service_id: "tab.demo.a", owner: COLLECTOR, owner_did: ownLateTab ? LATE_DID : didOf(COLLECTOR), operator: OPERATOR, collections: [{ denom: "umec", address: COLLECTOR }], settlement_window_secs: 300, dispute_window_secs: 240, tier: "curated", registered_at: now - 90_000, paused: false },
     { service_id: "other.verify", owner: OPERATOR, owner_did: didOf(OPERATOR), operator: OPERATOR, collections: [{ denom: "umec", address: OPERATOR }], settlement_window_secs: 3_600, dispute_window_secs: 1_800, tier: "permissionless", registered_at: now - 50_000, paused: true },
     // The proof services the testnet run of contract version 2 registers: curated, run by the services key, described by no directory.
     ...(v2
@@ -282,10 +283,10 @@ const SERVICES = (v2: boolean) => {
   ];
 };
 
-function registryAnswer(msg: Record<string, Record<string, unknown>>, v2: boolean): unknown {
+function registryAnswer(msg: Record<string, Record<string, unknown>>, v2: boolean, ownLateTab: boolean): unknown {
   const now = NOW();
   const [name, args] = Object.entries(msg)[0] ?? ["", {}];
-  const services = SERVICES(v2);
+  const services = SERVICES(v2, ownLateTab);
   const find = (id: unknown) => services.find((s) => s.service_id === id);
   switch (name) {
     case "config":
@@ -835,6 +836,8 @@ export interface WorldOptions {
   readonly lostDispute?: boolean;
   /** tab.demo.a's owner asked for part of its Bond back five minutes ago. */
   readonly bondLeaving?: boolean;
+  /** The person of the late tab with tab.demo.a is the service's registry owner (its `owner_did`). */
+  readonly ownLateTab?: boolean;
 }
 
 /** What a test can ask the fake world after the page acted. */
@@ -1058,7 +1061,7 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
         target === BOOK
           ? bookAnswer(query, agent, options.refunded === true, options.noWallet === true ? (EXAMPLE ?? OWNER) : OWNER, { v2, frozen: options.frozen === true, lostDispute: options.lostDispute === true })
           : target === REGISTRY
-            ? registryAnswer(query, v2)
+            ? registryAnswer(query, v2, options.ownLateTab === true)
             : target === BOND
               ? bondAnswer(query, v2, options.bondLeaving === true)
               : target === ROUNDS

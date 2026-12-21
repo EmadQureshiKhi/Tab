@@ -17,7 +17,7 @@ import { ME_TESTNET, MEC, ok, type Result } from "@tabai/shared";
 
 import { AgentDetailView, AgentFormView, type AgentDetail } from "../components/app/screens/agents";
 import { ChargesView, silenceWords } from "../components/app/screens/charges";
-import { CoverClaimsView, CoverPoolView, coverPoolWords, coveredWords, loadCoverClaims, loadCoverPool, nodeDelinquentTabs, shareWords } from "../components/app/screens/cover";
+import { CoverClaimsView, CoverPoolView, coverPoolWords, coveredWords, loadCoverClaims, loadCoverPool, nodeDelinquentTabs, overdueWords, shareWords } from "../components/app/screens/cover";
 import { HomeView } from "../components/app/screens/home";
 import { FundingPanel, returnWords, RoundView } from "../components/app/screens/rounds";
 import { escalatedWords, ServiceDetailView, type ServiceDetail } from "../components/app/screens/services";
@@ -26,7 +26,7 @@ import { CONTRACT_INFO_KEY, readContractVersion, readTabVersions, tabFeatures, N
 import { checkTreeForRound } from "../src/rounds/tree";
 import { checkAgentForm, type AgentForm } from "../src/screens/agent-input";
 import type { Query } from "../src/screens/owner";
-import { agentServicesOf, cooldownUntil, coverClaim, coveredOf, creditCountsUntil, proRataShares, servicesError, servicesUpdate, splitCountOf, typedServices } from "../src/screens/v2";
+import { agentServicesOf, cooldownUntil, coverClaim, coveredOf, creditCountsUntil, MAX_COVER_READS, proRataShares, servicesError, servicesUpdate, splitCountOf, typedServices } from "../src/screens/v2";
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node).replace(/<!-- -->/g, "");
 const text = (node: React.ReactElement) =>
@@ -151,17 +151,78 @@ const late = (seq: number, amount: string, patch: Partial<Book.Delivery> = {}) =
 
 test("claim_cover as the book computes it: overdue, unfinanced, past both windows, up to the baseline less what was covered, up to the pool", () => {
   const deliveries = [late(2, "900"), late(3, "600")];
-  assert.deepEqual(coverClaim(tabInfo(), deliveries, 20_000n, 2_500n, NOW), { kind: "claimable", amount: 1_500n, overdue: 1_500n });
+  assert.deepEqual(coverClaim(tabInfo(), deliveries, 20_000n, 2_500n, NOW), { kind: "claimable", amount: 1_500n, overdue: 1_500n, windowed: false });
   // The baseline caps a tab, less what the pool already paid on it.
-  assert.deepEqual(coverClaim(tabInfo({ covered: "200" }), deliveries, 1_000n, 2_500n, NOW), { kind: "claimable", amount: 800n, overdue: 1_500n });
+  assert.deepEqual(coverClaim(tabInfo({ covered: "200" }), deliveries, 1_000n, 2_500n, NOW), { kind: "claimable", amount: 800n, overdue: 1_500n, windowed: false });
   // The pool caps a claim.
-  assert.deepEqual(coverClaim(tabInfo(), deliveries, 20_000n, 700n, NOW), { kind: "claimable", amount: 700n, overdue: 1_500n });
+  assert.deepEqual(coverClaim(tabInfo(), deliveries, 20_000n, 700n, NOW), { kind: "claimable", amount: 700n, overdue: 1_500n, windowed: false });
   // A delivery still inside its dispute window, a disputed one or a financed one is not covered.
   assert.deepEqual(coverClaim(tabInfo(), [late(2, "900", { dispute_by: NOW + 10 }), late(3, "600", { state: "disputed" })], 20_000n, 2_500n, NOW).kind, "none");
   assert.deepEqual(coverClaim(tabInfo({ financed_seq: 3 }), deliveries, 20_000n, 2_500n, NOW).kind, "none");
   assert.match((coverClaim(tabInfo({ delinquent_seq: null }), deliveries, 20_000n, 2_500n, NOW) as { reason: string }).reason, /not marked overdue/);
   assert.match((coverClaim(tabInfo({ covered: "1500" }), deliveries, 20_000n, 2_500n, NOW) as { reason: string }).reason, /already paid/);
   assert.match((coverClaim(tabInfo(), deliveries, 20_000n, 0n, NOW) as { reason: string }).reason, /pool is empty/);
+});
+
+test("claim_cover pays nothing to a service the tab's person owns; an unknown owner is not refused", () => {
+  const deliveries = [late(2, "900"), late(3, "600")];
+  const own = coverClaim(tabInfo(), deliveries, 20_000n, 2_500n, NOW, "9");
+  assert.deepEqual(own, { kind: "none", reason: "This tab belongs to the person who owns this service, and a person's own service never draws cover for their tab." });
+  assert.equal(coverClaim(tabInfo(), deliveries, 20_000n, 2_500n, NOW, "").kind, "claimable");
+  assert.equal(coverClaim(tabInfo(), deliveries, 20_000n, 2_500n, NOW, "2612000000001").kind, "claimable");
+  // The book checks delinquency first.
+  assert.match((coverClaim(tabInfo({ delinquent_seq: null }), deliveries, 20_000n, 2_500n, NOW, "9") as { reason: string }).reason, /not marked overdue/);
+});
+
+/** Deliveries 1 to `count` after a tab's last settlement, each as `make` says, on a tab whose last delivery is `count`. */
+const manyLate = (count: number, make: (seq: number) => ReturnType<typeof late>) => ({ tab: tabInfo({ last_seq: count, settled_seq: 0, delinquent_seq: 1 }), deliveries: Array.from({ length: count }, (_, i) => make(i + 1)) });
+
+test("claim_cover counts only the 1,000 oldest deliveries after the last settlement, as the book reads one claim", () => {
+  assert.equal(MAX_COVER_READS, 1_000);
+  // Deliveries 1 to 1,000 are overdue at 10 base units each; delivery 1,001, at 50,000, is past what one claim reads.
+  const small = (seq: number) => late(seq, seq === 1_001 ? "50000" : "10");
+  const capped = manyLate(1_001, small);
+  assert.deepEqual(coverClaim(capped.tab, capped.deliveries, 20_000n, 100_000n, NOW), { kind: "claimable", amount: 10_000n, overdue: 10_000n, windowed: true });
+  // In any order the loader hands them over.
+  assert.deepEqual(coverClaim(capped.tab, [...capped.deliveries].reverse(), 20_000n, 100_000n, NOW), { kind: "claimable", amount: 10_000n, overdue: 10_000n, windowed: true });
+  // Exactly 1,000: nothing is left out.
+  const exact = manyLate(1_000, small);
+  assert.deepEqual(coverClaim(exact.tab, exact.deliveries, 20_000n, 100_000n, NOW), { kind: "claimable", amount: 10_000n, overdue: 10_000n, windowed: false });
+  // A disputed delivery still takes one of the reads.
+  const disputed = manyLate(1_001, (seq) => late(seq, seq === 1_001 ? "50000" : "10", seq === 1_001 ? {} : { state: "disputed" }));
+  const none = coverClaim(disputed.tab, disputed.deliveries, 20_000n, 100_000n, NOW);
+  assert.deepEqual(none, { kind: "none", reason: "None of the 1,000 oldest deliveries one claim reads is both unpaid and past its windows. Later ones count once a settlement moves that window on." });
+  assert.equal(overdueWords({ kind: "claimable", amount: 10_000n, overdue: 10_000n, windowed: true }, "umec"), "Of the 1,000 oldest deliveries one claim reads, 0.0001 MEC is past both windows. Later ones count once a settlement moves that window on.");
+  assert.equal(overdueWords({ kind: "claimable", amount: 10_000n, overdue: 10_000n, windowed: false }, "umec"), "0.0001 MEC of it is past both windows.");
+});
+
+test("the claims panel reads up to the 1,000 deliveries one claim reads, in pages of 100, and leaves the owner's own tab unclaimed", async () => {
+  const asked: number[] = [];
+  const capped = manyLate(1_001, (seq) => late(seq, seq === 1_001 ? "50000" : "10"));
+  const book: Query = async <T,>(_: string, msg: unknown): Promise<Result<T>> => {
+    const [name, args] = Object.entries(msg as Record<string, Record<string, number>>)[0] ?? ["", {}];
+    if (name === "config") return ok({ credit: [{ denom: "umec", tier_two: { baseline: "20000", ceiling: "100000" } }], protocol_fee_bps: 50, cover_share_bps: 5000 } as T);
+    if (name === "cover_pool") return ok({ denom: "umec", amount: "100000" } as T);
+    if (name === "tab") return ok({ tab: capped.tab } as T);
+    if (name === "deliveries") {
+      asked.push(args["start_after"] ?? 0);
+      return ok({ deliveries: capped.deliveries.filter((d) => d.seq > (args["start_after"] ?? 0)).slice(0, Math.min(args["limit"] ?? 30, 100)) } as T);
+    }
+    return ok({} as T);
+  };
+  const candidates = async () => ok({ value: [{ did: "9", denom: "umec" }], source: { kind: "node" as const, reason: "no indexer" } });
+  const claims = await loadCoverClaims(book, "book", "tab.demo.a", candidates, NOW);
+  assert.ok(claims.ok);
+  if (!claims.ok) return;
+  assert.deepEqual(claims.value.tabs[0]?.claim, { kind: "claimable", amount: 10_000n, overdue: 10_000n, windowed: true });
+  assert.deepEqual(asked, [0, 100, 200, 300, 400, 500, 600, 700, 800, 900]);
+  assert.match(text(<CoverClaimsView claims={{ state: "ready", value: claims.value }} onClaim={noop} onRetry={noop} />), /Of the 1,000 oldest deliveries one claim reads, 0\.0001 MEC is past both windows\./);
+  const own = await loadCoverClaims(book, "book", "tab.demo.a", candidates, NOW, "9");
+  assert.ok(own.ok);
+  if (!own.ok) return;
+  const page = text(<CoverClaimsView claims={{ state: "ready", value: own.value }} onClaim={noop} onRetry={noop} />);
+  assert.match(page, /This tab belongs to the person who owns this service, and a person's own service never draws cover for their tab\./);
+  assert.doesNotMatch(page, /Claim .* from the pool/);
 });
 
 /** A fake 0.6.0 book with one overdue tab of DID 9 with tab.demo.a. */
@@ -186,7 +247,7 @@ test("the pool and the overdue tabs a service may claim for are read from the bo
   const claims = await loadCoverClaims(coverBook(), "book", "tab.demo.a", async () => ok({ value: [{ did: "9", denom: "umec" }], source: { kind: "node" as const, reason: "no indexer" } }), NOW);
   assert.ok(claims.ok);
   if (!claims.ok) return;
-  assert.deepEqual(claims.value.tabs.map((t) => [t.tab.did, t.claim]), [["9", { kind: "claimable", amount: 1000n, overdue: 1500n }]]);
+  assert.deepEqual(claims.value.tabs.map((t) => [t.tab.did, t.claim]), [["9", { kind: "claimable", amount: 1000n, overdue: 1500n, windowed: false }]]);
   const page = text(<CoverClaimsView claims={{ state: "ready", value: claims.value }} onClaim={noop} onRetry={noop} />);
   assert.match(page, /ME ID 9: .*unpaid, overdue since delivery 2/);
   assert.match(page, /Claim 0\.00001 MEC from the pool/);
@@ -396,6 +457,8 @@ test("who funded a pro rata round and what each got back; adding to a round says
   const old = text(<FundingPanel round={roundInfo({ refund_to: THIRD })} contributions={undefined} me={OTHER} nowSeconds={NOW} onFund={noop} />);
   assert.match(old, /whatever is not paid goes back to its refund address, not to whoever added it/);
   assert.doesNotMatch(old, /Who funded it/);
+  // Such a round has no funder limit (its contract answers no max_funders), however many have added to it.
+  assert.doesNotMatch(html(<FundingPanel round={roundInfo({ refund_to: THIRD, funders: 60 })} contributions={undefined} me={OTHER} nowSeconds={NOW} onFund={noop} />), /already has/);
   assert.equal(html(<FundingPanel round={roundInfo({ status: "closed" })} contributions={undefined} me={OTHER} nowSeconds={NOW} onFund={noop} />), "");
   // A full pro rata round takes more only from those already in it.
   const full = Array.from({ length: 50 }, (_, i) => ({ funder: `${ADDR}${i}`, amount: "1" }));

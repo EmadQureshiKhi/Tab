@@ -9,8 +9,10 @@
  * may add more with `fund_cover`. `claim_cover` pays the service the
  * deliveries that are unpaid and past both their windows on a tab marked
  * overdue, up to the tier-two baseline per tab, and the person still owes all
- * of it: their settlements pay the pool back first. Nothing here is offered
- * by a book before 0.6.0, which has no pool and refuses these messages.
+ * of it: their settlements pay the pool back first. A service never claims
+ * for a tab of the person who owns it, and one claim reads at most the oldest
+ * 1,000 deliveries after the last settlement. Nothing here is offered by a
+ * book before 0.6.0, which has no pool and refuses these messages.
  */
 
 import { useState } from "react";
@@ -20,7 +22,7 @@ import { ok, parseDisplayAmount, type MeAsset, type Result } from "@tabai/shared
 import { searchTxs } from "../../../src/chain/reads";
 import { readWithFallback, type IndexerClient, type IndexerHealth, type ReadSource } from "../../../src/indexer/client";
 import type { Query } from "../../../src/screens/owner";
-import { coverClaim, coveredOf, type CoverClaim } from "../../../src/screens/v2";
+import { coverClaim, coveredOf, MAX_COVER_READS, type CoverClaim } from "../../../src/screens/v2";
 import { assetUnitFor } from "../../custom-ui/format";
 import { Input } from "../../ui/input";
 import { useApp, type Loadable } from "../app-state";
@@ -180,10 +182,16 @@ export async function nodeDelinquentTabs(config: MeChainConfig, book: string, se
   return ok([...keys.values()]);
 }
 
+/** The page the book's `deliveries` query answers at most. */
+const DELIVERIES_PAGE = 100;
+
 /**
  * Every tab with `serviceId` still marked overdue, read from the book, with
- * what `claim_cover` would pay on each now. The list of candidates may come
- * from the indexer or the node; every figure is the book's own.
+ * what `claim_cover` would pay on each now: the deliveries one claim reads
+ * (the oldest {@link MAX_COVER_READS} after the last settled or financed one)
+ * and, from `ownerDid`, the service's registry owner, whose own tabs draw no
+ * cover. The list of candidates may come from the indexer or the node; every
+ * figure is the book's own.
  */
 export async function loadCoverClaims(
   query: Query,
@@ -191,6 +199,7 @@ export async function loadCoverClaims(
   serviceId: string,
   candidates: () => Promise<Result<{ value: { did: string; denom: string }[]; source: ReadSource }>>,
   now: number,
+  ownerDid?: string,
 ): Promise<Result<CoverClaims>> {
   const [keys, pool] = await Promise.all([candidates(), loadCoverPool(query, book)]);
   if (!keys.ok) return keys;
@@ -203,17 +212,17 @@ export async function loadCoverClaims(
     if (tab.delinquent_seq === null || tab.delinquent_seq === undefined) continue;
     const after = Math.max(tab.settled_seq, tab.financed_seq ?? 0);
     const deliveries: Book.Delivery[] = [];
-    for (let start = after; deliveries.length < 300; ) {
-      const page = await query<Book.DeliveriesResponse>(book, { deliveries: { did: key.did, service_id: serviceId, denom: key.denom, start_after: start, limit: 30 } });
+    for (let start = after; deliveries.length < MAX_COVER_READS; ) {
+      const page = await query<Book.DeliveriesResponse>(book, { deliveries: { did: key.did, service_id: serviceId, denom: key.denom, start_after: start, limit: DELIVERIES_PAGE } });
       if (!page.ok) return page;
       deliveries.push(...page.value.deliveries);
       const last = page.value.deliveries.at(-1);
-      if (page.value.deliveries.length < 30 || last === undefined) break;
+      if (page.value.deliveries.length < DELIVERIES_PAGE || last === undefined) break;
       start = last.seq;
     }
     const entry = pool.value.pools.find((p) => p.denom === key.denom);
     const claim: CoverClaim =
-      entry === undefined ? { kind: "none", reason: "The book keeps no cover in this currency." } : coverClaim(tab, deliveries, BigInt(entry.perTab), BigInt(entry.amount), now);
+      entry === undefined ? { kind: "none", reason: "The book keeps no cover in this currency." } : coverClaim(tab, deliveries, BigInt(entry.perTab), BigInt(entry.amount), now, ownerDid);
     tabs.push({ tab, claim });
   }
   return ok({ tabs, source: keys.value.source, pool: pool.value });
@@ -249,7 +258,7 @@ export function CoverClaimsView(props: { readonly claims: Loadable<CoverClaims>;
                 </span>
                 <span className="text-xs text-muted-foreground">
                   {coveredOf(tab) > 0n ? `The pool has paid ${amountText(coveredOf(tab), tab.denom)} on this tab so far. ` : ""}
-                  {claim.kind === "claimable" ? `${amountText(claim.overdue, tab.denom)} of it is past both windows.` : claim.reason}
+                  {claim.kind === "claimable" ? overdueWords(claim, tab.denom) : claim.reason}
                 </span>
               </div>
               {claim.kind === "claimable" ? (
@@ -266,11 +275,20 @@ export function CoverClaimsView(props: { readonly claims: Loadable<CoverClaims>;
   );
 }
 
+/** How much of a tab a claim finds past both windows, said of the deliveries it reads. */
+export function overdueWords(claim: Extract<CoverClaim, { kind: "claimable" }>, denom: string): string {
+  const amount = amountText(claim.overdue, denom);
+  return claim.windowed
+    ? `Of the ${MAX_COVER_READS.toLocaleString("en-US")} oldest deliveries one claim reads, ${amount} is past both windows. Later ones count once a settlement moves that window on.`
+    : `${amount} of it is past both windows.`;
+}
+
 /**
  * The claims panel on a service's page: for its operator or owner, while it
  * is curated (only a curated service may claim), on a book with a pool.
+ * `ownerDid` is the service's registry owner, whose own tabs draw no cover.
  */
-export function CoverClaimsPanel({ serviceId, show }: { serviceId: string; show: boolean }) {
+export function CoverClaimsPanel({ serviceId, ownerDid, show }: { serviceId: string; ownerDid: string | undefined; show: boolean }) {
   const app = useApp();
   const query = useQuery();
   const book = app.contracts["tab-book"];
@@ -285,8 +303,9 @@ export function CoverClaimsPanel({ serviceId, show }: { serviceId: string; show:
         serviceId,
         () => candidatesOf(app.indexerHealth, app.indexer, () => nodeDelinquentTabs(app.config, book ?? "", serviceId), serviceId),
         now,
+        ownerDid,
       ),
-    [enabled, book, serviceId, app.indexerHealth.state],
+    [enabled, book, serviceId, ownerDid, app.indexerHealth.state],
   );
   if (!enabled || book === undefined) return null;
   return (

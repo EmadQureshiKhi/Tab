@@ -1074,7 +1074,13 @@ export function ServiceDetailScreen({ serviceId }: { serviceId: string }) {
   return (
     <ServiceDetailView
       financing={<ServiceFinancing serviceId={serviceId} show={financeable} />}
-      coverClaims={<CoverClaimsPanel serviceId={serviceId} show={answers && detail.state === "ready" && detail.value.service.tier === "curated"} />}
+      coverClaims={
+        <CoverClaimsPanel
+          serviceId={serviceId}
+          ownerDid={detail.state === "ready" ? detail.value.service.owner_did : undefined}
+          show={answers && detail.state === "ready" && detail.value.service.tier === "curated"}
+        />
+      }
       curationSilence={!app.features.bookKnown ? undefined : app.features.splitOnSilence ? "split" : "refund"}
       about={directory.entries.get(serviceId)}
       counterparty={counterparty}

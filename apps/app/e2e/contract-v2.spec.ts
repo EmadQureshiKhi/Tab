@@ -91,6 +91,16 @@ for (const indexer of ["healthy", "unset"] as const) {
   });
 }
 
+test("claim cover is not offered for a tab of the person who owns the service, and the panel says why", async ({ page }) => {
+  await installWorld(page, { address: COLLECTOR, ownLateTab: true });
+  await connect(page);
+  await page.goto("/services/tab.demo.a", READY);
+  const late = page.getByTestId("cover-tab");
+  await expect(late).toHaveAttribute("data-did", LATE_DID);
+  await expect(late).toContainText("This tab belongs to the person who owns this service, and a person's own service never draws cover for their tab.");
+  await expect(late.getByTestId("cover-claim")).toHaveCount(0);
+});
+
 for (const [who, versions] of [
   ["someone who neither runs nor owns the service", "v2"],
   ["its owner on tab-book 0.5.0", "v1"],
