@@ -61,7 +61,7 @@ The tools read the chain directly: `tab_discover` reads tab-registry and tab-bon
 On tab-book 0.6.0, `tab_call` binds each claim to its request, calls once more with a plain claim when a service refuses the bound one, and answers `SERVICE_NOT_ALLOWED` with the owner's `tab agent update` line when the owner's services list leaves the service out.
 There is no fifth tool: an agent cannot dispute, approve a round, or act with the owner's key, and a key that is a registered owner's main address is refused.
 
-Setup for one agent:
+Setup for one agent, with the `tab` of a global install (`npm install -g @trytabai/sdk`), so the path `tab connect` writes into the client's config stays where it is; `npx` keeps its copy in a cache that can be cleared:
 
 ```bash
 tab agent new --owner-did <the owner's ME ID> --network testnet   # key in a mode 600 file; prints address, public key, consent
