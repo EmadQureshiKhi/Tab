@@ -1,14 +1,22 @@
-# @tabai/sdk
+# @trytabai/sdk
 
 Post-paid billing for AI agents on ME Network, as an MCP server, a CLI and a TypeScript library.
 
 An agent calls a priced tool and gets the result first.
 The charge lands on its person's tab, keyed to that person's verified ME ID, and the tab is settled later in MEC or USDT.
 
-Status: running on ME Network testnet and mainnet; installs from this repository.
-The seams below are filled for ME Network in `me/`, over the chain layer `@tabai/chain`, which is inlined into the package when it is packed.
+## Install
+
+```bash
+npm install @trytabai/sdk
+```
+
+The package's command is `tab`: `npx -y @trytabai/sdk mcp` runs the MCP server without installing, and from a checkout of the repository `node packages/sdk/bin/tab.mjs` runs the same commands.
+It runs on ME Network testnet and mainnet.
 
 ## What is here
+
+The seams below are filled for ME Network in `me/`, over the chain layer `@tabai/chain`, which is inlined into the package when it is packed.
 
 - `me/`: `createMeClaimSigner` and `createMeClaimVerifier`, `createMeTabBookClient`, `createMeStrategy`, `createMePrepayPayer` and `createMePrepayVerifier`, plus the key loaders and clients a `tab.config` needs; the signer binds a claim to its request only when the book's cw2 version takes it (tab-book 0.6.0 on), read and cached by `createBookVersionReader`.
 - `http/`: the `Tab-*` header contract (`headers.ts`, the only parser and formatter for it), the post-paid 402 client (`client-402.ts`), and the claim-signer seam (`claim.ts`).
@@ -40,10 +48,11 @@ A `402` means the person's credit has no headroom for the call, and it may carry
 
 ## The MCP server for an agent
 
-One line runs it over stdio from a checkout after `pnpm install && pnpm build` (or from a packed tarball with `npx -y --package=./tabai-sdk-0.1.0.tgz tab mcp`):
+One line runs it over stdio from npm, or from a checkout after `pnpm install && pnpm build`:
 
 ```bash
-node packages/sdk/bin/tab.mjs mcp
+npx -y @trytabai/sdk mcp
+node packages/sdk/bin/tab.mjs mcp   # the same, from a checkout
 ```
 
 `tab mcp --http` serves the same four tools over streamable HTTP on 127.0.0.1:44014, for testing; with an agent key configured it refuses any non-loopback address.
@@ -80,8 +89,8 @@ The environment carries everything; every name is in the repository's `.env.exam
 ## Development
 
 ```bash
-pnpm --filter @tabai/sdk build
-pnpm --filter @tabai/sdk test
+pnpm --filter @trytabai/sdk build
+pnpm --filter @trytabai/sdk test
 ```
 
 ## Licence
