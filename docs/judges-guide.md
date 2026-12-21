@@ -239,7 +239,7 @@ The full list is in the README's [Built on Meta Earth](../README.md#built-on-met
 
 ## Run records
 
-[RUN_RECORDS.md](../RUN_RECORDS.md) is generated from `deploy/records/*.json` and lists all 538 transactions, 470 on testnet and 68 on mainnet (store, instantiate, upgrade and every product step), with explorer links; `pnpm verify:chain` checks each one on chain.
+[RUN_RECORDS.md](../RUN_RECORDS.md) is generated from `deploy/records/*.json` and lists all 543 transactions, 470 on testnet and 73 on mainnet (store, instantiate, upgrade and every product step), with explorer links; `pnpm verify:chain` checks each one on chain.
 The mainnet rows are the probe's store, instantiate and `whoami`, the four `whoami` transactions signed in ME Pass on a phone, the launch's deploy batch (the stewards' gas money, five stores and five instantiations), the owner's registration and agent, round 1 from creation to its claim and close, the three services registered, bonded and curated, the agent's authorisations, metered calls, `settle_batch` and refunded dispute, the USDT Bond and settlement, the Bond exit request, and the registry's timelock raised to 48 hours.
 The app shows the same list at `/records`.
 

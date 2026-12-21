@@ -1,0 +1,54 @@
+{
+  "network": "mainnet",
+  "chain_id": "me-chain",
+  "purpose": "Credit growth on mainnet: the Bond of tab.watch back in its free Bond, the launch agent's MEC cap raised, four paid calls billed on credit through the hosted mainnet gateway, and their tab settled on time in ME Pass, which raised the owner's credit limit.",
+  "txs": {
+    "1 cancel the Bond withdrawal": {
+      "hash": "9BBEB2943A22904D9F2C7EC9CBF5F9A7B502B1F13A917308017552FA5DE6B546",
+      "height": 16664622,
+      "at": "2026-12-21T06:41:16Z",
+      "signer": "me1fq7dr5jmjp4mewcnvyh8szp2vz3xw9qw0hcrnx",
+      "what": "cancel_withdraw for tab.watch: its whole 0.25 MEC back in the free Bond",
+      "signed_by": "the service owner, in ME Pass",
+      "link": "https://explorer.mec.me/en-US/transactions/9BBEB2943A22904D9F2C7EC9CBF5F9A7B502B1F13A917308017552FA5DE6B546"
+    },
+    "2 raise the agent's MEC cap": {
+      "hash": "EF3AECF9FF52F08B53C943064C3D8969B44F262C93567BB948A4EB9CA81D447D",
+      "height": 16664650,
+      "at": "2026-12-21T06:43:41Z",
+      "signer": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+      "what": "update_agent: the launch agent's MEC cap from 0.06 to 0.07",
+      "signed_by": "the owner, in ME Pass",
+      "link": "https://explorer.mec.me/en-US/transactions/EF3AECF9FF52F08B53C943064C3D8969B44F262C93567BB948A4EB9CA81D447D"
+    },
+    "3 record two paid calls": {
+      "hash": "F9CDC5285820B0D5DF05071393C1339F2E5659EA6D39882C34BD0CDDD1BF488D",
+      "height": 16667005,
+      "at": "2026-12-21T10:07:48Z",
+      "signer": "me133l9a4yf6vz707czszes5wf6s5cgv78exusnyz",
+      "what": "record_deliveries: explain.tx and grants.review, 0.01 MEC each, on credit",
+      "signed_by": "the hosted mainnet gateway",
+      "link": "https://explorer.mec.me/en-US/transactions/F9CDC5285820B0D5DF05071393C1339F2E5659EA6D39882C34BD0CDDD1BF488D"
+    },
+    "4 record two paid calls": {
+      "hash": "D66D04BB2F40062A842DCE694B95E675D8CDFBED7A3E1CF4AFD3EC5ED877E396",
+      "height": 16667006,
+      "at": "2026-12-21T10:07:53Z",
+      "signer": "me133l9a4yf6vz707czszes5wf6s5cgv78exusnyz",
+      "what": "record_deliveries: watch.bridge 0.01 MEC and watch.tx 0.005 MEC, on credit",
+      "signed_by": "the hosted mainnet gateway",
+      "link": "https://explorer.mec.me/en-US/transactions/D66D04BB2F40062A842DCE694B95E675D8CDFBED7A3E1CF4AFD3EC5ED877E396"
+    },
+    "5 settle every tab": {
+      "hash": "817971D5BA90E85C5AE2D9E6EA38B5D8918C4147C66E0BC4C5D79E338CEF88D5",
+      "height": 16667122,
+      "at": "2026-12-21T10:17:58Z",
+      "signer": "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+      "what": "settle_batch: three tabs, 0.035 MEC in all, every one on time",
+      "signed_by": "the owner, in ME Pass",
+      "link": "https://explorer.mec.me/en-US/transactions/817971D5BA90E85C5AE2D9E6EA38B5D8918C4147C66E0BC4C5D79E338CEF88D5"
+    }
+  },
+  "outcome": "Every delivery settled on time to bonded services, so the owner's MEC credit limit grew at once, as the contract's credit rule says.",
+  "updated_at": "2026-12-21T10:40:00Z"
+}

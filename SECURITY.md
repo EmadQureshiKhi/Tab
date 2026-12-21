@@ -92,7 +92,7 @@ How the records name a build:
 | 166 | tab-vault, superseded | `9b013b2b...` | `rebuild-code.sh` with the code id |
 | 134, 135 | tab-probe, superseded | `fbd46514...`, `b81af09f...` | stored before the reproducible build: checked against the hash each record kept |
 
-`pnpm verify:chain` passed every check on 2026-12-21, after testnet's migration to contract version 2 and mainnet's queueing of it: all 538 recorded transactions (470 on testnet, 68 on mainnet), and every contract's code, admin and configuration on both networks, with mainnet's queued upgrade read back.
+`pnpm verify:chain` passed every check on 2026-12-21, after testnet's migration to contract version 2 and mainnet's queueing of it: all 543 recorded transactions (470 on testnet, 73 on mainnet), and every contract's code, admin and configuration on both networks, with mainnet's queued upgrade read back.
 Testnet then ran contract version 2, and mainnet contract version 1 with the version 2 codes stored and their migration queued.
 
 ### Contract version 2 codes

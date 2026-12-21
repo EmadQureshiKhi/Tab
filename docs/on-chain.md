@@ -1,10 +1,10 @@
 # Tab on chain, step by step
 
-Every transaction of Tab's mainnet launch that a person or the launch script made, with what it did and its explorer link.
+Every transaction of Tab's mainnet launch, and of the steps since, that a person or Tab's tooling made, with what it did and its explorer link.
 The complete list for both networks is [RUN_RECORDS.md](../RUN_RECORDS.md), and `node scripts/verify.mjs --chain` re-checks each one.
 
-Of the 68 mainnet transactions, 21 were signed by a person in ME Pass on a phone: the owner's and the service owner's launch steps below, and four calls to the probe.
-The other 47 are Tab's own tooling: storing and setting up the contracts, the services' Bonds and listing, the agent's and the operator's side of each billed call, and storing and queueing the migration to contract version 2.
+Of the 73 mainnet transactions, 24 were signed by a person in ME Pass on a phone: the owner's and the service owner's steps below, and four calls to the probe.
+The other 49 are Tab's own tooling: storing and setting up the contracts, the services' Bonds and listing, the agent's and the operator's side of each billed call, and storing and queueing the migration to contract version 2.
 
 ## The owner's steps
 
@@ -21,6 +21,8 @@ The other 47 are Tab's own tooling: storing and setting up the contracts, the se
 | Dispute a charge | A second `tab.grants` call disputed, its 0.01 MEC held in escrow by `tab-book` | [2E34B7E9...9198](https://explorer.mec.me/en-US/transactions/2E34B7E9125433ADADD49560C4E5B8307AB5BF292D00A1F03A7D9DD235399198) |
 | Add a USDT Bond | 2.5 USDT into the Bond of `tab.explain`, the least Bond that counts toward credit growth on mainnet | [0A2E335B...D501](https://explorer.mec.me/en-US/transactions/0A2E335B1B503335EB2FCEC398B5C7C2D68D378D8913CEF567FD3C3ECADED501) |
 | Settle in USDT | Two `tab.explain` calls billed in USDT, 0.2 USDT, settled | [34AFAE5C...C683](https://explorer.mec.me/en-US/transactions/34AFAE5CE477652FCC48DD8100E5D372B95017E5BE766318775EBC4F8821C683) |
+| Raise the agent's MEC cap | The launch agent's MEC cap from 0.06 to 0.07, its USDT cap and expiry kept | [EF3AECF9...447D](https://explorer.mec.me/en-US/transactions/EF3AECF9FF52F08B53C943064C3D8969B44F262C93567BB948A4EB9CA81D447D) |
+| Settle everything due, on time | One `settle_batch` paid four calls billed through the hosted mainnet gateway, 0.035 MEC with three services, every one inside its window; the owner's MEC credit limit grew at once | [817971D5...88D5](https://explorer.mec.me/en-US/transactions/817971D5BA90E85C5AE2D9E6EA38B5D8918C4147C66E0BC4C5D79E338CEF88D5) |
 
 ## The service owner's steps
 
@@ -46,6 +48,13 @@ The other 47 are Tab's own tooling: storing and setting up the contracts, the se
 | Authorise the agent | The owner's agent signed its authorisation with each service, in MEC and then in USDT, within its caps | [C8EBFDD3...E5E3](https://explorer.mec.me/en-US/transactions/C8EBFDD3E264D055814155EB0F8E1EA152ADA3044780504935F78323227FE5E3), [C59C31A5...8B9F](https://explorer.mec.me/en-US/transactions/C59C31A51196F18A183C5A5E19398763B232B5E8F1E6C1ED67FD4FDB0DD88B9F), [AD41211A...26B6](https://explorer.mec.me/en-US/transactions/AD41211AFD258951C08CE667D3179629851339CE06F55CF576E28FC2E40F26B6), [CC7CDCDB...C01B](https://explorer.mec.me/en-US/transactions/CC7CDCDB14655BC7D161E1D944AC393065AD9CA1A870B0CBF8B05C8470D0C01B) |
 | Bill the calls | The services' operator recorded each delivered call; `tab-book` read the owner's ME ID for every item and charged it on credit | [C7CD3A55...9DFF](https://explorer.mec.me/en-US/transactions/C7CD3A55CF44240AD3E2C62110D1F3F80CE2A2AAD65AA01157ADB4374FC39DFF), [1557CBDC...B2FD](https://explorer.mec.me/en-US/transactions/1557CBDC1824307BAB115394A324CF8B28567BB052299E5C972C0459590FB2FD), [B42E51C2...5180](https://explorer.mec.me/en-US/transactions/B42E51C26C62FACE55F39A9C616F0447AC13944E23CC448269FE5B0B4A285180) |
 | Accept the dispute | The service accepted, and `tab-book` returned the 0.01 MEC escrow to the owner at once | [DA515E5C...6773](https://explorer.mec.me/en-US/transactions/DA515E5CD42AAE023B67B5DACE8CD6AE8EDA9AC6BD7EE78E72C7DF90A5A36773) |
+
+## Sent by the hosted mainnet gateway
+
+| Sent by Tab's hosted mainnet gateway | What it did | Transaction |
+|---|---|---|
+| Record two paid calls | `explain.tx` and `grants.review`, 0.01 MEC each, recorded on credit after each answered | [F9CDC528...488D](https://explorer.mec.me/en-US/transactions/F9CDC5285820B0D5DF05071393C1339F2E5659EA6D39882C34BD0CDDD1BF488D) |
+| Record two paid calls | `watch.bridge`, 0.01 MEC, and `watch.tx`, 0.005 MEC, recorded on credit after each answered | [D66D04BB...E396](https://explorer.mec.me/en-US/transactions/D66D04BB2F40062A842DCE694B95E675D8CDFBED7A3E1CF4AFD3EC5ED877E396) |
 
 ## Deploying the contracts
 
