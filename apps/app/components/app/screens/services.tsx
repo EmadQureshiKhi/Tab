@@ -108,8 +108,9 @@ export function ServicesView({
           {[...services.value].sort((a, b) => Number(a.paused) - Number(b.paused)).map((service) => (
             <li key={service.service_id}>
               <a href={`/services/${encodeURIComponent(service.service_id)}`} className="raised-panel flex h-full flex-col gap-3 rounded-lg p-4 no-underline hover:border-accent/60">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="font-mono text-sm font-semibold break-all text-foreground">{service.service_id}</span>
+                {/* The badges move under a long id rather than break it mid-word. */}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <span className="min-w-0 font-mono text-sm font-semibold break-words text-foreground">{service.service_id}</span>
                   <span className="flex shrink-0 items-center gap-1.5">
                     {service.paused ? <StateBadge tone="pending">Paused</StateBadge> : null}
                     <TierBadge tier={service.tier} />
@@ -672,6 +673,8 @@ export function ServiceDetailView(props: {
   bondExit?: BondExitProps | undefined;
   /** The overdue tabs this service may claim cover for (tab-book 0.6.0), for its operator or owner. */
   coverClaims?: ReactNode;
+  /** What this book does when curation does not rule on an escalated dispute in time; unsaid until its version is read. */
+  curationSilence?: "refund" | "split" | undefined;
 }) {
   const { detail } = props;
   if (detail.state !== "ready") {
@@ -851,6 +854,12 @@ export function ServiceDetailView(props: {
                   </span>
                   <StateBadge tone={dispute.status === "open" ? "pending" : "muted"}>{DISPUTE_LABEL[dispute.status]}</StateBadge>
                 </div>
+                {dispute.status === "escalated" && props.curationSilence !== undefined ? (
+                  <p className="text-xs text-muted-foreground">
+                    Curation rules by {fmt(dispute.deadline)}.{" "}
+                    {props.curationSilence === "split" && dispute.financed !== true ? "If it does not, the escrow is split in half between the owner and this service." : "If it does not, the owner is refunded."}
+                  </p>
+                ) : null}
                 {dispute.status === "open" ? (
                   <>
                     <p className="text-xs text-muted-foreground">Answer by {fmt(dispute.deadline)}; silence refunds the owner.</p>
@@ -1052,6 +1061,7 @@ export function ServiceDetailScreen({ serviceId }: { serviceId: string }) {
     <ServiceDetailView
       financing={<ServiceFinancing serviceId={serviceId} show={financeable} />}
       coverClaims={<CoverClaimsPanel serviceId={serviceId} show={answers && detail.state === "ready" && detail.value.service.tier === "curated"} />}
+      curationSilence={app.versions.state !== "ready" ? undefined : app.features.splitOnSilence ? "split" : "refund"}
       about={directory.entries.get(serviceId)}
       counterparty={counterparty}
       changes={changes}

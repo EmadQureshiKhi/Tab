@@ -69,6 +69,17 @@ export function resolvedWords(dispute: Book.DisputeInfo): string {
   return dispute.contest_hash === null || dispute.contest_hash === undefined ? "at the deadline: the service did not answer in time" : "at the deadline: curation did not rule in time";
 }
 
+/**
+ * What happens to an escalated dispute if curation does not rule by its
+ * deadline: refunded on tab-book 0.5.0; split in half from 0.6.0, except a
+ * financed delivery's, which is refunded as before. Unsaid until the book's
+ * version is read.
+ */
+export function silenceWords(dispute: Pick<Book.DisputeInfo, "financed">, silence: "refund" | "split" | undefined): string {
+  if (silence === undefined) return "";
+  return silence === "split" && dispute.financed !== true ? "; if curation does not rule by then, the escrow is split in half" : "; if curation does not rule by then, you are refunded";
+}
+
 export interface ChargesViewProps {
   readonly networkName: string;
   /** What this book does when curation does not rule on an escalated dispute in time; unsaid until the book's version is read. */
@@ -131,6 +142,7 @@ export function ChargesView(props: ChargesViewProps) {
                     <p className="text-xs text-muted-foreground">
                       {DISPUTE_WORDS[dispute.status]}
                       {dispute.resolved_by === null || dispute.resolved_by === undefined ? `; deadline ${fmt(dispute.deadline)}` : `, ${resolvedWords(dispute)}`}
+                      {dispute.status === "escalated" ? silenceWords(dispute, props.curationSilence) : ""}
                     </p>
                     {dispute.status === "contested" ? (
                       <ActionButton size="sm" variant="outline" onClick={() => props.onEscalate(dispute)} disabledReason={props.nowSeconds !== undefined && props.nowSeconds > dispute.deadline ? "The escalation window has closed." : undefined}>

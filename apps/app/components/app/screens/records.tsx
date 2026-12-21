@@ -138,7 +138,7 @@ export function recordRuns(records: readonly RunRecord[]): RecordRun[] {
 }
 
 /** Record files whose name reads backwards or too short as a title. */
-const RUN_NAMES: Readonly<Record<string, string>> = { "rehearsal-launch": "Launch rehearsal", judges: "Judge wallets", "did-check": "ME ID check" };
+const RUN_NAMES: Readonly<Record<string, string>> = { "rehearsal-launch": "Launch rehearsal", judges: "Judge wallets", "did-check": "ME ID check", v2: "Contract version 2" };
 
 /** `testnet-credit-growth.json` as `Credit growth`; any other source keeps its own words. */
 export function runTitle(source: string): string {

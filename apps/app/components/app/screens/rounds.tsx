@@ -775,7 +775,9 @@ export function FundingPanel({
                 <li key={c.funder} className="flex flex-col gap-1 py-2 text-sm sm:flex-row sm:items-center sm:justify-between" data-testid="round-contribution">
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <Address address={c.funder} />
-                    {c.funder === round.creator ? <span className="text-xs text-muted-foreground">The creator</span> : null}
+                    {c.funder === round.creator || c.funder === me ? (
+                      <span className="text-xs text-muted-foreground">{[c.funder === round.creator ? "The creator" : "", c.funder === me ? "You" : ""].filter((part) => part !== "").join(", ")}</span>
+                    ) : null}
                   </span>
                   <span className="flex flex-col text-right">
                     <span>

@@ -160,6 +160,8 @@ export interface CoverTab {
 export interface CoverClaims {
   readonly tabs: readonly CoverTab[];
   readonly source: ReadSource;
+  /** The pool claims are paid from, read with them. */
+  readonly pool?: CoverPool;
 }
 
 /** The overdue tabs with a service, from the node: its `tab_delinquent_marked` events, then each tab's state now. */
@@ -214,7 +216,7 @@ export async function loadCoverClaims(
       entry === undefined ? { kind: "none", reason: "The book keeps no cover in this currency." } : coverClaim(tab, deliveries, BigInt(entry.perTab), BigInt(entry.amount), now);
     tabs.push({ tab, claim });
   }
-  return ok({ tabs, source: keys.value.source });
+  return ok({ tabs, source: keys.value.source, pool: pool.value });
 }
 
 export function CoverClaimsView(props: { readonly claims: Loadable<CoverClaims>; readonly onClaim: (tab: Book.TabInfo) => void; readonly onRetry: () => void }) {
@@ -225,6 +227,12 @@ export function CoverClaimsView(props: { readonly claims: Loadable<CoverClaims>;
         When a person leaves a tab with this service unpaid past its windows and it is marked overdue, Tab&apos;s cover pool can pay you what is overdue,
         up to a limit per tab. They still owe all of it, and what they settle later pays the pool back first.
       </p>
+      {claims.state === "ready" && claims.value.pool !== undefined && claims.value.pool.pools.length > 0 ? (
+        <p className="text-xs text-muted-foreground" data-testid="cover-holds">
+          The pool holds {claims.value.pool.pools.map((entry) => amountText(entry.amount, entry.denom)).join(" and ")} now; one tab can draw at most{" "}
+          {claims.value.pool.pools.map((entry) => amountText(entry.perTab, entry.denom)).join(" or ")}.
+        </p>
+      ) : null}
       {claims.state === "idle" || claims.state === "loading" ? (
         <Loading what="the overdue tabs" />
       ) : claims.state === "error" ? (
