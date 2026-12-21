@@ -140,6 +140,43 @@ test("resolve_expired: a live dispute past its deadline is resolved; a resolved 
   assert.deepEqual(k.port.sent[0]?.msg, { resolve_expired: { did: DID, service_id: A, denom: "umec", seq: 1 } });
 });
 
+test("resolve_expired: an escalated dispute curation let expire is resolved on either book version, and a split one is over", async () => {
+  // tab-book 0.5.0 refunds an escalated dispute that expires; 0.6.0 splits it 50/50. The keeper's part is the same:
+  // send resolve_expired once the deadline has passed, and leave a dispute that already ended, split included.
+  const k = setup();
+  const now = k.chain.time;
+  const dispute = (seq: number, status: "escalated" | "split", deadline: number) => ({
+    did: DID,
+    service_id: A,
+    denom: "umec",
+    seq,
+    amount: "100",
+    opened_at: 1,
+    reason_hash: "aa",
+    contest_hash: null,
+    status,
+    deadline,
+    resolved_by: status === "split" ? ("deadline" as const) : null,
+    resolved_at: status === "split" ? now - 10 : null,
+    financed: false,
+    credit: "0",
+  });
+  k.chain.disputes.set(`${DID}/${A}/umec#1`, dispute(1, "escalated", now - 1));
+  k.chain.disputes.set(`${DID}/${A}/umec#2`, dispute(2, "split", now - 50));
+  k.chain.disputes.set(`${DID}/${A}/umec#3`, dispute(3, "escalated", now + 60));
+  k.feed.disputeHints = [1, 2, 3].map((seq) => ({ ...ref, seq }));
+  const report = await k.tick();
+  assert.deepEqual(
+    report.actions.map((a) => [a.target.split("#")[1], a.outcome, a.reason ?? null]),
+    [
+      ["1", "sent", null],
+      ["2", "skipped", "the dispute is already split"],
+      ["3", "skipped", `the deadline ${now + 60} has not passed at ${now}`],
+    ],
+  );
+  assert.deepEqual(k.port.sent.map((sent) => sent.msg), [{ resolve_expired: { did: DID, service_id: A, denom: "umec", seq: 1 } }]);
+});
+
 test("pay: an approved round is paid in chunks, a refused chunk is retried smaller, and the round is closed when done", async () => {
   const k = setup();
   k.chain.rounds.set(7, roundInfo(7, { line_count: 120, cursor: 0 }));
