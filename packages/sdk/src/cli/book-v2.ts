@@ -81,6 +81,11 @@ async function ready(options: DelegateOptions): Promise<Result<Ready>> {
 /** tab-book 0.6.0 brought the cover pool. */
 const hasCoverPool = (caps: BookCapabilities): boolean => versionAtLeast(caps.version, [0, 6, 0]);
 
+/** Most unsettled deliveries one `claim_cover` reads, oldest first (tab-book's `MAX_COVER_READS`). */
+export const MAX_COVER_READS = 1_000;
+/** The page the book's `deliveries` query answers at most. */
+const DELIVERIES_PAGE = 100;
+
 // ---------------------------------------------------------------- tab agent update
 
 /**
@@ -266,7 +271,10 @@ export async function runCover(flags: DelegateFlags, options: DelegateOptions): 
   const e = estimate.value;
   say("");
   say(`Tab        ME ID ${did} with ${serviceId} in ${denom}, delinquent at delivery ${e.delinquentSeq}`);
-  say(`Overdue    ${e.overdue} ${denom} in ${e.overdueCount} open deliveries past their settle-by and dispute windows`);
+  say(
+    `Overdue    ${e.overdue} ${denom} in ${e.overdueCount} open deliveries past their settle-by and dispute windows${e.readsCapped ? `, of the ${MAX_COVER_READS} oldest unsettled ones` : ""}`,
+  );
+  if (e.readsCapped) say(`Reads      the ${MAX_COVER_READS} oldest unsettled deliveries, the most one claim reads; later ones count once a settlement moves that window on`);
   say(`Covered    ${e.covered} ${denom} already; at most ${e.baseline} on this tab at a time`);
   say(`Pool       ${e.pool} ${denom}`);
   say(`Pays       about ${e.amount} ${denom} to the service's collection address`);
@@ -294,8 +302,11 @@ export async function runCover(flags: DelegateFlags, options: DelegateOptions): 
 /** What `claim_cover` would pay now, worked out as the book does, with the reason when it is nothing. */
 export interface CoverEstimate {
   readonly delinquentSeq: number | null;
+  /** Overdue among the deliveries one claim reads: the oldest {@link MAX_COVER_READS} unsettled ones. */
   readonly overdue: bigint;
   readonly overdueCount: number;
+  /** Whether the tab has more unsettled deliveries than one claim reads, so later ones are not counted yet. */
+  readonly readsCapped: boolean;
   readonly covered: bigint;
   readonly baseline: bigint;
   readonly pool: bigint;
@@ -306,10 +317,13 @@ export interface CoverEstimate {
 /**
  * Reads the tab, its deliveries, the service and the pool, and answers
  * `min(overdue, baseline) - covered`, at most the pool, as `claim_cover`
- * computes it; refuses up front what the book would refuse (a tab not marked
- * delinquent, a service that is not curated, a signer that is neither the
- * service's operator nor its owner). `nowSeconds` stands in for block time,
- * so the book's answer can differ by what falls due in between.
+ * computes it, where `overdue` counts only the oldest `MAX_COVER_READS`
+ * deliveries after the last settled or financed one, as the book reads them;
+ * refuses up front what the book would refuse (a tab not marked delinquent, a
+ * signer that is neither the service's operator nor its owner, a service that
+ * is not curated, a service whose registry owner is the tab's person).
+ * `nowSeconds` stands in for block time, so the book's answer can differ by
+ * what falls due in between.
  */
 export async function coverEstimate(
   chain: Pick<McpChain, "smartQuery">,
@@ -330,6 +344,11 @@ export async function coverEstimate(
   if (service.value.service.tier !== "curated") {
     return fail("AUTHORISATION", "COVER_NOT_CURATED", `${serviceId} is ${service.value.service.tier}; only a curated service may claim cover`);
   }
+  // An empty owner ME ID is unknown, and the book does not refuse it.
+  const ownerDid = service.value.service.owner_did;
+  if (typeof ownerDid === "string" && ownerDid !== "" && ownerDid === did) {
+    return fail("AUTHORISATION", "COVER_OWN_SERVICE", `${serviceId} is owned by ME ID ${did}, whose tab this is; a person's own service never draws cover for their tab`);
+  }
   const baseline = BigInt(config.credit.find((entry) => entry.denom === denom)?.tier_two.baseline ?? "0");
   // Absent before 0.6.0 and in stand-ins that do not model cover: nothing covered.
   const covered = BigInt(info.covered ?? "0");
@@ -338,23 +357,29 @@ export async function coverEstimate(
   const pool = BigInt(poolRead.value.amount);
   const base = { delinquentSeq: info.delinquent_seq ?? null, covered, baseline, pool };
   if (info.delinquent_seq === undefined || info.delinquent_seq === null) {
-    return ok({ ...base, overdue: 0n, overdueCount: 0, amount: 0n, why: "the tab is not marked delinquent, and cover pays only for one that is" });
+    return ok({ ...base, overdue: 0n, overdueCount: 0, readsCapped: false, amount: 0n, why: "the tab is not marked delinquent, and cover pays only for one that is" });
   }
+  // The book reads the deliveries after the last settled or financed one, oldest first, whatever
+  // their state, and at most MAX_COVER_READS of them. It stops sooner once it has found the most it
+  // can pay, which never changes the amount, so all of them are summed here for the figure shown.
+  const window: TabBookContractTypes.Delivery[] = [];
+  let startAfter = Math.max(info.settled_seq, info.financed_seq);
+  while (window.length < MAX_COVER_READS) {
+    const read = await chain.smartQuery<TabBookContractTypes.DeliveriesResponse>(book, { deliveries: { did, service_id: serviceId, denom, start_after: startAfter, limit: DELIVERIES_PAGE } });
+    if (!read.ok) return read;
+    window.push(...read.value.deliveries.slice(0, MAX_COVER_READS - window.length));
+    const last = read.value.deliveries.at(-1);
+    if (last === undefined || read.value.deliveries.length < DELIVERIES_PAGE) break;
+    startAfter = last.seq;
+  }
+  const readsCapped = window.length === MAX_COVER_READS && (window.at(-1)?.seq ?? info.last_seq) < info.last_seq;
   let overdue = 0n;
   let overdueCount = 0;
-  let startAfter = Math.max(info.settled_seq, info.financed_seq);
-  for (let page = 0; page < 100; page += 1) {
-    const read = await chain.smartQuery<TabBookContractTypes.DeliveriesResponse>(book, { deliveries: { did, service_id: serviceId, denom, start_after: startAfter, limit: 100 } });
-    if (!read.ok) return read;
-    for (const delivery of read.value.deliveries) {
-      if (delivery.state === "open" && target.nowSeconds > Math.max(delivery.settle_by, delivery.dispute_by)) {
-        overdue += BigInt(delivery.amount);
-        overdueCount += 1;
-      }
+  for (const delivery of window) {
+    if (delivery.state === "open" && target.nowSeconds > Math.max(delivery.settle_by, delivery.dispute_by)) {
+      overdue += BigInt(delivery.amount);
+      overdueCount += 1;
     }
-    const last = read.value.deliveries.at(-1);
-    if (last === undefined || read.value.deliveries.length < 100) break;
-    startAfter = last.seq;
   }
   const room = (overdue < baseline ? overdue : baseline) - covered;
   const amount = room <= 0n ? 0n : room < pool ? room : pool;
@@ -362,9 +387,11 @@ export async function coverEstimate(
     amount > 0n
       ? null
       : overdue === 0n
-        ? "no open delivery on the tab is past both its settle-by and its dispute window yet"
+        ? readsCapped
+          ? `none of the ${MAX_COVER_READS} oldest unsettled deliveries, the most one claim reads, is open and past both its settle-by and its dispute window yet`
+          : "no open delivery on the tab is past both its settle-by and its dispute window yet"
         : room <= 0n
           ? "the pool already covers as much of this tab as it may at a time"
           : "the pool is empty";
-  return ok({ ...base, overdue, overdueCount, amount, why });
+  return ok({ ...base, overdue, overdueCount, readsCapped, amount, why });
 }

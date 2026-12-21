@@ -17,7 +17,7 @@ import { fromHex } from "@cosmjs/encoding";
 import { MeKey, TabBook, signClaim } from "@tabai/chain";
 import { FakeMeChain } from "@tabai/chain/testing";
 
-import { describeServices, parseServices, runCli } from "../dist/cli/index.js";
+import { coverEstimate, describeServices, MAX_COVER_READS, parseServices, runCli } from "../dist/cli/index.js";
 import { createTabToolset, resolveTabMcpSettings, tabToolByName, validateJsonValue } from "../dist/mcp/index.js";
 
 const DID = "2612129581092";
@@ -83,7 +83,7 @@ function coverWorld(fake) {
   return { chain, signingFor, pools, covered, sent };
 }
 
-async function world({ bookVersion = "0.6.0", tier = "curated" } = {}) {
+async function world({ bookVersion = "0.6.0", tier = "curated", ownerDid = "2612000000001" } = {}) {
   const fake = new FakeMeChain({ time: NOW_MS / 1000, bookVersion });
   const agentKey = value(MeKey.fromPrivateKey(fromHex(AGENT_HEX)));
   const owner = value(MeKey.fromPrivateKey(fromHex(OWNER_HEX)));
@@ -93,7 +93,7 @@ async function world({ bookVersion = "0.6.0", tier = "curated" } = {}) {
   fake.fund(operator.address, "umec", 10_000_000n);
   fake.setMeId(owner.address, { did: DID, active: true, kycLevel: 2, regionId: "ken" });
   for (const serviceId of ["tab.demo.a", "tab.demo.b"]) {
-    fake.registerService({ serviceId, owner: owner.address, ownerDid: "2612000000001", operator: operator.address, collections: { umec: owner.address }, prices: [{ tool: "t", denom: "umec", unitPrice: 1_000_000n }], tier });
+    fake.registerService({ serviceId, owner: owner.address, ownerDid, operator: operator.address, collections: { umec: owner.address }, prices: [{ tool: "t", denom: "umec", unitPrice: 1_000_000n }], tier });
   }
   fake.registerOwner({ did: DID, main: owner.address });
   const agent = fake.addAgent({ did: DID, pubkey: agentKey.pubkey, caps: { umec: 40_000_000n } });
@@ -302,6 +302,76 @@ test("cover claim refuses a service that is not curated, and a key that is not t
   assert.match(wrong.err, /NOT_SERVICE_OPERATOR/);
   assert.match((await c.run(["cover", "claim", "--service", "tab.demo.a"])).err, /--did names the ME ID/);
   assert.match((await c.run(["cover", "nope"])).err, /the subcommands are fund and claim/);
+});
+
+test("cover claim refuses a service whose registry owner is the tab's person, and not one whose owner is unknown", async () => {
+  const own = await world({ ownerDid: DID });
+  own.cover.pools.set("umec", 10_000_000n);
+  await own.deliver(1);
+  own.fake.markDelinquent(DID, "tab.demo.a", "umec");
+  own.fake.advance(3_600);
+  const refused = await own.run(["cover", "claim", "--did", DID, "--service", "tab.demo.a", "--broadcast"], { now: () => own.fake.time * 1000 });
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /COVER_OWN_SERVICE: tab\.demo\.a is owned by ME ID 2612129581092, whose tab this is; a person's own service never draws cover for their tab/);
+  assert.equal(own.cover.sent.length, 0, "nothing was signed");
+  // An empty owner ME ID is unknown, and the book does not refuse it.
+  const unknown = await world({ ownerDid: "" });
+  unknown.cover.pools.set("umec", 10_000_000n);
+  await unknown.deliver(1);
+  unknown.fake.markDelinquent(DID, "tab.demo.a", "umec");
+  unknown.fake.advance(3_600);
+  const dry = await unknown.run(["cover", "claim", "--did", DID, "--service", "tab.demo.a", "--json"], { now: () => unknown.fake.time * 1000 });
+  assert.equal(dry.code, 0, dry.err);
+  assert.equal(JSON.parse(dry.out).amount, "1000000");
+});
+
+/**
+ * A chain answering one delinquent tab with `count` deliveries after the last
+ * settlement, made by `make(seq)`, and recording every `deliveries` page asked.
+ */
+function windowChain(count, make, { baseline = 20_000_000n, pool = 500_000_000n } = {}) {
+  const asked = [];
+  const deliveries = Array.from({ length: count }, (_, i) => ({ seq: i + 1, agent: "me1agent", tool: "t", units: 1, unit_price: "1", from_prepaid: "0", at: 0, claim_hash: "", ...make(i + 1) }));
+  const chain = {
+    async smartQuery(contract, msg) {
+      if (msg.tab !== undefined) return { ok: true, value: { tab: { did: DID, service_id: "tab.demo.a", denom: "umec", last_seq: count, settled_seq: 0, financed_seq: 0, open: "0", prepaid: "0", delinquent_seq: 1, covered: "0" } } };
+      if (msg.service !== undefined) return { ok: true, value: { service: { service_id: "tab.demo.a", owner: "me1owner", owner_did: "2612000000001", operator: "me1operator", tier: "curated" } } };
+      if (msg.cover_pool !== undefined) return { ok: true, value: { denom: "umec", amount: String(pool) } };
+      if (msg.deliveries !== undefined) {
+        const { start_after: after, limit } = msg.deliveries;
+        asked.push(after);
+        return { ok: true, value: { deliveries: deliveries.filter((d) => d.seq > after).slice(0, Math.min(limit, 100)) } };
+      }
+      return { ok: false, error: { category: "VALIDATION", code: "UNEXPECTED", message: JSON.stringify(msg) } };
+    },
+  };
+  const config = { credit: [{ denom: "umec", tier_two: { baseline: String(baseline), ceiling: "200000000" } }] };
+  const estimate = () => coverEstimate(chain, { book: "me1book", registry: "me1registry" }, config, { did: DID, serviceId: "tab.demo.a", denom: "umec", signer: "me1operator", nowSeconds: 10_000 });
+  return { asked, estimate };
+}
+
+test("cover claim counts only the 1,000 oldest unsettled deliveries, as the book reads one claim", async () => {
+  assert.equal(MAX_COVER_READS, 1_000);
+  // Deliveries 1 to 1,000 are overdue at 1,000 umec each; delivery 1,001 is overdue at 0.5 MEC, past what one claim reads.
+  const overdue = (amount) => (seq) => ({ amount: seq === 1_001 ? "50000000" : amount, settle_by: 5_000, dispute_by: 4_900, state: "open" });
+  const capped = windowChain(1_001, overdue("1000"));
+  const e = (await capped.estimate()).value;
+  assert.equal(e.readsCapped, true);
+  assert.equal(e.overdueCount, 1_000);
+  assert.equal(e.overdue, 1_000_000n, "delivery 1,001 is not counted");
+  assert.equal(e.amount, 1_000_000n, "not the 20,000,000 umec baseline a claim reading every delivery would pay");
+  assert.ok(capped.asked.every((after) => after < 1_000), `pages asked after ${capped.asked.join(", ")}`);
+  // Exactly 1,000 unsettled deliveries: nothing is left out.
+  const exact = (await windowChain(1_000, overdue("1000")).estimate()).value;
+  assert.equal(exact.readsCapped, false);
+  assert.equal(exact.amount, 1_000_000n);
+  // The oldest 1,000 already reach the baseline: the cap changes nothing.
+  const full = (await windowChain(1_001, overdue("30000")).estimate()).value;
+  assert.equal(full.amount, 20_000_000n);
+  // A disputed delivery still takes one of the 1,000 reads.
+  const disputed = (await windowChain(1_001, (seq) => ({ ...overdue("1000")(seq), state: seq <= 1_000 ? "disputed" : "open" })).estimate()).value;
+  assert.equal(disputed.amount, 0n);
+  assert.match(disputed.why, /none of the 1000 oldest unsettled deliveries, the most one claim reads, is open and past both its settle-by and its dispute window yet/);
 });
 
 test("the help names the new commands", async () => {
