@@ -11,6 +11,8 @@ The charge lands on its person's tab, keyed to that person's verified ME ID, and
 npm install @trytabai/sdk
 ```
 
+The source is at [github.com/EmadQureshiKhi/Tab](https://github.com/EmadQureshiKhi/Tab), in `packages/sdk`, and the docs at [tab-on-me-docs.vercel.app](https://tab-on-me-docs.vercel.app).
+
 The package's command is `tab`: `npx -y @trytabai/sdk mcp` runs the MCP server without installing, and from a checkout of the repository `node packages/sdk/bin/tab.mjs` runs the same commands.
 It runs on ME Network testnet and mainnet.
 

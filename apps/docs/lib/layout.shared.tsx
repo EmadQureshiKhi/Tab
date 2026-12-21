@@ -19,5 +19,6 @@ export function baseOptions(appUrl: string): BaseLayoutProps {
       url: "/",
     },
     links: [{ text: "App", url: appUrl, external: true }],
+    githubUrl: "https://github.com/EmadQureshiKhi/Tab",
   };
 }

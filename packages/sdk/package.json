@@ -1,6 +1,6 @@
 {
   "name": "@trytabai/sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Post-paid billing for AI agents on ME Network: MCP server, CLI and TypeScript SDK. Call a priced tool now, settle later, keyed to the owner's verified ME ID.",
   "keywords": [
     "me-network",
@@ -21,6 +21,14 @@
   "license": "MIT",
   "author": "Emad Qureshi and Arham Khan",
   "homepage": "https://tab-on-me-docs.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EmadQureshiKhi/Tab.git",
+    "directory": "packages/sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/EmadQureshiKhi/Tab/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.11.0"

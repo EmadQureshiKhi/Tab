@@ -13,6 +13,7 @@ On mainnet Tab's owner registered, added an agent, and created and approved a pa
 
 - [README](README.md): what Tab is, where it runs on testnet and mainnet, how it uses ME Network, quick start, judges' guide and run records
 - [Docs site](https://tab-on-me-docs.vercel.app): concepts, services, agents, contracts, operations and status
+- [Source code](https://github.com/EmadQureshiKhi/Tab): the contracts, the SDK, the apps and the deploy and run records
 - [Agent skill](SKILL.md): how an AI agent installs the MCP server and uses the four tools safely
 - [Agent guide](AGENTS.md): where an agent that buys through Tab starts, and the rules it keeps
 
