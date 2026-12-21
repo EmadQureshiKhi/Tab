@@ -1119,7 +1119,12 @@ await untilChainTime(network, Math.max(data.cover.settle_by, data.cover.dispute_
     isDone: async () => (await book({ tab: { did: roles["owner-b"].did, service_id: W.id, denom: DENOM } })).tab.delinquent_seq != null || run.done("settle owner-b covered tab"),
     query: `wasm-tab_delinquent_marked._contract_address='${A.book}' AND wasm-tab_delinquent_marked.did='${roles["owner-b"].did}' AND wasm-tab_delinquent_marked.service_id='${W.id}'`,
   });
-  if (!run.done("claim_cover owner-b")) check((await ownerOf("owner-b")).delinquent_tabs > 0, "owner-b is delinquent");
+  if (!run.done("claim_cover owner-b")) {
+    check((await ownerOf("owner-b")).delinquent_tabs > 0, "owner-b is delinquent");
+    // tab-book refuses cover to a service its own person owns (cover_own_service).
+    const watch = (await registry({ service: { service_id: W.id } })).service;
+    check(watch.owner_did !== roles["owner-b"].did, `${W.id} is owned by ME ID ${watch.owner_did}, not owner-b's, so it may claim cover for owner-b's tab`);
+  }
   const claimed = await send("claim_cover owner-b");
   const [paid] = ev(claimed, "tab_cover_paid");
   const expectAmount = [BigInt(data.cover.amount), BigInt(bookConfig.credit.find((x) => x.denom === DENOM).tier_two.baseline), BigInt(paid.pool) + BigInt(paid.amount)].reduce((a, b) => (a < b ? a : b));
