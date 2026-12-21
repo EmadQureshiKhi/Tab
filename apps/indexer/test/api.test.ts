@@ -221,6 +221,8 @@ test("the read API serves every view with provenance, in the shapes the SDK read
     assert.equal(services["services"][0].serviceId, A);
     assert.equal(services["services"][0].bonds[0].deposited, "1000");
     assert.equal(services["services"][0].prices[0].unitPrice, "120");
+    // Service A's disputes: delivery 2 upheld, 5 refunded and 6 split (tab-book 0.6.0).
+    assert.deepEqual(services["services"][0].disputes, { open: 0, refunded: 1, upheld: 1, split: 1 });
     const next = await get(`/services?limit=1&cursor=${services["nextCursor"]}`);
     assert.equal(next["services"][0].serviceId, B);
     assert.equal(next["nextCursor"], null);
@@ -247,11 +249,25 @@ test("the read API serves every view with provenance, in the shapes the SDK read
     const agent = await get(`/agents/${ACTORS.agent}`);
     assert.equal(agent["agent"].authorisations.length, 2);
     assert.equal(agent["agent"].delegates.length, 1);
+    // tab-book 0.6.0: the services the owner listed for it.
+    assert.deepEqual(agent["agent"].services, [A, B]);
+    assert.deepEqual(agents["agents"][0].services, [A, B]);
 
     const tabs = await get(`/owners/${DID}/tabs`);
     assert.deepEqual(tabs["tabs"].map((t: any) => [t.serviceId, t.openAmount, t.lastSeq, t.settledSeq, t.delinquent]), [[A, "0", 6, 5, null], [B, "0", 1, 1, null]]);
     assert.equal(tabs["index"].lastHeight, chain.height - 1);
     assert.equal((await get(`/tabs/${DID}/${A}/umec`))["tab"].financedSeq, 3);
+    // What the cover pool paid on tab A and has not had back (60 paid, 40 refilled).
+    assert.deepEqual(tabs["tabs"].map((t: any) => [t.serviceId, t.covered]), [[A, "20"], [B, "0"]]);
+    // A service's tabs, overdue or not: the mark on tab A was cleared, so none is overdue now.
+    assert.deepEqual((await get(`/tabs?serviceId=${A}`))["tabs"].map((t: any) => [t.did, t.serviceId, t.denom, t.covered]), [[DID, A, "umec", "20"]]);
+    assert.deepEqual((await get(`/tabs?serviceId=${A}&delinquent=true&limit=100`))["tabs"], []);
+    assert.equal((await get(`/tabs?serviceId=${A}&delinquent=false`))["tabs"].length, 1);
+    assert.equal((await get(`/tabs?did=${DID}`))["tabs"].length, 2);
+    assert.equal((await get(`/tabs?delinquent=true`, 400))["error"].code, "SERVICEID_INVALID");
+    assert.equal((await get(`/tabs?serviceId=${A}&delinquent=yes`, 400))["error"].code, "DELINQUENT_INVALID");
+    // The cover pool as its last event left it (500 in, 60 out, 40 back), and what covered tabs still owe it.
+    assert.deepEqual((await get("/cover"))["pools"].map((p: any) => [p.denom, p.atLastEvent, p.coveredTabs, p.owedBack]), [["umec", "480", 1, "20"]]);
     assert.equal((await get(`/owners/${DID}/history/umec`))["records"].length, 2);
 
     const page1 = await get(`/deliveries?did=${DID}&limit=2`);
