@@ -20,6 +20,7 @@ On mainnet Tab's owner registered, added an agent, and created and approved a pa
 ## Reference
 
 - [Contract version 2](https://tab-on-me-docs.vercel.app/contracts/version-2): every change contract version 2 makes, the rule it follows, and the terms on each network
+- [Contract version 2 in brief](docs/contract-version-2.md): what version 2 changes, where it runs, how it was proven, what it leaves out and why, and the plan for version 3
 - [Contract interfaces](contracts/INTERFACES.md): every message, who may send it, whether it reads ME ID, the claim format and reject codes
 - [Contract events](contracts/EVENTS.md): every `wasm-tab_*` event and attribute (generated)
 - [Contracts README](contracts/README.md): build recipe, ME ID read details, `multi_send`, the credit limit and the test harness

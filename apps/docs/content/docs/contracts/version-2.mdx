@@ -105,6 +105,16 @@ When the version cannot be read, the sheet says so, marks itself incomplete and 
 
 The migrate messages that set these are `V2_MIGRATE` in `deploy/lib/params.mjs`, and [Deploy](/operations/deploy#upgrading-the-contracts) describes how an upgrade is checked, queued and applied.
 
+## Not in version 2
+
+- **Moving an owner to a new main address.**
+  tab-book keys a person's tabs, agents, history and credit by their ME ID, with the main address as an index, so the move itself is small; but it changes who may act for an owner, the guardian's powers and a consent format, so it gets its own version and its own review.
+  It is planned for contract version 3: the current main address signs the move, the new address signs its consent over the chain, the book and the ME ID, the book reads the new address's ME ID live and requires the same one, and the move takes effect after a waiting period in which the guardian can cancel it; a lost main key gets a move led by the guardian, with a longer wait.
+- **A limit above four times the baseline with three counterparties.**
+  Version 2 keeps this on purpose.
+  The concentration cap holds a limit to at most four times the baseline plus what the counterparties beyond the three largest add, so three service owners acting together can raise a person's limit to at most four times the baseline (0.2 MEC or 2 USDT on mainnet's terms), and anything above that, up to the ceiling (1 MEC or 10 USDT), has to be earned from on-time settlements with more independent service owners.
+  As more services register under their own owners, honest people reach those counterparties by using Tab, while a ring stays capped.
+
 ## Proven on testnet
 
 `node scripts/v2-testnet.mjs` proves every change above with real transactions on the testnet set, each checked against its events and the state it changes.

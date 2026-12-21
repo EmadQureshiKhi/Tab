@@ -267,6 +267,7 @@ Mainnet runs version 1 until its own migration, which waits the registry's 35-da
 
 Every client (the SDK and MCP server, the CLI, the gateway, the app, the keeper, the indexer and the explain sheets) reads each contract's version from its cw2 record and follows that version's rules, so one build serves both networks.
 The docs' [Contract version 2](https://tab-on-me-docs.vercel.app/contracts/version-2) page has every rule and the terms on each network.
+What version 2 leaves out, and why, with the plan for version 3, is in [docs/contract-version-2.md](docs/contract-version-2.md).
 
 These are the beta's known points, and what version 2 changes for each:
 
@@ -486,7 +487,7 @@ Tab runs on mainnet as a beta, so every part is watched with real money before i
 
 **Next**
 
-- Mainnet's move to [contract version 2](#contract-version-2), queued through curation and applied after the 35-day migrate delay.
+- Mainnet's move to [contract version 2](#contract-version-2), queued through curation and applying from 2027-01-25, after the 35-day migrate delay.
 - The public release of the ME Pass mini program, so anyone opens Tab from ME Pass.
 - The first services run by other builders, listed and bonded like Tab's own.
 - A community payout round every month, starting with one region's helpers.
@@ -508,6 +509,10 @@ Tab runs on mainnet as a beta, so every part is watched with real money before i
 
 - An audit by an outside firm, after the internal one, before any limit is raised.
 - A wider group approving services, with stewards from outside the team.
+
+**Contract version 3**
+
+- An owner moves to a new main address that holds the same ME ID: the current address signs the move, the new one signs its consent, the book checks the ME ID live, and the move waits a period in which the guardian can cancel it, while every tab, agent and settlement record stays with the ME ID; a lost main key gets a move led by the guardian, with a longer wait ([the plan](docs/contract-version-2.md#the-plan-for-contract-version-3)).
 
 ## Team
 
