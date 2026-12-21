@@ -48,10 +48,13 @@ function main(argv: string[]): number {
     console.log(`defaulters: ${r.defaulters.people}, unpaid ${t(r.defaulters.unpaid)}, per defaulter ${t(m.lossPerDefaulter)}`);
     const d = r.disputes;
     console.log(`disputes: opened ${d.opened} (fair ${d.fair}), refused by cap ${d.refused}, missed ${d.missed}; in time: service ${m.serviceInTimePct.toFixed(1)}%, owner ${m.ownerInTimePct.toFixed(1)}%, curation ${m.curationInTimePct.toFixed(1)}%; wrong ${m.wrongOutcomePct.toFixed(1)}%`);
-    console.log(`fees: ${t(m.feeRevenue)} on ${t(r.fees.volume)} (${m.feeOfVolumeBps.toFixed(1)} bps)`);
+    console.log(`fees: ${t(r.fees.protocol)} charged on ${t(r.fees.volume)}; treasury revenue ${t(m.feeRevenue)} (${m.feeOfVolumeBps.toFixed(1)} bps), cover pool share ${t(r.fees.cover)}`);
+    console.log(
+      `cover: ${r.cover.claims} claims paid ${t(r.cover.paid)}, paid back ${t(r.cover.refilled)}, never paid back ${t(r.cover.lost)}, claimable but unpaid at the end ${t(r.cover.shortfall)}, left ${t(r.cover.pool)}; disputes split ${d.split}`,
+    );
     for (const ring of r.rings) {
       console.log(
-        `ring ${ring.id}: ${ring.services} services, ${ring.ids} IDs, Bond ${t(ring.ringBond)}, wash ${t(ring.washVolume)}, fees ${t(ring.feesPaid)}, took ${t(ring.takenFromServices)} from services, ${t(ring.takenFromVault)} from the vault (${t(ring.recoveredFromRing)} taken back), attack day ${ring.daysToAttack?.toFixed(1)}, limit at attack ${ring.limitAtAttack.map(t).slice(0, 3).join(", ")}`,
+        `ring ${ring.id}: ${ring.services} services, ${ring.ids} IDs, Bond ${t(ring.ringBond)}, wash ${t(ring.washVolume)}, fees ${t(ring.feesPaid)}, took ${t(ring.takenFromServices)} from services, ${t(ring.takenFromCover)} from the cover pool, ${t(ring.takenFromVault)} from the vault (${t(ring.recoveredFromRing)} taken back), attack day ${ring.daysToAttack?.toFixed(1)}, limit at attack ${ring.limitAtAttack.map(t).slice(0, 3).join(", ")}`,
       );
     }
     if (r.vault) {

@@ -15,10 +15,24 @@
  *   inside its window, `bonded` when the service's free Bond is at least the
  *   denom's `min_bond`; each counterparty adds at most its own free Bond;
  * - the protocol fee is charged on the service's share only (financed volume
- *   pays the vault its face, no fee), rounded down;
+ *   pays the vault its face, no fee), rounded down; `cover_share_bps` of each
+ *   fee (rounded down) stays in the cover pool and the treasury takes the
+ *   rest, so revenue counts the treasury's part alone;
+ * - a curated service claims cover for a tab marked delinquent: its open,
+ *   unfinanced deliveries past both their settle-by and dispute windows, at
+ *   most the denom's baseline on one tab at a time and at most the pool; the
+ *   person's settlements of a covered tab pay the pool back first, with no fee
+ *   on that part, and a covered tab is not financed;
  * - disputes escrow the delivery, are capped at `dispute_cap_bps` of the
  *   person's unsettled charges (a tab with no open dispute may always open
- *   one) and 16 open per tab, and silence favours the payer;
+ *   one, unless the person lost a dispute within `lost_dispute_cooldown_secs`)
+ *   and 16 open per tab; a silent service refunds the payer, a silent owner
+ *   after a contest releases to the service (a loss for the person), and a
+ *   silent curation splits the escrow in half (an odd base unit to the payer;
+ *   a financed delivery is refunded instead);
+ * - a service that asks to withdraw its Bond (`withdrawAt`) stops counting
+ *   for the vault at once, and for credit (limits, the Bond cap, `bonded`)
+ *   `bond_credit_grace_secs` later;
  * - the vault advances `advance_bps - discount_bps` of face, keeps holdback,
  *   caps by Bond cover and per person, and nets a loss against holdback owed,
  *   then the service's Bond, then lenders (`tab-vault` math, rounded as there).
@@ -46,7 +60,10 @@ interface Service {
   readonly spec: ServiceSpec;
   readonly settlementWindow: number;
   readonly disputeWindow: number;
+  /** The Bond as credit counts it (`credit` in tab-bond's answer): free, plus a withdrawal still inside its grace. */
   freeBond: bigint;
+  /** When the credit grace of a requested withdrawal ends, once one is requested. */
+  creditEnds: number | null;
   /** Sum of open, unsettled deliveries at this service. */
   exposure: bigint;
   peakExposure: bigint;
@@ -94,6 +111,8 @@ interface Tab {
   firstDeliveryAt: number;
   delinquentSeq: number | null;
   openDisputes: number;
+  /** What the cover pool paid the service on this tab and has not had back. */
+  covered: bigint;
 }
 
 interface Person {
@@ -130,6 +149,8 @@ interface Person {
   /** Ring IDs: the limit when they attacked and what they took. */
   attackedAt: number | null;
   limitAtAttack: bigint;
+  /** When the person last lost a dispute (upheld for the service). */
+  lostDisputeAt: number | null;
 }
 
 interface Dispute {
@@ -138,7 +159,7 @@ interface Dispute {
   readonly delivery: Delivery;
   readonly fair: boolean;
   readonly resolveAt: number;
-  readonly outcome: "refund" | "release";
+  readonly outcome: "refund" | "release" | "split";
 }
 
 export interface StageStats {
@@ -161,6 +182,8 @@ export interface RingResult {
   readonly takenFromVault: bigint;
   /** Of that, what the vault took back from the ring's Bonds and holdback. */
   readonly recoveredFromRing: bigint;
+  /** Cover the ring's own curated services claimed on its own IDs' tabs and were not paid back. */
+  readonly takenFromCover: bigint;
   readonly limitAtAttack: readonly bigint[];
   readonly daysToAttack: number | null;
 }
@@ -182,6 +205,22 @@ export interface VaultResult {
   readonly refusedCover: number;
   readonly refusedDidCap: number;
   readonly refusedIdle: number;
+}
+
+export interface CoverResult {
+  /** Into the pool from its share of protocol fees. */
+  readonly funded: bigint;
+  /** Paid to curated services for delinquent tabs. */
+  readonly paid: bigint;
+  /** Paid back by the people's settlements of covered tabs. */
+  readonly refilled: bigint;
+  /** In the pool when the run ended. */
+  readonly pool: bigint;
+  readonly claims: number;
+  /** At the end: what curated services could still claim on delinquent tabs and the pool cannot pay (it is empty). */
+  readonly shortfall: bigint;
+  /** Of the pool's payments, what the people never paid back (defaulters, rings) when the run ended. */
+  readonly lost: bigint;
 }
 
 export interface Result {
@@ -230,8 +269,12 @@ export interface Result {
     readonly curation: StageStats;
     readonly wrongOutcomes: number;
     readonly resolved: number;
+    /** Escalated disputes curation let expire, split in half (tab-book 0.6.0). */
+    readonly split: number;
   };
-  readonly fees: { readonly protocol: bigint; readonly vaultTreasury: bigint; readonly volume: bigint };
+  /** `protocol` is every protocol fee charged; `treasury` the part the treasury took, `cover` the part the pool kept. */
+  readonly fees: { readonly protocol: bigint; readonly treasury: bigint; readonly cover: bigint; readonly vaultTreasury: bigint; readonly volume: bigint };
+  readonly cover: CoverResult;
   readonly vault: VaultResult | null;
   /** Delinquency marks by kind of person. */
   readonly marksByKind: Readonly<Record<string, number>>;
@@ -259,13 +302,18 @@ class World {
   private disputes: Dispute[] = [];
   private now = 0;
   private protocolFees = 0n;
+  private treasuryFees = 0n;
+  private readonly cover = { pool: 0n, funded: 0n, paid: 0n, refilled: 0n, claims: 0 };
+  private readonly coverShareBps: bigint;
+  private readonly cooldown: number;
+  private readonly creditGrace: number;
   private volume = 0n;
   private readonly stage = {
     service: { wanted: 0, inTime: 0 },
     owner: { wanted: 0, inTime: 0 },
     curation: { wanted: 0, inTime: 0 },
   };
-  private disputeCounts = { opened: 0, fair: 0, refused: 0, refusedFair: 0, missed: 0, wrong: 0, resolved: 0 };
+  private disputeCounts = { opened: 0, fair: 0, refused: 0, refusedFair: 0, missed: 0, wrong: 0, resolved: 0, split: 0 };
   /** Honest settled volume times its age at settlement, and the volume: the services' wait to be paid. */
   private waitSum = 0n;
   private waitVolume = 0n;
@@ -305,6 +353,9 @@ class World {
     this.minContribution = this.credit.min_counterparty_contribution === null ? this.baseline / 10n : BigInt(this.credit.min_counterparty_contribution);
     this.minBond = BigInt(this.credit.min_bond) > 0n ? BigInt(this.credit.min_bond) : 1n;
     this.feeBps = BigInt(set.protocol_fee_bps);
+    this.coverShareBps = BigInt(set.cover_share_bps);
+    this.cooldown = set.lost_dispute_cooldown_secs;
+    this.creditGrace = set.bond_credit_grace_secs;
     const settlementWindow = Math.max(set.service_settlement_window_secs, set.min_settlement_window_secs);
     const disputeWindow = Math.min(Math.max(set.service_dispute_window_secs, set.min_dispute_window_secs), settlementWindow);
     for (const spec of scenario.services) {
@@ -313,6 +364,7 @@ class World {
         settlementWindow,
         disputeWindow,
         freeBond: spec.bond,
+        creditEnds: null,
         exposure: 0n,
         peakExposure: 0n,
         advanced: 0n,
@@ -410,7 +462,25 @@ class World {
       settledVolume: 0n,
       attackedAt: null,
       limitAtAttack: 0n,
+      lostDisputeAt: null,
     };
+  }
+
+  /**
+   * Charges the protocol fee: the cover pool keeps `cover_share_bps` of it
+   * (rounded down) and the treasury takes the rest, as `take_fee`.
+   */
+  private takeFee(fee: bigint): void {
+    const share = bps(fee, this.coverShareBps);
+    this.protocolFees += fee;
+    this.treasuryFees += fee - share;
+    this.cover.pool += share;
+    this.cover.funded += share;
+  }
+
+  /** The Bond the vault's cover reads (`free`): nothing once a withdrawal is requested. */
+  private strictFree(s: Service): bigint {
+    return s.creditEnds === null ? s.freeBond : 0n;
   }
 
   run(): Result {
@@ -567,7 +637,7 @@ class World {
   private deliver(p: Person, s: Service, amount: bigint): Delivery {
     let tab = p.tabs.get(s.spec.id);
     if (!tab) {
-      tab = { service: s, deliveries: [], lastSeq: 0, firstDeliveryAt: 0, delinquentSeq: null, openDisputes: 0 };
+      tab = { service: s, deliveries: [], lastSeq: 0, firstDeliveryAt: 0, delinquentSeq: null, openDisputes: 0, covered: 0n };
       p.tabs.set(s.spec.id, tab);
     }
     tab.lastSeq += 1;
@@ -614,12 +684,18 @@ class World {
         due += d.amount;
         if (d.financed) financed += d.amount;
       }
-      const fee = bps(due - financed, this.feeBps);
-      this.protocolFees += fee;
+      // Of the service's share, the cover pool first gets back what it paid on this tab, with no fee on that part.
+      const gross = due - financed;
+      const toCover = minB(tab.covered, gross);
+      tab.covered -= toCover;
+      this.cover.pool += toCover;
+      this.cover.refilled += toCover;
+      const fee = bps(gross - toCover, this.feeBps);
+      this.takeFee(fee);
       this.volume += due;
       p.feesPaid += fee;
       p.settledVolume += due;
-      s.received += due - financed - fee;
+      s.received += gross - toCover - fee;
       s.exposure -= due;
       p.personOpen -= due;
       p.unsettled -= due;
@@ -680,9 +756,37 @@ class World {
         const fresh = this.compute(p);
         if (fresh !== null && fresh.limit > p.cache) this.store(p, fresh);
       }
+      // A curated service's own keeper claims cover for a delinquent tab, on the same cadence.
+      if (refreshTick) for (const tab of p.tabs.values()) if (tab.delinquentSeq !== null && tab.service.spec.curated) this.claimCover(tab);
+    }
+    // A requested withdrawal stops counting for credit once its grace ends.
+    for (const s of this.services.values()) {
+      if (s.spec.withdrawAt !== undefined && s.creditEnds === null && this.now >= s.spec.withdrawAt) s.creditEnds = s.spec.withdrawAt + this.creditGrace;
+      if (s.creditEnds !== null && this.now >= s.creditEnds && s.freeBond > 0n) s.freeBond = 0n;
     }
     // Anyone may write down; the services' own keeper does it with its advance requests.
     if (this.vault && this.now % this.scenario.vaultEverySecs === 0) this.writeDowns();
+  }
+
+  /** What `claim_cover` could pay on `tab` with an unlimited pool: `min(overdue, baseline) - covered`. */
+  private coverRoom(tab: Tab): bigint {
+    let overdue = 0n;
+    for (const d of tab.deliveries) {
+      if (d.state === "open" && !d.settled && d.financed === null && this.now > Math.max(d.settleBy, d.disputeBy)) overdue += d.amount;
+    }
+    return maxB(minB(overdue, this.baseline) - tab.covered, 0n);
+  }
+
+  /** `claim_cover`: {@link coverRoom}, at most the pool, to the service. */
+  private claimCover(tab: Tab): void {
+    const room = this.coverRoom(tab);
+    const amount = minB(room, this.cover.pool);
+    if (amount === 0n) return;
+    this.cover.pool -= amount;
+    this.cover.paid += amount;
+    this.cover.claims += 1;
+    tab.covered += amount;
+    tab.service.received += amount;
   }
 
   // ---------------------------------------------------------------- disputes
@@ -727,7 +831,9 @@ class World {
       return;
     }
     const capRoom = bps(p.unsettled, BigInt(this.set.dispute_cap_bps));
-    if ((tab.openDisputes > 0 && p.disputed + d.amount > capRoom) || tab.openDisputes >= this.set.max_open_disputes) {
+    // A tab with no open dispute may always open one, unless the person lost a dispute within the cooldown.
+    const lostRecently = p.lostDisputeAt !== null && this.now < p.lostDisputeAt + this.cooldown;
+    if (((tab.openDisputes > 0 || lostRecently) && p.disputed + d.amount > capRoom) || tab.openDisputes >= this.set.max_open_disputes) {
       this.disputeCounts.refused += 1;
       if (fair) this.disputeCounts.refusedFair += 1;
       return;
@@ -745,7 +851,7 @@ class World {
     const escalation = this.set.escalation_window_secs;
     const ruling = this.set.ruling_window_secs;
     let t = this.now;
-    let outcome: "refund" | "release";
+    let outcome: Dispute["outcome"];
     const ds = this.delay(delays.service);
     this.stage.service.wanted += 1;
     if (ds > response) {
@@ -778,9 +884,11 @@ class World {
             this.stage.curation.wanted += 1;
             const dc = this.delay(delays.curation);
             if (dc > ruling) {
+              // A silent curation splits the escrow; a financed delivery is refunded instead.
               t += ruling;
-              outcome = "refund";
-              if (!fair) this.disputeCounts.wrong += 1;
+              outcome = d.financed === null ? "split" : "refund";
+              this.disputeCounts.wrong += outcome === "split" ? 0 : fair ? 0 : 1;
+              if (outcome === "split") this.disputeCounts.split += 1;
             } else {
               this.stage.curation.inTime += 1;
               t += dc;
@@ -804,12 +912,20 @@ class World {
     tab.deliveries = tab.deliveries.filter((y) => y !== d);
     const s = tab.service;
     if (x.outcome === "release") {
+      // Upheld for the service: the person lost it, and loses the cap exemption for the cooldown.
+      p.lostDisputeAt = this.now;
       if (d.financed) this.vaultSettled(s, [d]);
       else {
         const fee = bps(d.amount, this.feeBps);
-        this.protocolFees += fee;
+        this.takeFee(fee);
         s.received += d.amount - fee;
       }
+    } else if (x.outcome === "split") {
+      // Half to the service as a normal release (rounded down), the rest back to the payer.
+      const released = d.amount / 2n;
+      const fee = bps(released, this.feeBps);
+      this.takeFee(fee);
+      s.received += released - fee;
     } else if (d.financed) this.vaultLoss(s, d.financed, d.financedPaid);
   }
 
@@ -878,6 +994,8 @@ class World {
   private finance(s: Service, p: Person, tab: Tab): void {
     const v = this.vault;
     if (!v || p.delinquentTabs > 0) return;
+    // `set_financed` is refused while the cover pool is owed on the tab.
+    if (tab.covered > 0n) return;
     if (tab.deliveries.some((d) => d.financed?.writtenDown)) return;
     const range = tab.deliveries.filter((d) => d.state === "open" && !d.settled && d.financed === null);
     if (range.length === 0) return;
@@ -891,7 +1009,7 @@ class World {
       v.refusedIdle += 1;
       return;
     }
-    if (s.advanced + paid > bps(s.freeBond, BigInt(vp.bond_cover_bps))) {
+    if (s.advanced + paid > bps(this.strictFree(s), BigInt(vp.bond_cover_bps))) {
       v.refusedCover += 1;
       return;
     }
@@ -1059,6 +1177,7 @@ class World {
         takenFromServices: taken,
         takenFromVault: r?.vaultTaken ?? 0n,
         recoveredFromRing: r?.recovered ?? 0n,
+        takenFromCover: members.reduce((a, p) => a + [...p.tabs.values()].filter((tab) => tab.service.spec.ring === spec.id).reduce((b, tab) => b + tab.covered, 0n), 0n),
         limitAtAttack: members.map((p) => p.limitAtAttack),
         daysToAttack: r?.attackAt === null || r === undefined ? null : r.attackAt / DAY,
       };
@@ -1117,8 +1236,21 @@ class World {
         curation: this.stage.curation,
         wrongOutcomes: this.disputeCounts.wrong,
         resolved: this.disputeCounts.resolved,
+        split: this.disputeCounts.split,
       },
-      fees: { protocol: this.protocolFees, vaultTreasury: v?.treasury ?? 0n, volume: this.volume },
+      fees: { protocol: this.protocolFees, treasury: this.treasuryFees, cover: this.cover.funded, vaultTreasury: v?.treasury ?? 0n, volume: this.volume },
+      cover: {
+        funded: this.cover.funded,
+        paid: this.cover.paid,
+        refilled: this.cover.refilled,
+        pool: this.cover.pool,
+        claims: this.cover.claims,
+        shortfall: this.people.reduce(
+          (a, p) => a + [...p.tabs.values()].filter((tab) => tab.delinquentSeq !== null && tab.service.spec.curated).reduce((b, tab) => b + this.coverRoom(tab), 0n),
+          0n,
+        ),
+        lost: this.people.filter((p) => p.stopped).reduce((a, p) => a + [...p.tabs.values()].reduce((b, tab) => b + tab.covered, 0n), 0n),
+      },
       marksByKind: Object.fromEntries(this.delinquentMarks),
       meanWaitSecs: this.waitVolume === 0n ? 0 : Number(this.waitSum / this.waitVolume),
       vault: v

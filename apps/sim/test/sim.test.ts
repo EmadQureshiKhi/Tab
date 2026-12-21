@@ -6,7 +6,7 @@ import { compare, drawCase, type RandomFile } from "../src/agree.js";
 import { bounds, exits } from "../src/bounds.js";
 import { chosen, rules } from "../src/choose.js";
 import { metrics } from "../src/metrics.js";
-import { DAY, TESTNET, MAINNET, testnetSet, mainnetSet } from "../src/params.js";
+import { DAY, TESTNET, MAINNET, testnetSet, mainnetSet, withValues } from "../src/params.js";
 import { parameterTable } from "../src/report.js";
 import { SplitMix64 } from "../src/rng.js";
 import { testnetScenario, mainnetUsdt } from "../src/scenarios.js";
@@ -89,4 +89,49 @@ test("a short mainnet run keeps the book's invariants", () => {
   const three = r.rings.find((g) => g.id === 1);
   assert.ok(four && four.limitAtAttack.every((l) => l === 10_000_000n));
   assert.ok(three && three.limitAtAttack.every((l) => l === 2_000_000n));
+});
+
+test("revenue counts only the treasury's share of the fee, and the cover pool balances", () => {
+  const r = run(mainnetSet(), mainnetUsdt({ seed: 3, people: 60, days: 20 }));
+  const m = metrics(r);
+  assert.equal(r.fees.treasury + r.fees.cover, r.fees.protocol, "every fee goes to the treasury or the pool");
+  assert.equal(m.feeRevenue, r.fees.treasury + r.fees.vaultTreasury, "the pool's share is not revenue");
+  assert.ok(r.fees.cover > 0n && r.fees.cover <= r.fees.protocol / 2n, "the pool keeps half of each fee, rounded down");
+  // Nothing leaves the pool but cover, and nothing enters it but its fee share and repayments.
+  assert.equal(r.cover.funded + r.cover.refilled - r.cover.paid, r.cover.pool);
+  assert.ok(r.cover.claims > 0, "curated services claimed cover for delinquent tabs");
+  assert.ok(r.cover.lost <= r.cover.paid);
+  // With no share for the pool, revenue is the whole fee and the pool never pays.
+  const none = run(withValues(mainnetSet(), { cover_share_bps: 0 }), mainnetUsdt({ seed: 3, people: 60, days: 20 }));
+  assert.equal(none.fees.cover, 0n);
+  assert.equal(none.cover.paid, 0n);
+  assert.equal(none.fees.treasury, none.fees.protocol);
+});
+
+test("a lost dispute takes the cap exemption away for the cooldown", () => {
+  let shorter = 0;
+  let longer = 0;
+  for (const seed of [3, 4, 5]) {
+    const scenario = mainnetUsdt({ seed, people: 60, days: 20 });
+    shorter += run(withValues(mainnetSet(), { lost_dispute_cooldown_secs: 1 }), scenario).disputes.refused;
+    longer += run(withValues(mainnetSet(), { lost_dispute_cooldown_secs: 365 * DAY }), scenario).disputes.refused;
+  }
+  assert.ok(longer > shorter, `refused by the cap: ${longer} with a year's cooldown, ${shorter} with one second`);
+});
+
+test("a silent curation splits an escalated dispute", () => {
+  const r = run(mainnetSet(), mainnetUsdt({ seed: 3, people: 60, days: 20 }));
+  assert.ok(r.disputes.split > 0);
+  assert.ok(metrics(r).splitPct > 0 && metrics(r).splitPct < 100);
+});
+
+test("a requested Bond withdrawal keeps counting for credit through the grace", () => {
+  const base = mainnetUsdt({ seed: 3, people: 60, days: 20 });
+  const leaving = { ...base, services: base.services.map((s) => (s.ring === null ? { ...s, withdrawAt: 5 * DAY } : s)) };
+  const withGrace = run(withValues(mainnetSet(), { bond_credit_grace_secs: 30 * DAY }), leaving);
+  const without = run(withValues(mainnetSet(), { bond_credit_grace_secs: 0 }), leaving);
+  // With the grace the Bonds count to the end of this run; without it, credit falls from day 5.
+  assert.ok(without.honest.refusedLimit > withGrace.honest.refusedLimit, `${without.honest.refusedLimit} refused without the grace, ${withGrace.honest.refusedLimit} with it`);
+  const stay = run(withValues(mainnetSet(), { bond_credit_grace_secs: 30 * DAY }), base);
+  assert.equal(withGrace.honest.refusedLimit, stay.honest.refusedLimit, "inside the grace, a leaving Bond counts as if it stayed");
 });
