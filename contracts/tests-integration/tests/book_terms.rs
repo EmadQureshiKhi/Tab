@@ -7,7 +7,7 @@ use tab_limit::CreditTerms;
 use tab_testing::{MEC, UMEC};
 use tab_tests_integration::*;
 use tab_types::book::{self, ConfigResponse, DenomCredit, MAX_LOST_DISPUTE_COOLDOWN_SECS};
-use tab_types::book_terms::{BookTerms, MAX_PROTOCOL_FEE_BPS};
+use tab_types::book_terms::{BookTerms, MAX_CLAIM_MAX_AGE_SECS, MAX_PROTOCOL_FEE_BPS};
 use tab_types::events::{key, kind};
 use tab_types::registry::{Change, ChangeTarget};
 
@@ -662,9 +662,23 @@ fn the_registrys_rule_for_each_term_is_the_books() {
             },
         ),
         (
+            true,
+            BookTerms {
+                claim_max_age_secs: Some(MAX_CLAIM_MAX_AGE_SECS),
+                ..t()
+            },
+        ),
+        (
             false,
             BookTerms {
                 claim_max_age_secs: Some(0),
+                ..t()
+            },
+        ),
+        (
+            false,
+            BookTerms {
+                claim_max_age_secs: Some(MAX_CLAIM_MAX_AGE_SECS + 1),
                 ..t()
             },
         ),

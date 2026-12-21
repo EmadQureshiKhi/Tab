@@ -54,9 +54,11 @@ fn a_person_draws_no_cover_through_a_curated_service_they_own() {
     let operator = t.operators[SERVICE_B].clone();
     let claimed = t.exec(&operator, &claim_msg(SERVICE_B), &[]);
     assert_eq!(
-        contract_err(claimed.expect_err(
-            "the pool paid the person's own service for the person's own unpaid tab"
-        )),
+        contract_err(
+            claimed.expect_err(
+                "the pool paid the person's own service for the person's own unpaid tab"
+            )
+        ),
         ContractError::CoverOwnService {
             service_id: SERVICE_B.into()
         }

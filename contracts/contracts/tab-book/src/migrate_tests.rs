@@ -9,11 +9,13 @@ use cosmwasm_std::{
 };
 use std::marker::PhantomData;
 use tab_types::book::{
-    MigrateMsg, PendingVault, DEFAULT_COVER_SHARE_BPS, DEFAULT_LOST_DISPUTE_COOLDOWN_SECS,
+    InstantiateMsg, MigrateMsg, PendingVault, DEFAULT_COVER_SHARE_BPS,
+    DEFAULT_LOST_DISPUTE_COOLDOWN_SECS,
 };
+use tab_types::book_terms::MAX_CLAIM_MAX_AGE_SECS;
 use tab_types::events::{key, kind};
 
-use crate::contract::{migrate, CONTRACT_NAME, CONTRACT_VERSION};
+use crate::contract::{migrate, validate_config, CONTRACT_NAME, CONTRACT_VERSION};
 use crate::state::{Config, CONFIG, PENDING_VAULT};
 
 struct Network {
@@ -212,5 +214,41 @@ fn each_networks_book_drops_a_vault_proposal_waiting_from_0_5_0() {
             PENDING_VAULT.may_load(&deps.storage).unwrap(),
             Some(waiting(&net))
         );
+    }
+}
+
+/// Each network's terms, as its book stores them after the migration, pass
+/// the rules a later terms change is held to (`validate_config`, which
+/// `set_terms` applies), the claim age cap included: no change that keeps
+/// today's terms is refused.
+#[test]
+fn each_networks_terms_after_the_migration_pass_a_terms_change() {
+    for net in [TESTNET, MAINNET] {
+        let mut deps = stored(&net);
+        migrate(deps.as_mut(), mock_env(), MigrateMsg::default()).unwrap();
+        let c = CONFIG.load(&deps.storage).unwrap();
+        assert!(c.claim_max_age_secs <= MAX_CLAIM_MAX_AGE_SECS);
+        let whole = InstantiateMsg {
+            registry: c.registry.to_string(),
+            bond: c.bond.to_string(),
+            curation: net.curation.to_string(),
+            treasury: c.treasury.to_string(),
+            protocol_fee_bps: c.protocol_fee_bps,
+            cover_share_bps: c.cover_share_bps,
+            claim_max_age_secs: c.claim_max_age_secs,
+            response_window_secs: c.response_window_secs,
+            escalation_window_secs: c.escalation_window_secs,
+            ruling_window_secs: c.ruling_window_secs,
+            dispute_cap_bps: c.dispute_cap_bps,
+            max_open_disputes: c.max_open_disputes,
+            lost_dispute_cooldown_secs: c.lost_dispute_cooldown_secs,
+            credit: c.credit.clone(),
+            growth_factor_bps: c.growth_factor_bps,
+            ramp_secs: c.ramp_secs,
+            min_settlement_window_secs: c.min_settlement_window_secs,
+            min_dispute_window_secs: c.min_dispute_window_secs,
+        };
+        let checked = validate_config(&deps.api, whole, &c.credit).unwrap();
+        assert_eq!(checked, Config { vault: None, ..c });
     }
 }

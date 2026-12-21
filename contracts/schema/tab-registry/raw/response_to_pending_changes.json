@@ -28,7 +28,7 @@
       "type": "object",
       "properties": {
         "claim_max_age_secs": {
-          "description": "Above zero.",
+          "description": "From 1 to [`MAX_CLAIM_MAX_AGE_SECS`].",
           "type": [
             "integer",
             "null"

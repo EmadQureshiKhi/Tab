@@ -9,7 +9,7 @@ use tab_types::book::{
     DenomCredit, ExecuteMsg, InstantiateMsg, MigrateMsg, QueryMsg, DEFAULT_COVER_SHARE_BPS,
     DEFAULT_LOST_DISPUTE_COOLDOWN_SECS, MAX_LOST_DISPUTE_COOLDOWN_SECS,
 };
-use tab_types::book_terms::{MAX_CREDIT_DENOMS, MAX_PROTOCOL_FEE_BPS};
+use tab_types::book_terms::{MAX_CLAIM_MAX_AGE_SECS, MAX_CREDIT_DENOMS, MAX_PROTOCOL_FEE_BPS};
 use tab_types::common::is_valid_denom;
 use tab_types::MeMsg;
 
@@ -71,6 +71,9 @@ pub(crate) fn validate_config(
         return Err(invalid(
             "claim_max_age_secs and the dispute windows must be above zero",
         ));
+    }
+    if msg.claim_max_age_secs > MAX_CLAIM_MAX_AGE_SECS {
+        return Err(invalid("claim_max_age_secs must be at most 3600"));
     }
     if msg.min_dispute_window_secs == 0 {
         return Err(invalid("min_dispute_window_secs must be above zero"));
