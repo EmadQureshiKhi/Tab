@@ -258,7 +258,23 @@ test("grants.review lists a Tab agent key's authorisations of services", async (
   const tab = value.grants.filter((g) => g.kind === "tab_authorisation");
   assert.equal(tab.length, 3);
   assert.match(tab[0].sentence, /^Tab service tab\.demo\.a may bill this agent up to 1 MEC in all/);
+  assert.equal(value.tab.services, null, "a tab-book 0.5.0 agent has no services list");
   assert.equal((await tools["tab.grants"]["grants.review"]({ address: "nope" })).error.code, "ADDRESS_INVALID");
+});
+
+test("grants.review says an authorisation of a service the owner left out bills nothing (tab-book 0.6.0)", async () => {
+  const recorded = fixture("grants-agent");
+  const answers = structuredClone(recorded.answers);
+  for (const [path, answer] of Object.entries(answers)) {
+    if (path.includes("/smart/") && answer.body?.data?.agent !== undefined) answer.body.data.agent = { ...answer.body.data.agent, revoked_at: null, services: ["tab.demo.a"] };
+  }
+  const { tools } = toolsOver(answers);
+  const value = (await tools["tab.grants"]["grants.review"](recorded.request)).value;
+  assert.deepEqual(value.tab.services, ["tab.demo.a"]);
+  const tab = value.grants.filter((g) => g.kind === "tab_authorisation");
+  assert.match(tab[0].sentence, /^Tab service tab\.demo\.a may bill this agent/);
+  assert.match(tab[1].sentence, /^Tab service tab\.demo\.b was authorised up to .* but the agent's owner left it out of the services this agent may use, so it bills nothing\.$/);
+  assert.equal(tab[1].note, "Only the agent's owner can let it bill again, by adding it to the agent's services.");
 });
 
 test("the AI summary is optional, and dropped when it states a number the explanation does not", async () => {

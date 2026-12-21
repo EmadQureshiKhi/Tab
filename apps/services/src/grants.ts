@@ -6,7 +6,9 @@
  *   others), with what each lets the grantee do, its limit and expiry;
  * - fee allowances it pays for and that pay its fees;
  * - when the address is a Tab agent key on this network: the services it lets
- *   bill it, with each one's maximum, what is spent and the expiry.
+ *   bill it, with each one's maximum, what is spent and the expiry, and (from
+ *   tab-book 0.6.0) the services its owner lets it use: an authorisation of a
+ *   service the owner left out is said to bill nothing.
  *
  * Only what the chain's own queries return; an expired grant is marked, a
  * read that failed is named, nothing is assumed.
@@ -119,6 +121,9 @@ export async function reviewGrants(body: Record<string, unknown>, networks: Netw
     // The book's own "is not an agent" means no Tab line; any other failure is a read that did not happen.
     if (!agent.ok && !isNotFound(agent.error)) unread.push(agent.error.message);
     if (agent.ok) {
+      const info = (agent.value as { agent?: Record<string, unknown> }).agent ?? {};
+      // tab-book 0.6.0 on: the services the owner lets this agent use; absent or null means any.
+      const listed = Array.isArray(info["services"]) ? (info["services"] as unknown[]).map(text) : null;
       const auths = await reads.smart(book, { authorisations: { agent: address, start_after: null, limit: 30 } });
       const list = auths.ok ? ((auths.value as { authorisations?: unknown[] }).authorisations ?? []).filter(isRecord) : [];
       if (!auths.ok) unread.push(auths.error.message);
@@ -129,20 +134,23 @@ export async function reviewGrants(body: Record<string, unknown>, networks: Netw
         const denom = text(auth["denom"]);
         const max = amountOf(denom, BigInt(text(auth["max"]) || "0")).display;
         const spent = amountOf(denom, BigInt(text(auth["spent"]) || "0")).display;
+        const serviceId = text(auth["service_id"]);
+        const allowed = listed === null || listed.includes(serviceId);
         lines.push({
           direction: "given",
-          counterparty: text(auth["service_id"]),
+          counterparty: serviceId,
           counterpartyKind: "Tab service",
           kind: "tab_authorisation",
-          sentence: `Tab service ${text(auth["service_id"])} may bill this agent up to ${max} in all (${spent} used so far).`,
+          sentence: allowed
+            ? `Tab service ${serviceId} may bill this agent up to ${max} in all (${spent} used so far).`
+            : `Tab service ${serviceId} was authorised up to ${max} in all (${spent} used so far), but the agent's owner left it out of the services this agent may use, so it bills nothing.`,
           expiry,
           expired,
           risk: "info",
-          note: expired ? "Expired: the service can no longer bill this agent." : null,
+          note: expired ? "Expired: the service can no longer bill this agent." : allowed ? null : "Only the agent's owner can let it bill again, by adding it to the agent's services.",
         });
       }
-      const info = (agent.value as { agent?: Record<string, unknown> }).agent ?? {};
-      tab = { agentKey: true, revoked: info["revoked"] === true, label: text(info["label"]) || null };
+      tab = { agentKey: true, revoked: info["revoked"] === true, label: text(info["label"]) || null, services: listed };
     }
   }
 
