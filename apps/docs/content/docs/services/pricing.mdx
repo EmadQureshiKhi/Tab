@@ -20,7 +20,8 @@ Every change goes through one queue:
 - When a change applies, earlier queued changes of the same kind on the same service are dropped, except price changes, which are independent per tool.
 - A `set_prices` is refused (`PriceChangeQueued`) while a queued, unexpired `set_prices` of the service touches any of the same tool and denom pairs, so an older price can never land after a newer one; the owner cancels the old change first.
 - At most 16 changes of one kind wait per target.
-- Curation's own changes (tier, pause, timelock, curation handover, migrations, renouncing upgrades) use the same queue and wait the same timelock, and a migration waits the longer migrate delay: there is no emergency path.
+- Curation's own changes (tier, pause, timelock, curation handover, migrations, renouncing upgrades and, on version 2, tab-book's terms) use the same queue and wait the same timelock, and a migration waits the longer migrate delay: there is no emergency path.
+- On [contract version 2](/contracts/version-2#governance) the timelock never goes below a floor that no change can lower: one day on mainnet after its migration, 60 seconds on testnet.
 
 In the app, the service's page has "Change this service": queue new prices (one `set_prices` carrying every new, changed and removed price), collection addresses, windows (within the book's floors and the registry's maximum) or the operator, each through the explain sheet.
 The page lists pending changes with the time each can apply, and "Cancel a queued change" lets the proposer cancel one that has not expired.
@@ -44,3 +45,6 @@ The file's prices are used only to register; once registered, the gateway and ag
 
 Settlement and prepay pay a protocol fee to the treasury, charged on the service's share as a rate (`protocol_fee_bps`, set at instantiation: 0.5% on mainnet and testnet).
 The explain sheet shows it as a rate; the exact split is the contract's to make.
+
+On [contract version 2](/contracts/version-2#the-fee-and-the-treasury) half of each fee stays in the cover pool and the other half goes to the treasury, which the migration makes the curation multisig.
+Curation can change the fee through the registry's timelock (`set_book_terms`), never above 5% (500 basis points); a higher fee needs a code upgrade.
