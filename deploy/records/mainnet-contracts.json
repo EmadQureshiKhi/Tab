@@ -357,5 +357,67 @@
       "at": "2026-12-15T05:03:56.269Z"
     }
   },
-  "pending": {}
+  "pending": {},
+  "queued_upgrades": {
+    "tab-book": {
+      "code_id": 17,
+      "artifact": "tab_book.wasm",
+      "sha256": "956ff6731604b7a37e7acbb22433db044027a50c1b73f2df5a56ce86f8f7693e",
+      "built_from": "1316a9933e0a01337e59ceb74efe161f96086e27",
+      "bytes": 792065,
+      "change_id": 5,
+      "eta": 1800849220,
+      "expires_at": 1801454020,
+      "msg": {
+        "treasury": "me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x",
+        "cover_share_bps": 5000,
+        "lost_dispute_cooldown_secs": 2592000
+      },
+      "reason": "v2 upgrade, batch upgrade b7e609957a38951e",
+      "queued_at": "2026-12-21T03:53:53.596Z"
+    },
+    "tab-bond": {
+      "code_id": 18,
+      "artifact": "tab_bond.wasm",
+      "sha256": "8a7109dc973c7c95517510f92e678b7ac535c1917c2099385183d28aae86fea8",
+      "built_from": "448d60cdd900ae517d99ee0e6dece0682904d5df",
+      "bytes": 311450,
+      "change_id": 6,
+      "eta": 1800849220,
+      "expires_at": 1801454020,
+      "msg": {
+        "credit_grace_secs": 259200
+      },
+      "reason": "v2 upgrade, batch upgrade b7e609957a38951e",
+      "queued_at": "2026-12-21T03:53:54.073Z"
+    },
+    "tab-rounds": {
+      "code_id": 19,
+      "artifact": "tab_rounds.wasm",
+      "sha256": "56e70f907533a0e6782222374ea53fca79993b99743a2b3f35af36f71b558460",
+      "built_from": "1316a9933e0a01337e59ceb74efe161f96086e27",
+      "bytes": 482158,
+      "change_id": 7,
+      "eta": 1800849220,
+      "expires_at": 1801454020,
+      "msg": {},
+      "reason": "v2 upgrade, batch upgrade b7e609957a38951e",
+      "queued_at": "2026-12-21T03:53:54.551Z"
+    },
+    "tab-registry": {
+      "code_id": 20,
+      "artifact": "tab_registry.wasm",
+      "sha256": "53b6cb4aabff038c4ab3f1c2ef465c493371204784c305fbf4dc0d6986e82e3a",
+      "built_from": "1316a9933e0a01337e59ceb74efe161f96086e27",
+      "bytes": 478311,
+      "change_id": 8,
+      "eta": 1800849220,
+      "expires_at": 1801454020,
+      "msg": {
+        "min_timelock_secs": 86400
+      },
+      "reason": "v2 upgrade, batch upgrade b7e609957a38951e",
+      "queued_at": "2026-12-21T03:53:54.981Z"
+    }
+  }
 }
