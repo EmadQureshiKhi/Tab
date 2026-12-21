@@ -383,6 +383,14 @@ async function commandDoctor(flags: Flags, options: CliOptions): Promise<number>
   return report.ok ? 0 : 1;
 }
 
+/** Which of a tab's deliveries are still unsettled, from the sequence it is settled through and its last one. */
+function describeDeliveries(settledSeq: number, lastSeq: number): string {
+  if (lastSeq === 0) return "no deliveries yet";
+  if (lastSeq <= settledSeq) return `every delivery settled, through ${lastSeq}`;
+  if (lastSeq === settledSeq + 1) return `delivery ${lastSeq} unsettled`;
+  return `deliveries ${settledSeq + 1} to ${lastSeq} unsettled`;
+}
+
 async function commandStatus(flags: Flags, options: CliOptions): Promise<number> {
   const io = options.io ?? processIo;
   const settings = await settingsFor(flags, options);
@@ -435,7 +443,7 @@ async function commandStatus(flags: Flags, options: CliOptions): Promise<number>
     io.err(`    open amount   ${entry.openAmountBaseUnits}`);
     io.err(`    headroom      ${entry.headroomBaseUnits}`);
     io.err(`    delinquent    ${String(entry.delinquent)}`);
-    for (const tab of entry.tabs) io.err(`    tab ${tab.serviceId}: open ${tab.openBaseUnits}, deliveries ${tab.settledSeq + 1} to ${tab.lastSeq} unsettled`);
+    for (const tab of entry.tabs) io.err(`    tab ${tab.serviceId}: open ${tab.openBaseUnits}, ${describeDeliveries(tab.settledSeq, tab.lastSeq)}`);
   }
   io.err(`  open disputes ${output.openDisputes}`);
   io.err(`  settlements ${output.settlements.length}`);

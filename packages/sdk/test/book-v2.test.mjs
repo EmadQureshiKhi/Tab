@@ -456,3 +456,15 @@ test("tab status prints the services, the book's version and the check", async (
   assert.match(res.err, /SERVICE_NOT_ALLOWED: /);
   assert.match(res.err, /fix: tab agent update me1[0-9a-z]+ --services tab\.demo\.a,tab\.demo\.b/);
 });
+
+test("tab status says which deliveries of a tab are unsettled, and when every one is settled", async () => {
+  const w = await world();
+  const tabLine = async () => (await w.run(["status"])).err.split("\n").find((line) => line.includes("tab tab.demo.a:"));
+  await w.deliver(1);
+  assert.equal(await tabLine(), "    tab tab.demo.a: open 1000000, delivery 1 unsettled");
+  await w.deliver(2);
+  assert.equal(await tabLine(), "    tab tab.demo.a: open 3000000, deliveries 1 to 3 unsettled");
+  const tab = w.fake.tabs.get(`${DID} tab.demo.a umec`);
+  tab.settledSeq = tab.lastSeq;
+  assert.match(await tabLine(), /^ {4}tab tab\.demo\.a: open \d+, every delivery settled, through 3$/);
+});
