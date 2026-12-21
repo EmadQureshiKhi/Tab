@@ -28,7 +28,8 @@
   <a href="https://docs.tabai.tech"><b>Read the docs</b></a> ·
   <a href="https://youtu.be/REPLACE_WITH_DEMO_VIDEO"><b>Watch the demo</b></a> ·
   <a href="docs/judges-guide.md"><b>Judges' guide</b></a> ·
-  <a href="RUN_RECORDS.md"><b>Run records</b></a>
+  <a href="RUN_RECORDS.md"><b>Run records</b></a> ·
+  <a href="OUTREACH.md"><b>Outreach</b></a>
 </p>
 
 ---
@@ -86,7 +87,7 @@ It is a beta, and these are its limits today:
 - [Quick start](#quick-start)
 - [Judges' guide](#judges-guide)
 - [Run records](#run-records)
-- [Roadmap](#roadmap)
+- [Roadmap](#roadmap) and [outreach](OUTREACH.md)
 - [Team](#team)
 - [Licence](#licence)
 
@@ -487,6 +488,7 @@ Tab runs on mainnet as a beta, so every part is watched with real money before i
 
 **Next**
 
+- Outreach from 21 December 2026, on X and Telegram, starting with Meta Earth and ME Network: testers rewarded through Tab rounds, builders whose first Bond we fund, and community rounds ([OUTREACH.md](OUTREACH.md)).
 - Mainnet's move to [contract version 2](#contract-version-2), queued through curation and applying from 2027-01-25, after the 35-day migrate delay.
 - The public release of the ME Pass mini program, so anyone opens Tab from ME Pass.
 - The first services run by other builders, listed and bonded like Tab's own.
