@@ -14,7 +14,10 @@
 //! Only a service whose registry tier is curated when it claims may claim:
 //! curation vouched for it, so a service anyone can register (one a person
 //! registers to pay themselves from the pool) never draws on it. A paused
-//! curated service may claim, since it may still be owed.
+//! curated service may claim, since it may still be owed. A service whose
+//! registry owner is the person whose tab it is never claims for that tab,
+//! curated or not, as a settlement with a service the person owns never
+//! counts toward their credit.
 //!
 //! No step reads ME ID. The book's bank balance in each denom equals the
 //! dispute escrow plus money held for the vault plus the pool.
@@ -80,6 +83,12 @@ pub fn claim_cover(
     }
     if !service.curated() {
         return Err(ContractError::CoverNotCurated { service_id });
+    }
+    // A person paying themselves vouches for nothing, as for credit growth:
+    // the pool, which other people's fees fill, never pays a service the
+    // person owns for their own unpaid tab. An unknown owner is not refused.
+    if service.owner().as_deref() == Some(did.as_str()) {
+        return Err(ContractError::CoverOwnService { service_id });
     }
 
     // The open deliveries the vault did not finance that are overdue, and

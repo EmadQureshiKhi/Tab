@@ -4,6 +4,7 @@
 mod common;
 
 use common::*;
+use tab_book::ContractError;
 use tab_testing::{MEC, UMEC};
 use tab_types::book::ExecuteMsg;
 use tab_types::registry::ServiceTier;
@@ -52,9 +53,13 @@ fn a_person_draws_no_cover_through_a_curated_service_they_own() {
 
     let operator = t.operators[SERVICE_B].clone();
     let claimed = t.exec(&operator, &claim_msg(SERVICE_B), &[]);
-    assert!(
-        claimed.is_err(),
-        "the pool paid the person's own service for the person's own unpaid tab"
+    assert_eq!(
+        contract_err(claimed.expect_err(
+            "the pool paid the person's own service for the person's own unpaid tab"
+        )),
+        ContractError::CoverOwnService {
+            service_id: SERVICE_B.into()
+        }
     );
     assert_eq!(t.cover_pool(UMEC), MEC);
     t.check_invariants();

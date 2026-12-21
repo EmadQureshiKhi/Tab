@@ -164,7 +164,7 @@ This file is the overview; the doc comments are the detail.
 | `retry_vault_hook` | Anyone: delivers money held after a failed hook to the vault it belongs to (the one that financed it); only held money, never a hook in flight | No | None |
 | `set_terms` | The registry only, when curation's `set_book_terms` change applies: every term at once, in the shape of the instantiate message | No | None |
 | `fund_cover` | Anyone | No | Exactly one coin, in a denom with credit terms, added to the cover pool |
-| `claim_cover` | The service's operator or owner, while the service's registry tier is curated (paused or not), for a tab marked delinquent with an open, unfinanced, overdue delivery not yet covered | No | None; pays the service from the cover pool |
+| `claim_cover` | The service's operator or owner, while the service's registry tier is curated (paused or not) and its registry `owner_did` is not the tab's DID, for a tab marked delinquent with an open, unfinanced, overdue delivery not yet covered | No | None; pays the service from the cover pool |
 
 - Curation is never stored by the book: `rule_dispute`, `set_vault` and `cancel_vault` read it from the registry's `config` each time, and instantiation checks that `curation` equals it.
 - Answers from the registry and bond are read into lenient local types that ignore unknown fields, so a field added there never stops metering or settlement; the registry's `billing` may carry `paused` (absent means false).
@@ -196,6 +196,7 @@ This file is the overview; the doc comments are the detail.
   Their settlements pay the pool back first (`to_cover`, with no fee on it), until it has back all it paid on the tab; clearing the mark does not need that, so `covered` can stay above zero on a tab that is no longer delinquent, and the next settlements repay it.
   `set_financed` is refused while a tab is covered (`covered_tab`), and cover never pays for a financed delivery, so a delivery is paid to the service once: by the person, by the vault or by the pool.
   Only a service whose registry tier is curated when it claims may claim (`cover_not_curated` otherwise); a paused curated service may, since it may still be owed, and the Bond is not checked.
+  A service whose registry `owner_did` is the tab's DID never claims for that tab (`cover_own_service`), as a settlement with a service the person owns never counts toward their credit: the pool, which other people's fees fill, never pays a person's own service for their own unpaid tab; an owner the registry does not give is not refused.
   So a service anyone can register, such as one a person registers to pay themselves, never draws on the pool, and a person who colludes with a curated service can make the pool pay at most what they were allowed to owe (their limit; with no history, the baseline), at most the baseline per tab, and then stays delinquent; no Bond is taken (`tests/collusion.rs`, `a_ring_takes_from_the_cover_pool_at_most_what_the_person_could_owe`; `tests/cover.rs`, `only_a_curated_service_may_claim_and_a_paused_one_may`).
 - `authorise` refuses a paused service; settling and disputes still work while it is paused. It reads the agent's owner on chain before it checks the service id, denom and expiry, so a malformed request costs one ME ID read and changes nothing.
 - An owner's `main` address is fixed at registration.
