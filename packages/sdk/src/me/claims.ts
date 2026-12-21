@@ -31,11 +31,11 @@
 import { fromBase64, fromHex, toBase64, toHex } from "@cosmjs/encoding";
 import {
   claimBytes,
-  readBookCapabilities,
   registryPrice,
   requestHash,
   signClaim,
   verifyClaim,
+  type BookCapabilities,
   type ClaimKey,
   type MeChainClient,
   type TabBook,
@@ -43,6 +43,7 @@ import {
 import { isDenom, isMeAddress, isServiceId, isToolName, ok, type MeAddress, type Result, type ServiceId } from "@tabai/shared";
 
 import { fail, validationError } from "../errors.js";
+import { createBookVersionReader } from "./book-version.js";
 import type { MeteringClaimRequest, MeteringClaimSigner } from "../http/claim.js";
 import { TAB_HEADER } from "../http/headers.js";
 import type { MeteringClaim } from "../server/metering.js";
@@ -153,21 +154,29 @@ export interface MeClaimSignerOptions {
   readonly now?: () => number;
 }
 
+/** {@link bookTakesRequestHashes}: asked per claim, with a way to read the book again. */
+export interface RequestHashCheck {
+  (): Promise<Result<boolean>>;
+  /** Reads the book's version again (at most once every `BOOK_VERSION_REREAD_MS`): for when a service refused a bound claim. */
+  reread(): Promise<Result<boolean>>;
+}
+
 /**
  * Whether the tab-book at `book` takes claims bound to their request, read
- * once from its cw2 version: for {@link MeClaimSignerOptions.bindRequests}.
+ * from its cw2 version and reused for `BOOK_VERSION_TTL_MS`: for
+ * {@link MeClaimSignerOptions.bindRequests}. A reader without `rawQuery` (a
+ * stand-in) cannot show support, so it answers no.
  */
-export function bookTakesRequestHashes(chain: Pick<MeChainClient, "rawQuery">, book: MeAddress): () => Promise<Result<boolean>> {
-  let answer: Promise<Result<boolean>> | undefined;
-  return () => {
-    // A reader that cannot read raw state (a stand-in) cannot show support: no binding.
-    if (typeof chain.rawQuery !== "function") return Promise.resolve(ok(false));
-    answer ??= readBookCapabilities(chain, book).then((caps) => {
-      if (!caps.ok) answer = undefined;
-      return caps.ok ? ok(caps.value.requestHashes) : caps;
-    });
-    return answer;
-  };
+export function bookTakesRequestHashes(
+  chain: Partial<Pick<MeChainClient, "rawQuery">>,
+  book: MeAddress,
+  options: { readonly ttlMs?: number; readonly now?: () => number } = {},
+): RequestHashCheck {
+  const reader = createBookVersionReader({ chain, book, ...options });
+  const answer = (caps: Result<BookCapabilities>): Result<boolean> => (caps.ok ? ok(caps.value.requestHashes) : caps);
+  const check = (() => (typeof chain.rawQuery === "function" ? reader.capabilities().then(answer) : Promise.resolve(ok(false)))) as RequestHashCheck;
+  check.reread = () => (typeof chain.rawQuery === "function" ? reader.reread().then(answer) : Promise.resolve(ok(false)));
+  return check;
 }
 
 /** The request hash of a call to `url` with `method` and `body`. */
@@ -218,7 +227,10 @@ export function createMeClaimSigner(options: MeClaimSignerOptions): MeteringClai
     // A check that cannot answer (the book's version unreadable) leaves the
     // claim unbound: every book version takes a plain claim, so a failed read
     // never stops a call. The check is asked again next time.
-    const bind = typeof options.bindRequests === "function" ? await options.bindRequests() : ok(options.bindRequests === true);
+    // A request that asks for a plain claim (a retry after a service refused a
+    // bound one) gets one whatever the book takes.
+    const bind =
+      request.bindRequest === false ? ok(false) : typeof options.bindRequests === "function" ? await options.bindRequests() : ok(options.bindRequests === true);
     if (bind.ok && bind.value) {
       const hash = requestHashOf(request.method, request.url, request.body);
       if (!hash.ok) return hash;
