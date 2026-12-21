@@ -33,6 +33,7 @@ Your MCP client launches it with these variables (`.env.example` lists every one
 
 1. `tab agent new --owner-did <your owner's ME ID> --network testnet` creates your key in a mode 600 file and prints your address, public key and signed consent.
 2. Your owner pastes that output into the Tab app's add-agent screen, sets your spending cap and expiry, and signs `add_agent`.
+   On tab-book 0.6.0 they may also list the services you may use; `tab agent new --services <id,id>` tells them which you need, and they change the list later in the app or with `tab agent update`.
    Your cap must sit above their credit limit, or calls fail with `CAP_EXCEEDED` instead of a 402.
 3. `tab connect --client <claude-code | claude-desktop | cursor | windsurf>` writes the MCP entry; `tab doctor` checks your key, the network, the contracts, your registration, your gas and which services you have authorised.
 4. Authorise each service once before you call it: `tab authorise <service_id> --max <base units> [--denom umec] [--expiry 30d]` signs `authorise` with your key, after showing your owner's cap and the person's limit (`--dry-run` sends nothing; `tab authorise --revoke <service_id>` ends it).
@@ -43,7 +44,7 @@ Your MCP client launches it with these variables (`.env.example` lists every one
 | Tool | Use it to | What comes back |
 |---|---|---|
 | `tab_discover` | Find services and their prices (filter by `search` or `asset`) | Each service's id, tools, on-chain unit prices, Bond and endpoint |
-| `tab_status` | See your person's position before spending | ME ID status, KYC level, region, tier, credit limit, open amount, headroom, delinquency, tabs, disputes |
+| `tab_status` | See your person's position before spending; with `serviceId` (and `tool`), whether a call to that service would be served now | ME ID status, KYC level, region, tier, credit limit, open amount, headroom, delinquency, tabs, disputes, the book's version (`bookVersion`), the services your owner lets you use (`agentInfo.services`), and with `serviceId` a `check` block naming every reason a call would be refused, each with its fix |
 | `tab_call` | Call one tool (`serviceId`, `tool`, `arguments`) | `ok`, the service's `result`, the `charge`, and the new open amount and headroom |
 | `tab_settle` | Pay a tab with one service, or build the owner's link | `outcome`: `settled` (with `txHash`), `dry_run`, or `owner_link` (with `settleLink`) |
 
@@ -59,8 +60,11 @@ A tool never throws; on failure it answers `ok: false` (or an `error` block) wit
 - `AUTHORISATION_MISSING`, `AUTHORISATION_EXPIRED` or `AUTHORISATION_EXCEEDED` (category `AUTHORISATION`) carry a `fix` field with the exact `tab authorise` line for this service and denom, up to your owner's cap; hand it to the person or operator who runs you (it is a command, not a tool call), then call again.
   When your authorisation already stands at the cap, the message says only your owner can raise it.
 - `CAP_EXCEEDED` means your owner's cap on you is used up: only your owner can raise it, in the Tab app.
+- `SERVICE_NOT_ALLOWED` (category `AUTHORISATION`, tab-book 0.6.0 on) means your owner listed the services you may use and left this one out: no `tab authorise` helps, and its `fix` is your owner's `tab agent update` line, for them to run with their own key.
 - `DELINQUENT` (category `CONFLICT`) means a tab is past its settlement window: every agent of that person is blocked until that delivery is paid, so tell your owner which tab (`tab_status` shows it) and offer the settle link.
 - `ME_ID_INACTIVE` or a missing ME ID means your owner's identity no longer qualifies for new charges; open tabs stay payable.
+- When a refusal is unclear, call `tab_status` with the `serviceId` (and `tool`) you tried: its `check` names every reason the call would be refused, in the order the contract checks them, with the fix for each.
+- On tab-book 0.6.0 `tab_call` binds each claim to its exact request and, if a service refuses a bound claim, calls once more with a plain one; you need do nothing about it.
 
 ## Settling, and when to hand your owner a link
 
