@@ -16,7 +16,7 @@ const inter = localFont({
 });
 
 const DOCS_DESCRIPTION = "Post-paid billing and a credit line for AI agents, keyed to a verified ME ID on ME Network.";
-const OG_IMAGE = { url: "/og.png", width: 1200, height: 675, alt: "Post paid billing and credit facility for agents, with the Tab mark" };
+const OG_IMAGE = { url: "/og.jpg", width: 1679, height: 937, alt: "Post paid billing and credit facility for agents, with the Tab mark" };
 
 export const metadata = {
   // Absolute addresses for the link card; the hosted docs set NEXT_PUBLIC_DOCS_URL.

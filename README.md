@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://tabai.tech"><img alt="Website" src="https://img.shields.io/badge/website-tabai.tech-0B6B62?style=flat-square"></a>
   <a href="https://docs.tabai.tech"><img alt="Docs" src="https://img.shields.io/badge/docs-docs.tabai.tech-0B6B62?style=flat-square"></a>
-  <a href="https://youtu.be/REPLACE_WITH_DEMO_VIDEO"><img alt="Demo video" src="https://img.shields.io/badge/demo-video-FF0000?style=flat-square&logo=youtube&logoColor=white"></a>
+  <a href="https://youtu.be/lwX9l4uvg4c"><img alt="Demo video" src="https://img.shields.io/badge/demo-video-FF0000?style=flat-square&logo=youtube&logoColor=white"></a>
   <a href="https://x.com/TryTabAI"><img alt="X: @TryTabAI" src="https://img.shields.io/badge/@TryTabAI-000000?style=flat-square&logo=x&logoColor=white"></a>
 </p>
 
@@ -26,7 +26,7 @@
 <p align="center">
   <a href="https://tabai.tech"><b>Open the app</b></a> ·
   <a href="https://docs.tabai.tech"><b>Read the docs</b></a> ·
-  <a href="https://youtu.be/REPLACE_WITH_DEMO_VIDEO"><b>Watch the demo</b></a> ·
+  <a href="https://youtu.be/lwX9l4uvg4c"><b>Watch the demo</b></a> ·
   <a href="docs/judges-guide.md"><b>Judges' guide</b></a> ·
   <a href="RUN_RECORDS.md"><b>Run records</b></a> ·
   <a href="OUTREACH.md"><b>Outreach</b></a>
@@ -72,7 +72,7 @@ It is a beta, and these are its limits today:
    Two testnet judge wallets with verified test ME IDs and test MEC ship in the submission folder ([how to use them](docs/judges-guide.md#judge-wallets-sign-without-your-own-me-id)).
 3. Run `node scripts/verify.mjs --chain` on a full clone: it reads every deployed code hash, admin and config back from chain and checks all 543 recorded transactions, and needs only Node 22, git and the full history, no key and nothing installed.
    The mainnet node is one plain-HTTP address and each read is retried for about a minute; if a check still fails with HTTP 0, the node did not answer, so run the command again.
-4. [Watch the demo](https://youtu.be/REPLACE_WITH_DEMO_VIDEO), then follow the [judges' guide](docs/judges-guide.md).
+4. [Watch the demo](https://youtu.be/lwX9l4uvg4c), then follow the [judges' guide](docs/judges-guide.md).
 
 ## Contents
 
