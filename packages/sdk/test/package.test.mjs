@@ -53,6 +53,7 @@ test("the tab executable, the entry point and the files list name what the build
   for (const kept of ["README.md", "LICENSE"]) assert.ok(existsSync(join(PACKAGE, kept)), `${kept} exists`);
   assert.ok(manifest.files.includes("!dist/**/.tsbuildinfo"), "incremental build state stays out of the tarball");
   assert.match(manifest.scripts.prepack, /bundle-workspace\.mjs/, "packing inlines the workspace packages");
+  assert.match(manifest.scripts.prepack, /^rm -rf dist \.\.\/chain\/dist \.\.\/shared\/dist && /, "packing starts from clean builds of the inlined packages, so no file of a removed source ships");
   assert.equal(manifest.scripts.postpack, "rm -rf dist", "packing leaves no inlined build behind for the workspace to import");
 });
 

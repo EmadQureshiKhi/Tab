@@ -57,7 +57,7 @@
     "typecheck": "tsc -b",
     "test": "tsc -b && node --test test/*.test.mjs",
     "bundle": "node scripts/bundle-workspace.mjs",
-    "prepack": "rm -rf dist && tsc -b --force && node scripts/bundle-workspace.mjs",
+    "prepack": "rm -rf dist ../chain/dist ../shared/dist && tsc -b --force && node scripts/bundle-workspace.mjs",
     "postpack": "rm -rf dist"
   },
   "publishConfig": {
