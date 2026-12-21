@@ -13,10 +13,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { TabBookContractTypes as Book, TabRegistryContractTypes as Registry } from "@tabai/chain";
-import { isMeAddress, MEC, ok, parseDisplayAmount, type MeAsset } from "@tabai/shared";
+import { isMeAddress, MEC, ok, parseDisplayAmount, type MeAsset, type Result } from "@tabai/shared";
 
-import { feeAllowance, type FeeAllowanceInfo } from "../../../src/chain/reads";
-import { checkAgentForm, parsePastedKey, pubkeyBytes, signatureBytes, utcInputValue, verifyAgentConsent, type AgentForm, type ConsentCheck } from "../../../src/screens/agent-input";
+import { feeAllowance, searchTxs, type FeeAllowanceInfo } from "../../../src/chain/reads";
+import { agentServicesOf, durationWords, MAX_AGENT_SERVICES, servicesUpdate } from "../../../src/screens/v2";
+import { checkAgentForm, formServices, parsePastedKey, pubkeyBytes, signatureBytes, utcInputValue, verifyAgentConsent, type AgentForm, type ConsentCheck } from "../../../src/screens/agent-input";
 import { listAgents, type Query } from "../../../src/screens/owner";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
@@ -112,6 +113,8 @@ export interface AgentFormViewProps {
   readonly sponsorLimit: string;
   readonly busy: boolean;
   readonly done: string | undefined;
+  /** The book takes a service list for each agent (tab-book 0.6.0). */
+  readonly agentServices?: boolean;
   readonly onChange: (form: AgentForm) => void;
   readonly onPaste: (text: string) => void;
   readonly onSponsor: (on: boolean) => void;
@@ -128,7 +131,9 @@ export function AgentFormView(props: AgentFormViewProps) {
       <ScreenHeader eyebrow={props.networkName} title={props.mode === "add" ? "Add an agent" : "Edit agent"}>
         {props.mode === "add"
           ? "Name the key your agent signs its charges with. It can spend only up to its caps, only until its expiry, and only with services it authorised. You never hold its key: paste what tab agent new prints."
-          : "Change this agent's caps, expiry or name. Its key stays the same; a new key is a new agent."}
+          : props.agentServices === true
+            ? "Change this agent's caps, expiry, name or the services it may use. Its key stays the same; a new key is a new agent."
+            : "Change this agent's caps, expiry or name. Its key stays the same; a new key is a new agent."}
       </ScreenHeader>
       {props.done === undefined ? null : (
         <Notice tone="settled" title={props.done} action={<Button asChild variant="outline" size="sm"><a className="no-underline" href={`/agents/${form.address}`}>Open the agent</a></Button>} />
@@ -183,6 +188,46 @@ export function AgentFormView(props: AgentFormViewProps) {
           <Input id="agent-expiry" type="datetime-local" value={form.expiry} onChange={(e) => set({ expiry: e.target.value })} />
         </Field>
       </Panel>
+      {props.agentServices === true ? (
+        <Panel title="Services it may use">
+          <fieldset className="flex flex-col gap-2" data-testid="agent-services-mode">
+            <legend className="sr-only">Which services the agent may use</legend>
+            {(
+              [
+                { mode: "any", title: "Any service", detail: "It may authorise any service it buys from, each with its own maximum." },
+                { mode: "listed", title: "Only the services I list", detail: "It can authorise, and be billed by, only these. A stolen key could bill no other service." },
+              ] as const
+            ).map((option) => {
+              const checked = (form.servicesMode ?? "any") === option.mode;
+              return (
+                <label
+                  key={option.mode}
+                  className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/60 ${checked ? "border-accent bg-accent/5" : "border-border hover:border-accent/50"}`}
+                >
+                  <input type="radio" name="agent-services-mode" value={option.mode} checked={checked} onChange={() => set({ servicesMode: option.mode })} className="mt-1 size-4 shrink-0 accent-current" data-testid={`agent-services-${option.mode}`} />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-sm font-semibold text-foreground">{option.title}</span>
+                    <span className="text-xs text-muted-foreground">{option.detail}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
+          {form.servicesMode === "listed" ? (
+            <Field id="agent-services" label="Service ids" error={err("services")} hint={`Up to ${MAX_AGENT_SERVICES}, separated by commas or new lines, such as tab.explain.`}>
+              <textarea
+                id="agent-services"
+                rows={2}
+                value={form.services ?? ""}
+                onChange={(e) => set({ services: e.target.value })}
+                className="w-full rounded-[2px] border border-border bg-background px-3 py-2 font-mono text-sm text-foreground"
+                spellCheck={false}
+                aria-invalid={err("services") === undefined ? undefined : true}
+              />
+            </Field>
+          ) : null}
+        </Panel>
+      ) : null}
       {props.mode === "add" ? (
         props.sponsorSupported ? (
           <Panel title="Gas sponsorship">
@@ -246,6 +291,8 @@ function AgentFormLoaded({ book, did, existing }: { book: string; did: string; e
     label: existing?.label ?? "",
     caps: Object.fromEntries((existing?.caps ?? []).map((cap) => [cap.denom, displayOf(cap.max_spend, cap.denom, assets)])),
     expiry: existing === undefined ? defaultExpiry(nowSeconds) : utcInputValue(existing.expiry),
+    servicesMode: existing !== undefined && agentServicesOf(existing) !== undefined ? "listed" : "any",
+    services: existing === undefined ? "" : (agentServicesOf(existing) ?? []).join(", "),
   }));
   const [showErrors, setShowErrors] = useState(false);
   const [sponsor, setSponsor] = useState(false);
@@ -266,9 +313,11 @@ function AgentFormLoaded({ book, did, existing }: { book: string; did: string; e
       stopped = true;
     };
   }, [form.signature, form.pubkey, app.chainId, book, did]);
+  // A service list goes only to a book that takes one; an older one refuses the field.
+  const agentServices = app.features.agentServices;
   const check = useMemo(
-    () => checkAgentForm(form, assets, nowSeconds, mode, consent),
-    [form, assets, nowSeconds, mode, consent],
+    () => checkAgentForm(form, assets, nowSeconds, mode, consent, agentServices),
+    [form, assets, nowSeconds, mode, consent, agentServices],
   );
   const signer = app.wallet.signer;
   const submit = async () => {
@@ -276,10 +325,11 @@ function AgentFormLoaded({ book, did, existing }: { book: string; did: string; e
     if (check.msg === undefined) return;
     setBusy(true);
     const add = check.msg.add_agent;
+    const services = agentServices && existing !== undefined ? servicesUpdate(agentServicesOf(existing), formServices(form)) : undefined;
     const msg =
       mode === "add"
         ? check.msg
-        : { update_agent: { agent: add.agent, caps: add.caps, expiry: add.expiry, label: add.label } };
+        : { update_agent: { agent: add.agent, caps: add.caps, expiry: add.expiry, label: add.label, ...(services === undefined ? {} : { services }) } };
     const outcome = await app.sign({ type: "execute", kind: "tab-book", contract: book, msg, funds: [], title: mode === "add" ? "Add an agent" : "Save the agent" });
     const landed = outcome.status?.phase === "final" || outcome.status?.phase === "included";
     if (landed && mode === "add" && sponsor && signer?.supportsFeeGranter === true) {
@@ -310,6 +360,7 @@ function AgentFormLoaded({ book, did, existing }: { book: string; did: string; e
       sponsorLimit={sponsorLimit}
       busy={busy}
       done={done}
+      agentServices={agentServices}
       onChange={setForm}
       onPaste={(text) => {
         const pasted = parsePastedKey(text);
@@ -346,6 +397,10 @@ export interface AgentDetail {
   readonly paused: readonly string[];
   /** Base units refunded to the owner after a dispute of this agent's charges, by currency: still counted in `spent`. */
   readonly refunded: Readonly<Record<string, string>>;
+  /** Base units refunded the way tab-book 0.6.0 refunds, by currency: taken off `spent` at the refund. */
+  readonly givenBack?: Readonly<Record<string, string>>;
+  /** The book's claim age: how long after a revocation a call made before it can still be billed. */
+  readonly claimMaxAgeSecs?: number | undefined;
 }
 
 export function AgentDetailView(props: {
@@ -395,7 +450,19 @@ export function AgentDetailView(props: {
               >
                 <Address address={agent.address} href={`${props.explorerUrl}/en-US/accountDetails/${agent.address}`} full />
               </ScreenHeader>
-              {agent.revoked ? <Notice tone="danger" title="Revoked">This agent was revoked. Revocation is final: its charges are refused from then on.</Notice> : null}
+              {agent.revoked ? (
+                <Notice tone="danger" title="Revoked">
+                  {agent.revoked_at === null || agent.revoked_at === undefined ? (
+                    "This agent was revoked. Revocation is final: its charges are refused from then on."
+                  ) : (
+                    <>
+                      This agent was revoked at <span className="whitespace-nowrap">{new Date(agent.revoked_at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC</span>. Revocation is final:
+                      nothing it signs from then on is accepted. A call it made before then can still be billed{" "}
+                      {detail.value.claimMaxAgeSecs === undefined ? "for a few minutes" : `for up to ${durationWords(detail.value.claimMaxAgeSecs)}`} after it was made.
+                    </>
+                  )}
+                </Notice>
+              ) : null}
               <Panel title="Spent against its caps" aside={<StateBadge tone={agent.revoked ? "danger" : expired ? "muted" : "settled"}>{agent.revoked ? "Revoked" : expired ? "Expired" : "Active"}</StateBadge>}>
                 {agent.caps.length === 0 ? (
                   <EmptyLine>No caps: this agent cannot spend anything.</EmptyLine>
@@ -417,6 +484,15 @@ export function AgentDetailView(props: {
                         <div className="h-2 overflow-hidden rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} aria-label={`Spent ${share} percent of the cap`}>
                           <div className={share >= 90 ? "h-full bg-status-danger" : "h-full bg-accent"} style={{ width: `${Math.min(100, share)}%` }} />
                         </div>
+                        {(() => {
+                          const given = detail.value.givenBack?.[cap.denom];
+                          if (given === undefined) return null;
+                          return (
+                            <p className="pt-1 text-xs text-muted-foreground" data-testid="refund-given-back">
+                              <Amount base={given} denom={cap.denom} /> was refunded after a dispute and taken off what it has spent, so it may spend that again.
+                            </p>
+                          );
+                        })()}
                         {(() => {
                           const refunded = detail.value.refunded[cap.denom];
                           if (refunded === undefined) return null;
@@ -441,6 +517,22 @@ export function AgentDetailView(props: {
                 <dl>
                   <FactRow label="Works until">{new Date(agent.expiry * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC</FactRow>
                   <FactRow label="Added">{new Date(agent.added_at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC</FactRow>
+                  <FactRow label="May use">
+                    {(() => {
+                      const allowed = agentServicesOf(agent);
+                      return allowed === undefined ? (
+                        "Any service"
+                      ) : (
+                        <span className="flex flex-wrap justify-end gap-x-2 gap-y-0.5" data-testid="agent-services">
+                          {allowed.map((id) => (
+                            <span key={id} className="font-mono">
+                              {id}
+                            </span>
+                          ))}
+                        </span>
+                      );
+                    })()}
+                  </FactRow>
                   <FactRow label="Gas sponsorship">
                     {allowance === "unread" ? (
                       "Could not be read"
@@ -523,36 +615,95 @@ export function AgentDetailView(props: {
   );
 }
 
-export async function loadAgentDetail(query: Query, book: string, agent: string, ownerAddress: string, readAllowance: (granter: string, grantee: string) => Promise<AgentDetail["allowance"]>, registry?: string) {
-  const [info, auths, delegates] = await Promise.all([
+export async function loadAgentDetail(
+  query: Query,
+  book: string,
+  agent: string,
+  ownerAddress: string,
+  readAllowance: (granter: string, grantee: string) => Promise<AgentDetail["allowance"]>,
+  registry?: string,
+  /** On tab-book 0.6.0: the refunds that lowered this agent's spending (see {@link refundedCharges}). */
+  lowered?: () => Promise<Result<ReadonlySet<string>>>,
+) {
+  const [info, auths, delegates, config] = await Promise.all([
     query<Book.AgentResponse>(book, { agent: { agent } }),
     query<Book.AuthorisationsResponse>(book, { authorisations: { agent, limit: 100 } }),
     query<Book.DelegatesResponse>(book, { delegates: { agent } }),
+    query<Pick<Book.ConfigResponse, "claim_max_age_secs">>(book, { config: {} }),
   ]);
   if (!info.ok) return info;
   if (!auths.ok) return auths;
   if (!delegates.ok) return delegates;
   const services = [...new Set(auths.value.authorisations.map((auth) => auth.service_id))];
-  const [allowance, refunded, states] = await Promise.all([
+  const [allowance, refunds, states] = await Promise.all([
     readAllowance(ownerAddress, agent),
-    refundedCharges(query, book, info.value.agent),
+    refundedCharges(query, book, info.value.agent, lowered),
     registry === undefined ? [] : Promise.all(services.map((serviceId) => query<Registry.ServiceResponse>(registry, { service: { service_id: serviceId } }))),
   ]);
   const paused = services.filter((_, index) => {
     const state = states[index];
     return state?.ok === true && state.value.service.paused;
   });
-  return ok<AgentDetail>({ agent: info.value.agent, authorisations: auths.value.authorisations, delegates: delegates.value.delegates, allowance, paused, refunded });
+  return ok<AgentDetail>({
+    agent: info.value.agent,
+    authorisations: auths.value.authorisations,
+    delegates: delegates.value.delegates,
+    allowance,
+    paused,
+    refunded: refunds.counting,
+    givenBack: refunds.givenBack,
+    claimMaxAgeSecs: config.ok ? config.value.claim_max_age_secs : undefined,
+  });
+}
+
+/** The book's version is unknown, so which refunds lowered spending is too. */
+const unknownRefunds = async (): Promise<Result<ReadonlySet<string>>> => ({
+  ok: false,
+  error: { category: "UPSTREAM", code: "VERSION_UNKNOWN", message: "the tab book's version could not be read", retryable: true },
+});
+
+/** A refunded delivery's key in {@link refundedCharges}: service, denom and sequence number. */
+export const refundKey = (serviceId: string, denom: string, seq: number): string => `${serviceId}|${denom}|${seq}`;
+
+/**
+ * The refunds of a tab-book 0.6.0 book that lowered `agent`'s spending: each
+ * `tab_dispute_refunded` names the agent, so a refund without one was made
+ * before the book's upgrade and still counts as spent.
+ */
+export async function loweredRefunds(search: typeof searchTxs, config: Parameters<typeof searchTxs>[0], book: string, agent: string): Promise<Result<ReadonlySet<string>>> {
+  const found = await search(config, [`wasm-tab_dispute_refunded.agent='${agent}'`], 100);
+  if (!found.ok) return found;
+  const keys = new Set<string>();
+  for (const tx of found.value) {
+    for (const event of tx.events) {
+      if (event.type !== "wasm-tab_dispute_refunded") continue;
+      const attr = (key: string) => event.attributes.find((a) => a.key === key)?.value ?? "";
+      if ((attr("_contract_address") !== "" && attr("_contract_address") !== book) || attr("agent") !== agent) continue;
+      keys.add(refundKey(attr("service_id"), attr("denom"), Number(attr("seq"))));
+    }
+  }
+  return ok(keys);
+}
+
+/** What was refunded of an agent's charges, by currency: what still counts as spent, and what the refund took off. */
+export interface RefundedCharges {
+  readonly counting: Record<string, string>;
+  readonly givenBack: Record<string, string>;
 }
 
 /**
  * What was refunded of this agent's charges, by currency. A dispute names the
  * owner and the delivery, not the agent, so each refunded one is matched to its
- * delivery. A read that fails leaves the note out; the figures above it stand.
+ * delivery. Before tab-book 0.6.0 a refund leaves the agent's spending as it
+ * was, so every one still counts as spent; from 0.6.0 a refund lowers it, and
+ * `lowered` names the refunds that did. A read that fails leaves the note out;
+ * the figures above it stand.
  */
-export async function refundedCharges(query: Query, book: string, agent: Pick<Book.AgentInfo, "address" | "did">): Promise<Record<string, string>> {
-  const disputes = await query<Book.DisputesResponse>(book, { disputes: { did: agent.did, limit: 100 } });
-  if (!disputes.ok) return {};
+export async function refundedCharges(query: Query, book: string, agent: Pick<Book.AgentInfo, "address" | "did">, lowered?: () => Promise<Result<ReadonlySet<string>>>): Promise<RefundedCharges> {
+  const none: RefundedCharges = { counting: {}, givenBack: {} };
+  const [disputes, taken] = await Promise.all([query<Book.DisputesResponse>(book, { disputes: { did: agent.did, limit: 100 } }), lowered === undefined ? undefined : lowered()]);
+  if (!disputes.ok) return none;
+  if (taken !== undefined && !taken.ok) return none;
   const amounts = await Promise.all(
     disputes.value.disputes
       .filter((dispute) => dispute.status === "refunded" || dispute.status === "split")
@@ -563,11 +714,16 @@ export async function refundedCharges(query: Query, book: string, agent: Pick<Bo
         const delivery = at.ok ? at.value.deliveries.find((entry) => entry.seq === dispute.seq) : undefined;
         // A split (tab-book 0.6.0) gives the payer back all but the lower half.
         const back = dispute.status === "split" ? BigInt(dispute.amount) - BigInt(dispute.amount) / 2n : BigInt(dispute.amount);
-        return delivery?.agent === agent.address ? { denom: dispute.denom, amount: back } : undefined;
+        const given = taken?.value.has(refundKey(dispute.service_id, dispute.denom, dispute.seq)) === true;
+        return delivery?.agent === agent.address ? { denom: dispute.denom, amount: back, given } : undefined;
       }),
   );
-  const out: Record<string, string> = {};
-  for (const entry of amounts) if (entry !== undefined) out[entry.denom] = (BigInt(out[entry.denom] ?? "0") + entry.amount).toString();
+  const out: RefundedCharges = { counting: {}, givenBack: {} };
+  for (const entry of amounts) {
+    if (entry === undefined) continue;
+    const into = entry.given ? out.givenBack : out.counting;
+    into[entry.denom] = (BigInt(into[entry.denom] ?? "0") + entry.amount).toString();
+  }
   return out;
 }
 
@@ -598,14 +754,25 @@ export function AgentDetailScreen({ agent }: { agent: string }) {
 
 function AgentDetailLoaded({ example, agent, book, owner, did, query }: { example: boolean; agent: string; book: string; owner: string; did: string; query: Query }) {
   const app = useApp();
+  // The refund note depends on the book's version, so the read waits for it.
   const [detail, reload] = useRead(
-    true,
+    app.versions.state === "ready",
     () =>
-      loadAgentDetail(query, book, agent, owner, async (granter, grantee) => {
-        const read = await feeAllowance(app.config, granter, grantee);
-        return read.ok ? read.value : "unread";
-      }, app.contracts["tab-registry"]),
-    [agent, book, owner],
+      loadAgentDetail(
+        query,
+        book,
+        agent,
+        owner,
+        async (granter, grantee) => {
+          const read = await feeAllowance(app.config, granter, grantee);
+          return read.ok ? read.value : "unread";
+        },
+        app.contracts["tab-registry"],
+        // A tab-book 0.6.0 refund lowers the agent's spending and says so in an event; one from before does neither.
+        // While the book's version is unknown, nothing is said about refunds rather than a guess either way.
+        !app.features.bookKnown ? unknownRefunds : app.features.refundLowersSpent ? () => loweredRefunds(searchTxs, app.config, book, agent) : undefined,
+      ),
+    [agent, book, owner, app.features.bookKnown, app.features.refundLowersSpent],
   );
   const isOwner = detail.state === "ready" && detail.value.agent.did === did;
   return (

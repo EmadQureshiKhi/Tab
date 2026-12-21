@@ -59,9 +59,9 @@ const NOTICE_TONES: Record<Exclude<Tone, "accent" | "neutral">, string> = {
 };
 
 /** A sentence that needs to be read, with its tone in words as well as colour. */
-export function Notice({ tone, title, children, action, role }: { tone: keyof typeof NOTICE_TONES; title: string; children?: ReactNode; action?: ReactNode; role?: "status" | "alert" }) {
+export function Notice({ tone, title, children, action, role, testId }: { tone: keyof typeof NOTICE_TONES; title: string; children?: ReactNode; action?: ReactNode; role?: "status" | "alert"; testId?: string }) {
   return (
-    <div role={role ?? (tone === "danger" ? "alert" : "status")} className={cn("flex flex-col gap-2 rounded-lg border bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between", NOTICE_TONES[tone])}>
+    <div role={role ?? (tone === "danger" ? "alert" : "status")} data-testid={testId} className={cn("flex flex-col gap-2 rounded-lg border bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between", NOTICE_TONES[tone])}>
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-sm font-semibold">{title}</p>
         {children === undefined ? null : <div className="text-sm text-foreground/90">{children}</div>}

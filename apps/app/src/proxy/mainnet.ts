@@ -4,7 +4,8 @@
  *
  * Only an allowlist passes, and nothing else:
  * - REST: GET on the paths the app reads, each with only the query keys that
- *   path takes.
+ *   path takes. The one raw contract read is the cw2 key `contract_info`, by
+ *   which the app tells a contract's version.
  * - RPC: one JSON-RPC 2.0 call per POST (never a batch) with method `status`,
  *   `abci_query`, `broadcast_tx_sync`, `tx` or `tx_search`; `abci_query` only
  *   for the query paths the chain layer runs, never with a proof.
@@ -33,6 +34,8 @@ interface RestRule {
 /** The REST paths the app reads, and the query keys each may carry. */
 export const REST_RULES: readonly RestRule[] = [
   { path: new RegExp(`^/cosmwasm/wasm/v1/contract/${ADDR}/smart/[A-Za-z0-9=_-]{1,16384}$`), query: [] },
+  // Only the cw2 record (raw key `contract_info`, base64): the contract's name and version, nothing of its state.
+  { path: new RegExp(`^/cosmwasm/wasm/v1/contract/${ADDR}/raw/Y29udHJhY3RfaW5mbw==$`), query: [] },
   { path: /^\/metaearth\/did\/did$/, query: ["address"] },
   { path: new RegExp(`^/cosmos/tx/v1beta1/txs/${HASH}$`), query: [] },
   { path: /^\/cosmos\/tx\/v1beta1\/txs$/, query: ["events", "order_by", "pagination.limit", "pagination.offset", "pagination.count_total", "page", "limit"] },

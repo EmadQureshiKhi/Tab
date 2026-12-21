@@ -84,8 +84,8 @@ for (const size of [
       await expect(page).toHaveURL(/\/rounds\/4$/);
     });
 
-    test("draft: 5,000 lines reviewed, searched and paged, proposed and sealed, then published once the indexer caught up", async ({ page }) => {
-      const world = await installWorld(page);
+    test("draft on tab-rounds 0.3.0: 5,000 lines reviewed, searched and paged, proposed and sealed as version 1, then published once the indexer caught up", async ({ page }) => {
+      const world = await installWorld(page, { versions: "v1" });
       await connect(page);
       await page.goto("/rounds/4", READY);
       await page.getByLabel("Task records (CSV)").fill("address,role,task,hours\nme1...,volunteer,cleanup,4");
@@ -136,7 +136,7 @@ for (const size of [
     });
 
     test("draft on tab-rounds 0.4.0: the contract's config asks for a version 2 tree, sealed with its version and top hash, then published", async ({ page }) => {
-      const world = await installWorld(page, { roundsV040: true });
+      const world = await installWorld(page);
       await connect(page);
       await page.goto("/rounds/4", READY);
       await page.getByLabel("Task records (CSV)").fill("address,role,task,hours\nme1...,volunteer,cleanup,4");

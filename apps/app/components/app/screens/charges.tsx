@@ -18,6 +18,8 @@ import { useApp, type Loadable } from "../app-state";
 import { ActionButton, Amount, amountText, Words, EmptyLine, Field, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge, type Tone } from "../kit";
 import { OwnerGate, useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
+import { cooldownUntil } from "../../../src/screens/v2";
+import { coveredWords } from "./cover";
 
 export interface TabCharges {
   readonly tab: Book.TabInfo;
@@ -67,8 +69,23 @@ export function resolvedWords(dispute: Book.DisputeInfo): string {
   return dispute.contest_hash === null || dispute.contest_hash === undefined ? "at the deadline: the service did not answer in time" : "at the deadline: curation did not rule in time";
 }
 
+/**
+ * What happens to an escalated dispute if curation does not rule by its
+ * deadline: refunded on tab-book 0.5.0; split in half from 0.6.0, except a
+ * financed delivery's, which is refunded as before. Unsaid until the book's
+ * version is read.
+ */
+export function silenceWords(dispute: Pick<Book.DisputeInfo, "financed">, silence: "refund" | "split" | undefined): string {
+  if (silence === undefined) return "";
+  return silence === "split" && dispute.financed !== true ? "; if curation does not rule by then, the escrow is split in half" : "; if curation does not rule by then, you are refunded";
+}
+
 export interface ChargesViewProps {
   readonly networkName: string;
+  /** What this book does when curation does not rule on an escalated dispute in time; unsaid until the book's version is read. */
+  readonly curationSilence?: "refund" | "split" | undefined;
+  /** A lost dispute limits this person's next ones until `until` (tab-book 0.6.0), within `capBps` of their unsettled charges. */
+  readonly cooldown?: { readonly until: number; readonly capBps: number } | undefined;
   /** The example account's ME ID, when no wallet is connected: its settle links must name it. */
   readonly exampleDid?: string | undefined;
   readonly data: Loadable<ChargesData>;
@@ -91,7 +108,19 @@ export function ChargesView(props: ChargesViewProps) {
       <ScreenHeader eyebrow={props.networkName} title="Charges">
         Every call your agents were billed for, in plain words. Inside a charge's dispute window you can flag it and pay its amount into escrow: if the
         service accepts or does not answer in time you are refunded, and if it contests you may escalate to curation, which rules.
+        {props.curationSilence === "split"
+          ? " If curation does not rule in time, the escrow is split: half back to you, half to the service."
+          : props.curationSilence === "refund"
+            ? " If curation does not rule in time, you are refunded."
+            : null}
       </ScreenHeader>
+      {props.cooldown === undefined ? null : (
+        <Notice tone="pending" title="A lost dispute limits new ones" testId="dispute-cooldown">
+          You lost a dispute recently. Until <span className="whitespace-nowrap">{fmt(props.cooldown.until)}</span>, a new dispute is refused if it would take what you
+          have in dispute in a currency above {props.cooldown.capBps / 100}% of your unsettled charges there. After that, a tab with no open dispute may
+          again always open one.
+        </Notice>
+      )}
       {data.state === "idle" || data.state === "loading" ? (
         <Loading what="your charges" />
       ) : data.state === "error" ? (
@@ -113,6 +142,7 @@ export function ChargesView(props: ChargesViewProps) {
                     <p className="text-xs text-muted-foreground">
                       {DISPUTE_WORDS[dispute.status]}
                       {dispute.resolved_by === null || dispute.resolved_by === undefined ? `; deadline ${fmt(dispute.deadline)}` : `, ${resolvedWords(dispute)}`}
+                      {dispute.status === "escalated" ? silenceWords(dispute, props.curationSilence) : ""}
                     </p>
                     {dispute.status === "contested" ? (
                       <ActionButton size="sm" variant="outline" onClick={() => props.onEscalate(dispute)} disabledReason={props.nowSeconds !== undefined && props.nowSeconds > dispute.deadline ? "The escalation window has closed." : undefined}>
@@ -160,6 +190,11 @@ export function ChargesView(props: ChargesViewProps) {
                   </span>
                 }
               >
+                {coveredWords(tab) === undefined ? null : (
+                  <p className="text-xs text-muted-foreground" data-testid="tab-covered">
+                    {coveredWords(tab)}
+                  </p>
+                )}
                 {deliveries.length === 0 ? (
                   <EmptyLine>No deliveries on this tab.</EmptyLine>
                 ) : (
@@ -256,17 +291,24 @@ export async function loadCharges(query: Query, book: string, did: string): Prom
 
 export function ChargesScreen() {
   const query = useQuery();
-  return <OwnerGate title="Charges" example="dispute">{(gate) => <ChargesLoaded did={gate.did} book={gate.book} query={query} example={gate.example !== undefined} />}</OwnerGate>;
+  return <OwnerGate title="Charges" example="dispute">{(gate) => <ChargesLoaded did={gate.did} book={gate.book} query={query} example={gate.example !== undefined} owner={gate.owner} />}</OwnerGate>;
 }
 
-function ChargesLoaded({ did, book, query, example }: { did: string; book: string; query: Query; example: boolean }) {
+function ChargesLoaded({ did, book, query, example, owner }: { did: string; book: string; query: Query; example: boolean; owner: Book.Owner | null | undefined }) {
   const app = useApp();
   const [data, reload] = useRead(true, () => loadCharges(query, book, did), [did, book]);
+  const [config] = useRead(true, () => query<Partial<Book.ConfigResponse>>(book, { config: {} }), [book]);
+  const now = app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000);
+  const until = config.state === "ready" ? cooldownUntil(owner, config.value.lost_dispute_cooldown_secs, now) : undefined;
+  // Said only once the book's version is known: an unread version is neither.
+  const curationSilence = !app.features.bookKnown ? undefined : app.features.splitOnSilence ? "split" : "refund";
   const [disputing, setDisputing] = useState<string | undefined>(undefined);
   const [reason, setReason] = useState("");
   return (
     <ChargesView
       networkName={app.networkName}
+      curationSilence={curationSilence}
+      cooldown={until === undefined || config.state !== "ready" || config.value.dispute_cap_bps === undefined ? undefined : { until, capBps: config.value.dispute_cap_bps }}
       exampleDid={example ? did : undefined}
       data={data}
       nowSeconds={app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000)}

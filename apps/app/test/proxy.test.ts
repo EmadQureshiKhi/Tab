@@ -55,6 +55,20 @@ test("the REST allowlist: known paths and their query keys only", () => {
   assert.ok(!restAllowed(`/cosmos/auth/v1beta1/accounts/not-an-address`, q("")));
 });
 
+test("the REST allowlist: of a contract's raw state, only its cw2 record passes, through the handler too", async () => {
+  const q = (s: string) => new URLSearchParams(s);
+  assert.ok(restAllowed(`/cosmwasm/wasm/v1/contract/${CONTRACT}/raw/Y29udHJhY3RfaW5mbw==`, q("")));
+  // Any other key (here `config`), a key without its padding or with a query is refused.
+  assert.ok(!restAllowed(`/cosmwasm/wasm/v1/contract/${CONTRACT}/raw/Y29uZmln`, q("")));
+  assert.ok(!restAllowed(`/cosmwasm/wasm/v1/contract/${CONTRACT}/raw/Y29udHJhY3RfaW5mbw`, q("")));
+  assert.ok(!restAllowed(`/cosmwasm/wasm/v1/contract/${CONTRACT}/raw/Y29udHJhY3RfaW5mbw==`, q("height=1")));
+  const { deps: d, calls } = deps();
+  const path = `cosmwasm/wasm/v1/contract/${CONTRACT}/raw/Y29udHJhY3RfaW5mbw==`;
+  const response = await handleRest(get(path), segs(path), d);
+  assert.notEqual(response.status, 403);
+  assert.equal(calls[0]?.url, `http://upstream:1317/${path}`);
+});
+
 test("REST refuses other methods, other paths and path tricks", async () => {
   const { deps: d, calls } = deps();
   assert.equal((await handleRest(new Request("http://app.test/x", { method: "POST" }), ["x"], d)).status, 405);

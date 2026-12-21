@@ -18,7 +18,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { DEPLOYMENTS } from "../src/config/deployments";
 import { NETWORK_COOKIE, type ChainNetwork } from "../src/dashboard/network";
-import { OWNER } from "./world";
+import { cw2Answer, OWNER, WORLD_VERSIONS } from "./world";
 
 export const FAKE_HASH = "AB".repeat(32);
 /** The fake chain's level-2 owner, so the app's identity reads find an ME ID. */
@@ -156,12 +156,25 @@ export async function mepassRequests(page: Page): Promise<{ method: string; para
  * no screen treats as an answer, so a new read shows up as a read error in a
  * test rather than passing unnoticed.
  */
-function mainnetContractAnswer(contract: string, msg: Record<string, Record<string, unknown>>): unknown {
+function mainnetContractAnswer(contract: string, msg: Record<string, Record<string, unknown>>, versions: "v1" | "v2"): unknown {
   const [name, args] = Object.entries(msg)[0] ?? ["", {}];
   const deployed = DEPLOYMENTS.mainnet;
   if (contract === deployed["tab-book"]) {
     if (name === "owner_by_address") return { error: `Generic error: ${String(args["address"])} is not a registered owner` };
     if (name === "owner") return { error: `Generic error: no owner is registered for DID ${String(args["did"])}` };
+    // tab-book 0.5.0 has no cover pool and refuses the query; 0.6.0 answers an empty one on launch day.
+    if (name === "cover_pool") return versions === "v2" ? { denom: args["denom"], amount: "0" } : { error: "Error parsing into type tab_book::msg::QueryMsg: unknown variant `cover_pool`" };
+    // Mainnet's terms (deploy/lib/params.mjs MAINNET), with 0.6.0's cover share where the book is 0.6.0.
+    if (name === "config") {
+      return {
+        protocol_fee_bps: 50,
+        credit: [
+          { denom: "umec", tier_two: { baseline: "5000000", ceiling: "100000000" }, min_bond: "25000000" },
+          { denom: "uusdt", tier_two: { baseline: "500000", ceiling: "10000000" }, min_bond: "2500000" },
+        ],
+        ...(versions === "v2" ? { cover_share_bps: 5000, lost_dispute_cooldown_secs: 2_592_000 } : {}),
+      };
+    }
   }
   if (contract === deployed["tab-registry"] && name === "services") return { services: [] };
   if (contract === deployed["tab-rounds"] && name === "rounds") return { rounds: [] };
@@ -183,6 +196,8 @@ export async function fakeMainnet(
     readonly meIds?: readonly string[];
     /** Holds each transaction lookup this long, as a slow network would. */
     readonly lookupDelayMs?: number;
+    /** The versions Tab's mainnet contracts report: version 1 (the default, the code mainnet runs until its upgrade) or 2. */
+    readonly versions?: "v1" | "v2";
   } = {},
 ): Promise<{ broadcasts: string[] }> {
   const broadcasts: string[] = [];
@@ -198,10 +213,18 @@ export async function fakeMainnet(
       }
       return json(500, { code: 2, message: "codespace did code 111: did not found" });
     }
+    // A contract's cw2 record, by which the app tells its version.
+    const raw = /\/cosmwasm\/wasm\/v1\/contract\/([^/]+)\/raw\/(.+)$/.exec(path);
+    if (raw !== null) {
+      const name = Object.entries(DEPLOYMENTS.mainnet).find(([, address]) => address === raw[1])?.[0];
+      const kind = name === "probe" ? "tab-probe" : name;
+      if (kind === undefined || !(kind in WORLD_VERSIONS.v1)) return json(500, { code: 5, message: "no such contract", details: [] });
+      return json(200, cw2Answer(kind, WORLD_VERSIONS[options.versions ?? "v1"][kind as keyof typeof WORLD_VERSIONS.v1]));
+    }
     const smart = /\/cosmwasm\/wasm\/v1\/contract\/([^/]+)\/smart\/(.+)$/.exec(path);
     if (smart !== null) {
       const query = JSON.parse(Buffer.from(decodeURIComponent(smart[2] ?? "").replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")) as Record<string, Record<string, unknown>>;
-      const answer = mainnetContractAnswer(smart[1] ?? "", query);
+      const answer = mainnetContractAnswer(smart[1] ?? "", query, options.versions ?? "v1");
       const refused = (answer as { error?: string }).error;
       if (refused !== undefined) return json(500, { code: 2, message: `codespace wasm code 9: query wasm contract failed: ${refused}`, details: [] });
       return json(200, { data: answer });

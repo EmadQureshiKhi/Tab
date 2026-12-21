@@ -30,6 +30,7 @@ import { isSignerError, SignerError, type TabSigner } from "../../src/signer/typ
 import { trackTx, type TxStatus } from "../../src/tx/tracker";
 import { IndexerClient, readWithFallback, sourceWords, type IndexerHealth, type ReadSource } from "../../src/indexer/client";
 import { fetchTree, treeSource } from "../../src/rounds/tree";
+import { NO_VERSIONS, readTabVersions, tabFeatures, type TabFeatures, type TabVersions } from "../../src/chain/versions";
 import { networkCookieAssignment } from "../../src/dashboard/network";
 import { forgetShown, notify, notifySparingly } from "../../src/toast/store";
 import { SignSheet } from "./sign-sheet";
@@ -105,6 +106,10 @@ export interface AppState {
   readonly indexerHealth: IndexerHealth;
   /** The indexer behind this app's own route, for the reads that need it. */
   readonly indexer: IndexerClient;
+  /** The version each Tab contract on this network reports, read once per page from its cw2 record. */
+  readonly versions: Loadable<TabVersions>;
+  /** What those versions do; every entry is false until they are read, or where one cannot be. */
+  readonly features: TabFeatures;
   connect(kind: DetectedSigner["kind"], options?: { style?: AddressStyle; address?: string }): Promise<void>;
   disconnect(): void;
   refreshIdentity(): void;
@@ -138,6 +143,8 @@ export const PAUSE_AFTER_MS = 120_000;
 /** How long a stored wallet, or ME Pass, gets to reconnect before a page counts as having none. */
 const RECONNECT_GRACE_MS = 4_000;
 const HEARTBEAT_EVERY_MS = 15_000;
+/** How many times the contracts' versions are read before the page settles for what it has. */
+const VERSION_ATTEMPTS = 4;
 
 interface Stored {
   readonly kind: DetectedSigner["kind"];
@@ -225,6 +232,33 @@ export function AppProvider({
   const [indexerHealth, setIndexerHealth] = useState<IndexerHealth>(indexerConfigured ? { state: "checking" } : { state: "unset" });
   const indexerHealthRef = useRef(indexerHealth);
   indexerHealthRef.current = indexerHealth;
+  /* ---- the contracts' versions: what the app may offer here, never decided by the network's name */
+  const [versions, setVersions] = useState<Loadable<TabVersions>>({ state: "loading" });
+  const contractsKey = JSON.stringify(contracts);
+  useEffect(() => {
+    let stopped = false;
+    let timer: number | undefined;
+    setVersions({ state: "loading" });
+    // A version the node did not answer for is read again a few times, so one failed read does not hold the page on "unknown".
+    const read = (attempt: number) => {
+      void readTabVersions(config, JSON.parse(contractsKey) as ContractAddresses).then((value) => {
+        if (stopped) return;
+        // What an earlier read learnt stays known when a later one fails.
+        setVersions((previous) => {
+          if (previous.state !== "ready") return { state: "ready", value };
+          const known = previous.value;
+          return { state: "ready", value: { book: value.book ?? known.book, bond: value.bond ?? known.bond, registry: value.registry ?? known.registry, rounds: value.rounds ?? known.rounds, ...(value.unread === undefined ? {} : { unread: value.unread }) } };
+        });
+        if (value.unread !== undefined && attempt < VERSION_ATTEMPTS) timer = window.setTimeout(() => read(attempt + 1), HEARTBEAT_EVERY_MS);
+      });
+    };
+    read(1);
+    return () => {
+      stopped = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [config, contractsKey]);
+  const features = useMemo(() => tabFeatures(versions.state === "ready" ? versions.value : NO_VERSIONS), [versions]);
   // Where the last "first payment" answer came from, for the sign sheet to say.
   const historySourceRef = useRef<ReadSource | undefined>(undefined);
 
@@ -635,6 +669,8 @@ export function AppProvider({
     heartbeat,
     indexerHealth,
     indexer,
+    versions,
+    features,
     connect,
     disconnect,
     refreshIdentity,

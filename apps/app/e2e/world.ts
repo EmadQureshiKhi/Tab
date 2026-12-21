@@ -12,6 +12,11 @@
  * tree published, tampered or missing per the options) and 6 (approved, paid
  * by claims) move with what the wallet signs; the fake indexer stores round
  * 4's tree on the second post, as a real one does once it has read the seal.
+ *
+ * The contracts answer as version 2 (tab-book 0.6.0, tab-bond 0.4.0,
+ * tab-registry 0.3.0, tab-rounds 0.4.0) unless a test asks for version 1, the
+ * code mainnet runs until its upgrade: each reports its version in its cw2
+ * record and answers in that version's shapes, so the app is tested on both.
  */
 
 import type { Page, Route } from "@playwright/test";
@@ -50,6 +55,8 @@ export const ABROAD = account(18);
 export const LEVEL_ONE = account(19);
 export const OLD_AGENT = account(20);
 export const DID = "2612129581092";
+/** Another person, whose tab with tab.demo.a went overdue: the tab its service may claim cover for. */
+export const LATE_DID = "2612129581199";
 
 /** The environment the app's server needs so the screens see these contracts. */
 export const WORLD_ENV: Record<string, string> = {
@@ -79,6 +86,18 @@ export async function agentKey(): Promise<{ address: string; pubkey: string; con
 }
 
 const NOW = () => Math.floor(Date.now() / 1000);
+
+/** The cw2 versions each world reports. */
+export const WORLD_VERSIONS = {
+  v2: { "tab-book": "0.6.0", "tab-bond": "0.4.0", "tab-registry": "0.3.0", "tab-rounds": "0.4.0", "tab-vault": "0.2.0", "tab-probe": "0.1.0" },
+  v1: { "tab-book": "0.5.0", "tab-bond": "0.3.0", "tab-registry": "0.2.0", "tab-rounds": "0.3.0", "tab-vault": "0.1.0", "tab-probe": "0.1.0" },
+} as const;
+
+/** A cw2 record as the node's raw read answers it: base64 of its JSON. */
+export const cw2Answer = (contract: string, version: string): { data: string } => ({ data: Buffer.from(JSON.stringify({ contract, version })).toString("base64") });
+
+/** What the book's cover pool holds in the version 2 world. */
+export const COVER_POOL = "2500000";
 
 interface MeIdFixture {
   readonly level: number;
@@ -124,10 +143,32 @@ export function meIdAnswer(address: string): { status: number; body: unknown } {
   };
 }
 
-function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { address: string; pubkey: string }, refunded: boolean, main: string): unknown {
+/** How the fake book stands, beyond what it always holds. */
+interface BookWorld {
+  /** tab-book 0.6.0's shapes and queries; 0.5.0's otherwise. */
+  readonly v2: boolean;
+  /** The owner froze their agents two minutes ago. */
+  readonly frozen: boolean;
+  /** The owner lost a dispute a minute ago (tab-book 0.6.0 keeps the moment). */
+  readonly lostDispute: boolean;
+}
+
+function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { address: string; pubkey: string }, refunded: boolean, main: string, world: BookWorld): unknown {
   const now = NOW();
   const [name, args] = Object.entries(msg)[0] ?? ["", {}];
-  const owner = { did: DID, main, guardian: null, frozen: false, registered_at: now - 86_400, delinquent_tabs: 0 };
+  const v2 = world.v2;
+  // tab-book 0.6.0 keeps the moment of a freeze and of the owner's last lost dispute; 0.5.0 has neither field.
+  const owner = {
+    did: DID,
+    main,
+    guardian: null,
+    frozen: world.frozen,
+    registered_at: now - 86_400,
+    delinquent_tabs: 0,
+    ...(v2 ? { frozen_at: world.frozen ? now - 120 : null, lost_dispute_at: world.lostDispute ? now - 60 : null } : {}),
+  };
+  // A tab of 0.6.0 carries what the cover pool paid on it; 0.5.0's carries no such field.
+  const covered = v2 ? { covered: "0" } : {};
   const deliveries = [
     // Paid already: the bill the example's sample sheet shows as it stood.
     { seq: 1, agent: agent.address, tool: "verify", units: 1, unit_price: "100000", amount: "100000", at: now - 4_000, settle_by: now - 3_700, dispute_by: now - 3_760, from_prepaid: "0", state: "open", settled: true, cum_total: "100000", cum_prepaid: "0", claim_hash: "00".repeat(32) },
@@ -135,22 +176,37 @@ function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { addre
     { seq: 3, agent: agent.address, tool: "summarise", units: 1, unit_price: "300000", amount: "300000", at: now - 900, settle_by: now + 9_000, dispute_by: now + 600, from_prepaid: "0", state: "disputed", settled: false, cum_total: "700000", cum_prepaid: "0", claim_hash: "00".repeat(32) },
     { seq: 4, agent: agent.address, tool: "verify", units: 3, unit_price: "100000", amount: "300000", at: now - 120, settle_by: now + 9_000, dispute_by: now + 3_600, from_prepaid: "0", state: "open", settled: false, cum_total: "1000000", cum_prepaid: "0", claim_hash: "00".repeat(32) },
   ];
-  const tab = { did: DID, service_id: "tab.demo.a", denom: "umec", last_seq: 4, settled_seq: 1, open: "600000", prepaid: "0", delinquent_seq: null, financed_seq: 0, first_delivery_at: now - 4_000 };
+  const tab = { did: DID, service_id: "tab.demo.a", denom: "umec", last_seq: 4, settled_seq: 1, open: "600000", prepaid: "0", delinquent_seq: null, financed_seq: 0, first_delivery_at: now - 4_000, ...covered };
   // A second, small tab, so "settle everything due" has two services to pay.
-  const tabTwo = { did: DID, service_id: "other.verify", denom: "umec", last_seq: 1, settled_seq: 0, open: "100000", prepaid: "0", delinquent_seq: null, financed_seq: 0, first_delivery_at: now - 600 };
+  const tabTwo = { did: DID, service_id: "other.verify", denom: "umec", last_seq: 1, settled_seq: 0, open: "100000", prepaid: "0", delinquent_seq: null, financed_seq: 0, first_delivery_at: now - 600, ...covered };
+  // Another person's tab with tab.demo.a: two deliveries long overdue, marked delinquent at the first, nothing covered yet.
+  const lateTab = { did: LATE_DID, service_id: "tab.demo.a", denom: "umec", last_seq: 3, settled_seq: 1, open: "1500000", prepaid: "0", delinquent_seq: 2, financed_seq: 0, first_delivery_at: now - 90_000, ...covered };
+  const lateDeliveries = [
+    { seq: 1, agent: OLD_AGENT, tool: "verify", units: 1, unit_price: "100000", amount: "100000", at: now - 90_000, settle_by: now - 89_700, dispute_by: now - 89_760, from_prepaid: "0", state: "open", settled: true, cum_total: "100000", cum_prepaid: "0", claim_hash: "00".repeat(32) },
+    { seq: 2, agent: OLD_AGENT, tool: "summarise", units: 3, unit_price: "300000", amount: "900000", at: now - 80_000, settle_by: now - 79_700, dispute_by: now - 79_760, from_prepaid: "0", state: "open", settled: false, cum_total: "1000000", cum_prepaid: "0", claim_hash: "00".repeat(32) },
+    { seq: 3, agent: OLD_AGENT, tool: "summarise", units: 2, unit_price: "300000", amount: "600000", at: now - 70_000, settle_by: now - 69_700, dispute_by: now - 69_760, from_prepaid: "0", state: "open", settled: false, cum_total: "1600000", cum_prepaid: "0", claim_hash: "00".repeat(32) },
+  ];
   const deliveriesTwo = [
     { seq: 1, agent: agent.address, tool: "verify", units: 1, unit_price: "100000", amount: "100000", at: now - 600, settle_by: now + 3_000, dispute_by: now + 1_200, from_prepaid: "0", state: "open", settled: false, cum_total: "100000", cum_prepaid: "0", claim_hash: "00".repeat(32) },
   ];
   const serviceOf = (args: Record<string, unknown>) => (args["service_id"] === "other.verify" ? "other.verify" : "tab.demo.a");
-  const tabFor = (args: Record<string, unknown>) => (serviceOf(args) === "other.verify" ? tabTwo : tab);
-  const deliveriesFor = (args: Record<string, unknown>) => (serviceOf(args) === "other.verify" ? deliveriesTwo : deliveries);
+  const late = (args: Record<string, unknown>) => args["did"] === LATE_DID;
+  const tabFor = (args: Record<string, unknown>) => (late(args) ? lateTab : serviceOf(args) === "other.verify" ? tabTwo : tab);
+  const deliveriesFor = (args: Record<string, unknown>) => (late(args) ? lateDeliveries : serviceOf(args) === "other.verify" ? deliveriesTwo : deliveries);
+  // tab-book 0.6.0 answers each agent's service list (null: any service) and the moment of a revocation.
   const agents = [
-    { address: agent.address, did: DID, label: "research-bot", pubkey: agent.pubkey, caps: [{ denom: "umec", max_spend: "50000000", spent: "1200000" }], expiry: now + 30 * 86_400, revoked: false, added_at: now - 80_000 },
-    { address: OLD_AGENT, did: DID, label: "old-bot", pubkey: agent.pubkey, caps: [{ denom: "umec", max_spend: "10000000", spent: "10000000" }], expiry: now + 86_400, revoked: true, added_at: now - 85_000 },
+    { address: agent.address, did: DID, label: "research-bot", pubkey: agent.pubkey, caps: [{ denom: "umec", max_spend: "50000000", spent: "1200000" }], expiry: now + 30 * 86_400, revoked: false, added_at: now - 80_000, ...(v2 ? { services: null, revoked_at: null } : {}) },
+    { address: OLD_AGENT, did: DID, label: "old-bot", pubkey: agent.pubkey, caps: [{ denom: "umec", max_spend: "10000000", spent: "10000000" }], expiry: now + 86_400, revoked: true, added_at: now - 85_000, ...(v2 ? { services: ["tab.demo.a"], revoked_at: now - 60 } : {}) },
   ];
   switch (name) {
     case "config":
-      return { bond: BOND, registry: REGISTRY, curation: CURATION, treasury: TREASURY, vault: null, protocol_fee_bps: 50, response_window_secs: 120, escalation_window_secs: 120, ruling_window_secs: 300, dispute_cap_bps: 2000, max_open_disputes: 16, claim_max_age_secs: 300, min_settlement_window_secs: 120, min_dispute_window_secs: 60, pending_vault: null, growth_factor_bps: 5000, ramp_secs: 1800, credit: [{ denom: "umec", tier_two: { baseline: "20000000", ceiling: "200000000" } }] };
+      return {
+        bond: BOND, registry: REGISTRY, curation: CURATION, treasury: TREASURY, vault: null, protocol_fee_bps: 50, response_window_secs: 120, escalation_window_secs: 120, ruling_window_secs: 300, dispute_cap_bps: 2000, max_open_disputes: 16, claim_max_age_secs: 300, min_settlement_window_secs: 120, min_dispute_window_secs: 60, pending_vault: null, growth_factor_bps: 5000, ramp_secs: 1800, credit: [{ denom: "umec", tier_two: { baseline: "20000000", ceiling: "200000000" } }],
+        ...(v2 ? { cover_share_bps: 5000, lost_dispute_cooldown_secs: 600 } : {}),
+      };
+    case "cover_pool":
+      // tab-book 0.5.0 has no cover pool, and refuses the query as an unknown variant.
+      return v2 ? { denom: args["denom"], amount: args["denom"] === "umec" ? COVER_POOL : "0" } : { error: "Error parsing into type tab_book::msg::QueryMsg: unknown variant `cover_pool`" };
     case "owner_by_address":
       if (args["address"] !== OWNER && args["address"] !== EXAMPLE) return { error: `Generic error: ${String(args["address"])} is not a registered owner` };
       return { owner };
@@ -161,7 +217,7 @@ function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { addre
     case "headroom":
       return { did: DID, denom: "umec", limit: "20000000", open: "700000", headroom: "19300000", delinquent: false };
     case "tabs":
-      return { tabs: [tab, tabTwo] };
+      return { tabs: late(args) ? [lateTab] : [tab, tabTwo] };
     case "tab":
       return { tab: tabFor(args) };
     case "agents":
@@ -195,7 +251,7 @@ function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { addre
     case "dispute":
       return { dispute: { did: DID, service_id: "tab.demo.a", denom: "umec", seq: 3, amount: "300000", reason_hash: "ab".repeat(32), status: "open", opened_at: now - 800, deadline: now + 7_200, financed: false, credit: "0", contest_hash: null, resolved_at: null, resolved_by: null } };
     case "service_stats":
-      return { service_id: args["service_id"], open_disputes: 1, lost_disputes: 2, upheld_disputes: 1 };
+      return { service_id: args["service_id"], open_disputes: 1, lost_disputes: 2, upheld_disputes: 1, ...(v2 ? { split_disputes: 1 } : {}) };
     case "history":
       return { records: [] };
     default:
@@ -203,22 +259,37 @@ function bookAnswer(msg: Record<string, Record<string, unknown>>, agent: { addre
   }
 }
 
-const SERVICES = () => {
+const SERVICES = (v2: boolean) => {
   const now = NOW();
   return [
     { service_id: "tab.demo.a", owner: COLLECTOR, owner_did: didOf(COLLECTOR), operator: OPERATOR, collections: [{ denom: "umec", address: COLLECTOR }], settlement_window_secs: 300, dispute_window_secs: 240, tier: "curated", registered_at: now - 90_000, paused: false },
     { service_id: "other.verify", owner: OPERATOR, owner_did: didOf(OPERATOR), operator: OPERATOR, collections: [{ denom: "umec", address: OPERATOR }], settlement_window_secs: 3_600, dispute_window_secs: 1_800, tier: "permissionless", registered_at: now - 50_000, paused: true },
+    // The proof services the testnet run of contract version 2 registers: curated, run by the services key, described by no directory.
+    ...(v2
+      ? ["v2proof.own", "v2proof.peer-two", "v2proof.peer-three"].map((service_id) => ({
+          service_id,
+          owner: OPERATOR,
+          owner_did: didOf(OPERATOR),
+          operator: OPERATOR,
+          collections: [{ denom: "umec", address: OPERATOR }],
+          settlement_window_secs: 300,
+          dispute_window_secs: 240,
+          tier: "curated",
+          registered_at: now - 3_600,
+          paused: false,
+        }))
+      : []),
   ];
 };
 
-function registryAnswer(msg: Record<string, Record<string, unknown>>): unknown {
+function registryAnswer(msg: Record<string, Record<string, unknown>>, v2: boolean): unknown {
   const now = NOW();
   const [name, args] = Object.entries(msg)[0] ?? ["", {}];
-  const services = SERVICES();
+  const services = SERVICES(v2);
   const find = (id: unknown) => services.find((s) => s.service_id === id);
   switch (name) {
     case "config":
-      return { curation: CURATION, timelock_secs: 120, max_settlement_window_secs: 86_400, tab_contracts: [BOOK, BOND, ROUNDS, VAULT] };
+      return { curation: CURATION, timelock_secs: 120, max_settlement_window_secs: 86_400, tab_contracts: [BOOK, BOND, ROUNDS, VAULT], ...(v2 ? { min_timelock_secs: 60 } : {}) };
     case "services":
       return { services };
     case "service":
@@ -243,15 +314,29 @@ function registryAnswer(msg: Record<string, Record<string, unknown>>): unknown {
   }
 }
 
-function bondAnswer(msg: Record<string, Record<string, unknown>>): unknown {
+/**
+ * tab-bond: 5 MEC staked for tab.demo.a. With `leaving`, its owner asked for
+ * 1 MEC back five minutes ago: under notice for ten more minutes, and on
+ * tab-bond 0.4.0 still counting toward credit for one more minute of its
+ * six-minute credit grace (0.3.0 has no grace and answers no `credit`).
+ */
+function bondAnswer(msg: Record<string, Record<string, unknown>>, v2: boolean, leaving: boolean): unknown {
+  const now = NOW();
   const [name, args] = Object.entries(msg)[0] ?? ["", {}];
+  const pending = leaving ? "100000000" : "0";
+  const free = leaving ? "400000000" : "500000000";
+  const creditEnds = leaving ? now + 60 : null;
+  const credit = leaving && v2 ? "500000000" : free;
   switch (name) {
     case "config":
-      return { registry: REGISTRY, curation: CURATION, notice_secs: 900, vault: null };
+      return { registry: REGISTRY, curation: CURATION, notice_secs: 900, vault: null, ...(v2 ? { credit_grace_secs: 360 } : {}) };
     case "ledger":
-      return { service_id: args["service_id"], positions: [{ denom: "umec", staked: "500000000", withdrawn: "0", taken: "0", pending: "0", free: "500000000", notice_ends: null }] };
+      return {
+        service_id: args["service_id"],
+        positions: [{ denom: "umec", staked: "500000000", withdrawn: "0", taken: "0", pending, free, notice_ends: leaving ? now + 600 : null, ...(v2 ? { credit_ends: creditEnds } : {}) }],
+      };
     case "free":
-      return { service_id: args["service_id"], denom: args["denom"], free: "500000000" };
+      return { service_id: args["service_id"], denom: args["denom"], free, ...(v2 ? { credit } : {}) };
     default:
       return { error: `unknown request ${name}` };
   }
@@ -548,7 +633,23 @@ function eventsFor(msg: Record<string, Record<string, unknown>> | undefined): { 
   return [{ type: "wasm-tab_round_created", attributes: [{ key: "round_id", value: "2" }] }];
 }
 
-function roundsAnswer(msg: Record<string, Record<string, unknown>>, two: RoundTwo, merkle: MerkleWorld): unknown {
+/** Round 2's contributors in the version 2 world: its creator's pool, then one funder's addition. */
+export const ROUND_TWO_CONTRIBUTIONS = [
+  { funder: OWNER, amount: "80000000" },
+  { funder: APPROVER_B, amount: "20000000" },
+];
+/**
+ * Round 7 (version 2 world only): a closed pro rata round that paid 1.5 MEC
+ * of its 2 MEC and returned the rest to its three contributors, as tab-rounds
+ * 0.4.0 does at close.
+ */
+export const ROUND_SEVEN_CONTRIBUTIONS = [
+  { funder: OWNER, amount: "100000000", returned: "25000000", returned_to: OWNER },
+  { funder: APPROVER_B, amount: "60000000", returned: "15000000", returned_to: APPROVER_B },
+  { funder: APPROVER_C, amount: "40000000", returned: "10000000", returned_to: APPROVER_C },
+];
+
+function roundsAnswer(msg: Record<string, Record<string, unknown>>, two: RoundTwo, merkle: MerkleWorld, v2: boolean): unknown {
   const now = NOW();
   const [name, args] = Object.entries(msg)[0] ?? ["", {}];
   const approvers = [
@@ -575,17 +676,51 @@ function roundsAnswer(msg: Record<string, Record<string, unknown>>, two: RoundTw
       approvals: 0,
       split_version: two.splitVersion,
       split_hash: two.splitHash,
+      // Created on tab-rounds 0.4.0, so it returns pro rata; 0.3.0 has no such fields and returns to refund_to.
+      ...(v2 ? { return_rule: "pro_rata", funders: ROUND_TWO_CONTRIBUTIONS.length, tree_version: null } : {}),
     },
     ...merkleRounds(merkle, now),
+    ...(v2
+      ? [
+          {
+            ...base,
+            id: 7,
+            title: "Library volunteers, September",
+            status: "closed",
+            approve_by: now - 9 * 86_400,
+            pay_by: now - 7 * 86_400,
+            pool: "200000000",
+            total: "150000000",
+            paid: "150000000",
+            skipped: "0",
+            refunded: "50000000",
+            line_count: 2,
+            cursor: 2,
+            processed: 2,
+            approvals: 2,
+            split_version: 1,
+            split_hash: "77".repeat(32),
+            return_rule: "pro_rata",
+            funders: ROUND_SEVEN_CONTRIBUTIONS.length,
+            tree_version: null,
+          },
+        ]
+      : []),
   ];
+  const contributionsOf = (roundId: number) => (!v2 ? undefined : roundId === 2 ? ROUND_TWO_CONTRIBUTIONS : roundId === 7 ? ROUND_SEVEN_CONTRIBUTIONS : roundId === 4 && merkle.four.status !== "open" ? [{ funder: OWNER, amount: ROUND_FOUR_POOL }] : undefined);
   const id = Number(args["round_id"]);
   switch (name) {
     case "config":
       return merkle.treeVersions === undefined ? { max_chunk: 100 } : { max_chunk: 100, tree_versions: merkle.treeVersions, max_funders: 50 };
     case "rounds":
       return { rounds };
-    case "round":
-      return rounds.find((r) => r.id === id) === undefined ? { error: `Generic error: round ${id} does not exist` } : { round: rounds.find((r) => r.id === id) };
+    case "round": {
+      const found = rounds.find((r) => r.id === id);
+      if (found === undefined) return { error: `Generic error: round ${id} does not exist` };
+      // tab-rounds 0.4.0 lists a pro rata round's contributions beside it.
+      const contributions = contributionsOf(id);
+      return contributions === undefined ? { round: found } : { round: found, contributions };
+    }
     case "lines":
       return {
         round_id: id,
@@ -593,6 +728,11 @@ function roundsAnswer(msg: Record<string, Record<string, unknown>>, two: RoundTw
         lines:
           id === 3
             ? ROUND_THREE_LINES
+            : id === 7
+            ? [
+                { index: 0, address: PAYEE_A, did: didOf(PAYEE_A), amount: "100000000", note_hash: "11".repeat(32), state: "paid" },
+                { index: 1, address: PAYEE_B, did: didOf(PAYEE_B), amount: "50000000", note_hash: "22".repeat(32), state: "paid" },
+              ]
             : id === 1
             ? [
                 { index: 0, address: PAYEE_A, did: "1", amount: "100000000", note_hash: "11".repeat(32), state: "pending" },
@@ -612,7 +752,12 @@ function roundsAnswer(msg: Record<string, Record<string, unknown>>, two: RoundTw
         approvals:
           id === 5
             ? merkle.fiveApprovals
-            : id === 6
+            : id === 7
+              ? [
+                  { address: OWNER, did: DID, approved_at: now - 10 * 86_400, split_version: 1 },
+                  { address: APPROVER_B, did: "2612129581095", approved_at: now - 10 * 86_400, split_version: 1 },
+                ]
+              : id === 6
               ? [
                   { address: OWNER, did: DID, approved_at: now - 400, split_version: 1 },
                   { address: APPROVER_B, did: didOf(APPROVER_B), approved_at: now - 300, split_version: 1 },
@@ -679,8 +824,17 @@ export interface WorldOptions {
   readonly merkleTree?: "good" | "tampered" | "missing";
   /** Round 4 starts sealed with its tree published, as it is after the draft journey. */
   readonly roundFourSealed?: boolean;
-  /** The rounds contract is tab-rounds 0.4.0: its config lists tree versions 1 and 2, and it seals and serves version 2 trees. */
-  readonly roundsV040?: boolean;
+  /**
+   * The contracts' version: 2 (the default; tab-book 0.6.0, tab-bond 0.4.0, tab-registry 0.3.0 and tab-rounds 0.4.0,
+   * whose config lists tree versions 1 and 2) or 1 (0.5.0, 0.3.0, 0.2.0 and 0.3.0, the code mainnet runs until its upgrade).
+   */
+  readonly versions?: "v1" | "v2";
+  /** The owner's agents are frozen. */
+  readonly frozen?: boolean;
+  /** The owner lost a dispute a minute ago (version 2 keeps the moment). */
+  readonly lostDispute?: boolean;
+  /** tab.demo.a's owner asked for part of its Bond back five minutes ago. */
+  readonly bondLeaving?: boolean;
 }
 
 /** What a test can ask the fake world after the page acted. */
@@ -762,6 +916,8 @@ function lineOutcomeTxs(kind: "paid" | "skipped", address: string, merkle: Merkl
 /** Installs the fake wallet and the fake chain on `page`. */
 export async function installWorld(page: Page, options: WorldOptions = {}): Promise<WorldHandle> {
   const agent = await agentKey();
+  const v2 = options.versions !== "v1";
+  const versions = WORLD_VERSIONS[v2 ? "v2" : "v1"];
   const two: RoundTwo = { status: "open", splitVersion: 0, lines: [], splitHash: null };
   const sealedFour = roundFourTree();
   const merkle: MerkleWorld = {
@@ -774,7 +930,7 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
     fiveStored: false,
     fiveApprovals: [],
     sixClaimed: new Set(),
-    ...(options.roundsV040 === true ? { treeVersions: [1, 2] } : {}),
+    ...(v2 ? { treeVersions: [1, 2] } : {}),
   };
   let postedTree: unknown;
   const signed: { contractAddress: string; msg: Record<string, unknown> }[] = [];
@@ -851,7 +1007,26 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
         },
       };
       const outcome = /^wasm-tab_line_(paid|skipped)\.address='(me1[0-9a-z]+)'$/.exec(request.params?.query ?? "");
-      const txs = request.params?.query === "wasm-tab_dispute_opened.service_id='tab.demo.a'" ? [dispute] : outcome !== null ? lineOutcomeTxs(outcome[1] as "paid" | "skipped", outcome[2] ?? "", merkle) : [];
+      const plain = (type: string, attributes: Record<string, string>) => ({ type, attributes: Object.entries({ _contract_address: BOOK, ...attributes }).map(([key, value]) => ({ key, value, index: true })) });
+      // tab-book 0.6.0 says each refund that lowered an agent's spending; 0.5.0 has no such event.
+      const refundedFor = /^wasm-tab_dispute_refunded\.agent='(me1[0-9a-z]+)'$/.exec(request.params?.query ?? "")?.[1];
+      const refundTxs =
+        refundedFor === agent.address && v2 && options.refunded === true
+          ? [{ hash: "D2".repeat(32), height: "5819900", tx_result: { code: 0, events: [plain("wasm-tab_dispute_refunded", { did: DID, service_id: "tab.demo.a", denom: "umec", seq: "2", agent: agent.address, amount: "300000" })] } }]
+          : [];
+      // The late payer's tab with tab.demo.a was marked overdue, as the node's search finds it.
+      const marked =
+        request.params?.query === "wasm-tab_delinquent_marked.service_id='tab.demo.a'"
+          ? [{ hash: "DE".repeat(32), height: "5800000", tx_result: { code: 0, events: [plain("wasm-tab_delinquent_marked", { did: LATE_DID, service_id: "tab.demo.a", denom: "umec", seq: "2" })] } }]
+          : [];
+      const txs =
+        request.params?.query === "wasm-tab_dispute_opened.service_id='tab.demo.a'"
+          ? [dispute]
+          : outcome !== null
+            ? lineOutcomeTxs(outcome[1] as "paid" | "skipped", outcome[2] ?? "", merkle)
+            : refundedFor !== undefined
+              ? refundTxs
+              : marked;
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ jsonrpc: "2.0", id: 1, result: { txs, total_count: String(txs.length) } }) });
     },
   );
@@ -868,19 +1043,26 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
       const answer = meIdAnswer(url.searchParams.get("address") ?? "");
       return json(answer.status, answer.body);
     }
+    // A contract's cw2 record: the one raw read the app makes, to tell each contract's version.
+    const raw = /^\/cosmwasm\/wasm\/v1\/contract\/([^/]+)\/raw\/(.+)$/.exec(path);
+    if (raw !== null) {
+      const name = raw[1] === BOOK ? "tab-book" : raw[1] === BOND ? "tab-bond" : raw[1] === REGISTRY ? "tab-registry" : raw[1] === ROUNDS ? "tab-rounds" : raw[1] === VAULT ? "tab-vault" : raw[1] === PROBE ? "tab-probe" : undefined;
+      if (name === undefined) return json(500, { code: 5, message: "no such contract", details: [] });
+      return json(200, decodeURIComponent(raw[2] ?? "") === "Y29udHJhY3RfaW5mbw==" ? cw2Answer(name, versions[name]) : { data: null });
+    }
     const smart = /^\/cosmwasm\/wasm\/v1\/contract\/([^/]+)\/smart\/(.+)$/.exec(path);
     if (smart !== null) {
       const query = JSON.parse(Buffer.from((smart[2] ?? "").replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8")) as Record<string, Record<string, unknown>>;
       const target = smart[1];
       const answer =
         target === BOOK
-          ? bookAnswer(query, agent, options.refunded === true, options.noWallet === true ? (EXAMPLE ?? OWNER) : OWNER)
+          ? bookAnswer(query, agent, options.refunded === true, options.noWallet === true ? (EXAMPLE ?? OWNER) : OWNER, { v2, frozen: options.frozen === true, lostDispute: options.lostDispute === true })
           : target === REGISTRY
-            ? registryAnswer(query)
+            ? registryAnswer(query, v2)
             : target === BOND
-              ? bondAnswer(query)
+              ? bondAnswer(query, v2, options.bondLeaving === true)
               : target === ROUNDS
-                ? roundsAnswer(query, two, merkle)
+                ? roundsAnswer(query, two, merkle, v2)
                 : target === VAULT
                   ? vaultAnswer(query)
                   : { error: "no such contract" };
@@ -952,6 +1134,11 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
       return json(200, { index, payouts: paid.map((line) => ({ index: line.index, address: line.address, amount: line.amount, provenance: { txHash: INDEXER_PAYOUT_HASH } })) });
     }
     if (path === "/payments") return json(200, { index, from: url.searchParams.get("from"), to: url.searchParams.get("to"), paidBefore: false, first: null, payments: [] });
+    // A service's overdue tabs: the late payer's with tab.demo.a.
+    if (path === "/tabs") {
+      const overdue = url.searchParams.get("serviceId") === "tab.demo.a" && url.searchParams.get("delinquent") === "true";
+      return json(200, { index, tabs: overdue ? [{ did: LATE_DID, serviceId: "tab.demo.a", denom: "umec", openAmount: "1500000", delinquent: { seq: 2 }, covered: v2 ? "0" : undefined }] : [] });
+    }
     const payee = /^\/payees\/(me1[0-9a-z]+)\/receipts$/.exec(path);
     if (payee !== null) return json(200, { index, address: payee[1], receipts: indexerReceipts(payee[1] ?? "", merkle), nextCursor: null });
     // Merkle trees: round 4's is published by the page (the first try finds the seal not indexed yet), 5's per the

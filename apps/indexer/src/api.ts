@@ -105,7 +105,9 @@ export const ROUTES = [
   "/owners/:did/history/:denom",
   "/owners/:did/credit/:denom",
   "/agents/:address",
+  "/tabs",
   "/tabs/:did/:serviceId/:denom",
+  "/cover",
   "/deliveries",
   "/settlements",
   "/prepayments",
@@ -345,6 +347,9 @@ export function createApi(deps: ApiDeps): Hono {
     const prices = await sql`SELECT service_id, tool, denom, unit_price::text, set_height FROM indexer.price WHERE service_id IN ${sql([...ids])} ORDER BY tool, denom`;
     const bonds = await sql`SELECT service_id, denom, staked::text, withdrawn::text, taken::text, pending::text, notice_ends, free::text, updated_height
       FROM indexer.bond WHERE service_id IN ${sql([...ids])} ORDER BY denom`;
+    const outcomes = await sql`SELECT service_id, status, count(*)::int AS n FROM indexer.dispute WHERE service_id IN ${sql([...ids])} GROUP BY service_id, status`;
+    const disputeCount = (serviceId: unknown, ...statuses: string[]) =>
+      outcomes.filter((o) => o["service_id"] === serviceId && statuses.includes(String(o["status"]))).reduce((sum, o) => sum + Number(o["n"]), 0);
     return services.map((s) => ({
       serviceId: s["service_id"],
       owner: s["owner"],
@@ -359,6 +364,13 @@ export function createApi(deps: ApiDeps): Hono {
       registeredAt: s["registered_at"],
       provenance: provenance(deps.network, { height: s["registered_height"], tx_hash: s["tx_hash"] }),
       updatedHeight: s["updated_height"],
+      // How its disputes ended: `split` is an escalated dispute curation never ruled on (tab-book 0.6.0).
+      disputes: {
+        open: disputeCount(s["service_id"], "open", "contested", "escalated"),
+        refunded: disputeCount(s["service_id"], "refunded"),
+        upheld: disputeCount(s["service_id"], "upheld"),
+        split: disputeCount(s["service_id"], "split"),
+      },
       prices: prices
         .filter((p) => p["service_id"] === s["service_id"])
         .map((p) => ({ tool: p["tool"], denom: p["denom"], unitPrice: p["unit_price"], setHeight: p["set_height"] })),
@@ -463,7 +475,8 @@ export function createApi(deps: ApiDeps): Hono {
       ...cap,
       spent: (spent.find((s) => s["denom"] === cap.denom)?.["spent"] as string | undefined) ?? "0",
     }));
-    return { agent, did: row["did"], label: row["label"], expiry: row["expiry"], caps, revoked: row["revoked"], addedAt: row["added_at"], updatedHeight: row["updated_height"] };
+    // `services`: the services it may authorise (tab-book 0.6.0), or null for any service.
+    return { agent, did: row["did"], label: row["label"], expiry: row["expiry"], caps, revoked: row["revoked"], services: row["services"] ?? null, addedAt: row["added_at"], updatedHeight: row["updated_height"] };
   };
 
   app.get("/owners/:did/agents", async (c) => {
@@ -511,11 +524,44 @@ export function createApi(deps: ApiDeps): Hono {
     firstDeliveryAt: t["first_delivery_at"],
     delinquent: t["delinquent_seq"] === null ? null : { seq: t["delinquent_seq"] },
     financedSeq: t["financed_seq"],
+    // What the cover pool paid on the tab and has not had back (tab-book 0.6.0; zero on every tab before).
+    covered: t["covered"],
     updatedHeight: t["updated_height"],
   });
 
   const TAB_COLUMNS = () => sql`did, service_id, denom, last_seq, settled_seq, open::text, prepaid::text, cum_total::text, first_delivery_at,
-    delinquent_seq, financed_seq, updated_height`;
+    delinquent_seq, financed_seq, covered::text, updated_height`;
+
+  // A service's tabs, or a person's, and whether each is marked overdue: what a service may claim cover for.
+  app.get("/tabs", async (c) => {
+    const serviceId = param(c.req.query("serviceId"), "service", "serviceId");
+    const did = param(c.req.query("did"), "did", "did");
+    const delinquent = c.req.query("delinquent");
+    if (delinquent !== undefined && delinquent !== "true" && delinquent !== "false") throw new BadRequest(invalid("delinquent", "delinquent is true or false"));
+    if (serviceId === undefined && did === undefined) throw new BadRequest(invalid("serviceId", "name a serviceId or a did"));
+    const size = unwrap(readPageSize(c.req.query("limit")));
+    const rows = await sql`SELECT ${TAB_COLUMNS()} FROM indexer.tab
+      WHERE ${eq("service_id", serviceId)} AND ${eq("did", did)}
+        AND ${delinquent === "true" ? sql`delinquent_seq IS NOT NULL` : delinquent === "false" ? sql`delinquent_seq IS NULL` : sql`true`}
+      ORDER BY did, service_id, denom LIMIT ${size}`;
+    return c.json({ index: await index(), tabs: rows.map(tabView) });
+  });
+
+  // The cover pool per denom as its last event left it, and what covered tabs still owe it. The pool's share of each
+  // protocol fee has no event, so between events the book's cover_pool query holds more: read the amount there.
+  app.get("/cover", async (c) => {
+    const pools = await sql`SELECT denom, amount::text, height FROM indexer.cover_pool ORDER BY denom`;
+    const owed = await sql`SELECT denom, count(*)::int AS tabs, sum(covered)::text AS owed FROM indexer.tab WHERE covered > 0 GROUP BY denom ORDER BY denom`;
+    const denoms = [...new Set([...pools.map((p) => String(p["denom"])), ...owed.map((o) => String(o["denom"]))])].sort();
+    return c.json({
+      index: await index(),
+      pools: denoms.map((denom) => {
+        const pool = pools.find((p) => p["denom"] === denom);
+        const back = owed.find((o) => o["denom"] === denom);
+        return { denom, atLastEvent: pool?.["amount"] ?? "0", height: pool?.["height"] ?? null, coveredTabs: back?.["tabs"] ?? 0, owedBack: back?.["owed"] ?? "0" };
+      }),
+    });
+  });
 
   app.get("/owners/:did/tabs", async (c) => {
     const did = required(c.req.param("did"), "did", "did");

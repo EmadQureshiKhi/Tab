@@ -18,10 +18,10 @@ import { exampleGate, GateView, gateOf } from "../components/app/owner-gate";
 import { ConnectView } from "../components/app/screens/connect";
 import { IdentityView } from "../components/app/screens/identity";
 import { HomeView } from "../components/app/screens/home";
-import { AgentDetailView, AgentFormView, AgentsListView, refundedCharges, restoredCaps, type AgentDetail } from "../components/app/screens/agents";
+import { AgentDetailView, AgentFormView, AgentsListView, refundedCharges, refundKey, restoredCaps, type AgentDetail } from "../components/app/screens/agents";
 import { ChargesView, resolvedWords } from "../components/app/screens/charges";
 import { SettleView } from "../components/app/screens/settle";
-import { ServiceDetailView, type ServiceDetail, ServicesView, RegisterServiceView, changeWords, checkServiceForm, newServiceForm, serviceFormFromPaste, windowWords } from "../components/app/screens/services";
+import { ServiceDetailView, type ServiceDetail, ServicesView, RegisterServiceView, changeWords, checkServiceForm, disputeCountWords, newServiceForm, serviceFormFromPaste, windowWords } from "../components/app/screens/services";
 import { directoryUrl, parseDirectory } from "../src/screens/service-directory";
 import { ApproveView, CreateRoundView, DraftReview, ReceiptsView, RoundView, RoundsListView, checkRoundForm, lineStateWords } from "../components/app/screens/rounds";
 import { recordRuns, RecordsView, runTitle, sourceWords } from "../components/app/screens/records";
@@ -333,6 +333,11 @@ test("services: browse, not deployed, register errors, and a service with a queu
   const service: Registry.ServiceInfo = { service_id: "tab.demo.a", owner: ADDR, owner_did: "7", operator: ADDR, collections: [{ denom: "umec", address: OTHER }], settlement_window_secs: 300, dispute_window_secs: 240, tier: "curated", registered_at: NOW, paused: false };
   assert.match(html(<ServicesView networkName="T" services={{ state: "ready", value: [service] }} onRetry={noop} />), /Settle within 5 minutes; disputes within 4 minutes/);
   assert.match(html(<ServicesView networkName="T" services="not-deployed" onRetry={noop} />), /not deployed/);
+  // The contract version 2 run's proof services: curated, described by no directory, listed plainly with the rest.
+  const proofs = ["v2proof.own", "v2proof.peer-two", "v2proof.peer-three"].map((service_id) => ({ ...service, service_id, tier: "curated" as const }));
+  const listed = html(<ServicesView networkName="T" services={{ state: "ready", value: [service, ...proofs] }} onRetry={noop} />);
+  for (const id of ["v2proof.own", "v2proof.peer-two", "v2proof.peer-three"]) assert.ok(listed.includes(`href="/services/${id}"`) && listed.includes(`>${id}</span>`), id);
+  assert.equal(listed.match(/href="\/services\/[^"]+"/g)?.filter((link) => link !== 'href="/services/new"').length, 4);
   const form = { serviceId: "X", operator: "", collections: {}, prices: [{ tool: "", denom: "umec", price: "" }], settlementMinutes: "5", disputeMinutes: "9" };
   const check = checkServiceForm(form, [MEC]);
   assert.equal(check.msg, undefined);
@@ -376,7 +381,10 @@ test("services: browse, not deployed, register errors, and a service with a queu
   assert.match(later, /agents cannot authorise it or prepay it/);
   assert.match(later, /Remove from my counterparties/);
   assert.match(later, /A dispute with this service is still open/);
-  assert.match(page, /2 refunded, 0 paid to the service, 1 open/);
+  // tab-book 0.6.0 counts split disputes; 0.5.0 has no such outcome and its stats carry no such field.
+  assert.match(page, /2 refunded, 0 paid to the service, 0 split, 1 open/);
+  assert.equal(disputeCountWords({ open_disputes: 1, lost_disputes: 2, upheld_disputes: 3 }), "2 refunded, 3 paid to the service, 1 open");
+  assert.equal(disputeCountWords({ open_disputes: 0, lost_disputes: 0, upheld_disputes: 0, split_disputes: 4 }), "0 refunded, 0 paid to the service, 4 split, 0 open");
   assert.match(page, /Accept and refund/);
   assert.match(page, /Free.*5 .*MEC/s);
   assert.equal(windowWords(86400), "1 day");
@@ -640,7 +648,7 @@ test("with no wallet a screen waits, then shows the example account, and falls b
   assert.equal(exampleGate(none, account({ state: "loading" }), "book").kind, "loading");
   assert.equal(exampleGate(none, account({ state: "error", message: "down" }), "book").kind, "no-wallet");
   assert.equal(exampleGate(none, account({ state: "ready", value: null }), "book").kind, "no-wallet");
-  assert.deepEqual(exampleGate(none, read, "book"), { kind: "ready", did: "7", book: "book", address: ADDR, frozen: false, example: read });
+  assert.deepEqual(exampleGate(none, read, "book"), { kind: "ready", did: "7", book: "book", address: ADDR, frozen: false, owner, example: read });
   assert.ok(isMeAddress(exampleOwner("testnet")?.address ?? ""));
   // An owner on Mainnet is a real person: no account of theirs is shown as an example.
   assert.equal(exampleOwner("mainnet"), undefined);
@@ -686,9 +694,15 @@ test("a refunded charge of this agent is shown beside its cap, with one step tha
     return ok({ deliveries: [delivery(seq, { agent: seq === 5 ? OTHER : ADDR })] } as T);
   };
   // Two refunds of this agent; the upheld one and the other agent's refund do not count.
-  assert.deepEqual(await refundedCharges(query, "book", agent), { umec: "1500" });
+  assert.deepEqual(await refundedCharges(query, "book", agent), { counting: { umec: "1500" }, givenBack: {} });
   const down: Query = async () => ({ ok: false, error: { message: "down" } }) as never;
-  assert.deepEqual(await refundedCharges(down, "book", agent), {});
+  assert.deepEqual(await refundedCharges(down, "book", agent), { counting: {}, givenBack: {} });
+  // tab-book 0.6.0: a refund that says so in its event lowered the agent's spending; one without (before the upgrade) still counts.
+  const lowered = async () => ok<ReadonlySet<string>>(new Set([refundKey("s", "umec", 2)]));
+  assert.deepEqual(await refundedCharges(query, "book", agent, lowered), { counting: { umec: "500" }, givenBack: { umec: "1000" } });
+  // The events cannot be read: nothing is said, rather than a guess either way.
+  const unread = async () => ({ ok: false as const, error: { category: "UPSTREAM" as const, code: "X", message: "down", retryable: true } });
+  assert.deepEqual(await refundedCharges(query, "book", agent, unread), { counting: {}, givenBack: {} });
   const two = { caps: [{ denom: "umec", max_spend: "100", spent: "90" }, { denom: "uusdt", max_spend: "7", spent: "1" }] };
   assert.deepEqual(restoredCaps(two, "umec", "15"), [{ denom: "umec", max_spend: "115" }, { denom: "uusdt", max_spend: "7" }]);
   const detail: AgentDetail = { agent, authorisations: [], delegates: [], allowance: null, paused: [], refunded: { umec: "1000000" } };
@@ -704,6 +718,8 @@ test("run records are folded by run, every transaction kept, with each run's cou
   const list = [record("mainnet-launch.json", "A", "2026-12-16T01:00:00Z"), record("indexer", "B"), record("mainnet-launch.json", "C", "2026-12-15T01:00:00Z")];
   assert.deepEqual(recordRuns(list).map((run) => [run.title, run.records.length, run.latest]), [["Launch", 2, "2026-12-16T01:00:00Z"], ["Seen on chain by Tab's indexer", 1, undefined]]);
   assert.deepEqual(["testnet-credit-growth.json", "testnet-tab-book.json", "testnet-region-rounds.json", "testnet-e2e.json", "RUN_RECORDS.md"].map(runTitle), ["Credit growth", "tab-book", "Region rounds", "End-to-end run", "RUN_RECORDS.md"]);
+  // The testnet run of contract version 2 (scripts/v2-testnet.mjs), never "V2".
+  assert.equal(runTitle("testnet-v2.json"), "Contract version 2");
   const page = html(<RecordsView records={list} sources={[]} explorers={{ testnet: "https://t", mainnet: "https://m" }} />);
   for (const letter of "ABC") assert.match(page, new RegExp(`https://m/en-US/transactions/${letter}{64}`));
   assert.equal(page.match(/data-testid="record-run"/g)?.length, 2);

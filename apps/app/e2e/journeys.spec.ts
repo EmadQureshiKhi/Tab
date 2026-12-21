@@ -384,6 +384,8 @@ test("no wallet on Mainnet: no one's account is shown, and one press opens the l
     await expect(page.getByTestId("identity-card")).toHaveCount(0);
   }
   await page.goto("/home", READY);
+  // The switch works once the page has hydrated, which the gate's own words show; a click before that does nothing.
+  await expect(page.getByTestId("example-elsewhere")).toContainText("The owners on Mainnet are real people");
   await page.getByTestId("example-switch").click();
   await expect(page.getByTestId("example-banner")).toBeVisible();
 });
@@ -399,8 +401,8 @@ test("connecting a wallet replaces the example with the person's own account", a
   await expect(page.getByRole("link", { name: "Add an agent" })).toBeVisible();
 });
 
-test("a refunded charge: the agent page says it still counts, and one signature raises the cap by exactly that", async ({ page }) => {
-  await installWorld(page, { refunded: true });
+test("a refunded charge on tab-book 0.5.0: the agent page says it still counts, and one signature raises the cap by exactly that", async ({ page }) => {
+  await installWorld(page, { refunded: true, versions: "v1" });
   const key = await agentKey();
   await connect(page);
   await page.goto(`/agents/${key.address}`, READY);

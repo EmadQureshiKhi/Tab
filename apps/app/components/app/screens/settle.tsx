@@ -20,6 +20,7 @@ import { useApp, type Loadable } from "../app-state";
 import { ActionButton, Address, Amount, amountText, Words, FactRow, Loading, NotDeployed, Notice, Panel, ReadError, ScreenHeader } from "../kit";
 import { gateOf, GateView, useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
+import { coveredOf } from "../../../src/screens/v2";
 
 export interface SettlePlan {
   readonly did: string;
@@ -48,10 +49,13 @@ export function SettleView({ networkName, plan, explorerUrl, done, onSettle, onR
           const p = plan.value;
           const due = BigInt(p.due.due);
           const nothing = p.tab.last_seq <= p.tab.settled_seq || due === 0n;
-          // The vault is owed the face value of what it financed; the fee comes out of the service's share (tab-book settlement.rs).
+          // The vault is owed the face value of what it financed; of the service's share, the cover pool first gets back
+          // what it paid on this tab (tab-book 0.6.0, no fee on that part), and the fee comes out of the rest (settlement.rs).
           const financed = BigInt(p.due.financed);
           const serviceGross = due > financed ? due - financed : 0n;
-          const fee = (serviceGross * BigInt(p.feeBps)) / 10_000n;
+          const covered = coveredOf(p.tab);
+          const toCover = covered < serviceGross ? covered : serviceGross;
+          const fee = ((serviceGross - toCover) * BigInt(p.feeBps)) / 10_000n;
           return (
             <>
               {linkAmount !== undefined && linkAmount !== p.due.due ? (
@@ -89,7 +93,7 @@ export function SettleView({ networkName, plan, explorerUrl, done, onSettle, onR
                 <ul className="flex flex-col gap-3 text-sm">
                   <li className="flex flex-col gap-0.5">
                     <span className="text-foreground">
-                      {amountText((serviceGross - fee).toString(), p.denom)} to the service's {p.collection === null ? "owner" : "collection address"}
+                      {amountText((serviceGross - toCover - fee).toString(), p.denom)} to the service's {p.collection === null ? "owner" : "collection address"}
                     </span>
                     {p.collection === null ? <span className="text-xs text-status-pending">The registry has no collection address for this currency, so the contract pays the service's owner.</span> : <Address address={p.collection} href={`${explorerUrl}/en-US/accountDetails/${p.collection}`} />}
                   </li>
@@ -99,6 +103,14 @@ export function SettleView({ networkName, plan, explorerUrl, done, onSettle, onR
                     </span>
                     <Address address={p.treasury} />
                   </li>
+                  {toCover === 0n ? null : (
+                    <li className="flex flex-col gap-0.5" data-testid="settle-to-cover">
+                      <span className="text-foreground">
+                        {amountText(toCover.toString(), p.denom)} back to Tab&apos;s cover pool, with no fee on it
+                      </span>
+                      <span className="text-xs text-muted-foreground">The pool paid the service that much of this tab when it was overdue, so it is paid back first.</span>
+                    </li>
+                  )}
                   {p.due.financed === "0" ? null : (
                     <li className="text-foreground">
                       <Amount base={p.due.financed} denom={p.denom} /> a lender already advanced goes back to the vault in full.

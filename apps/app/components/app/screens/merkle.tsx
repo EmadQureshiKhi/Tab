@@ -225,12 +225,15 @@ export function MerkleDraftReview({
   proposeError,
   onPropose,
   onDownload,
+  proRata = false,
 }: {
   draft: CheckedMerkleDraft;
   proposing: { step: number; of: number; title: string } | undefined;
   proposeError: string | undefined;
   onPropose: () => void;
   onDownload: () => void;
+  /** The round returns what it does not pay to its funders pro rata (tab-rounds 0.4.0). */
+  proRata?: boolean;
 }) {
   const { answer, tree } = draft;
   const lines = useMemo<ListLine[]>(() => answer.lines.map((line) => ({ address: line.address, did: line.me_id.did, amount: line.amount, note: line.reason })), [answer.lines]);
@@ -254,7 +257,7 @@ export function MerkleDraftReview({
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-muted-foreground">Back to refund address</dt>
+          <dt className="text-xs text-muted-foreground">{proRata ? "Back to its funders" : "Back to refund address"}</dt>
           <dd>
             <Amount base={answer.unallocated} denom={answer.denom} />
           </dd>
@@ -507,7 +510,7 @@ export function ClaimPanel({
           : nowSeconds === undefined
             ? "Waiting for the chain's time."
             : nowSeconds >= round.pay_by
-              ? "The pay-by deadline has passed; unclaimed lines go back to the refund address at close."
+              ? `The pay-by deadline has passed; unclaimed lines go back to ${round.return_rule === "pro_rata" ? "its funders, in proportion to what each added," : "the refund address"} at close.`
               : undefined;
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="claim-panel">

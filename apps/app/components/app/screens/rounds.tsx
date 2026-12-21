@@ -34,10 +34,25 @@ import { useApp, type Loadable } from "../app-state";
 import { ActionButton, Address, Amount, amountText, EmptyLine, FactRow, Field, HashLine, Loading, NotDeployed, Notice, Panel, ReadError, ScreenHeader, SourceLine, StateBadge, type Tone } from "../kit";
 import { useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
+import { assetUnitFor } from "../../custom-ui/format";
 import { ClaimPanel, downloadText, MerkleDraftReview, TreePanel, treeApprovalBlock, type ClaimView, type PublishView, type TreeView } from "./merkle";
 import { sheetTree, useMerkleRound } from "./merkle-state";
+import { proRataShares, returnsProRata, type Contribution } from "../../../src/screens/v2";
 
 const fmt = (seconds: number) => `${new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
+/**
+ * Where a round's money that is not paid goes, in words: to its funders in
+ * proportion for a round created on tab-rounds 0.4.0 (`return_rule`
+ * `pro_rata`), else all of it to the refund address, as every round created
+ * before keeps for good.
+ */
+export function returnWords(round: { readonly return_rule?: string | null }): string {
+  return returnsProRata(round) ? "its funders, in proportion to what each added" : "the refund address";
+}
+
+/** Most funders a pro rata round holds, its creator included (tab-rounds 0.4.0). */
+export const MAX_FUNDERS = 50;
 
 const STATUS: Record<Rounds.RoundStatus, { text: string; tone: Tone }> = {
   open: { text: "Open", tone: "notice" },
@@ -203,14 +218,30 @@ const ROUND_MODES = [
   },
 ] as const;
 
-export function CreateRoundView(props: { networkName: string; assets: readonly MeAsset[]; form: RoundForm; errors: Record<string, string>; showErrors: boolean; deployed: boolean; connected: boolean; onChange: (form: RoundForm) => void; onSubmit: () => void }) {
+export function CreateRoundView(props: {
+  networkName: string;
+  assets: readonly MeAsset[];
+  form: RoundForm;
+  errors: Record<string, string>;
+  showErrors: boolean;
+  deployed: boolean;
+  connected: boolean;
+  /** The contract returns a new round's unpaid money to its funders pro rata (tab-rounds 0.4.0); unknown while its version is. */
+  proRata?: boolean | undefined;
+  onChange: (form: RoundForm) => void;
+  onSubmit: () => void;
+}) {
   const { form } = props;
   const err = (key: string) => (props.showErrors ? props.errors[key] : undefined);
   const set = (patch: Partial<RoundForm>) => props.onChange({ ...form, ...patch });
   return (
     <section className="flex flex-col gap-6">
       <ScreenHeader eyebrow={props.networkName} title="Create a round">
-        The pool goes into the contract now. Anything not paid, a skipped payee or an unused share, goes back to the refund address at close.
+        {props.proRata === true
+          ? "The pool goes into the contract now. Anything not paid, a skipped payee or an unused share, goes back at close to whoever funded the round, in proportion to what each added; your part goes to the refund address."
+          : props.proRata === false
+            ? "The pool goes into the contract now. Anything not paid, a skipped payee or an unused share, goes back to the refund address at close."
+            : "The pool goes into the contract now. Anything not paid, a skipped payee or an unused share, goes back at close."}
       </ScreenHeader>
       {!props.deployed ? <NotDeployed contract="the payout rounds contract" network={props.networkName} /> : null}
       <Panel title="What it is for">
@@ -276,7 +307,18 @@ export function CreateRoundView(props: { networkName: string; assets: readonly M
             </select>
           </Field>
         </div>
-        <Field id="round-refund" label="Refund address" error={err("refundTo")} hint="Unpaid and skipped shares go back here at close. Yours by default.">
+        <Field
+          id="round-refund"
+          label="Refund address"
+          error={err("refundTo")}
+          hint={
+            props.proRata === true
+              ? "Your part of anything not paid goes back here at close. Yours by default."
+              : props.proRata === false
+                ? "Unpaid and skipped shares go back here at close. Yours by default."
+                : "Used at close for what the round does not pay. Yours by default."
+          }
+        >
           <Input id="round-refund" variant="mono" value={form.refundTo} onChange={(e) => set({ refundTo: e.target.value })} />
         </Field>
       </Panel>
@@ -338,6 +380,7 @@ export function CreateRoundScreen() {
       showErrors={showErrors}
       deployed={contract !== undefined}
       connected={app.wallet.status === "connected"}
+      proRata={app.features.roundsKnown ? app.features.roundsProRata : undefined}
       onChange={setForm}
       onSubmit={() => {
         setShowErrors(true);
@@ -359,6 +402,8 @@ export interface RoundData {
   readonly round: Rounds.RoundInfo;
   readonly lines: readonly Rounds.Line[];
   readonly approvals: readonly Rounds.Approval[];
+  /** A pro rata round's funders (tab-rounds 0.4.0), with what each got back once it ended; absent for any other round. */
+  readonly contributions?: readonly Contribution[];
 }
 
 export async function loadRound(query: Query, contract: string, id: number): Promise<Result<RoundData>> {
@@ -379,7 +424,13 @@ export async function loadRound(query: Query, contract: string, id: number): Pro
     if (page.value.lines.length < 100 || last === undefined || lines.length >= 200) break;
     after = last.index;
   }
-  return ok({ round: round.value.round, lines, approvals: approvals.value.approvals.filter((a) => a.split_version === round.value.round.split_version) });
+  const contributions = round.value.contributions ?? undefined;
+  return ok({
+    round: round.value.round,
+    lines,
+    approvals: approvals.value.approvals.filter((a) => a.split_version === round.value.round.split_version),
+    ...(contributions === undefined || contributions === null ? {} : { contributions }),
+  });
 }
 
 export interface RoundViewProps {
@@ -402,6 +453,8 @@ export interface RoundViewProps {
   readonly onPayLines: (indices: readonly number[], title: string) => void;
   readonly onClose: () => void;
   readonly onCancel: () => void;
+  /** Adds `amount` base units to the pool (`fund`). */
+  readonly onFund?: (amount: string) => void;
   readonly onRetry: () => void;
   /** What a Merkle-mode round adds; a lines-mode round never reads it. */
   readonly merkle?: MerkleRoundProps;
@@ -474,7 +527,11 @@ export function RoundView(props: RoundViewProps) {
           </li>
         ))}
       </ol>
-      {round.status === "cancelled" ? <Notice tone="muted" title="Cancelled">The pool went back to the refund address.</Notice> : null}
+      {round.status === "cancelled" ? (
+        <Notice tone="muted" title="Cancelled">
+          {returnsProRata(round) ? "The pool went back to its funders, each exactly what it added; the creator's part went to the refund address." : "The pool went back to the refund address."}
+        </Notice>
+      ) : null}
 
       {canDraft ? (
         <Panel title="Draft the split">
@@ -522,13 +579,13 @@ export function RoundView(props: RoundViewProps) {
             <>
               {merkle.draft.state === "error" ? <Notice tone="danger" title="No draft">{merkle.draft.message}</Notice> : null}
               {merkle.draft.state === "ready" ? (
-                <MerkleDraftReview draft={merkle.draft.value} proposing={props.proposing} proposeError={merkle.proposeError} onPropose={props.onPropose} onDownload={merkle.onDownloadDraft} />
+                <MerkleDraftReview draft={merkle.draft.value} proposing={props.proposing} proposeError={merkle.proposeError} onPropose={props.onPropose} onDownload={merkle.onDownloadDraft} proRata={returnsProRata(round)} />
               ) : null}
             </>
           ) : (
             <>
               {props.draft.state === "error" ? <Notice tone="danger" title="No draft">{props.draft.message}</Notice> : null}
-              {props.draft.state === "ready" ? <DraftReview draft={props.draft.value} csv={props.csv} proposing={props.proposing} onPropose={props.onPropose} /> : null}
+              {props.draft.state === "ready" ? <DraftReview draft={props.draft.value} csv={props.csv} proposing={props.proposing} onPropose={props.onPropose} proRata={returnsProRata(round)} /> : null}
             </>
           )}
         </Panel>
@@ -606,7 +663,7 @@ export function RoundView(props: RoundViewProps) {
               <FactRow label="Held for skipped lines">
                 <Amount base={round.skipped} denom={round.denom} />
               </FactRow>
-              <FactRow label="Refunded">
+              <FactRow label={returnsProRata(round) ? "Returned to its funders" : "Refunded"}>
                 <Amount base={round.refunded} denom={round.denom} />
               </FactRow>
               <FactRow label="Deadlines">
@@ -645,7 +702,7 @@ export function RoundView(props: RoundViewProps) {
         {round.skipped === "0" || round.status === "closed" ? null : (
           <p className="text-xs text-muted-foreground">
             A skipped payee can still be paid until the pay-by deadline, for example once their ME ID is active again. Whatever stays skipped goes back
-            to the refund address at close.
+            to {returnWords(round)} at close.
           </p>
         )}
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
@@ -676,11 +733,133 @@ export function RoundView(props: RoundViewProps) {
           ) : null}
         </div>
       </Panel>
+      {/* Who funded it sits beside the payout it is returned from; a creator drafting sees the draft first. */}
+      <FundingPanel round={round} contributions={data.value.contributions} me={props.me} nowSeconds={now} onFund={props.onFund} />
     </section>
   );
 }
 
-export function DraftReview({ draft, csv = "", proposing, onPropose }: { draft: DraftAnswer; /** The pasted records, shown beside each amount. */ csv?: string; proposing: { step: number; of: number; title: string } | undefined; onPropose: () => void }) {
+/**
+ * Who funded a round, what each got back once it ended (a pro rata round,
+ * tab-rounds 0.4.0), and adding to the pool while it may still take funds:
+ * before quorum and before `approve_by`. A round created before 0.4.0 takes
+ * funds too, but returns everything it does not pay to its refund address,
+ * and says so before anyone adds.
+ */
+export function FundingPanel({
+  round,
+  contributions,
+  me,
+  nowSeconds,
+  onFund,
+}: {
+  round: Rounds.RoundInfo;
+  contributions: readonly Contribution[] | undefined;
+  me: string | undefined;
+  nowSeconds: number | undefined;
+  onFund: ((amount: string) => void) | undefined;
+}) {
+  const [amount, setAmount] = useState("");
+  const proRata = returnsProRata(round);
+  const open = (round.status === "open" || round.status === "drafting" || round.status === "sealed") && nowSeconds !== undefined && nowSeconds < round.approve_by;
+  if (!proRata && (!open || onFund === undefined)) return null;
+  const ended = round.status === "closed" || round.status === "cancelled";
+  const decimals = assetUnitFor(round.denom).decimals;
+  const base = parseDisplayAmount(amount, decimals);
+  const funders = contributions?.length ?? round.funders ?? 0;
+  const full = proRata && funders >= MAX_FUNDERS && !(contributions ?? []).some((c) => c.funder === me);
+  return (
+    <Panel title={proRata ? "Who funded it" : "Add to the pool"}>
+      {proRata ? (
+        <>
+          <p className="text-sm text-muted-foreground">
+            This round returns what it does not pay to the people who funded it, in proportion to what each added: each funder gets its share at its own
+            address, and the creator&apos;s share, with every rounding remainder, goes to the refund address.
+          </p>
+          {contributions === undefined ? (
+            <EmptyLine>The contributions could not be read.</EmptyLine>
+          ) : (
+            <ul className="flex flex-col divide-y divide-border/60" data-testid="round-contributions">
+              {contributions.map((c) => (
+                <li key={c.funder} className="flex flex-col gap-1 py-2 text-sm sm:flex-row sm:items-center sm:justify-between" data-testid="round-contribution">
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <Address address={c.funder} />
+                    {c.funder === round.creator || c.funder === me ? (
+                      <span className="text-xs text-muted-foreground">{[c.funder === round.creator ? "The creator" : "", c.funder === me ? "You" : ""].filter((part) => part !== "").join(", ")}</span>
+                    ) : null}
+                  </span>
+                  <span className="flex flex-col text-right">
+                    <span>
+                      Added <Amount base={c.amount} denom={round.denom} strong />
+                    </span>
+                    {ended && c.returned !== null && c.returned !== undefined ? (
+                      <span className="text-xs text-muted-foreground">
+                        Got back <Amount base={c.returned} denom={round.denom} />
+                        {c.returned_to !== null && c.returned_to !== undefined && c.returned_to !== c.funder ? " at the refund address" : ""}
+                      </span>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!ended && contributions !== undefined && BigInt(round.paid) > 0n ? (
+            <p className="text-xs text-muted-foreground" data-testid="round-return-now">
+              {(() => {
+                const left = BigInt(round.pool) - BigInt(round.paid);
+                const shares = proRataShares(round, contributions, left);
+                const mine = shares.find((share) => share.funder === me);
+                const yours = mine === undefined ? "" : mine.to === me ? `, ${amountText(mine.amount.toString(), round.denom)} of it to you` : `, ${amountText(mine.amount.toString(), round.denom)} of it as your share, to the refund address`;
+                return `If it closed now, ${amountText(left.toString(), round.denom)} would go back${yours}.`;
+              })()}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+      {open && onFund !== undefined ? (
+        <div className={cn("flex flex-col gap-2", proRata ? "border-t border-border/60 pt-3" : "")} data-testid="round-fund">
+          {proRata ? <h3 className="font-mono text-[11px] tracking-widest text-muted-foreground uppercase">Add to the pool</h3> : null}
+          <p className="text-xs text-muted-foreground">
+            {proRata
+              ? "Anyone may add to the pool until the split is approved or the approval deadline passes. You would get back your share of whatever the round does not pay, at your own address."
+              : "Anyone may add to the pool until the split is approved or the approval deadline passes. On this round, whatever is not paid goes back to its refund address, not to whoever added it."}
+          </p>
+          {proRata ? null : <Address address={round.refund_to} />}
+          <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+            <Field id="round-fund-amount" label={`Amount in ${assetUnitFor(round.denom).symbol}`}>
+              <Input id="round-fund-amount" variant="numeric" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount" />
+            </Field>
+            <ActionButton
+              size="default"
+              variant="customTallSecondary"
+              onClick={() => (base === undefined || base === 0n ? undefined : onFund(base.toString()))}
+              disabledReason={full ? `This round already has ${MAX_FUNDERS} funders, the most it holds.` : base === undefined || base === 0n ? "Type an amount." : undefined}
+              testId="round-fund-review"
+            >
+              Review the addition
+            </ActionButton>
+          </div>
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
+
+export function DraftReview({
+  draft,
+  csv = "",
+  proposing,
+  onPropose,
+  proRata = false,
+}: {
+  draft: DraftAnswer;
+  /** The pasted records, shown beside each amount. */
+  csv?: string;
+  proposing: { step: number; of: number; title: string } | undefined;
+  onPropose: () => void;
+  /** The round returns what it does not pay to its funders pro rata (tab-rounds 0.4.0). */
+  proRata?: boolean;
+}) {
   return (
     <div className="flex flex-col gap-4 border-t border-border pt-4" data-testid="draft-review">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -701,7 +880,7 @@ export function DraftReview({ draft, csv = "", proposing, onPropose }: { draft: 
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-muted-foreground">Back to refund address</dt>
+          <dt className="text-xs text-muted-foreground">{proRata ? "Back to its funders" : "Back to refund address"}</dt>
           <dd>
             <Amount base={draft.unallocated} denom={draft.denom} />
           </dd>
@@ -884,6 +1063,11 @@ export function RoundScreen({ id }: { id: number }) {
       onPayLines={(indices, title) => void sign(title, { pay_lines: { round_id: id, indices: [...indices] } }).then(reload)}
       onClose={() => void sign("Close the round", { close_round: { round_id: id } }).then(reload)}
       onCancel={() => void sign("Cancel the round", { cancel_round: { round_id: id } }).then(reload)}
+      onFund={(amount) =>
+        data.state === "ready"
+          ? void app.sign({ type: "execute", kind: "tab-rounds", contract, msg: { fund: { round_id: id } }, funds: [{ denom: data.value.round.denom, amount }], title: "Add to the pool" }).then(reload)
+          : undefined
+      }
       merkle={{
         draft: merkleDraft,
         proposeError,
@@ -1145,10 +1329,10 @@ export function receiptWords(receipt: PayeeReceipt, nowSeconds: number | undefin
   if (receipt.state === "paid") return { text: "Paid", tone: "settled", note: undefined };
   if (receipt.state !== "pending") {
     const note = finished
-      ? `${ended} and this amount went back to its refund address.`
+      ? `${ended} and this amount was returned with the rest of what it did not pay.`
       : open
         ? `Retryable until ${fmt(receipt.payBy)}: ${merkle ? "a new claim" : "a later payout"} pays it once the reason no longer applies.`
-        : `The payout window ended ${fmt(receipt.payBy)}; this amount goes back to the refund address when the round closes.`;
+        : `The payout window ended ${fmt(receipt.payBy)}; this amount is returned with the rest of what the round did not pay when it closes.`;
     return { ...lineStateWords(receipt.state), note };
   }
   if (finished) return { text: "Not paid", tone: "muted", note: `${ended} before this was paid.` };

@@ -15,7 +15,7 @@ import { useCallback, type ReactNode } from "react";
 import { smartQuery } from "../../src/chain/reads";
 import type { Query } from "../../src/screens/owner";
 import { Button } from "../ui/button";
-import { useApp, type AppState } from "./app-state";
+import { useApp, type AppState, type OwnerRecord } from "./app-state";
 import { ExampleBanner, ExampleElsewhere, useExampleAccount, type ExampleAccount, type SampleKind } from "./example-owner";
 import { Loading, NotDeployed, Notice, ReadError, ScreenHeader } from "./kit";
 
@@ -27,7 +27,16 @@ export type Gate =
   | { readonly kind: "not-registered" }
   /** ME Pass on Testnet with no owner record: registering would be a Testnet call, which ME Pass cannot sign. */
   | { readonly kind: "mepass-testnet"; readonly mainnetLive: boolean }
-  | { readonly kind: "ready"; readonly did: string; readonly book: string; readonly address: string; readonly frozen: boolean; readonly example?: ExampleAccount };
+  | {
+      readonly kind: "ready";
+      readonly did: string;
+      readonly book: string;
+      readonly address: string;
+      readonly frozen: boolean;
+      /** The owner record as the book answers it: with `frozen_at` and `lost_dispute_at` from tab-book 0.6.0 on. */
+      readonly owner?: OwnerRecord;
+      readonly example?: ExampleAccount;
+    };
 
 export function gateOf(app: Pick<AppState, "wallet" | "contracts" | "owner" | "networkName"> & Partial<Pick<AppState, "network" | "mainnetLive">>): Gate {
   if (app.wallet.status !== "connected" || app.wallet.address === undefined) return { kind: "no-wallet" };
@@ -40,7 +49,7 @@ export function gateOf(app: Pick<AppState, "wallet" | "contracts" | "owner" | "n
     if (app.wallet.signer?.kind === "mepass" && app.network === "testnet") return { kind: "mepass-testnet", mainnetLive: app.mainnetLive ?? false };
     return { kind: "not-registered" };
   }
-  return { kind: "ready", did: app.owner.value.did, book, address: app.wallet.address, frozen: app.owner.value.frozen };
+  return { kind: "ready", did: app.owner.value.did, book, address: app.wallet.address, frozen: app.owner.value.frozen, owner: app.owner.value };
 }
 
 export function GateView({ gate, onRetry }: { gate: Exclude<Gate, { kind: "ready" }>; onRetry?: () => void }) {
@@ -158,5 +167,5 @@ export function exampleGate(app: Pick<AppState, "wallet" | "walletSettled">, acc
   const { owner, address } = account;
   if (!app.walletSettled || app.wallet.status === "connecting" || owner.state === "idle" || owner.state === "loading") return { kind: "loading" };
   if (owner.state === "error" || owner.value === null) return { kind: "no-wallet" };
-  return { kind: "ready", did: owner.value.did, book, address, frozen: owner.value.frozen, example: account };
+  return { kind: "ready", did: owner.value.did, book, address, frozen: owner.value.frozen, owner: owner.value, example: account };
 }

@@ -18,6 +18,8 @@ import type { NetworkKey } from "../../../src/config/contracts";
 import { searchTxs } from "../../../src/chain/reads";
 import { readWithFallback, type ReadSource } from "../../../src/indexer/client";
 import { bondExit, changeWindow, checkWithdrawRequest, counterpartyBlocked, durationWords, loadCounterpartyFacts } from "../../../src/screens/service-rules";
+import { creditCountsUntil, splitCountOf } from "../../../src/screens/v2";
+import { CoverClaimsPanel, CoverPoolPanel } from "./cover";
 import { loadDirectory, type DirectoryEntry } from "../../../src/screens/service-directory";
 import { ServiceChangesPanel, type ServiceChangesProps } from "./service-changes";
 import { ServiceFinancing } from "./vault";
@@ -62,6 +64,7 @@ export function ServicesView({
   vault = false,
   directory = new Map(),
   directoryLoading = false,
+  cover,
 }: {
   networkName: string;
   services: Loadable<readonly Registry.ServiceInfo[]> | "not-deployed";
@@ -72,6 +75,8 @@ export function ServicesView({
   directory?: ReadonlyMap<string, DirectoryEntry>;
   /** The directory is still being read: each card keeps the room its words will take. */
   directoryLoading?: boolean;
+  /** The cover pool's panel, on a book that has one (tab-book 0.6.0). */
+  cover?: ReactNode;
 }) {
   return (
     <section className="flex flex-col gap-6">
@@ -103,8 +108,9 @@ export function ServicesView({
           {[...services.value].sort((a, b) => Number(a.paused) - Number(b.paused)).map((service) => (
             <li key={service.service_id}>
               <a href={`/services/${encodeURIComponent(service.service_id)}`} className="raised-panel flex h-full flex-col gap-3 rounded-lg p-4 no-underline hover:border-accent/60">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="font-mono text-sm font-semibold break-all text-foreground">{service.service_id}</span>
+                {/* The badges move under a long id rather than break it mid-word. */}
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <span className="min-w-0 font-mono text-sm font-semibold break-words text-foreground">{service.service_id}</span>
                   <span className="flex shrink-0 items-center gap-1.5">
                     {service.paused ? <StateBadge tone="pending">Paused</StateBadge> : null}
                     <TierBadge tier={service.tier} />
@@ -130,6 +136,7 @@ export function ServicesView({
           ))}
         </ul>
       )}
+      {cover ?? null}
       {vault ? (
         <p className="text-sm text-muted-foreground" data-testid="vault-link">
           Curated services can be paid now for signed, undisputed and unsettled deliveries through{" "}
@@ -157,6 +164,7 @@ export function ServicesScreen() {
       directory={directory.entries}
       directoryLoading={directory.loading}
       vault={app.contracts["tab-vault"] !== undefined}
+      cover={<CoverPoolPanel />}
     />
   );
 }
@@ -491,11 +499,32 @@ export function changeWords(change: Registry.Change, amount: (base: string, deno
   return "A change to the registry's own settings";
 }
 
+/** How a service's disputes ended; a split count only from a book that splits (tab-book 0.6.0). */
+export function disputeCountWords(stats: Pick<Book.ServiceStatsResponse, "lost_disputes" | "upheld_disputes" | "open_disputes"> & { readonly split_disputes?: number | null }): string {
+  const split = splitCountOf(stats);
+  return `${stats.lost_disputes} refunded, ${stats.upheld_disputes} paid to the service, ${split === undefined ? "" : `${split} split, `}${stats.open_disputes} open`;
+}
+
+/**
+ * What happens to an escalated dispute in a service's inbox if curation does
+ * not rule in time: the owner is refunded on tab-book 0.5.0; from 0.6.0 the
+ * escrow is split, except on a delivery a lender financed, which is refunded.
+ * Where the inbox cannot tell whether a lender financed it, it says both.
+ */
+export function escalatedWords(dispute: Pick<Book.DisputeInfo, "financed">, silence: "refund" | "split", financedKnown: boolean): string {
+  if (silence === "refund" || dispute.financed === true) return "If it does not, the owner is refunded.";
+  return financedKnown
+    ? "If it does not, the escrow is split in half between the owner and this service."
+    : "If it does not, the escrow is split in half between the owner and this service, or refunded to the owner if a lender financed the delivery.";
+}
+
 /* ------------------------------------------------------------------ the Bond on its way out */
 
 export interface BondExitProps {
   /** tab-bond's withdrawal notice, once read. */
   readonly noticeSecs: number | undefined;
+  /** tab-bond 0.4.0's credit grace: how long a request keeps counting toward credit; absent before 0.4.0. */
+  readonly creditGraceSecs?: number | undefined;
   readonly onRequest: (msg: { request_withdraw: { service_id: string; denom: string; amount: string } }) => void;
   readonly onCancel: (denom: string) => void;
   readonly onWithdraw: (denom: string) => void;
@@ -504,6 +533,8 @@ export interface BondExitProps {
 /** One denom's Bond: what is free, what has left, and a withdrawal under notice with its countdown. */
 function BondPositionRow({ position, nowSeconds, exit }: { position: Bond.BondPosition; nowSeconds: number | undefined; exit: BondExitProps | undefined }) {
   const state = bondExit(position, nowSeconds);
+  // tab-bond 0.4.0 answers until when a requested withdrawal still counts toward credit; 0.3.0 answers no such time.
+  const countsUntil = creditCountsUntil(position, nowSeconds);
   const withdrawn = BigInt(position.withdrawn);
   const taken = BigInt(position.taken);
   return (
@@ -543,7 +574,15 @@ function BondPositionRow({ position, nowSeconds, exit }: { position: Bond.BondPo
                     </span>
                   </>
                 )}
-                . It backs no credit now and still bears first loss until then.
+                .{" "}
+                {countsUntil === undefined ? (
+                  "It backs no credit now and still bears first loss until then."
+                ) : (
+                  <span data-testid="bond-credit-grace">
+                    It still counts toward the credit of the people who use this service until <span className="whitespace-nowrap">{fmt(countsUntil)}</span>, so their limits do not
+                    drop at once, and it bears first loss until it is withdrawable.
+                  </span>
+                )}
               </span>
             ) : (
               <span className="text-xs text-muted-foreground">
@@ -587,8 +626,10 @@ function BondRequestForm({ serviceId, positions, assets, exit }: { serviceId: st
     <div className="flex flex-col gap-2 border-t border-border/60 pt-3" data-testid="bond-request">
       <h3 className="font-mono text-[11px] tracking-widest text-muted-foreground uppercase">Take the Bond back</h3>
       <p className="text-xs text-muted-foreground">
-        As the owner you may ask for any part of the free Bond back. It leaves the free Bond at once, with the credit it backs, and you withdraw it after {notice}. The notice outlasts every
-        settlement and dispute window, so the people who use this service can still settle or dispute before it goes; until then it still bears first loss.
+        {exit.creditGraceSecs === undefined
+          ? `As the owner you may ask for any part of the free Bond back. It leaves the free Bond at once, with the credit it backs, and you withdraw it after ${notice}.`
+          : `As the owner you may ask for any part of the free Bond back. It leaves the free Bond at once and you withdraw it after ${notice}; for the first ${durationWords(exit.creditGraceSecs)} it still counts toward the credit it backs, so no one's limit drops at once.`}{" "}
+        The notice outlasts every settlement and dispute window, so the people who use this service can still settle or dispute before it goes; until then it still bears first loss.
       </p>
       <div className="grid gap-2 sm:grid-cols-[1fr_8rem_auto] sm:items-end">
         <Field id="withdraw-amount" label="Amount to take back">
@@ -643,6 +684,10 @@ export function ServiceDetailView(props: {
   about?: DirectoryEntry | undefined;
   /** Present for the service's owner: taking its Bond back (request, cancel, withdraw). */
   bondExit?: BondExitProps | undefined;
+  /** The overdue tabs this service may claim cover for (tab-book 0.6.0), for its operator or owner. */
+  coverClaims?: ReactNode;
+  /** What this book does when curation does not rule on an escalated dispute in time; unsaid until its version is read. */
+  curationSilence?: "refund" | "split" | undefined;
 }) {
   const { detail } = props;
   if (detail.state !== "ready") {
@@ -654,6 +699,8 @@ export function ServiceDetailView(props: {
     );
   }
   const { service, prices, pending, ledger, stats, inbox } = detail.value;
+  // The node's read of each dispute says whether a lender financed it; the indexer's list does not.
+  const financedKnown = inbox !== null && !("error" in inbox) && inbox.source.kind === "node";
   const answers = props.me !== undefined && (props.me === service.operator || props.me === service.owner);
   const bondBase = parseDisplayAmount(props.bondAmount, props.assets.find((a) => a.denom === props.bondDenom)?.decimals ?? 8);
   return (
@@ -690,7 +737,7 @@ export function ServiceDetailView(props: {
           ))}
           <FactRow label="Settlement window">{windowWords(service.settlement_window_secs)}</FactRow>
           <FactRow label="Dispute window">{windowWords(service.dispute_window_secs)}</FactRow>
-          <FactRow label="Disputes">{stats === null ? "Not read" : `${stats.lost_disputes} refunded, ${stats.upheld_disputes} paid to the service, ${stats.open_disputes} open`}</FactRow>
+          <FactRow label="Disputes">{stats === null ? "Not read" : disputeCountWords(stats)}</FactRow>
         </dl>
       </Panel>
       <Panel title="Price list">
@@ -822,6 +869,11 @@ export function ServiceDetailView(props: {
                   </span>
                   <StateBadge tone={dispute.status === "open" ? "pending" : "muted"}>{DISPUTE_LABEL[dispute.status]}</StateBadge>
                 </div>
+                {dispute.status === "escalated" && props.curationSilence !== undefined ? (
+                  <p className="text-xs text-muted-foreground">
+                    Curation rules by {fmt(dispute.deadline)}. {escalatedWords(dispute, props.curationSilence, financedKnown)}
+                  </p>
+                ) : null}
                 {dispute.status === "open" ? (
                   <>
                     <p className="text-xs text-muted-foreground">Answer by {fmt(dispute.deadline)}; silence refunds the owner.</p>
@@ -856,6 +908,7 @@ export function ServiceDetailView(props: {
         )}
         {inbox !== null && !("error" in inbox) ? <SourceLine source={inbox.source} /> : null}
       </Panel>
+      {props.coverClaims ?? null}
       {props.counterparty === undefined ? null : (
         <Panel title="Your credit counterparties">
           <p className="text-sm text-muted-foreground">
@@ -991,6 +1044,8 @@ export function ServiceDetailScreen({ serviceId }: { serviceId: string }) {
     isOwner && bond !== undefined
       ? {
           noticeSecs: bondConfig.state === "ready" ? bondConfig.value.notice_secs : undefined,
+          // Present from tab-bond 0.4.0 on, the version that keeps a request counting toward credit for a while.
+          creditGraceSecs: bondConfig.state === "ready" && typeof bondConfig.value.credit_grace_secs === "number" ? bondConfig.value.credit_grace_secs : undefined,
           onRequest: (msg) => void app.sign({ type: "execute", kind: "tab-bond", contract: bond, msg, funds: [], title: "Request a Bond withdrawal" }).then(reload),
           onCancel: (denom) => void app.sign({ type: "execute", kind: "tab-bond", contract: bond, msg: { cancel_withdraw: { service_id: serviceId, denom } }, funds: [], title: "Cancel a Bond withdrawal" }).then(reload),
           onWithdraw: (denom) => void app.sign({ type: "execute", kind: "tab-bond", contract: bond, msg: { withdraw: { service_id: serviceId, denom } }, funds: [], title: "Withdraw from the Bond" }).then(reload),
@@ -1019,6 +1074,8 @@ export function ServiceDetailScreen({ serviceId }: { serviceId: string }) {
   return (
     <ServiceDetailView
       financing={<ServiceFinancing serviceId={serviceId} show={financeable} />}
+      coverClaims={<CoverClaimsPanel serviceId={serviceId} show={answers && detail.state === "ready" && detail.value.service.tier === "curated"} />}
+      curationSilence={!app.features.bookKnown ? undefined : app.features.splitOnSilence ? "split" : "refund"}
       about={directory.entries.get(serviceId)}
       counterparty={counterparty}
       changes={changes}
