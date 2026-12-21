@@ -30,7 +30,8 @@ The other 47 are Tab's own tooling: storing and setting up the contracts, the se
 | Register `tab.watch` | The same, for the second service | [67F3EF0E...FDA7](https://explorer.mec.me/en-US/transactions/67F3EF0EE68F21DA1F85BC950F3049478A0C7FE72C1423C9BB1C3D706C3AFDA7) |
 | Register `tab.explain` | The same, for the third service | [EE694AAB...EE7B](https://explorer.mec.me/en-US/transactions/EE694AAB7ED6ACE8AB4D5A7D9D882F0402705D12A1EC9EEFA28962B2AD78EE7B) |
 | Approve the split | The second of two approvals, after this phone also rebuilt the tree and checked it against the root; the round reached its quorum | [477B1089...84D1](https://explorer.mec.me/en-US/transactions/477B10891FBCD0B1B6530D11781714063586A1AA79F9D589BFD89ED1554584D1) |
-| Ask for a Bond back | The whole 0.25 MEC Bond of `tab.watch` left the free Bond at once and went under the 11.5-day notice, which outlasts every settlement and dispute window; it can be withdrawn from 2026-12-27 12:05 UTC | [88F210E0...EBE4](https://explorer.mec.me/en-US/transactions/88F210E0512D3EDCD09F79462E5E0A2CD7F8505529443D9E2E0833EFB8B7EBE4) |
+| Ask for a Bond back | The whole 0.25 MEC Bond of `tab.watch` left the free Bond at once and went under the 11.5-day notice, which outlasts every settlement and dispute window | [88F210E0...EBE4](https://explorer.mec.me/en-US/transactions/88F210E0512D3EDCD09F79462E5E0A2CD7F8505529443D9E2E0833EFB8B7EBE4) |
+| Cancel the request | On 21 December the whole 0.25 MEC went back into `tab.watch`'s free Bond, where it backs credit again | [9BBEB294...B546](https://explorer.mec.me/en-US/transactions/9BBEB2943A22904D9F2C7EC9CBF5F9A7B502B1F13A917308017552FA5DE6B546) |
 
 ## Sent by the launch script
 

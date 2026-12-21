@@ -109,7 +109,7 @@ A Bond taken back end to end is on chain too (`deploy/records/testnet-bond-exit.
 4. Do: call a tool without a signed claim; see: the refusal (`METERING_CLAIM_MISSING`), and nothing charged.
 5. Do: on the service's page, use "Change this service" and "Queue new prices"; see: one `queue_change` with `set_prices` explained, the change pending with the time it can apply (120 seconds on testnet), "Cancel a queued change" until then, and once applied, a claim signed at the old price refused at record (`price_changed_mid_call`).
    Collection addresses, windows and the operator are queued the same way.
-6. Do: as the service's owner, on its page under Bond, use "Take the Bond back" (an amount, or the whole free Bond); see: `request_withdraw` explained, then the amount leaving with the date it can be withdrawn and a countdown; once the notice has run (840 seconds on testnet, 11.5 days on mainnet, where `tab.watch`'s Bond can be withdrawn from 2026-12-27 12:05 UTC), "Withdraw" pays it to the owner and the page shows the Bond taken back.
+6. Do: as the service's owner, on its page under Bond, use "Take the Bond back" (an amount, or the whole free Bond); see: `request_withdraw` explained, then the amount leaving with the date it can be withdrawn and a countdown; once the notice has run (840 seconds on testnet, 11.5 days on mainnet), "Withdraw" pays it to the owner and the page shows the Bond taken back.
 
 ## D. A payout round
 
