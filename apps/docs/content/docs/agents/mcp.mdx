@@ -4,10 +4,10 @@ description: "Give an AI agent the four Tab tools with one line."
 ---
 
 ```bash
-node packages/sdk/bin/tab.mjs mcp
+npx -y @trytabai/sdk mcp
 ```
 
-That line starts Tab's MCP server over stdio, from a checkout after `pnpm install && pnpm build`, or pack the SDK and run `npx -y --package=./tabai-sdk-0.1.0.tgz tab mcp`.
+That line starts Tab's MCP server over stdio from npm (`@trytabai/sdk`, whose command is `tab`); from a checkout, after `pnpm install && pnpm build`, `node packages/sdk/bin/tab.mjs mcp` starts the same server.
 `tab mcp --http` serves the same tools over streamable HTTP on 127.0.0.1:44014, for testing; with an agent key configured it refuses any non-loopback address.
 
 ## Setup

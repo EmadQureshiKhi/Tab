@@ -83,4 +83,4 @@ pnpm --filter @tabai/gateway start    # the gateway on 44010
 It needs `ME_CHAIN_ID`, `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS` and the operator key (`GATEWAY_OPERATOR_MNEMONIC_FILE`); on mainnet it also needs `GATEWAY_FEE_BUDGET_UMEC_PER_DAY`, the most the operator key may pay in fees per UTC day, and refuses to sign past it.
 `GATEWAY_SERVICES_FILE` defaults to `apps/services/services.json` (testnet; mainnet uses `apps/services/services.mainnet.json`), and `DEMO_SERVICES_TOKEN`, when set, makes the services refuse calls that do not come through the gateway.
 The hosted gateways are https://tab-gateway-636748575515.asia-southeast1.run.app (testnet) and https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app (mainnet).
-The SDK's server plugin (`tabPostPaid`, with Hono, Express and Next.js adapters) meters a service inside its own process instead.
+The SDK's server plugin (`tabPostPaid` in `@trytabai/sdk`, with Hono, Express and Next.js adapters) meters a service inside its own process instead.
