@@ -21,7 +21,7 @@ use crate::metering;
 use crate::owners;
 use crate::queries;
 use crate::settlement;
-use crate::state::{Config, CONFIG, DISPUTES, NEXT_TAB_ID, TABS};
+use crate::state::{Config, CONFIG, DISPUTES, NEXT_TAB_ID, PENDING_VAULT, TABS};
 use crate::terms;
 use crate::vault;
 
@@ -228,8 +228,10 @@ pub const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 5, 0);
 /// request hash (absent: none); none of them is backfilled. The new
 /// settings take the message's values, or their defaults when it leaves
 /// them out (see `MigrateMsg`); at the same version a value given replaces
-/// the stored one. Any migration may set the treasury (`msg.treasury`),
-/// checked as a terms change checks it.
+/// the stored one. A vault proposal still waiting is dropped
+/// (`dropped_vault_proposal`): 0.5.0 made it wait less than the migrate
+/// delay, and curation proposes it again. Any migration may set the treasury
+/// (`msg.treasury`), checked as a terms change checks it.
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(
     mut deps: DepsMut,
@@ -286,6 +288,16 @@ pub fn migrate(
     }
     CONFIG.save(deps.storage, &config)?;
     let mut response = Response::new();
+    // A vault proposal 0.5.0 made waited only the longer of twice the bond's
+    // notice plus one second and the timelock, so it could be accepted before
+    // the registry's migrate delay has passed; curation proposes it again
+    // under the longer wait, as tab-bond 0.4.0's migration does.
+    if upgrade {
+        if let Some(dropped) = PENDING_VAULT.may_load(deps.storage)? {
+            PENDING_VAULT.remove(deps.storage);
+            response = response.add_attribute("dropped_vault_proposal", dropped.vault.as_str());
+        }
+    }
     if let Some(treasury) = msg.treasury {
         response = response.add_event(terms::set_treasury(deps.branch(), &env, &treasury)?);
     }
