@@ -543,6 +543,8 @@ test("the rounds contract's tree versions: listed by tab-rounds 0.4.0, version 1
   const answer = (config: unknown) => roundsTreeVersions({ smart: async () => ok(config) }, "me1rounds")();
   assert.deepEqual(await answer({ max_chunk: 100, max_funders: 50, tree_versions: [1, 2] }), { ok: true, value: [1, 2] });
   assert.deepEqual(await answer({ max_chunk: 100 }), { ok: true, value: [1] });
+  // max_funders never decides the tree version, absent or null.
+  assert.deepEqual(await answer({ max_chunk: 100, max_funders: null }), { ok: true, value: [1] });
   assert.equal((await answer({ max_chunk: 100, tree_versions: "2" })).ok, false);
   assert.equal((await roundsTreeVersions({ smart: async () => err({ category: "UPSTREAM", code: "X", message: "down", retryable: true }) }, "me1rounds")()).ok, false);
 });

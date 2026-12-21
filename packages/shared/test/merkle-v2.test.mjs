@@ -194,6 +194,7 @@ test("seal messages, the config's versions and a round's version", () => {
     seal_tree: { round_id: 6, root: two.rootHex, line_count: 3, total: "3003", tree_version: 2, top_hash: two.topHex },
   });
   assert.deepEqual(supportedTreeVersions({ max_chunk: 100 }), [1], "tab-rounds 0.3.0");
+  assert.deepEqual(supportedTreeVersions({ max_chunk: 100, max_funders: null }), [1], "max_funders never decides it");
   assert.deepEqual(supportedTreeVersions({ max_chunk: 100, tree_versions: [1, 2], max_funders: 50 }), [1, 2]);
   assert.deepEqual(supportedTreeVersions({ tree_versions: [2, 9, 1, 2] }), [1, 2]);
   assert.deepEqual(supportedTreeVersions(null), [1]);
