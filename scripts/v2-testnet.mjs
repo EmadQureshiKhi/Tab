@@ -762,8 +762,10 @@ if (!SKIP_GROWTH) {
 const termsKey = "v2 book terms and growth tiers";
 {
   const msgsOf = (id) => plan.builtMessages(plan.stepOf(S, id)).list.map((m) => wasmExecuteCosmosMsg(A.registry, plan.checked("registry", m)));
-  const inner = [...msgsOf("queue set_book_terms unchanged")];
+  // The tiers first: a book terms change the book refused at apply would then leave them applied.
+  const inner = [];
   if (!SKIP_GROWTH) for (const s of GROWTH_SERVICES) if ((await registry({ service: { service_id: s.id } })).service.tier !== "curated") inner.push(...msgsOf(`queue set_tier ${s.id}`));
+  inner.push(...msgsOf("queue set_book_terms unchanged"));
   await throughCuration(run, { key: termsKey, title: "Contract version 2 run: an unchanged book terms change, and curate the proof services", description: "set_book_terms with cover_share_bps as it is, and set_tier curated for the services the version 2 run registered.", msgs: inner, curation: A.curation, proposer: curationSigners.proposer, voter: curationSigners.voter });
 }
 
@@ -1062,9 +1064,19 @@ else await settleOpen(cooldownLabel("settle owner-a after the refused dispute"),
 
 // ================================================================ 11. growth by owner
 
+/** Applies the proposal's queued changes; a book terms change that fails to apply is a finding, not a stop. */
+async function applyTermsAndTiers() {
+  try {
+    await applyQueued(run, { key: termsKey, registry: A.registry, sender: curationSigners.proposer });
+  } catch (err) {
+    const tiersApplied = data.changes[termsKey].queued.filter((q) => q.kind === "set_tier").every((q) => run.done(`apply ${termsKey} ${q.change_id}`));
+    if (!tiersApplied) throw err;
+    verdict(false, "the unchanged set_book_terms applies", err.message);
+  }
+}
 if (!SKIP_GROWTH) {
   step("credit growth counted by service owner");
-  await applyQueued(run, { key: termsKey, registry: A.registry, sender: curationSigners.proposer });
+  await applyTermsAndTiers();
   for (const s of GROWTH_SERVICES) check((await registry({ service: { service_id: s.id } })).service.tier === "curated", `${s.id} is curated`);
   for (const serviceId of Object.keys(GROWTH_UNITS)) check(ev(await send(`authorise v2-g ${serviceId}`), "tab_authorised").length === 1, `v2-g authorised ${serviceId}`);
   for (const [i, batch] of GROWTH_BATCHES.entries()) {
@@ -1094,7 +1106,7 @@ if (!SKIP_GROWTH) {
   verdict(cached?.by_owner === true, "the cached limit is marked by_owner", JSON.stringify(cached));
 } else {
   step("credit growth by owner skipped (--skip-growth); the unchanged book terms change still applies");
-  await applyQueued(run, { key: termsKey, registry: A.registry, sender: curationSigners.proposer });
+  await applyTermsAndTiers();
 }
 
 // ================================================================ 12. the cover pool ends
@@ -1347,8 +1359,9 @@ for (const role of ["owner-a", "owner-b", "approver-1"]) {
 step("the book terms change applied through the timelock");
 {
   const change = data.changes[termsKey].queued.find((q) => q.kind === "set_book_terms");
-  const events = await eventsFor(`apply ${termsKey} ${change.change_id}`);
-  check(ev(events, "tab_change_applied").some((e) => e.kind === "set_book_terms"), `change ${change.change_id} (set_book_terms) applied after the ${windows.timelock} s timelock`);
+  const applied = run.done(`apply ${termsKey} ${change.change_id}`);
+  const events = applied ? await eventsFor(`apply ${termsKey} ${change.change_id}`) : [];
+  if (applied) check(ev(events, "tab_change_applied").some((e) => e.kind === "set_book_terms"), `change ${change.change_id} (set_book_terms) applied after the ${windows.timelock} s timelock`);
   const [terms] = ev(events, "tab_book_terms_set");
   verdict(terms?.terms === "none", `tab-book reported it: tab_book_terms_set names ${terms?.terms} (no value changed)`);
   const after = await book({ config: {} });
