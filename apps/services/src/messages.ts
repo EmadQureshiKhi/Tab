@@ -14,7 +14,7 @@
  * message it could not check.
  */
 
-import { readMeId, tierOf } from "@tabai/chain";
+import { contractVersion, readMeId, tierOf } from "@tabai/chain";
 import { amountOf, blockedModuleAccount, explain, EXPLAINED_KINDS, type Deployment, type ExplainedKind, type Explanation, type MeIdLookup, type MeIdReader } from "@tabai/explain";
 import { fromBech32, isMeAddress, ok, type Result } from "@tabai/shared";
 
@@ -560,6 +560,26 @@ const meIdReaderOf = (reads: ChainReads): MeIdReader => ({
   },
 });
 
+/**
+ * Raw contract-store reads over this app's REST reads, so the explain sheets
+ * read each contract's cw2 version (raw key `contract_info`) and word the
+ * rules that differ between a contract's live versions by the version it
+ * reports. The node answers `{ "data": null }` for a key the contract does not
+ * store; any other answer that is not `{ "data": <base64> }` is an error.
+ */
+const rawReaderOf = (reads: ChainReads): Parameters<typeof contractVersion>[0] => ({
+  async rawQuery(address, key) {
+    const answer = await reads.rest(`/cosmwasm/wasm/v1/contract/${address}/raw/${encodeURIComponent(Buffer.from(key).toString("base64"))}`);
+    if (!answer.ok) return answer;
+    const body = answer.value.body as { data?: unknown } | null;
+    if (answer.value.status === 200 && body !== null && typeof body === "object" && "data" in body) {
+      if (body.data === null || body.data === "") return ok(null);
+      if (typeof body.data === "string") return ok(new Uint8Array(Buffer.from(body.data, "base64")));
+    }
+    return { ok: false, error: { category: "UPSTREAM", code: "READ_FAILED", message: `a raw read of ${address} answered HTTP ${answer.value.status}`, retryable: true } };
+  },
+});
+
 const wasmExecute: Explainer = async (d, m) => {
   const contract = text(m["contract"]);
   const sender = text(m["sender"]);
@@ -572,7 +592,7 @@ const wasmExecute: Explainer = async (d, m) => {
   if (kind !== undefined && EXPLAINED_KINDS.includes(kind) && msg !== undefined) {
     const sheet = await explain(
       { chain_id: d.ctx.reads.network.chainId, contract, kind, sender, msg, funds },
-      { meId: meIdReaderOf(d.ctx.reads), chain: { smart: (address, query) => d.ctx.reads.smart(address, query) }, deployment: d.ctx.deployment, now: d.ctx.now },
+      { meId: meIdReaderOf(d.ctx.reads), chain: { smart: (address, query) => d.ctx.reads.smart(address, query), contractVersion: (address) => contractVersion(rawReaderOf(d.ctx.reads), address) }, deployment: d.ctx.deployment, now: d.ctx.now },
     );
     // The sheet judges the message against the contracts' state now. Before
     // signing that is the point; for a transaction already in a block its
