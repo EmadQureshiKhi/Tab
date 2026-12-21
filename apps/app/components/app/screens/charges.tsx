@@ -218,7 +218,7 @@ export function ChargesView(props: ChargesViewProps) {
                             props.disputing === key ? (
                               <div className="flex flex-col gap-3 rounded-md border border-border p-3">
                                 <Field id={`reason-${delivery.seq}`} label="What went wrong?" hint="Only a hash of this goes on chain; keep the text for the service.">
-                                  <Input id={`reason-${delivery.seq}`} value={props.reason} onChange={(e) => props.onReason(e.target.value)} placeholder="The call returned an error" maxLength={500} />
+                                  <Input id={`reason-${delivery.seq}`} value={props.reason} onChange={(e) => props.onReason(e.target.value)} placeholder="What went wrong with the call" maxLength={500} />
                                 </Field>
                                 <div className="flex flex-col gap-2 sm:flex-row">
                                   <ActionButton size="sm" onClick={() => props.onDispute(tab, delivery)} disabledReason={props.reason.trim() === "" ? "Say what went wrong first." : undefined} testId="dispute-submit">

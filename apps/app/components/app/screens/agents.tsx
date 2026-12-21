@@ -175,7 +175,7 @@ export function AgentFormView(props: AgentFormViewProps) {
           </p>
         ) : null}
         <Field id="agent-label" label="Name" error={err("label")} hint="What you call it in charges, such as research-bot.">
-          <Input id="agent-label" value={form.label} onChange={(e) => set({ label: e.target.value })} placeholder="research-bot" maxLength={64} />
+          <Input id="agent-label" value={form.label} onChange={(e) => set({ label: e.target.value })} placeholder="A name you will recognise" maxLength={64} />
         </Field>
       </Panel>
       <Panel title="Limits">

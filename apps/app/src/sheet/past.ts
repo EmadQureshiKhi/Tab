@@ -57,6 +57,7 @@ export function readerAsOf(chain: ChainReader, book: string, bill: PastBill): Ch
   const unpaid: Book.Delivery = { ...delivery, settled: false };
   const ours = (args: Record<string, unknown> | undefined): boolean => args?.["did"] === did && args["service_id"] === serviceId && args["denom"] === denom;
   return {
+    ...(chain.contractVersion === undefined ? {} : { contractVersion: (contract: string) => chain.contractVersion?.(contract) ?? Promise.resolve(ok(null)) }),
     async smart(contract, query) {
       if (contract !== book) return chain.smart(contract, query);
       const due = query["due"] as Record<string, unknown> | undefined;
@@ -68,7 +69,7 @@ export function readerAsOf(chain: ChainReader, book: string, bill: PastBill): Ch
         const now = await chain.smart(contract, query);
         if (!now.ok) return now;
         const { tab } = now.value as Book.TabResponse;
-        return ok({ tab: { ...tab, last_seq: delivery.seq, settled_seq: delivery.seq - 1, open: delivery.amount, delinquent_seq: null } } satisfies Book.TabResponse);
+        return ok({ tab: { ...tab, last_seq: delivery.seq, settled_seq: delivery.seq - 1, open: delivery.amount, delinquent_seq: null, ...("covered" in tab ? { covered: "0" } : {}) } } satisfies Book.TabResponse);
       }
       if ((query["disputes"] as Record<string, unknown> | undefined)?.["did"] === did) return ok({ disputes: [] } satisfies Book.DisputesResponse);
       return chain.smart(contract, query);

@@ -18,6 +18,7 @@ import { toBase64, utf8Bytes, type ChainReader, type DelegationReader, type MeId
 import { err, ok, type Result, type TabError } from "@tabai/shared";
 
 import type { BrowserEndpoints } from "../config/endpoints";
+import { readContractVersion } from "./versions";
 
 /** A fetch the reads go through; the global one unless a test injects another. */
 export type AppFetch = (input: string, init?: { signal?: AbortSignal; method?: string; headers?: Record<string, string>; body?: string }) => Promise<{ readonly status: number; text(): Promise<string> }>;
@@ -114,7 +115,7 @@ export function meIdReaderFor(config: MeChainConfig): MeIdReader {
 
 /** The explain sheet's contract reader. */
 export function chainReaderFor(config: MeChainConfig): ChainReader {
-  return { smart: (contract, query) => smartQuery<unknown>(config, contract, query) };
+  return { smart: (contract, query) => smartQuery<unknown>(config, contract, query), contractVersion: (contract) => readContractVersion(config, contract) };
 }
 
 /**

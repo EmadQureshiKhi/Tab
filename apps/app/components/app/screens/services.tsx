@@ -356,7 +356,7 @@ export function RegisterServiceView(props: {
       <Panel title="The service">
         <PasteRegistration assets={props.assets} onForm={props.onChange} />
         <Field id="service-id" label="Service id" error={err("serviceId")} hint="Shown to everyone who pays you, such as tab.watch.">
-          <Input id="service-id" variant="mono" value={form.serviceId} onChange={(e) => set({ serviceId: e.target.value.toLowerCase() })} placeholder="my.service" autoComplete="off" />
+          <Input id="service-id" variant="mono" value={form.serviceId} onChange={(e) => set({ serviceId: e.target.value.toLowerCase() })} placeholder="Lower-case id" autoComplete="off" />
         </Field>
         <Field id="operator" label="Operator address" error={err("operator")} hint="The key your gateway records deliveries with. It may be a separate bot key.">
           <Input id="operator" variant="mono" value={form.operator} onChange={(e) => set({ operator: e.target.value })} placeholder="me1..." autoComplete="off" />
@@ -372,7 +372,7 @@ export function RegisterServiceView(props: {
         {form.prices.map((row, index) => (
           <div key={index} className="grid gap-2 sm:grid-cols-[1fr_8rem_8rem_auto] sm:items-end">
             <Field id={`tool-${index}`} label="Tool" error={err(`price:${index}`)}>
-              <Input id={`tool-${index}`} variant="mono" value={row.tool} onChange={(e) => set({ prices: form.prices.map((r, i) => (i === index ? { ...r, tool: e.target.value.toLowerCase() } : r)) })} placeholder="verify" />
+              <Input id={`tool-${index}`} variant="mono" value={row.tool} onChange={(e) => set({ prices: form.prices.map((r, i) => (i === index ? { ...r, tool: e.target.value.toLowerCase() } : r)) })} placeholder="Tool name" />
             </Field>
             <Field id={`price-${index}`} label="Price per call">
               <Input id={`price-${index}`} variant="numeric" inputMode="decimal" value={row.price} onChange={(e) => set({ prices: form.prices.map((r, i) => (i === index ? { ...r, price: e.target.value } : r)) })} placeholder="Price" />
