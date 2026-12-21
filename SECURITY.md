@@ -268,6 +268,15 @@ MR-3 (the TypeScript tree builder accepted lone surrogate characters) is fixed: 
 
 Before the codes that run today (tab-book 167 on testnet and 13 on mainnet, tab-bond 168 and 12, tab-vault 169 on testnet), a last round capped each counterparty's growth at its own free Bond and added a minimum Bond, made settlement grants pay only the granter's own tabs (`settle_own`, `settle_batch_own`), simplified the concentration cap to the minimum of its candidates (proven equal to the earlier search), and made tab-bond check its slowest exit against the registry's migrate delay; [Credit: Bonds and collusion](#credit-bonds-and-collusion) gives the detail and the tests.
 
+### Contract version 2 review
+
+An independent review of contract version 2 (tab-book 0.6.0, tab-registry 0.3.0, tab-bond 0.4.0 and tab-rounds 0.4.0, and the upgrade from the versions on chain) wrote its probes as tests (`tab-book/tests/review_v2.rs`, `tab-rounds/tests/review_v2.rs`, `tests-integration/tests/review_v2.rs`); two of them failed and are the findings below.
+
+| Finding | What it was | Fix |
+| --- | --- | --- |
+| L1 (low) | `claim_cover` paid a curated service the delinquent person owns, so a person could draw on the cover pool, which other people's fees fill, for their own unpaid tab | `claim_cover` refuses a service whose registry `owner_did` is the tab's DID (`cover_own_service`); found and fixed before the code reached any chain |
+| L2 (low) | tab-book's migration from 0.5.0 kept a vault proposal made under 0.5.0's shorter wait, so that vault could be accepted before the registry's migrate delay had passed since its proposal | The migration from 0.5.0 drops a waiting vault proposal (`dropped_vault_proposal`), as tab-bond's migration to 0.4.0 does; found and fixed before the code reached any chain |
+
 ## Security design
 
 The points below are enforced in the contracts; `contracts/INTERFACES.md` gives the full rules, and the tests named here exercise them.
