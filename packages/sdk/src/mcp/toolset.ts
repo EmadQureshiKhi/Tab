@@ -542,13 +542,14 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
    * Services that refused a claim bound to its request, until when (ms): their
    * claims go out plain meanwhile. A service on code from before bound claims
    * answers a bad signature, and one recording on tab-book 0.5.0 answers
-   * `REQUEST_HASH_UNSUPPORTED`; a plain claim is what both take, and tab-book
-   * 0.6.0 takes it too.
+   * `REQUEST_HASH_UNSUPPORTED` (or `BOOK_VERSION_UNREADABLE` while it cannot
+   * read the book's version); a plain claim is what all of them take, and
+   * tab-book 0.6.0 takes it too.
    */
   const plainUntil = new Map<string, number>();
   /** How long a service that refused a bound claim gets plain ones. */
   const PLAIN_FOR_MS = 600_000;
-  const BINDING_REFUSALS = new Set(["REQUEST_HASH_UNSUPPORTED", "CLAIM_SIGNATURE_INVALID"]);
+  const BINDING_REFUSALS = new Set(["REQUEST_HASH_UNSUPPORTED", "CLAIM_SIGNATURE_INVALID", "BOOK_VERSION_UNREADABLE"]);
 
   /**
    * `tab_call` once, and once more with a plain claim when the service refused

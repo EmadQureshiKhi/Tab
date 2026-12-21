@@ -393,10 +393,17 @@ test("a bound claim is sent only to a book whose version takes it; an older one 
   assert.equal((await createMeTabBookClient({ signing: {}, book: silent }).recordDelivery(bound)).error.code, "REQUEST_HASH_UNSUPPORTED");
   assert.equal(silent.sent.length, 0);
 
-  // A version that cannot be read right now: the claim is sent and the book decides.
+  // A version that cannot be read right now: refused retryably, never sent on a guess; a plain claim still goes.
   const unreadable = tabBook({ outcome, version: { ok: false, error: { category: "UPSTREAM", code: "QUERY_FAILED", message: "down", retryable: true } } });
-  value(await createMeTabBookClient({ signing: {}, book: unreadable }).recordDelivery(bound));
-  assert.equal(Buffer.from(unreadable.sent[0][0].requestHash).toString("hex"), "cd".repeat(32));
+  const unsure = createMeTabBookClient({ signing: {}, book: unreadable });
+  const held = await unsure.recordDelivery(bound);
+  assert.equal(held.error.code, "BOOK_VERSION_UNREADABLE");
+  assert.equal(held.error.retryable, true);
+  assert.equal(dispositionOf(held.error), "refuse-request");
+  assert.equal(unreadable.sent.length, 0);
+  value(await unsure.recordDelivery(delivery(meAddress(1))));
+  assert.equal(unreadable.sent.length, 1);
+  assert.equal("requestHash" in unreadable.sent[0][0], false);
 
   // The plugin serves the refusal to the agent, which signs a plain claim next.
   const plugin = tabPostPaid({ serviceId: SERVICE, asset: MEC, priceOf: () => ({ tool: "verify", units: 3, unitPrice: 100_000n }), tabBook: client });

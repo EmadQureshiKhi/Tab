@@ -290,6 +290,45 @@ test("a service that cannot take bound claims gets one plain retry, and plain cl
   assert.deepEqual(sent.map((h) => h.has("Tab-Claim-Request-Hash")), [true, false, false]);
 });
 
+test("while the book's version cannot be read, a bound claim is refused retryably and tab_call goes plain", async () => {
+  const w = await world({ bookVersion: "0.6.0" });
+  w.chain.rawQuery = async () => ({ ok: false, error: { category: "UPSTREAM", code: "QUERY_FAILED", message: "the node did not answer", retryable: true } });
+  const refused = await post(w, await headersFor(w, w.signerFor(w.agentKey, { bindRequests: true })));
+  const error = (await refused.json()).error;
+  assert.equal(error.code, "BOOK_VERSION_UNREADABLE");
+  assert.equal(error.retryable, true);
+  assert.equal(refused.status, 503);
+  assert.equal(w.calls.length, 0);
+  // A plain claim needs no version read, so it is served all along.
+  assert.equal((await post(w, await headersFor(w, w.signer))).status, 200);
+
+  // The agent cannot read the version either, so it signs plain claims, and its calls go through.
+  await w.advance(1);
+  const toolset = await toolsetFor(w);
+  const sent = [];
+  const fetchImpl = async (url, init) => {
+    sent.push(new Headers(init.headers));
+    return w.gateway.app.request(url, init);
+  };
+  assert.equal((await createTabToolset({ ...toolset, fetchImpl }).call({ serviceId: SERVICE, tool: TOOL, arguments: {} })).ok, true);
+  assert.deepEqual(sent.map((h) => h.has("Tab-Claim-Request-Hash")), [false]);
+
+  // An agent that can read 0.6.0 binds, meets the gateway's refusal and calls again plain.
+  delete w.chain.rawQuery;
+  const gatewayDown = async (url, init) => {
+    const headers = new Headers(init.headers);
+    sent.push(headers);
+    if (headers.has("Tab-Claim-Request-Hash")) {
+      return new Response(JSON.stringify({ ok: false, error: { ...error, retryable: true } }), { status: 503 });
+    }
+    return w.gateway.app.request(url, init);
+  };
+  await w.advance(1);
+  const out = await createTabToolset({ ...toolset, fetchImpl: gatewayDown }).call({ serviceId: SERVICE, tool: TOOL, arguments: {} });
+  assert.equal(out.ok, true, JSON.stringify(out.error));
+  assert.deepEqual(sent.slice(1).map((h) => h.has("Tab-Claim-Request-Hash")), [true, false]);
+});
+
 test("a refusal that is not about binding gets no second call", async () => {
   const w = await world({ bookVersion: "0.6.0" });
   w.chain.agents.get(w.agent).services = ["tab.demo.b"];

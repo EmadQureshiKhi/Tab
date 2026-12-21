@@ -337,7 +337,17 @@ export function createGatewayApp(options: GatewayOptions): Hono {
     // A signed bound claim where the cached version takes none: the book may
     // have just migrated, so it is read again before the claim is refused.
     if (caps.ok && !caps.value.requestHashes) caps = await reads.recheckCapabilities();
-    if (!caps.ok) return { ok: false, error: { ...caps.error, retryable: true } };
+    if (!caps.ok) {
+      return {
+        ok: false,
+        error: tabError(
+          "UNAVAILABLE",
+          "BOOK_VERSION_UNREADABLE",
+          `this gateway could not read its tab-book's version just now, so it cannot check a claim bound to a request: call again, or sign the claim without ${TAB_HEADER.claimRequestHash}`,
+          { retryable: true, cause: { code: caps.error.code, message: caps.error.message } },
+        ),
+      };
+    }
     if (!caps.value.requestHashes) {
       return {
         ok: false,
