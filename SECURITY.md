@@ -72,9 +72,9 @@ How the records name a build:
 - `deploy.mjs`, `upgrade.mjs` and `probe.mjs` record it when they store a code and refuse an artifact whose checksum is not committed yet, and a superseded code keeps its `built_from`.
 - Probe codes 134 and 135 on testnet were stored before the reproducible build, so their records say `reproducible: false`; each is compared with the hash its record kept.
 
-### Result on 2026-12-20
+### Result on 2026-12-21
 
-`node scripts/verify-onchain-code.mjs` matched 28 of 28 codes, 22 on testnet and 6 on mainnet (the probe and the five launch codes), each against its recorded `deploy/checksums.txt`, and every live code also against today's:
+`node scripts/verify-onchain-code.mjs` matched 37 of 37 codes, 27 on testnet and 10 on mainnet (the probe, the five launch codes and the four version 2 codes stored for the queued migration), each against its recorded `deploy/checksums.txt`, and every live code also against today's:
 
 | Code | Contract | SHA-256 (first 16) | Rebuild it from |
 | ---: | --- | --- | --- |
@@ -97,14 +97,14 @@ Testnet then ran contract version 2, and mainnet contract version 1 with the ver
 
 ### Contract version 2 codes
 
-Today's `deploy/checksums.txt` lists contract version 2, which testnet runs, each rebuilt from this checkout:
+Today's `deploy/checksums.txt` lists contract version 2, which testnet runs and mainnet has stored for its queued migration, each rebuilt from this checkout:
 
-| Code (testnet) | Contract | SHA-256 (first 16) |
+| Code | Contract | SHA-256 (first 16) |
 | ---: | --- | --- |
-| 233 | tab-book 0.6.0 | `956ff6731604b7a3` |
-| 237 | tab-registry 0.3.0 | `53b6cb4aabff038c` |
-| 234 | tab-bond 0.4.0 | `8a7109dc973c7c95` |
-| 235 | tab-rounds 0.4.0 | `56e70f907533a0e6` |
+| 233 (testnet), 17 (mainnet, queued) | tab-book 0.6.0 | `956ff6731604b7a3` |
+| 237 (testnet), 20 (mainnet, queued) | tab-registry 0.3.0 | `53b6cb4aabff038c` |
+| 234 (testnet), 18 (mainnet, queued) | tab-bond 0.4.0 | `8a7109dc973c7c95` |
+| 235 (testnet), 19 (mainnet, queued) | tab-rounds 0.4.0 | `56e70f907533a0e6` |
 | 236 | tab-vault | `fdcb456e9204d7bd` |
 
 Testnet's codes 162 and 167 to 170 are superseded by these, keep their `built_from` commits, and build from commit `b0a0ceb` like mainnet's.

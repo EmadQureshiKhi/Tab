@@ -79,6 +79,19 @@ Tab's probe proved the ME ID read and ME Pass signing on mainnet first.
 | The app sends ME Pass-signed calls itself | Inside the ME Pass mini program the app checked each signed transaction against the requested call, broadcast it once and tracked it to final; each read the signer's ME ID (tier 2) | [4848AD3F...D1CD](https://explorer.mec.me/en-US/transactions/4848AD3FB1F0D3759A701D874F212D79DA200E8CCD5D65827D01BF9EC12DD1CD), [EEDCE1D6...0584](https://explorer.mec.me/en-US/transactions/EEDCE1D67648896842AF2563FD576CD45A0A8FAFA7AEADA60FB99D34904D0584), [096E7914...D349](https://explorer.mec.me/en-US/transactions/096E79141B46C924FD1F779E1FFEDAD7AE62C86A0B5FBDD968FDE7C51DF1D349) |
 | `whois` query of Tab's owner's ME ID | The contract reads a real advanced-verified ME ID on mainnet: active, KYC level 2, tier 2 | read-only: query the probe's `{"whois":{"address":"<address>"}}` over mainnet REST ([judges' guide, section F](judges-guide.md#f-check-it-yourself-on-chain)) |
 
+## Queueing contract version 2 on mainnet
+
+| Sent by Tab's launch script and the curation stewards | What it did | Transaction |
+|---|---|---|
+| Fund the stewards | Gas money for the steward keys that propose and vote on the migration | [1486A0AC...9A5F](https://explorer.mec.me/en-US/transactions/1486A0ACC33B60D51432F327F7995A3691FE5B92E8F91B42288962DFBAF09A5F) |
+| Store tab-book 0.6.0 | Code 17, its hash equal to its line in `deploy/checksums.txt` | [A5680DED...9A76](https://explorer.mec.me/en-US/transactions/A5680DEDB1362060C00676AD25CE14155413618343E7F297F231D55C1D0E9A76) |
+| Store tab-bond 0.4.0 | Code 18 | [A40074FB...B265](https://explorer.mec.me/en-US/transactions/A40074FB6A9C0864BAFE330723AB555BD33CEC8DB828C41D0D6125EDE096B265) |
+| Store tab-rounds 0.4.0 | Code 19 | [2597E762...820A](https://explorer.mec.me/en-US/transactions/2597E762B9FD96CC81CE065741E1A470E3E2B2BAF9723E10F6D1EF0B249C820A) |
+| Store tab-registry 0.3.0 | Code 20 | [A18FDDAF...7446](https://explorer.mec.me/en-US/transactions/A18FDDAFE77DE413A0D70EBAC47288FA5D4F992A7C4592E2863F636E8BD47446) |
+| Propose the migration | One curation proposal carrying changes 5 to 8, one per contract, the registry last | [A83225D9...2DAE](https://explorer.mec.me/en-US/transactions/A83225D99E782A34FF63AA24464EF3DB796298D2A90458F2EEC9A8913D5B2DAE) |
+| Vote for it | A second steward's approval, two of three | [D546C2C9...EC02](https://explorer.mec.me/en-US/transactions/D546C2C98AF57704006061D19A6025EBA327FC315AA1BFD835D5DCA18E2FEC02) |
+| Execute it | Changes 5 to 8 queued in the registry; they may apply from 2027-01-25, after the 35-day migrate delay | [5B6C4A24...412A](https://explorer.mec.me/en-US/transactions/5B6C4A24948EDFC68C6F6F99C9DA2A84CA2A7DAF6A93A48F1E01DDEFC6DB412A) |
+
 ## How the testnet contracts were upgraded
 
 The contracts were first instantiated from codes 138 (rounds), 139 (registry), 140 (bond) and 141 (book).

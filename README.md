@@ -479,7 +479,7 @@ It starts with a tour that needs no wallet, and says how to use the two [testnet
 
 ## Run records
 
-[RUN_RECORDS.md](RUN_RECORDS.md) lists every recorded transaction, 470 on testnet and 68 on mainnet (21 of the mainnet ones signed by the two of us in ME Pass), with explorer links, and the app shows the same list at `/records`.
+[RUN_RECORDS.md](RUN_RECORDS.md) lists every recorded transaction, 470 on testnet and 73 on mainnet (24 of the mainnet ones signed by the two of us in ME Pass), with explorer links, and the app shows the same list at `/records`.
 It is generated from `deploy/records/*.json` by `pnpm run-records`, and `pnpm verify:chain` re-checks each one on chain.
 What the mainnet ones did is in [Tab on chain](docs/on-chain.md).
 

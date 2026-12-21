@@ -29,6 +29,7 @@ Owners on mainnet are real people, so mainnet shows no one's account: its Home s
 6. Open the README's [Mainnet](../README.md#mainnet-me-chain) section: Tab's five contracts live on mainnet at contract version 1, the owner's steps signed in ME Pass on a phone (register, add an agent, open a payout round, propose, seal and approve its split), and the service owner's (register three services, give the round its second approval), each reading a real KYC level 2 ME ID inside the transaction.
    Round 1 then paid both of its lines in MEC and closed.
    The owner then settled three services' tabs in one transaction, had a disputed charge refunded, and settled in USDT, and the service owner asked for one service's Bond back under its notice, all on mainnet.
+   On 21 December the service owner cancelled that request, four more paid calls were settled on time in one transaction, and the owner's MEC credit limit grew.
 7. Read the README's [Contract version 2](../README.md#contract-version-2): what version 2 changes, from the cover pool to split disputes, which testnet runs and mainnet runs after its migration; section [G](#g-contract-version-2-on-testnet) below checks it on chain.
 8. Skim the docs' [Status](https://docs.tabai.tech/status) page for where each part runs.
 
@@ -240,7 +241,7 @@ The full list is in the README's [Built on Meta Earth](../README.md#built-on-met
 ## Run records
 
 [RUN_RECORDS.md](../RUN_RECORDS.md) is generated from `deploy/records/*.json` and lists all 543 transactions, 470 on testnet and 73 on mainnet (store, instantiate, upgrade and every product step), with explorer links; `pnpm verify:chain` checks each one on chain.
-The mainnet rows are the probe's store, instantiate and `whoami`, the four `whoami` transactions signed in ME Pass on a phone, the launch's deploy batch (the stewards' gas money, five stores and five instantiations), the owner's registration and agent, round 1 from creation to its claim and close, the three services registered, bonded and curated, the agent's authorisations, metered calls, `settle_batch` and refunded dispute, the USDT Bond and settlement, the Bond exit request, and the registry's timelock raised to 48 hours.
+The mainnet rows are the probe's store, instantiate and `whoami`, the four `whoami` transactions signed in ME Pass on a phone, the launch's deploy batch (the stewards' gas money, five stores and five instantiations), the owner's registration and agent, round 1 from creation to its claim and close, the three services registered, bonded and curated, the agent's authorisations, metered calls, `settle_batch` and refunded dispute, the agent's USDT cap, the USDT Bond and settlement, the Bond exit request, the registry's timelock raised to 48 hours, the migration to contract version 2 queued (the stewards' gas money, four code stores, and the curation proposal, vote and execution), and on 21 December the Bond request cancelled, the agent's MEC cap raised, four calls recorded by the hosted gateway and their on-time settlement.
 The app shows the same list at `/records`.
 
 ## Status
