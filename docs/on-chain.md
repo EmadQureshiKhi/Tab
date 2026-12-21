@@ -80,7 +80,7 @@ Each later code arrived the way the design allows: curation (2 of 3) queued the 
 - tab-rounds moved to 0.3.0 with Merkle mode (code 170), and a Merkle round ran on it.
 - [Contract version 2](../README.md#contract-version-2) moved tab-book to 0.6.0, tab-registry to 0.3.0, tab-bond to 0.4.0, tab-rounds to 0.4.0 and the vault to new bytes, in one proposal applied in one transaction, the registry last; `scripts/v2-testnet.mjs` then proved each change with real transactions (`deploy/records/testnet-v2.json`).
 
-Mainnet runs contract version 1 (tab-book 0.5.0, tab-registry 0.2.0, tab-bond 0.3.0 and tab-rounds 0.3.0) until its own migration, which waits the registry's 35-day migrate delay once curation queues it.
+Mainnet runs contract version 1 (tab-book 0.5.0, tab-registry 0.2.0, tab-bond 0.3.0 and tab-rounds 0.3.0) until its own migration, which waits the registry's 35-day migrate delay.
 {{V2_MAINNET_QUEUE}}
 
 Tab's paid services are registered, curated and bonded (0.05 MEC each for `tab.explain`, `tab.watch` and `tab.grants`, of which Tab Vault took 0.003925 MEC of `tab.watch`'s to cover a financed dispute; 0.15 MEC for `tab.demo.c`).

@@ -169,7 +169,7 @@ Each person's step was signed in ME Pass on a phone.
 | `tab-probe` | 8 | [`me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj`](https://explorer.mec.me/en-US/accountDetails/me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj) |
 
 These codes are contract version 1 (tab-book 0.5.0, tab-registry 0.2.0, tab-bond 0.3.0 and tab-rounds 0.3.0).
-Mainnet moves to [contract version 2](#contract-version-2) through the registry's `migrate` change, which waits the 35-day migrate delay once curation queues it.
+Mainnet moves to [contract version 2](#contract-version-2) through the registry's `migrate` change, which waits the registry's 35-day migrate delay.
 {{V2_MAINNET_QUEUE}}
 
 The registry is the wasm admin of itself, tab-book, tab-bond and tab-rounds, so an upgrade goes through the curation multisig and the registry's timelock; curation has no admin, and the probe's admin is the deployer key.
@@ -242,7 +242,7 @@ Inside ME Pass, Tab opens as a mini program with its own Exit control, menu and 
 
 Contract version 2 is tab-book 0.6.0, tab-registry 0.3.0, tab-bond 0.4.0 and tab-rounds 0.4.0, with new bytes for tab-vault at its same version.
 Testnet runs it: one curation proposal moved the whole set through the registry's 1,800-second migrate delay and applied it in one transaction, the registry last, and `node scripts/v2-testnet.mjs` then proved each change with real transactions (`deploy/records/testnet-v2.json`).
-Mainnet runs version 1 until its own migration, which waits the registry's 35-day migrate delay once curation queues it, longer than every exit, so every person and service can settle, withdraw and leave first.
+Mainnet runs version 1 until its own migration, which waits the registry's 35-day migrate delay, longer than every exit, so every person and service can settle, withdraw and leave first.
 
 | What changes | The rule, as the contracts enforce it |
 |---|---|
@@ -303,7 +303,7 @@ The full record, with every finding and its fix, is [SECURITY.md](SECURITY.md).
 - **Reviewed and fixed.** An internal audit with a funds-exit matrix over every state, four reviews of Tab Vault, a review of Merkle rounds, a hardening round and a review of contract version 2 and its upgrade; every finding was reproduced by a failing test first, then fixed, except two accepted with their reasoning (F6 and R-4 in [SECURITY.md](SECURITY.md#reviews-and-findings)).
 - **No locked funds.** Settling, refunds, Bond withdrawals and round refunds never read ME ID or depend on an off-chain party, so money can always leave the way it should.
 - **Proofs and tests.** 847 contract tests on contract version 2 with randomised runs on tab-book, 98.4% line coverage of the four Tab contracts, the probe and their crates (the nine crates in SECURITY.md; CI measures the whole workspace and fails under 95%), 10 Kani proofs on the arithmetic under the credit formula, and mutation testing run by hand with the commands in [SECURITY.md](SECURITY.md#mutation-testing).
-- **Reproducible bytes.** `contracts/scripts/build.sh` gives the same wasm on macOS and Linux, `scripts/verify-onchain-code.mjs` checks every stored code against its recorded hash, and `contracts/scripts/rebuild-code.sh <code id>` rebuilds any earlier code from its source.
+- **Reproducible bytes.** `contracts/scripts/build.sh` gives the same wasm on macOS and Linux, `scripts/verify-onchain-code.mjs` checks every stored code against its recorded hash, and `contracts/scripts/rebuild-code.sh <code id>` rebuilds the earlier codes it lists from their source.
 - **Slow, visible upgrades.** Upgrades pass curation (2 of 3) and the registry's timelock, then wait a fixed migrate delay of 35 days, longer than every exit; `renounce_upgrades` ends upgrades for good.
   On version 1 one change is quicker: curation can give the Bonds a vault after 23 days, twice the withdrawal notice, so an owner who sees the proposal has time to take their Bond out first ([Bond](https://tab-on-me-docs.vercel.app/services/bond)); version 2 makes a vault wait at least the migrate delay, so nothing that can take from a Bond arrives sooner than new code could.
 - **Private by default.** Tab reads only whether an ME ID is active, its KYC level and its region, never a name or a document, and the app carries no analytics or trackers ([Privacy](https://tab-on-me-docs.vercel.app/privacy)).
@@ -476,7 +476,7 @@ It starts with a tour that needs no wallet, and says how to use the two [testnet
 
 ## Run records
 
-[RUN_RECORDS.md](RUN_RECORDS.md) lists every recorded transaction, {{V2_FACT:testnet recorded transaction count}} on testnet and 60 on mainnet (21 of the mainnet ones signed by the two of us in ME Pass), with explorer links, and the app shows the same list at `/records`.
+[RUN_RECORDS.md](RUN_RECORDS.md) lists every recorded transaction, {{V2_FACT:testnet recorded transaction count}} on testnet and {{V2_FACT:mainnet recorded transaction count}} on mainnet (21 of the mainnet ones signed by the two of us in ME Pass), with explorer links, and the app shows the same list at `/records`.
 It is generated from `deploy/records/*.json` by `pnpm run-records`, and `pnpm verify:chain` re-checks each one on chain.
 What the mainnet ones did is in [Tab on chain](docs/on-chain.md).
 

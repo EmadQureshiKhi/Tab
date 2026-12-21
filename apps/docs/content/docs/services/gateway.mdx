@@ -36,8 +36,8 @@ The gateway reads the book's version from its cw2 record and reads it again befo
 Before serving, the gateway:
 
 1. verifies the claim signature locally against the agent's key from tab-book, at the registry's price;
-2. for a claim bound to its request, checks that the book takes bound claims and that the hash is that of this request's method, path with query and body;
-3. judges the claim's age against the chain's block time and accepts it only if it will still be fresh when the call is recorded, after the service's 20 seconds to answer and the longest wait in the queue;
+2. judges the claim's age against the chain's block time and accepts it only if it will still be fresh when the call is recorded, after the service's 20 seconds to answer and the longest wait in the queue;
+3. for a claim bound to its request, checks that the book takes bound claims and that the hash is that of this request's method, path with query and body;
 4. checks live that the agent is not revoked, expired or frozen, that it authorised the service and, on tab-book 0.6.0, that the service is on the agent's services list when its owner set one, and that its cap, its authorisation and the person's headroom, minus the gateway's own pending queue, cover the call.
 
 Then it reserves the charge, proxies the call to the service and answers with the result and six charge headers: `Tab-Charge-Amount`, `Tab-Charge-Asset`, `Tab-Charge-Service`, `Tab-Charge-Tool`, `Tab-Open-Tab` and `Tab-Headroom`.

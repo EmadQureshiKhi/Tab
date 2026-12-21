@@ -52,10 +52,9 @@ The verifier reads old commits with `git show`, so it needs the full history: a 
 The build is reproducible: the same source gives the same bytes on every host.
 The contracts share crates (`tab-types`, `me-id`, `tab-limit` and others), so a change to a shared crate changes the bytes of every contract built with it, even one whose own source did not change.
 The contracts testnet runs today are contract version 2, built from this checkout.
-Mainnet's run contract version 1, each built from the commit its record names (`built_from`), and the codes a migration replaced, with the probe, come from earlier source too: the probe on testnet (code 136) and on mainnet (code 8) holds `1cd9535f...`, while today's `deploy/checksums.txt` lists `03d2a3bc...` for `tab_probe.wasm`.
+Mainnet's contracts run contract version 1, built from the source of commit `990d6b9`, whose `deploy/checksums.txt` lists them and on which CI's reproducible build passed on 2026-12-20; the codes a migration replaced, with the probe, come from earlier source too: the probe on testnet (code 136) and on mainnet (code 8) holds `1cd9535f...`, while today's `deploy/checksums.txt` lists `03d2a3bc...` for `tab_probe.wasm`.
 
-To rebuild what testnet runs today, use this checkout (`contracts/scripts/build.sh`, or `contracts/scripts/build-in-docker.sh --check` as above).
-To rebuild a code from its `built_from` commit, check that commit out and run the same build there: each commit's `deploy/checksums.txt` lists the bytes its own source gives.
+To rebuild what testnet runs today, use this checkout (`contracts/scripts/build.sh`, or `contracts/scripts/build-in-docker.sh --check` as above), and for what mainnet runs, the same build at commit `990d6b9`.
 To rebuild an earlier code, name its code id:
 
 ```sh
@@ -80,11 +79,11 @@ How the records name a build:
 | Code | Contract | SHA-256 (first 16) | Rebuild it from |
 | ---: | --- | --- | --- |
 | 137 (testnet), 9 (mainnet) | curation (cw3-fixed-multisig 1.1.2) | `1d6ca40f2918cb1e` | this checkout |
-| 170 (testnet), 10 (mainnet) | tab-rounds 0.3.0 | `a866a256b133867c` | its `built_from` commit |
-| 162 (testnet), 11 (mainnet) | tab-registry 0.2.0 | `53db594d63f81e98` | its `built_from` commit |
-| 168 (testnet), 12 (mainnet) | tab-bond 0.3.0 | `378f41d72bc7ea90` | its `built_from` commit |
-| 167 (testnet), 13 (mainnet) | tab-book 0.5.0 | `964d413c362a9a71` | its `built_from` commit |
-| 169 | tab-vault | `b2b106554983d1d3` | its `built_from` commit |
+| 170 (testnet), 10 (mainnet) | tab-rounds 0.3.0 | `a866a256b133867c` | commit `990d6b9` |
+| 162 (testnet), 11 (mainnet) | tab-registry 0.2.0 | `53db594d63f81e98` | commit `990d6b9` |
+| 168 (testnet), 12 (mainnet) | tab-bond 0.3.0 | `378f41d72bc7ea90` | commit `990d6b9` |
+| 167 (testnet), 13 (mainnet) | tab-book 0.5.0 | `964d413c362a9a71` | commit `990d6b9` |
+| 169 | tab-vault | `b2b106554983d1d3` | commit `990d6b9` |
 | 136 (testnet), 8 (mainnet) | tab-probe | `1cd9535f8f8e9bbf` | `rebuild-code.sh 136` or `8` |
 | 139, 142, 143 | tab-registry, superseded | `1a5d5fde...`, `29c1f6d7...`, `f67d8ddc...` | `rebuild-code.sh` with the code id |
 | 141, 144, 156, 164 | tab-book, superseded | `1a9907f7...`, `042e5e80...`, `057034f1...`, `a37a2b50...` | `rebuild-code.sh` with the code id |
@@ -108,7 +107,7 @@ Today's `deploy/checksums.txt` lists contract version 2, which testnet runs, eac
 | {{V2_FACT:testnet tab-rounds code id}} | tab-rounds 0.4.0 | `56e70f907533a0e6` |
 | {{V2_FACT:testnet tab-vault code id}} | tab-vault | `fdcb456e9204d7bd` |
 
-Testnet's codes 162 and 167 to 170 are superseded by these and keep their `built_from` commits.
+Testnet's codes 162 and 167 to 170 are superseded by these, keep their `built_from` commits, and build from commit `990d6b9` like mainnet's.
 Mainnet's codes 10 to 13 move to the same hashes when its migration applies, after the registry's 35-day migrate delay.
 {{V2_MAINNET_QUEUE}}
 
@@ -255,7 +254,7 @@ cargo kani -p tab-limit
 ## Reviews and findings
 
 Each finding below is pinned by a test in `contracts/` that failed before its fix; F6 and R-4 keep tests that record the accepted behaviour.
-These are internal reviews; an audit by an outside firm is the next step on the roadmap, before any limit is raised.
+An audit by an outside firm is the next step on the roadmap, before any limit is raised.
 
 ### Internal audit (2026-12-14)
 
@@ -341,7 +340,7 @@ The bar it tests is that every holding of a person or service has an exit that n
 | Dispute escrow | Refunded when the service or curation stays silent past its deadline (silence favours the payer; from tab-book 0.6.0 a silent curation splits it in half), released to the service when the owner walks away after a contest, also across a book migration |
 | The cover pool (tab-book 0.6.0) | Leaves only as cover the operator or owner of a curated service claims for a tab marked delinquent: open, unfinanced, overdue deliveries that no one can dispute any more, at most the tier-two baseline per tab; the person still owes it and pays the pool back first (`tests/cover.rs`) |
 | A settlement or a batch | Passes straight through to the service, the treasury and any financing in the same message; `settle` takes exactly the due, so nothing is left behind and a raced settle is refused instead of overpaying |
-| A prepayment | Forwarded at once; the book holds nothing |
+| A prepayment | Forwarded at once; the book holds nothing of it but, from tab-book 0.6.0, the cover pool's share of its fee |
 | A payout round's pool | Returned when approvers never act, after quorum when a payee's ID read fails, and across a rounds migration: to each contributor in proportion to what it added for a round created from tab-rounds 0.4.0 on, the creator's share to its `refund_to`; all to `refund_to` for an older round; `paid + skipped + refunded = pool` once a round ends |
 
 - Settling, prepaying, revoking, freezing, disputing and every refund never read ME ID (`tests-integration/tests/guards.rs`, `settling_works_when_the_id_lapses_the_owner_freezes_or_curation_pauses_the_service`).

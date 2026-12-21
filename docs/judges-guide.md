@@ -161,12 +161,12 @@ Escalation and curation rulings also ran on testnet once each way (refund and re
 Testnet runs contract version 2 (tab-book 0.6.0, tab-registry 0.3.0, tab-bond 0.4.0 and tab-rounds 0.4.0), and mainnet runs version 1 until its migration ([Contract version 2](../README.md#contract-version-2)).
 Already on chain: the upgrade, one curation proposal applied in one transaction after the 1,800-second migrate delay (`deploy/records/testnet-contracts.json`), and `scripts/v2-testnet.mjs`, which proved each change with real transactions (`deploy/records/testnet-v2.json`, rows marked (testnet-v2) in the [run records](../RUN_RECORDS.md#testnet-mechain_400-1)).
 
-1. Do: read a contract's version with `GET <REST>/cosmwasm/wasm/v1/contract/<address>/raw/Y29udHJhY3RfaW5mbw==` (base64 of `contract_info`); see: in `data`, base64 of `{"contract":"tab-book","version":"0.6.0"}` for testnet's tab-book and of version `0.5.0` for mainnet's.
+1. Do: read a contract's version with `GET <REST>/cosmwasm/wasm/v1/contract/<address>/raw/Y29udHJhY3RfaW5mbw%3D%3D` (base64 of `contract_info`, URL-encoded); see: in `data`, base64 of `{"contract":"tab-book","version":"0.6.0"}` for testnet's tab-book and of version `0.5.0` for mainnet's.
 2. Do: query testnet's tab-book with `{"cover_pool":{"denom":"umec"}}` and `{"config":{}}`; see: what the cover pool holds, `cover_share_bps` 5000 (half of each fee) and the curation multisig as the `treasury`.
 3. Do: query the testnet registry with `{"config":{}}`; see: `min_timelock_secs` 60, the floor no `set_timelock` can go below; the run's `set_timelock` under it is in the run records, refused on chain.
 4. Do: in the app, add or edit an agent and choose "Only the services I list"; see: `add_agent` or `update_agent` explained with the services; then `tab authorise` of another service is refused with the owner's `tab agent update` line.
 5. Do: `node packages/sdk/bin/tab.mjs status --agent <me1..> --did <DID> --asset mechain_400-1:umec --service tab.explain`; see: the book's version, the agent's services and whether a call to `tab.explain` would be served now, with every reason it would not and the fix for each.
-6. Do: open a curated service's page on testnet; see: the cover pool, and for its operator or owner the tabs left unpaid with a claim for each.
+6. Do: open Services on testnet, then a curated service's page; see: the cover pool on Services, and on the service's page, for its operator or owner, the tabs left unpaid with a claim for each.
 7. Do: in the run records, open the run's "claim_cover owner-b", then "settle owner-b covered tab", "resolve_expired split" and "open_dispute refused in the cooldown"; see: the pool paying a curated service for a delinquent tab, the settlement paying the pool back first (`tab_cover_refilled`), an escalated dispute split 50/50 (`tab_dispute_refunded` for half), and a dispute refused while the person's lost-dispute cooldown runs.
 
 ## Criteria and evidence
@@ -239,7 +239,7 @@ The full list is in the README's [Built on Meta Earth](../README.md#built-on-met
 
 ## Run records
 
-[RUN_RECORDS.md](../RUN_RECORDS.md) is generated from `deploy/records/*.json` and lists all {{V2_FACT:recorded transaction total}} transactions, {{V2_FACT:testnet recorded transaction count}} on testnet and 60 on mainnet (store, instantiate, upgrade and every product step), with explorer links; `pnpm verify:chain` checks each one on chain.
+[RUN_RECORDS.md](../RUN_RECORDS.md) is generated from `deploy/records/*.json` and lists all {{V2_FACT:recorded transaction total}} transactions, {{V2_FACT:testnet recorded transaction count}} on testnet and {{V2_FACT:mainnet recorded transaction count}} on mainnet (store, instantiate, upgrade and every product step), with explorer links; `pnpm verify:chain` checks each one on chain.
 The mainnet rows are the probe's store, instantiate and `whoami`, the four `whoami` transactions signed in ME Pass on a phone, the launch's deploy batch (the stewards' gas money, five stores and five instantiations), the owner's registration and agent, round 1 from creation to its claim and close, the three services registered, bonded and curated, the agent's authorisations, metered calls, `settle_batch` and refunded dispute, the USDT Bond and settlement, the Bond exit request, and the registry's timelock raised to 48 hours.
 The app shows the same list at `/records`.
 
