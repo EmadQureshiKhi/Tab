@@ -79,7 +79,7 @@ export interface DelegateOptions {
 const bigints = (_key: string, value: unknown): unknown => (typeof value === "bigint" ? value.toString(10) : value);
 
 /** The key for `role`: `--key-file`, else `<prefix>_MNEMONIC_FILE` (or `_MNEMONIC`, `_PRIVATE_KEY`). */
-async function keyFor(flags: DelegateFlags, env: DelegateOptions["env"], prefix: "TAB_OWNER" | "TAB_DELEGATE"): Promise<Result<MeKey>> {
+export async function keyFor(flags: DelegateFlags, env: DelegateOptions["env"], prefix: "TAB_OWNER" | "TAB_DELEGATE" | "GATEWAY_OPERATOR"): Promise<Result<MeKey>> {
   const styleText = (flags.values["key-style"] ?? env[`${prefix}_KEY_STYLE`] ?? "standard").trim();
   if (styleText !== "standard" && styleText !== "evm") return fail("VALIDATION", "KEY_STYLE_INVALID", "--key-style is standard or evm");
   const kind: MeKeyKind = styleText === "evm" ? "ethsecp256k1" : "secp256k1";
@@ -89,7 +89,7 @@ async function keyFor(flags: DelegateFlags, env: DelegateOptions["env"], prefix:
   return loaded;
 }
 
-function signingFor(options: DelegateOptions, key: MeKey, chain: McpChain): MeSigningClient {
+export function signingFor(options: DelegateOptions, key: MeKey, chain: McpChain): MeSigningClient {
   const built = options.signingFor?.(key, chain);
   return (built as MeSigningClient | undefined) ?? new MeSigningClient(chain as MeChainClient, keySigner(key));
 }

@@ -1,0 +1,311 @@
+/**
+ * The command line for what tab-book 0.6.0 adds, over the contracts'
+ * stand-in at both book versions: an agent's services list (`agent new
+ * --services`, `agent update`, and `authorise` refusing a service the list
+ * leaves out) and the cover pool (`cover`, `cover fund`, `cover claim`). The
+ * stand-in does not model the cover pool or `update_agent`, so a thin wrapper
+ * answers those and records what was sent. Nothing touches a network.
+ */
+
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { fromHex } from "@cosmjs/encoding";
+import { MeKey, TabBook, signClaim } from "@tabai/chain";
+import { FakeMeChain } from "@tabai/chain/testing";
+
+import { describeServices, parseServices, runCli } from "../dist/cli/index.js";
+
+const DID = "2612129581092";
+const AGENT_HEX = "4f".repeat(32);
+const OWNER_HEX = "5e".repeat(32);
+const OPERATOR_HEX = "6d".repeat(32);
+const NOW_MS = Math.floor(Date.now() / 1000) * 1000;
+const value = (result) => {
+  assert.ok(result.ok, result.ok ? "" : `${result.error.code}: ${result.error.message}`);
+  return result.value;
+};
+
+/** The stand-in, plus the cover pool and `update_agent` it does not model. */
+function coverWorld(fake) {
+  const pools = new Map();
+  const covered = new Map();
+  const sent = [];
+  const chain = {
+    get config() {
+      return fake.config;
+    },
+    rawQuery: (...args) => fake.rawQuery(...args),
+    getBalance: (...args) => fake.getBalance(...args),
+    getHeight: (...args) => fake.getHeight(...args),
+    getTx: (...args) => fake.getTx(...args),
+    searchTxs: (...args) => fake.searchTxs(...args),
+    getAccount: (...args) => fake.getAccount(...args),
+    async smartQuery(contract, msg) {
+      if (contract === fake.book && msg.cover_pool !== undefined) return { ok: true, value: { denom: msg.cover_pool.denom, amount: String(pools.get(msg.cover_pool.denom) ?? 0n) } };
+      const answer = await fake.smartQuery(contract, msg);
+      if (contract === fake.book && msg.config !== undefined && answer.ok) return { ok: true, value: { ...answer.value, cover_share_bps: 5000 } };
+      if (contract === fake.book && msg.tab !== undefined && answer.ok) {
+        const key = `${msg.tab.did} ${msg.tab.service_id} ${msg.tab.denom}`;
+        return { ok: true, value: { tab: { ...answer.value.tab, covered: String(covered.get(key) ?? 0n) } } };
+      }
+      return answer;
+    },
+  };
+  const signingFor = (key) => {
+    const inner = fake.signer(key.address);
+    return {
+      address: key.address,
+      chain: { config: fake.config },
+      async executeContract(contract, msg, funds = [], options) {
+        sent.push({ signer: key.address, contract, msg, funds });
+        if (msg.update_agent !== undefined) {
+          const agent = fake.agents.get(msg.update_agent.agent);
+          agent.services = msg.update_agent.services[0] === "*" ? undefined : msg.update_agent.services;
+          return { ok: true, value: { hash: "A".repeat(64), events: [] } };
+        }
+        if (msg.fund_cover !== undefined) {
+          const coin = funds[0];
+          pools.set(coin.denom, (pools.get(coin.denom) ?? 0n) + BigInt(coin.amount));
+          return { ok: true, value: { hash: "B".repeat(64), events: [] } };
+        }
+        if (msg.claim_cover !== undefined) {
+          return { ok: true, value: { hash: "C".repeat(64), events: [{ type: "wasm-tab_cover_paid", attributes: [{ key: "amount", value: "123" }] }] } };
+        }
+        return inner.executeContract(contract, msg, funds, options);
+      },
+    };
+  };
+  return { chain, signingFor, pools, covered, sent };
+}
+
+async function world({ bookVersion = "0.6.0", tier = "curated" } = {}) {
+  const fake = new FakeMeChain({ time: NOW_MS / 1000, bookVersion });
+  const agentKey = value(MeKey.fromPrivateKey(fromHex(AGENT_HEX)));
+  const owner = value(MeKey.fromPrivateKey(fromHex(OWNER_HEX)));
+  const operator = value(MeKey.fromPrivateKey(fromHex(OPERATOR_HEX)));
+  fake.fund(agentKey.address, "umec", 10_000_000n);
+  fake.fund(owner.address, "umec", 10_000_000n);
+  fake.fund(operator.address, "umec", 10_000_000n);
+  fake.setMeId(owner.address, { did: DID, active: true, kycLevel: 2, regionId: "ken" });
+  for (const serviceId of ["tab.demo.a", "tab.demo.b"]) {
+    fake.registerService({ serviceId, owner: owner.address, ownerDid: "2612000000001", operator: operator.address, collections: { umec: owner.address }, prices: [{ tool: "t", denom: "umec", unitPrice: 1_000_000n }], tier });
+  }
+  fake.registerOwner({ did: DID, main: owner.address });
+  const agent = fake.addAgent({ did: DID, pubkey: agentKey.pubkey, caps: { umec: 40_000_000n } });
+  fake.authorise(agent, "tab.demo.a", "umec", 40_000_000n);
+  fake.setLimit(DID, "umec", 20_000_000n);
+  const cover = coverWorld(fake);
+  const env = {
+    ME_CHAIN_ID: "mechain_400-1",
+    TAB_BOOK_ADDRESS: fake.book,
+    TAB_REGISTRY_ADDRESS: fake.registry,
+    TAB_AGENT_PRIVATE_KEY: AGENT_HEX,
+    TAB_OWNER_PRIVATE_KEY: OWNER_HEX,
+    GATEWAY_OPERATOR_PRIVATE_KEY: OPERATOR_HEX,
+  };
+  const run = async (args, extra = {}) => {
+    const out = [];
+    const err = [];
+    const code = await runCli(args, {
+      io: { out: (line) => out.push(line), err: (line) => err.push(line) },
+      env,
+      chain: cover.chain,
+      signingFor: cover.signingFor,
+      cwd: mkdtempSync(join(tmpdir(), "tab-v2-")),
+      now: () => NOW_MS,
+      ...extra,
+    });
+    return { code, out: out.join("\n"), err: err.join("\n") };
+  };
+  let nonce = 0n;
+  /** Records `count` deliveries on tab.demo.a, as the operator would. */
+  const deliver = async (count) => {
+    const items = [];
+    for (let i = 0; i < count; i += 1) {
+      nonce += 1n;
+      const claim = { chainId: "mechain_400-1", book: fake.book, serviceId: "tab.demo.a", agent, denom: "umec", tool: "t", units: 1n, unitPrice: 1_000_000n, issuedAt: BigInt(fake.time), nonce };
+      items.push({ agent, serviceId: "tab.demo.a", denom: "umec", tool: "t", units: 1n, expectedUnitPrice: 1_000_000n, issuedAt: claim.issuedAt, nonce, signature: value(signClaim(claim, agentKey)) });
+    }
+    const outcome = value(await new TabBook(fake, fake.book).recordDeliveries(fake.signer(operator.address), items));
+    assert.equal(outcome.rejected.length, 0, JSON.stringify(outcome.rejected));
+  };
+  return { fake, cover, agentKey, owner, operator, agent, run, deliver };
+}
+
+// ---------------------------------------------------------------- services
+
+test("a services list is 1 to 32 distinct service ids, or * for any", () => {
+  assert.deepEqual(value(parseServices("tab.explain, tab.watch")), ["tab.explain", "tab.watch"]);
+  assert.deepEqual(value(parseServices("*")), ["*"]);
+  for (const bad of ["", ",", "tab.explain,tab.explain", "*,tab.watch", "Not An Id", Array.from({ length: 33 }, (_, i) => `svc.${i}x`).join(",")]) {
+    assert.equal(parseServices(bad).ok, false, bad);
+  }
+  assert.equal(describeServices(null), "any service");
+  assert.equal(describeServices(["*"]), "any service");
+  assert.equal(describeServices(["a.b.c", "d.e.f"]), "a.b.c, d.e.f");
+});
+
+test("agent new carries the services the owner should list, and keeps its three lines", async () => {
+  const w = await world();
+  const plain = await w.run(["agent", "new", "--owner-did", DID, "--book", w.fake.book, "--out", join(mkdtempSync(join(tmpdir(), "tab-k-")), "k")]);
+  assert.equal(plain.code, 0, plain.err);
+  const listed = await w.run(["agent", "new", "--owner-did", DID, "--book", w.fake.book, "--services", "tab.explain,tab.watch", "--out", join(mkdtempSync(join(tmpdir(), "tab-k-")), "k")]);
+  assert.equal(listed.code, 0, listed.err);
+  assert.deepEqual(listed.out.split("\n").map((line) => line.split(/\s+/)[0]), ["address", "pubkey", "consent"]);
+  assert.match(listed.err, /limit it to tab\.explain, tab\.watch/);
+  assert.match(listed.err, /tab agent update me1[0-9a-z]+ --services tab\.explain,tab\.watch/);
+  const json = await w.run(["agent", "new", "--owner-did", DID, "--book", w.fake.book, "--services", "tab.explain", "--json", "--out", join(mkdtempSync(join(tmpdir(), "tab-k-")), "k")]);
+  assert.deepEqual(JSON.parse(json.out).services, ["tab.explain"]);
+  assert.equal("services" in JSON.parse((await w.run(["agent", "new", "--owner-did", DID, "--book", w.fake.book, "--json", "--out", join(mkdtempSync(join(tmpdir(), "tab-k-")), "k")])).out), false);
+  const bad = await w.run(["agent", "new", "--owner-did", DID, "--book", w.fake.book, "--services", "tab.a,tab.a"]);
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /listed twice/);
+});
+
+test("agent update sets the services with the owner's key, and says what it leaves out", async () => {
+  const w = await world();
+  const dry = await w.run(["agent", "update", w.agent, "--services", "tab.demo.b,tab.unlisted", "--dry-run"]);
+  assert.equal(dry.code, 0, dry.err);
+  assert.match(dry.err, /Now {8}any service/);
+  assert.match(dry.err, /Becomes {4}tab\.demo\.b, tab\.unlisted/);
+  assert.match(dry.err, /tab\.unlisted is not registered/);
+  assert.match(dry.err, /left out, so they bill nothing from here on: tab\.demo\.a/);
+  assert.equal(w.cover.sent.length, 0, "a dry run signs nothing");
+
+  const sent = await w.run(["agent", "update", w.agent, "--services", "tab.demo.b", "--json"]);
+  assert.equal(sent.code, 0, sent.err);
+  const report = JSON.parse(sent.out);
+  assert.equal(report.action, "updated");
+  assert.deepEqual(report.leftOut, ["tab.demo.a"]);
+  assert.deepEqual(w.cover.sent[0], { signer: w.owner.address, contract: w.fake.book, msg: { update_agent: { agent: w.agent, services: ["tab.demo.b"] } }, funds: [] });
+
+  // * lifts the list again; the owner's key signs, never the agent's.
+  const lifted = await w.run(["agent", "update", w.agent, "--services", "*"]);
+  assert.equal(lifted.code, 0, lifted.err);
+  assert.deepEqual(w.cover.sent.at(-1).msg.update_agent.services, ["*"]);
+  assert.equal(w.cover.sent.at(-1).signer, w.owner.address);
+  assert.equal((await w.run(["agent", "update", w.agent])).code, 1);
+  assert.equal((await w.run(["agent", "update", "nope", "--services", "*"])).code, 1);
+});
+
+test("agent update on a tab-book 0.5.0 says it keeps no services list and signs nothing", async () => {
+  const w = await world({ bookVersion: "0.5.0" });
+  const res = await w.run(["agent", "update", w.agent, "--services", "tab.demo.b"]);
+  assert.equal(res.code, 1);
+  assert.match(res.err, /runs 0\.5\.0, which keeps no services list for an agent; the list arrives with tab-book 0\.6\.0/);
+  assert.equal(w.cover.sent.length, 0);
+});
+
+test("authorise refuses a service the owner's list leaves out, naming the owner's command", async () => {
+  const w = await world();
+  w.fake.agents.get(w.agent).services = ["tab.demo.a"];
+  const res = await w.run(["authorise", "tab.demo.b", "--max", "1000000"]);
+  assert.equal(res.code, 1);
+  assert.match(res.err, /SERVICE_NOT_ALLOWED/);
+  assert.match(res.err, new RegExp(`tab agent update ${w.agent} --services tab\\.demo\\.a,tab\\.demo\\.b`));
+  assert.equal(w.cover.sent.length, 0, "nothing was signed");
+  assert.equal((await w.run(["authorise", "tab.demo.a", "--max", "1000000", "--dry-run"])).code, 0);
+});
+
+// ---------------------------------------------------------------- cover
+
+test("cover reads the pool on a 0.6.0 book and says there is none on 0.5.0", async () => {
+  const old = await world({ bookVersion: "0.5.0" });
+  const none = await old.run(["cover"]);
+  assert.equal(none.code, 0);
+  assert.match(none.err, /runs 0\.5\.0, which has no cover pool; the pool arrives with tab-book 0\.6\.0/);
+  assert.deepEqual(JSON.parse((await old.run(["cover", "--json"])).out), { book: old.fake.book, bookVersion: "0.5.0", coverPool: false, pools: [] });
+  assert.equal((await old.run(["cover", "fund", "--amount", "5"])).code, 1);
+
+  const w = await world();
+  w.cover.pools.set("umec", 7_000_000n);
+  const read = await w.run(["cover"]);
+  assert.equal(read.code, 0, read.err);
+  assert.match(read.err, /Pool {7}7000000 umec, at most 20000000 on one tab at a time/);
+  assert.match(read.err, /5000 bps of that fee stays in the pool/);
+  const json = JSON.parse((await w.run(["cover", "--json"])).out);
+  assert.deepEqual(json.pools, [{ denom: "umec", amount: "7000000", baseline: "20000000" }]);
+  assert.equal(json.bookVersion, "0.6.0");
+});
+
+test("cover fund is a dry run unless --broadcast, and then attaches the coin", async () => {
+  const w = await world();
+  const dry = await w.run(["cover", "fund", "--amount", "2500000"]);
+  assert.equal(dry.code, 0, dry.err);
+  assert.match(dry.err, /Pool {7}0 umec now, 2500000 after/);
+  assert.match(dry.err, /Dry run\. Nothing was sent/);
+  assert.equal(w.cover.sent.length, 0);
+  const sent = await w.run(["cover", "fund", "--amount", "2500000", "--broadcast", "--json"]);
+  assert.equal(sent.code, 0, sent.err);
+  assert.equal(JSON.parse(sent.out).action, "funded");
+  assert.deepEqual(w.cover.sent[0], { signer: w.owner.address, contract: w.fake.book, msg: { fund_cover: {} }, funds: [{ denom: "umec", amount: "2500000" }] });
+  assert.equal(w.cover.pools.get("umec"), 2_500_000n);
+  assert.match((await w.run(["cover", "fund", "--amount", "1", "--broadcast"], { allowBroadcast: false })).err, /broadcasting is disabled/);
+  assert.match((await w.run(["cover", "fund", "--amount", "99999999999"])).err, /less than 99999999999/);
+  assert.match((await w.run(["cover", "fund", "--amount", "5", "--denom", "uusdt"])).err, /no credit terms in uusdt/);
+  assert.equal((await w.run(["cover", "fund"])).code, 1);
+});
+
+test("cover claim works out what the book would pay, and claims it only with --broadcast", async () => {
+  const w = await world();
+  w.cover.pools.set("umec", 10_000_000n);
+  await w.deliver(3);
+  // Not marked delinquent: nothing to claim.
+  const early = await w.run(["cover", "claim", "--did", DID, "--service", "tab.demo.a"]);
+  assert.equal(early.code, 1);
+  assert.match(early.err, /not marked delinquent/);
+  w.fake.markDelinquent(DID, "tab.demo.a", "umec");
+  // Marked, but no delivery is past both its windows yet.
+  assert.match((await w.run(["cover", "claim", "--did", DID, "--service", "tab.demo.a"])).err, /past both its settle-by and its dispute window/);
+
+  // An hour on, all three are overdue: min(3 MEC overdue, 20 MEC baseline) - 1 MEC covered, within the 10 MEC pool.
+  w.fake.advance(3_600);
+  w.cover.covered.set(`${DID} tab.demo.a umec`, 1_000_000n);
+  const run = (args, extra) => w.run(["cover", "claim", "--did", DID, "--service", "tab.demo.a", ...args], { now: () => w.fake.time * 1000, ...extra });
+  const dry = await run(["--json"]);
+  assert.equal(dry.code, 0, dry.err);
+  const estimate = JSON.parse(dry.out);
+  assert.equal(estimate.action, "dry_run");
+  assert.equal(estimate.overdue, "3000000");
+  assert.equal(estimate.overdueCount, 3);
+  assert.equal(estimate.amount, "2000000");
+  assert.equal(w.cover.sent.length, 0);
+  // The pool bounds it.
+  w.cover.pools.set("umec", 500_000n);
+  assert.equal(JSON.parse((await run(["--json"])).out).amount, "500000");
+  const claimed = await run(["--broadcast"]);
+  assert.equal(claimed.code, 0, claimed.err);
+  assert.match(claimed.err, /Claimed 123 umec/);
+  assert.deepEqual(w.cover.sent[0], { signer: w.operator.address, contract: w.fake.book, msg: { claim_cover: { did: DID, service_id: "tab.demo.a", denom: "umec" } }, funds: [] });
+
+});
+
+test("cover claim refuses a service that is not curated, and a key that is not the service's", async () => {
+  const w = await world({ tier: "permissionless" });
+  await w.deliver(1);
+  w.fake.markDelinquent(DID, "tab.demo.a", "umec");
+  const res = await w.run(["cover", "claim", "--did", DID, "--service", "tab.demo.a"]);
+  assert.equal(res.code, 1);
+  assert.match(res.err, /COVER_NOT_CURATED: tab\.demo\.a is permissionless; only a curated service may claim cover/);
+  const c = await world();
+  await c.deliver(1);
+  c.fake.markDelinquent(DID, "tab.demo.a", "umec");
+  const wrong = await c.run(["cover", "claim", "--did", DID, "--service", "tab.demo.a"], {
+    env: { ME_CHAIN_ID: "mechain_400-1", TAB_BOOK_ADDRESS: c.fake.book, TAB_REGISTRY_ADDRESS: c.fake.registry, GATEWAY_OPERATOR_PRIVATE_KEY: AGENT_HEX },
+  });
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.err, /NOT_SERVICE_OPERATOR/);
+  assert.match((await c.run(["cover", "claim", "--service", "tab.demo.a"])).err, /--did names the ME ID/);
+  assert.match((await c.run(["cover", "nope"])).err, /the subcommands are fund and claim/);
+});
+
+test("the help names the new commands", async () => {
+  const w = await world();
+  const help = await w.run(["help"]);
+  assert.match(help.err, /agent update {7}Set the services an agent may use/);
+  assert.match(help.err, /cover {14}The cover pool \(tab-book 0\.6\.0 on\)/);
+});

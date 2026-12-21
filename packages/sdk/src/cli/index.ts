@@ -12,3 +12,4 @@ export * from "./connect.js";
 export * from "./doctor.js";
 export * from "./main.js";
 export * from "./delegate.js";
+export * from "./book-v2.js";
