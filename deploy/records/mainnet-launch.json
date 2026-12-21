@@ -584,6 +584,94 @@
       "fee_umec": "10274",
       "link": "https://explorer.mec.me/en-US/transactions/88F210E0512D3EDCD09F79462E5E0A2CD7F8505529443D9E2E0833EFB8B7EBE4",
       "at": "2026-12-16T00:05:34Z"
+    },
+    "upgrade: fund stewards v2": {
+      "hash": "1486A0ACC33B60D51432F327F7995A3691FE5B92E8F91B42288962DFBAF09A5F",
+      "height": 16662667,
+      "signer": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+      "gas_simulated": 153010,
+      "gas_wanted": 198913,
+      "gas_used": 83976,
+      "fee_umec": "10000",
+      "link": "https://explorer.mec.me/en-US/transactions/1486A0ACC33B60D51432F327F7995A3691FE5B92E8F91B42288962DFBAF09A5F",
+      "at": "2026-12-21T03:52:26.330Z"
+    },
+    "upgrade: store tab-book v2": {
+      "hash": "A5680DEDB1362060C00676AD25CE14155413618343E7F297F231D55C1D0E9A76",
+      "height": 16662669,
+      "signer": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+      "gas_simulated": 5311443,
+      "gas_wanted": 6904876,
+      "gas_used": 5242444,
+      "fee_umec": "138098",
+      "link": "https://explorer.mec.me/en-US/transactions/A5680DEDB1362060C00676AD25CE14155413618343E7F297F231D55C1D0E9A76",
+      "at": "2026-12-21T03:52:35.747Z"
+    },
+    "upgrade: store tab-bond v2": {
+      "hash": "A40074FB6A9C0864BAFE330723AB555BD33CEC8DB828C41D0D6125EDE096B265",
+      "height": 16662671,
+      "signer": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+      "gas_simulated": 2179298,
+      "gas_wanted": 2833088,
+      "gas_used": 2110385,
+      "fee_umec": "56662",
+      "link": "https://explorer.mec.me/en-US/transactions/A40074FB6A9C0864BAFE330723AB555BD33CEC8DB828C41D0D6125EDE096B265",
+      "at": "2026-12-21T03:52:45.694Z"
+    },
+    "upgrade: store tab-rounds v2": {
+      "hash": "2597E762B9FD96CC81CE065741E1A470E3E2B2BAF9723E10F6D1EF0B249C820A",
+      "height": 16662673,
+      "signer": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+      "gas_simulated": 3305213,
+      "gas_wanted": 4296777,
+      "gas_used": 3236267,
+      "fee_umec": "85936",
+      "link": "https://explorer.mec.me/en-US/transactions/2597E762B9FD96CC81CE065741E1A470E3E2B2BAF9723E10F6D1EF0B249C820A",
+      "at": "2026-12-21T03:52:57.141Z"
+    },
+    "upgrade: store tab-registry v2": {
+      "hash": "A18FDDAFE77DE413A0D70EBAC47288FA5D4F992A7C4592E2863F636E8BD47446",
+      "height": 16662675,
+      "signer": "me15hcnkqxpqdu5g6l8a3qkdyugsv0wna86rcj7a6",
+      "gas_simulated": 3288647,
+      "gas_wanted": 4275242,
+      "gas_used": 3219629,
+      "fee_umec": "85505",
+      "link": "https://explorer.mec.me/en-US/transactions/A18FDDAFE77DE413A0D70EBAC47288FA5D4F992A7C4592E2863F636E8BD47446",
+      "at": "2026-12-21T03:53:08.415Z"
+    },
+    "upgrade: curation propose upgrade v2": {
+      "hash": "A83225D99E782A34FF63AA24464EF3DB796298D2A90458F2EEC9A8913D5B2DAE",
+      "height": 16662680,
+      "signer": "me1jxje7rwsuw33q3ycmcc5jmdnv6wgqtk9de9lxe",
+      "gas_simulated": 301251,
+      "gas_wanted": 391627,
+      "gas_used": 239657,
+      "fee_umec": "10000",
+      "link": "https://explorer.mec.me/en-US/transactions/A83225D99E782A34FF63AA24464EF3DB796298D2A90458F2EEC9A8913D5B2DAE",
+      "at": "2026-12-21T03:53:34.811Z"
+    },
+    "upgrade: curation vote upgrade v2": {
+      "hash": "D546C2C98AF57704006061D19A6025EBA327FC315AA1BFD835D5DCA18E2FEC02",
+      "height": 16662682,
+      "signer": "me1yxtqwzenscv4j74l7rh4rj4gkz392p0wc95une",
+      "gas_simulated": 284474,
+      "gas_wanted": 369817,
+      "gas_used": 222880,
+      "fee_umec": "10000",
+      "link": "https://explorer.mec.me/en-US/transactions/D546C2C98AF57704006061D19A6025EBA327FC315AA1BFD835D5DCA18E2FEC02",
+      "at": "2026-12-21T03:53:42.935Z"
+    },
+    "upgrade: curation execute upgrade v2": {
+      "hash": "5B6C4A24948EDFC68C6F6F99C9DA2A84CA2A7DAF6A93A48F1E01DDEFC6DB412A",
+      "height": 16662683,
+      "signer": "me1jxje7rwsuw33q3ycmcc5jmdnv6wgqtk9de9lxe",
+      "gas_simulated": 651196,
+      "gas_wanted": 846555,
+      "gas_used": 589632,
+      "fee_umec": "16932",
+      "link": "https://explorer.mec.me/en-US/transactions/5B6C4A24948EDFC68C6F6F99C9DA2A84CA2A7DAF6A93A48F1E01DDEFC6DB412A",
+      "at": "2026-12-21T03:53:51.723Z"
     }
   },
   "pending": {},
@@ -716,6 +804,143 @@
         }
       },
       "finished_at": "2026-12-16T00:44:25.681Z"
+    },
+    "upgrade v2": {
+      "id": "b7e609957a38951e",
+      "started_at": "2026-12-21T03:52:14.055Z",
+      "plan": {
+        "migrate_delay_secs": 3024000,
+        "contracts": [
+          {
+            "name": "tab-book",
+            "address": "me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h",
+            "from_code_id": 13,
+            "artifact": "tab_book.wasm",
+            "sha256": "956ff6731604b7a37e7acbb22433db044027a50c1b73f2df5a56ce86f8f7693e",
+            "version": "0.6.0",
+            "msg": {
+              "treasury": "me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x",
+              "cover_share_bps": 5000,
+              "lost_dispute_cooldown_secs": 2592000
+            },
+            "config": {
+              "treasury": "me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x",
+              "cover_share_bps": 5000,
+              "lost_dispute_cooldown_secs": 2592000
+            }
+          },
+          {
+            "name": "tab-bond",
+            "address": "me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap",
+            "from_code_id": 12,
+            "artifact": "tab_bond.wasm",
+            "sha256": "8a7109dc973c7c95517510f92e678b7ac535c1917c2099385183d28aae86fea8",
+            "version": "0.4.0",
+            "msg": {
+              "credit_grace_secs": 259200
+            },
+            "config": {
+              "credit_grace_secs": 259200
+            }
+          },
+          {
+            "name": "tab-rounds",
+            "address": "me1j2s09ukrw3fvxdqv566dr33gyusqqlrthjmlmmwk657szdkrsgpqvfky72",
+            "from_code_id": 10,
+            "artifact": "tab_rounds.wasm",
+            "sha256": "56e70f907533a0e6782222374ea53fca79993b99743a2b3f35af36f71b558460",
+            "version": "0.4.0",
+            "msg": {},
+            "config": {}
+          },
+          {
+            "name": "tab-registry",
+            "address": "me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4",
+            "from_code_id": 11,
+            "artifact": "tab_registry.wasm",
+            "sha256": "53b6cb4aabff038c4ab3f1c2ef465c493371204784c305fbf4dc0d6986e82e3a",
+            "version": "0.3.0",
+            "msg": {
+              "min_timelock_secs": 86400
+            },
+            "config": {
+              "min_timelock_secs": 86400
+            }
+          }
+        ]
+      },
+      "simulated_migrations_gas": 676744,
+      "readbacks": {
+        "before queueing v2": {
+          "at": "2026-12-21T03:53:24.793Z",
+          "checks": {
+            "tab-book stored code 17 hash": "ok",
+            "tab-book runs code 13": "ok",
+            "tab-book admin is the registry": "ok",
+            "tab-book cw2 name": "ok",
+            "tab-book cw2 version no newer than 0.6.0": "ok",
+            "tab-book: no migrate queued already": "ok",
+            "tab-bond stored code 18 hash": "ok",
+            "tab-bond runs code 12": "ok",
+            "tab-bond admin is the registry": "ok",
+            "tab-bond cw2 name": "ok",
+            "tab-bond cw2 version no newer than 0.4.0": "ok",
+            "tab-bond: no migrate queued already": "ok",
+            "tab-rounds stored code 19 hash": "ok",
+            "tab-rounds runs code 10": "ok",
+            "tab-rounds admin is the registry": "ok",
+            "tab-rounds cw2 name": "ok",
+            "tab-rounds cw2 version no newer than 0.4.0": "ok",
+            "tab-rounds: no migrate queued already": "ok",
+            "tab-registry stored code 20 hash": "ok",
+            "tab-registry runs code 11": "ok",
+            "tab-registry admin is the registry": "ok",
+            "tab-registry cw2 name": "ok",
+            "tab-registry cw2 version no newer than 0.3.0": "ok",
+            "tab-registry: no migrate queued already": "ok",
+            "every migration, simulated together as the registry": "ok",
+            "upgrade-apply's fee ceiling (90000 umec) covers twice the apply as simulated (about 33196 umec)": "ok"
+          }
+        },
+        "read back queued v2": {
+          "at": "2026-12-21T03:53:54.981Z",
+          "checks": {
+            "tab-book change 5: queued": "ok",
+            "tab-book change 5: target config": "ok",
+            "tab-book change 5: migrates contract": "ok",
+            "tab-book change 5: to code": "ok",
+            "tab-book change 5: with message": "ok",
+            "tab-book change 5: waits the migrate delay": "ok",
+            "tab-book change 5: apply window": "ok",
+            "tab-bond change 6: queued": "ok",
+            "tab-bond change 6: target config": "ok",
+            "tab-bond change 6: migrates contract": "ok",
+            "tab-bond change 6: to code": "ok",
+            "tab-bond change 6: with message": "ok",
+            "tab-bond change 6: waits the migrate delay": "ok",
+            "tab-bond change 6: apply window": "ok",
+            "tab-rounds change 7: queued": "ok",
+            "tab-rounds change 7: target config": "ok",
+            "tab-rounds change 7: migrates contract": "ok",
+            "tab-rounds change 7: to code": "ok",
+            "tab-rounds change 7: with message": "ok",
+            "tab-rounds change 7: waits the migrate delay": "ok",
+            "tab-rounds change 7: apply window": "ok",
+            "tab-registry change 8: queued": "ok",
+            "tab-registry change 8: target config": "ok",
+            "tab-registry change 8: migrates contract": "ok",
+            "tab-registry change 8: to code": "ok",
+            "tab-registry change 8: with message": "ok",
+            "tab-registry change 8: waits the migrate delay": "ok",
+            "tab-registry change 8: apply window": "ok"
+          }
+        }
+      },
+      "window": {
+        "eta": 1800849220,
+        "expires_at": 1801454020
+      },
+      "finished_at": "2026-12-21T03:53:54.988Z"
     }
   },
   "refs": {
@@ -733,7 +958,17 @@
     "curation propose timelock#proposal_id": 2,
     "curation execute timelock#change_id[0]": 4,
     "curation execute timelock#eta": 1797381525,
-    "request withdrawal#notice_ends": 1798373134
+    "request withdrawal#notice_ends": 1798373134,
+    "store tab-book v2#code_id": 17,
+    "store tab-bond v2#code_id": 18,
+    "store tab-rounds v2#code_id": 19,
+    "store tab-registry v2#code_id": 20,
+    "curation propose upgrade v2#proposal_id": 3,
+    "curation execute upgrade v2#change_id[0]": 5,
+    "curation execute upgrade v2#change_id[1]": 6,
+    "curation execute upgrade v2#change_id[2]": 7,
+    "curation execute upgrade v2#change_id[3]": 8,
+    "curation execute upgrade v2#eta": 1800849220
   },
   "humans": {
     "round: create round": {
@@ -804,5 +1039,5 @@
     "tab-bond": "me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap",
     "tab-book": "me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h"
   },
-  "updated_at": "2026-12-16T00:44:25.681Z"
+  "updated_at": "2026-12-21T03:53:54.988Z"
 }

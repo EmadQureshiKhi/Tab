@@ -1,0 +1,1661 @@
+{
+  "network": "testnet",
+  "chain_id": "mechain_400-1",
+  "what": "Contract version 2 on testnet, each feature proven with real transactions against the testnet main set (scripts/v2-testnet.mjs)",
+  "txs": {
+    "fund approver-1": {
+      "hash": "A1562F52DC6F543985AA08D7100BF1DCCBCD5FDF6CD489AC4714B1B98B4074A3",
+      "height": 5959674,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 176780,
+      "gas_wanted": 229814,
+      "gas_used": 105121,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/A1562F52DC6F543985AA08D7100BF1DCCBCD5FDF6CD489AC4714B1B98B4074A3",
+      "at": "2026-12-21T03:23:25.969Z"
+    },
+    "fund approver-2": {
+      "hash": "76C2C5980351E864CB22A68945588E73AA101A08CA9E2689CF76BD13B19F1653",
+      "height": 5959676,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 176620,
+      "gas_wanted": 229606,
+      "gas_used": 104877,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/76C2C5980351E864CB22A68945588E73AA101A08CA9E2689CF76BD13B19F1653",
+      "at": "2026-12-21T03:23:36.622Z"
+    },
+    "fund approver-3": {
+      "hash": "8CAF236C67B438303CCF07FD201BDF6290CFC71CD871FC552D9D6984C04E48D4",
+      "height": 5959678,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 176620,
+      "gas_wanted": 229606,
+      "gas_used": 104922,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/8CAF236C67B438303CCF07FD201BDF6290CFC71CD871FC552D9D6984C04E48D4",
+      "at": "2026-12-21T03:23:45.111Z"
+    },
+    "fund steward-1": {
+      "hash": "99F18978D8D38EBB3F1004C7DB9E18E9D76EA9093506EC0850B9B46CEB138AC8",
+      "height": 5959680,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 176617,
+      "gas_wanted": 229603,
+      "gas_used": 104835,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/99F18978D8D38EBB3F1004C7DB9E18E9D76EA9093506EC0850B9B46CEB138AC8",
+      "at": "2026-12-21T03:23:54.892Z"
+    },
+    "fund steward-2": {
+      "hash": "CA7D966750EDEAFAABE769EDAD021CB4F9180A797CDB510DA2B7C3A47BA105EA",
+      "height": 5959682,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 176617,
+      "gas_wanted": 229603,
+      "gas_used": 104919,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/CA7D966750EDEAFAABE769EDAD021CB4F9180A797CDB510DA2B7C3A47BA105EA",
+      "at": "2026-12-21T03:24:06.025Z"
+    },
+    "fund agent v2-a": {
+      "hash": "5586D56B771A95B2727E8E7028E13AD1370459B285E3BEC6B576606558B3B25B",
+      "height": 5959684,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 191485,
+      "gas_wanted": 248931,
+      "gas_used": 119703,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/5586D56B771A95B2727E8E7028E13AD1370459B285E3BEC6B576606558B3B25B",
+      "at": "2026-12-21T03:24:13.827Z"
+    },
+    "fund agent v2-r": {
+      "hash": "D48B2C060298D7196B92E0844D13C1EC86A9D94384E33176EE061752A678BA7B",
+      "height": 5959686,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 191485,
+      "gas_wanted": 248931,
+      "gas_used": 119787,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/D48B2C060298D7196B92E0844D13C1EC86A9D94384E33176EE061752A678BA7B",
+      "at": "2026-12-21T03:24:24.829Z"
+    },
+    "fund agent v2-b": {
+      "hash": "E6398C271E0975A0743D208A408934E9F2CAE287335D552E638E87D911A8A079",
+      "height": 5959688,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 191485,
+      "gas_wanted": 248931,
+      "gas_used": 119739,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/E6398C271E0975A0743D208A408934E9F2CAE287335D552E638E87D911A8A079",
+      "at": "2026-12-21T03:24:35.289Z"
+    },
+    "fund agent v2-g": {
+      "hash": "9FF1D07656C94BB3E656D11AC362F096518228D0316E4D660A10C06A1422B0B3",
+      "height": 5959690,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 191485,
+      "gas_wanted": 248931,
+      "gas_used": 119787,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9FF1D07656C94BB3E656D11AC362F096518228D0316E4D660A10C06A1422B0B3",
+      "at": "2026-12-21T03:24:45.845Z"
+    },
+    "register_owner approver-1": {
+      "hash": "09432854AE4651C650660B06DDB10A3798833BD0365FF24E4C24447B4569BF07",
+      "height": 5959692,
+      "signer": "me1vuh3fqnhj83nzyh4lse3qw0lapwtpc3dgtkn5z",
+      "gas_simulated": 251342,
+      "gas_wanted": 326745,
+      "gas_used": 189599,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/09432854AE4651C650660B06DDB10A3798833BD0365FF24E4C24447B4569BF07",
+      "at": "2026-12-21T03:24:55.409Z"
+    },
+    "add_agent v2-a": {
+      "hash": "AC787762656A78769485F7DAF4DA9A3ACE1C33163222EDB846716D55B5578792",
+      "height": 5959694,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 291081,
+      "gas_wanted": 378406,
+      "gas_used": 229338,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/AC787762656A78769485F7DAF4DA9A3ACE1C33163222EDB846716D55B5578792",
+      "at": "2026-12-21T03:25:03.019Z"
+    },
+    "add_agent v2-r": {
+      "hash": "A07469A5D8AE32D9231B343FD6C84766DC3341C3FA92B167E22B591547BA5263",
+      "height": 5959696,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 291401,
+      "gas_wanted": 378822,
+      "gas_used": 229658,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/A07469A5D8AE32D9231B343FD6C84766DC3341C3FA92B167E22B591547BA5263",
+      "at": "2026-12-21T03:25:13.763Z"
+    },
+    "add_agent v2-b": {
+      "hash": "08AA1964ACF0686AE790E4D3B4B8C972545FC09DBEED5731EEC79B88B900B0FE",
+      "height": 5959698,
+      "signer": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+      "gas_simulated": 291401,
+      "gas_wanted": 378822,
+      "gas_used": 229619,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/08AA1964ACF0686AE790E4D3B4B8C972545FC09DBEED5731EEC79B88B900B0FE",
+      "at": "2026-12-21T03:25:24.928Z"
+    },
+    "add_agent v2-g": {
+      "hash": "E0A4EE2EC1ED1DAD8E13F9477F56F04473C8504628F078046FF0BBCEEF8BE729",
+      "height": 5959700,
+      "signer": "me1vuh3fqnhj83nzyh4lse3qw0lapwtpc3dgtkn5z",
+      "gas_simulated": 290534,
+      "gas_wanted": 377695,
+      "gas_used": 228791,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/E0A4EE2EC1ED1DAD8E13F9477F56F04473C8504628F078046FF0BBCEEF8BE729",
+      "at": "2026-12-21T03:25:33.045Z"
+    },
+    "authorise v2-a tab.explain": {
+      "hash": "685397111658D553302F67458174698373BE745133CB225F184823F616A22F32",
+      "height": 5959701,
+      "signer": "me1wkf7ccrcphj4nk55dhpmcvazxw80lu002mka7f",
+      "gas_simulated": 332484,
+      "gas_wanted": 432230,
+      "gas_used": 268232,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/685397111658D553302F67458174698373BE745133CB225F184823F616A22F32",
+      "at": "2026-12-21T03:25:38.128Z"
+    },
+    "authorise v2-a tab.watch": {
+      "hash": "1D18E21CBAD5C6A3411585A9514714DC49250B8E7E7AD13D50EE4CEBA87EC41A",
+      "height": 5959702,
+      "signer": "me1wkf7ccrcphj4nk55dhpmcvazxw80lu002mka7f",
+      "gas_simulated": 322384,
+      "gas_wanted": 419100,
+      "gas_used": 258159,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/1D18E21CBAD5C6A3411585A9514714DC49250B8E7E7AD13D50EE4CEBA87EC41A",
+      "at": "2026-12-21T03:25:43.663Z"
+    },
+    "authorise v2-a tab.demo.c": {
+      "hash": "0842AE95F8428AF83F0F38153141C84FDD49B5651D96BADACA41D16B045306A3",
+      "height": 5959703,
+      "signer": "me1wkf7ccrcphj4nk55dhpmcvazxw80lu002mka7f",
+      "gas_simulated": 322523,
+      "gas_wanted": 419280,
+      "gas_used": 258346,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/0842AE95F8428AF83F0F38153141C84FDD49B5651D96BADACA41D16B045306A3",
+      "at": "2026-12-21T03:25:48.744Z"
+    },
+    "authorise v2-a tab.grants": {
+      "hash": "6EE4C7BE57B98F8F4360EC2C2AF272FC59447AA2D53C05B07842138A0527D34C",
+      "height": 5959704,
+      "signer": "me1wkf7ccrcphj4nk55dhpmcvazxw80lu002mka7f",
+      "gas_simulated": 322523,
+      "gas_wanted": 419280,
+      "gas_used": 258289,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/6EE4C7BE57B98F8F4360EC2C2AF272FC59447AA2D53C05B07842138A0527D34C",
+      "at": "2026-12-21T03:25:53.933Z"
+    },
+    "authorise v2-r tab.explain": {
+      "hash": "0E12FE608B88EA934893A2E123D8CFF5023B8CDF25037667A49D09690E71E2E9",
+      "height": 5959705,
+      "signer": "me1q0lyfas4mg9dlagmz6j0smah04txqe4vadyffy",
+      "gas_simulated": 332484,
+      "gas_wanted": 432230,
+      "gas_used": 268232,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/0E12FE608B88EA934893A2E123D8CFF5023B8CDF25037667A49D09690E71E2E9",
+      "at": "2026-12-21T03:25:59.081Z"
+    },
+    "authorise v2-b tab.watch": {
+      "hash": "7256C5B5E9BCD30563744648DAFCE2434CC7B8463819630B4A3EA5B384E5B429",
+      "height": 5959707,
+      "signer": "me19k2wt3thum62dehmce9yyd6uw6japwr096s8mj",
+      "gas_simulated": 337357,
+      "gas_wanted": 438565,
+      "gas_used": 273141,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/7256C5B5E9BCD30563744648DAFCE2434CC7B8463819630B4A3EA5B384E5B429",
+      "at": "2026-12-21T03:26:07.126Z"
+    },
+    "authorise v2-b tab.grants": {
+      "hash": "91B5DACA4DFC0E5A620643CB7FB8CD3E971838371F2B3D341D20A6741891BE0A",
+      "height": 5959708,
+      "signer": "me19k2wt3thum62dehmce9yyd6uw6japwr096s8mj",
+      "gas_simulated": 328107,
+      "gas_wanted": 426540,
+      "gas_used": 263873,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/91B5DACA4DFC0E5A620643CB7FB8CD3E971838371F2B3D341D20A6741891BE0A",
+      "at": "2026-12-21T03:26:14.097Z"
+    },
+    "curation propose v2 timelock below the floor": {
+      "hash": "6E493E229F741DEE8849917613326D26C24D90BBF003F6182372B37862B2CD2F",
+      "height": 5959710,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 309277,
+      "gas_wanted": 402061,
+      "gas_used": 244962,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/6E493E229F741DEE8849917613326D26C24D90BBF003F6182372B37862B2CD2F",
+      "at": "2026-12-21T03:26:22.192Z"
+    },
+    "curation vote v2 timelock below the floor": {
+      "hash": "ABB6C5A794E86DF6E350FDDB80E835BD1FE64CFFA6E3F26F532EA4C730A08B0A",
+      "height": 5959712,
+      "signer": "me10rjty9cc0c50hqsdvl0xz6llpuk2tf0h2f8vjm",
+      "gas_simulated": 266516,
+      "gas_wanted": 346471,
+      "gas_used": 202153,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/ABB6C5A794E86DF6E350FDDB80E835BD1FE64CFFA6E3F26F532EA4C730A08B0A",
+      "at": "2026-12-21T03:26:32.945Z"
+    },
+    "curation execute v2 timelock below the floor (refused)": {
+      "hash": "42DB44590AEF216D5E24B3D5899247615532202DE26A0EFAE286BA7D6C19683C",
+      "height": 5959714,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "code": 5,
+      "log": "failed to execute message; message index: 0: dispatch: submessages: the timelock cannot go below its floor of 60 seconds, got 30: execute wasm contract failed",
+      "refusal": "the timelock cannot go below its floor",
+      "expect_failure": true,
+      "gas_used": 259992,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/42DB44590AEF216D5E24B3D5899247615532202DE26A0EFAE286BA7D6C19683C",
+      "at": "2026-12-21T03:26:43.474Z"
+    },
+    "register_service v2proof.own": {
+      "hash": "7E72B15EBC8B07B80943BBCD57A9D1F0860BAFFF47E13F0FD12D8A293AD1AB84",
+      "height": 5959716,
+      "signer": "me1vuh3fqnhj83nzyh4lse3qw0lapwtpc3dgtkn5z",
+      "gas_simulated": 290877,
+      "gas_wanted": 378141,
+      "gas_used": 229146,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/7E72B15EBC8B07B80943BBCD57A9D1F0860BAFFF47E13F0FD12D8A293AD1AB84",
+      "at": "2026-12-21T03:26:53.299Z"
+    },
+    "bond v2proof.own": {
+      "hash": "B40B1210B5816BDE8810850062BF28B3799D97A8670348D0C119F0E8D4C1B2CA",
+      "height": 5959718,
+      "signer": "me1vuh3fqnhj83nzyh4lse3qw0lapwtpc3dgtkn5z",
+      "gas_simulated": 324274,
+      "gas_wanted": 421557,
+      "gas_used": 262531,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/B40B1210B5816BDE8810850062BF28B3799D97A8670348D0C119F0E8D4C1B2CA",
+      "at": "2026-12-21T03:27:01.118Z"
+    },
+    "register_service v2proof.peer-two": {
+      "hash": "34425E7DD4CADC97988D27B579ED478EA3805676E7FC659810229ADBC3DA2521",
+      "height": 5959720,
+      "signer": "me1g4lvp8fmxfukkca45xmwswaqajga4rwgt3m3sl",
+      "gas_simulated": 291883,
+      "gas_wanted": 379448,
+      "gas_used": 230113,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/34425E7DD4CADC97988D27B579ED478EA3805676E7FC659810229ADBC3DA2521",
+      "at": "2026-12-21T03:27:12.120Z"
+    },
+    "bond v2proof.peer-two": {
+      "hash": "DE87DB59D65060C298AF5910AB4C9F2C06824FB6FF494E9AD32C9D676680E248",
+      "height": 5959722,
+      "signer": "me1g4lvp8fmxfukkca45xmwswaqajga4rwgt3m3sl",
+      "gas_simulated": 324944,
+      "gas_wanted": 422428,
+      "gas_used": 263162,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/DE87DB59D65060C298AF5910AB4C9F2C06824FB6FF494E9AD32C9D676680E248",
+      "at": "2026-12-21T03:27:23.131Z"
+    },
+    "register_service v2proof.peer-three": {
+      "hash": "3F7087903F89692670E6C179B56022BE5916FEB1B337AA3C27D672C3570D5E81",
+      "height": 5959724,
+      "signer": "me1950s80a0zqm5pdnyfm2c7ectwml92f2txy6vrm",
+      "gas_simulated": 292284,
+      "gas_wanted": 379970,
+      "gas_used": 230514,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/3F7087903F89692670E6C179B56022BE5916FEB1B337AA3C27D672C3570D5E81",
+      "at": "2026-12-21T03:27:31.936Z"
+    },
+    "bond v2proof.peer-three": {
+      "hash": "9FD28536C5B372A7EF134704423A4BD34A83C36C1CAA7438906847C82C21D166",
+      "height": 5959726,
+      "signer": "me1950s80a0zqm5pdnyfm2c7ectwml92f2txy6vrm",
+      "gas_simulated": 325220,
+      "gas_wanted": 422786,
+      "gas_used": 263438,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9FD28536C5B372A7EF134704423A4BD34A83C36C1CAA7438906847C82C21D166",
+      "at": "2026-12-21T03:27:42.484Z"
+    },
+    "curation propose v2 book terms and growth tiers": {
+      "hash": "B023EE65261B6308569A46B51B55D4131BBBBB51B2A9812BE065420B69A5749C",
+      "height": 5959728,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 453215,
+      "gas_wanted": 589180,
+      "gas_used": 388852,
+      "fee_umec": "11784",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/B023EE65261B6308569A46B51B55D4131BBBBB51B2A9812BE065420B69A5749C",
+      "at": "2026-12-21T03:27:52.537Z"
+    },
+    "curation vote v2 book terms and growth tiers": {
+      "hash": "6829F275DD9AD9DD5CDA4753C5717F0DCC3BF0D4724D8689DEC5920BEFE0168D",
+      "height": 5959730,
+      "signer": "me10rjty9cc0c50hqsdvl0xz6llpuk2tf0h2f8vjm",
+      "gas_simulated": 303172,
+      "gas_wanted": 394124,
+      "gas_used": 238773,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/6829F275DD9AD9DD5CDA4753C5717F0DCC3BF0D4724D8689DEC5920BEFE0168D",
+      "at": "2026-12-21T03:28:01.077Z"
+    },
+    "curation execute v2 book terms and growth tiers": {
+      "hash": "C1F50B34A2B3B4B6B2F072D5056A082A352C06FC2B3A3F67E2CDB5D5FCADA837",
+      "height": 5959732,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 819043,
+      "gas_wanted": 1064756,
+      "gas_used": 754680,
+      "fee_umec": "21296",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/C1F50B34A2B3B4B6B2F072D5056A082A352C06FC2B3A3F67E2CDB5D5FCADA837",
+      "at": "2026-12-21T03:28:12.431Z"
+    },
+    "fund_cover": {
+      "hash": "E6FC8786EAF2599ECCBF84153F5710BA4B62252679E678895503DB4FFF13A3DF",
+      "height": 5959734,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 257125,
+      "gas_wanted": 334263,
+      "gas_used": 192942,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/E6FC8786EAF2599ECCBF84153F5710BA4B62252679E678895503DB4FFF13A3DF",
+      "at": "2026-12-21T03:28:21.904Z"
+    },
+    "record v2-b for cover": {
+      "hash": "B564777F158DB9B0B6655E16F596661A0B184C25F95411D7445F98AA0478D59A",
+      "height": 5959736,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 646102,
+      "gas_wanted": 839933,
+      "gas_used": 584359,
+      "fee_umec": "16799",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/B564777F158DB9B0B6655E16F596661A0B184C25F95411D7445F98AA0478D59A",
+      "at": "2026-12-21T03:28:31.565Z"
+    },
+    "update_agent v2-a services": {
+      "hash": "F298BB4DF4C8FD60B38ABF3A0123C67D9B928B0E0FEACB03890A033806CB6665",
+      "height": 5959738,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 260311,
+      "gas_wanted": 338405,
+      "gas_used": 198568,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/F298BB4DF4C8FD60B38ABF3A0123C67D9B928B0E0FEACB03890A033806CB6665",
+      "at": "2026-12-21T03:28:39.592Z"
+    },
+    "authorise v2-a tab.explain after narrowing": {
+      "hash": "A47598D71AF9070FA08D884C9C03AA33DEDB5D4FDED683BBBFC4701854835305",
+      "height": 5959740,
+      "signer": "me1wkf7ccrcphj4nk55dhpmcvazxw80lu002mka7f",
+      "code": 5,
+      "log": "failed to execute message; message index: 0: this agent may not authorise tab.explain: its owner listed the services it may: execute wasm contract failed",
+      "refusal": "its owner listed the services it may",
+      "expect_failure": true,
+      "gas_used": 178678,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/A47598D71AF9070FA08D884C9C03AA33DEDB5D4FDED683BBBFC4701854835305",
+      "at": "2026-12-21T03:28:50.313Z"
+    },
+    "record v2-a allow-list batch": {
+      "hash": "52B35B1EAB95E96CC78DF2B79C8CB42812C0AD196CB8399DE4491A5A470C7CC6",
+      "height": 5959742,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 1573526,
+      "gas_wanted": 2045584,
+      "gas_used": 1511783,
+      "fee_umec": "40912",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/52B35B1EAB95E96CC78DF2B79C8CB42812C0AD196CB8399DE4491A5A470C7CC6",
+      "at": "2026-12-21T03:29:01.139Z"
+    },
+    "open_dispute refund": {
+      "hash": "C2B6703F9236FF126489D361A81924E7FE3B000C81BE8B33B6A00E23DA214D76",
+      "height": 5959745,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 334776,
+      "gas_wanted": 435209,
+      "gas_used": 273033,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/C2B6703F9236FF126489D361A81924E7FE3B000C81BE8B33B6A00E23DA214D76",
+      "at": "2026-12-21T03:29:14.220Z"
+    },
+    "accept_dispute refund": {
+      "hash": "32956A8CD5C077952609DE9DDE3EA5CB811300C9352DDCF63A4E90A3CD08C64A",
+      "height": 5959746,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 389489,
+      "gas_wanted": 506336,
+      "gas_used": 327746,
+      "fee_umec": "10127",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/32956A8CD5C077952609DE9DDE3EA5CB811300C9352DDCF63A4E90A3CD08C64A",
+      "at": "2026-12-21T03:29:20.671Z"
+    },
+    "open_dispute split": {
+      "hash": "E6F20C88ED207B3FEE704FAAF13A3B9157052EB50041F869B7C97D904D700B27",
+      "height": 5959748,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 334795,
+      "gas_wanted": 435234,
+      "gas_used": 273052,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/E6F20C88ED207B3FEE704FAAF13A3B9157052EB50041F869B7C97D904D700B27",
+      "at": "2026-12-21T03:29:30.412Z"
+    },
+    "contest_dispute split": {
+      "hash": "2EC783C629D7F44E6E3E42E8330531A96D1AF0C94425B494B233A814EAD38C5B",
+      "height": 5959749,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 350588,
+      "gas_wanted": 455765,
+      "gas_used": 288845,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/2EC783C629D7F44E6E3E42E8330531A96D1AF0C94425B494B233A814EAD38C5B",
+      "at": "2026-12-21T03:29:35.793Z"
+    },
+    "escalate_dispute split": {
+      "hash": "3EE4926CF6224D703B5E34E945478BC1F40CA9B252A56BDDCECD2415CF57679A",
+      "height": 5959751,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 277313,
+      "gas_wanted": 360507,
+      "gas_used": 215570,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/3EE4926CF6224D703B5E34E945478BC1F40CA9B252A56BDDCECD2415CF57679A",
+      "at": "2026-12-21T03:29:43.792Z"
+    },
+    "settle owner-a past the escalated dispute": {
+      "hash": "98A5F3577ACA82B45A9302B4F3B1E9511510BBCAB29FC2F4D6E35680DF198124",
+      "height": 5959806,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 660784,
+      "gas_wanted": 859020,
+      "gas_used": 599041,
+      "fee_umec": "17181",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/98A5F3577ACA82B45A9302B4F3B1E9511510BBCAB29FC2F4D6E35680DF198124",
+      "at": "2026-12-21T03:34:16.071Z"
+    },
+    "record v2-a for the loss": {
+      "hash": "C9D78171A6F9E487D5DB1D979A1838C07AF76C0767B1751764548DC4877F6F97",
+      "height": 5959809,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 482825,
+      "gas_wanted": 627673,
+      "gas_used": 421082,
+      "fee_umec": "12554",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/C9D78171A6F9E487D5DB1D979A1838C07AF76C0767B1751764548DC4877F6F97",
+      "at": "2026-12-21T03:34:29.137Z"
+    },
+    "open_dispute loss": {
+      "hash": "489B3D0F83A869E193BCB76492232D43D19397CA1791AE5AFD6058CA7E577665",
+      "height": 5959811,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 333034,
+      "gas_wanted": 432945,
+      "gas_used": 271291,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/489B3D0F83A869E193BCB76492232D43D19397CA1791AE5AFD6058CA7E577665",
+      "at": "2026-12-21T03:34:38.842Z"
+    },
+    "contest_dispute loss": {
+      "hash": "00D938ABD65BF92AD716756806B7AA6B9DD8EA0FE146B95BE77C3714B751D542",
+      "height": 5959812,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 350799,
+      "gas_wanted": 456039,
+      "gas_used": 289056,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/00D938ABD65BF92AD716756806B7AA6B9DD8EA0FE146B95BE77C3714B751D542",
+      "at": "2026-12-21T03:34:45.138Z"
+    },
+    "record_deliveries by the gateway": {
+      "hash": "2F2DA4E2FD603B433AC80EC53C456A4A2A3043207E83D77F65C6BC8331CEEDF1",
+      "height": 5959816,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_used": 433215,
+      "sent_by": "the gateway's own code (assembleGateway in process, its queue and operator sender), for a call signed by the SDK's createMeClaimSigner",
+      "request_hash_bound": "d81acff0c01a0b65f76aaacce334b3f43be8f5529a20bb73e50fe7aa1952ee3d",
+      "request": {
+        "method": "POST",
+        "path": "/tab.demo.c/meter/meid.lookup",
+        "body": "{\"address\":\"me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame\",\"network\":\"testnet\"}"
+      },
+      "item": {
+        "agent": "me1wkf7ccrcphj4nk55dhpmcvazxw80lu002mka7f",
+        "service_id": "tab.demo.c",
+        "denom": "umec",
+        "tool": "meid.lookup",
+        "units": 1,
+        "expected_unit_price": "2000000",
+        "issued_at": 1797824091,
+        "nonce": 1797824091163,
+        "delegate_pubkey": null,
+        "signature": "7shnvA5IsqtLD93ulN5qneCAo/qWzXY7FcCeXfG0celmhNo6z8pfXKWJRzmXbVIp3SYfySFn27H4MFPCEM9ggQ==",
+        "request_hash": "d81acff0c01a0b65f76aaacce334b3f43be8f5529a20bb73e50fe7aa1952ee3d"
+      },
+      "tampered_call": {
+        "status": 403,
+        "code": "CLAIM_REQUEST_MISMATCH"
+      },
+      "link": "https://www.explorer-testnet.me/en-US/transactions/2F2DA4E2FD603B433AC80EC53C456A4A2A3043207E83D77F65C6BC8331CEEDF1",
+      "at": "2026-12-21T03:35:05.563Z"
+    },
+    "settle owner-a after the gateway call": {
+      "hash": "83BE2A8A27A7E9DDBAA5E6FB755BB05F130F1B1ADE1A6AD699AD557F620E2FF6",
+      "height": 5959819,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 653909,
+      "gas_wanted": 850082,
+      "gas_used": 592166,
+      "fee_umec": "17002",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/83BE2A8A27A7E9DDBAA5E6FB755BB05F130F1B1ADE1A6AD699AD557F620E2FF6",
+      "at": "2026-12-21T03:35:17.955Z"
+    },
+    "revoke_agent v2-r": {
+      "hash": "F7531A687BFFE52E0DB4B6E703CE6F9A450F2836C49F494AA7C0F481528930C0",
+      "height": 5959821,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 261512,
+      "gas_wanted": 339966,
+      "gas_used": 199730,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/F7531A687BFFE52E0DB4B6E703CE6F9A450F2836C49F494AA7C0F481528930C0",
+      "at": "2026-12-21T03:35:28.424Z"
+    },
+    "record v2-r around its revocation": {
+      "hash": "EC4CAF9DF0992FCBB2297235A00973391263863BB0E5484D6D6D9A5532188914",
+      "height": 5959823,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 518973,
+      "gas_wanted": 674665,
+      "gas_used": 457230,
+      "fee_umec": "13494",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/EC4CAF9DF0992FCBB2297235A00973391263863BB0E5484D6D6D9A5532188914",
+      "at": "2026-12-21T03:35:38.302Z"
+    },
+    "settle owner-a after the revocation": {
+      "hash": "A2313B7E2F5F20B7DD9D2145E53780F0B062A506EA4084257DBD7E58D3F25961",
+      "height": 5959825,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 656211,
+      "gas_wanted": 853075,
+      "gas_used": 594429,
+      "fee_umec": "17062",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/A2313B7E2F5F20B7DD9D2145E53780F0B062A506EA4084257DBD7E58D3F25961",
+      "at": "2026-12-21T03:35:48.743Z"
+    },
+    "resolve_expired loss": {
+      "hash": "CE3C8E8A890E3060607B96C197DAA79A5A3970E939DB14DEF20A68F8ABB69D5B",
+      "height": 5959840,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 472445,
+      "gas_wanted": 614179,
+      "gas_used": 408346,
+      "fee_umec": "12284",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/CE3C8E8A890E3060607B96C197DAA79A5A3970E939DB14DEF20A68F8ABB69D5B",
+      "at": "2026-12-21T03:37:03.004Z"
+    },
+    "record v2-a for the cooldown": {
+      "hash": "78F01384D6BEF954D667892D24364AABDF57F06DF2DD39CA01E798E7B7FFD1F5",
+      "height": 5959842,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 483359,
+      "gas_wanted": 628367,
+      "gas_used": 421616,
+      "fee_umec": "12568",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/78F01384D6BEF954D667892D24364AABDF57F06DF2DD39CA01E798E7B7FFD1F5",
+      "at": "2026-12-21T03:37:12.959Z"
+    },
+    "open_dispute refused in the cooldown": {
+      "hash": "6D817B361B1C6886234DC4F86FCE62F0E56CA5B8308D8D23494ADD0AA6F62D24",
+      "height": 5959844,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "code": 5,
+      "log": "failed to execute message; message index: 0: disputes would reach 2500000 of 2500000 unsettled, above 2000 bps: execute wasm contract failed",
+      "refusal": "disputes would reach",
+      "expect_failure": true,
+      "gas_used": 210216,
+      "link": "https://www.explorer-testnet.me/en-US/transactions/6D817B361B1C6886234DC4F86FCE62F0E56CA5B8308D8D23494ADD0AA6F62D24",
+      "at": "2026-12-21T03:37:22.353Z"
+    },
+    "settle owner-a after the refused dispute": {
+      "hash": "D3746FFE566C6A6E5176DE536A4124AE671477C6A0E5DB1272AB575DB65F8985",
+      "height": 5959846,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 657454,
+      "gas_wanted": 854691,
+      "gas_used": 595672,
+      "fee_umec": "17094",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/D3746FFE566C6A6E5176DE536A4124AE671477C6A0E5DB1272AB575DB65F8985",
+      "at": "2026-12-21T03:37:33.499Z"
+    },
+    "apply v2 book terms and growth tiers 31": {
+      "hash": "9AA82AC68C476FE2FCF779095C0533C53370C4EF96D368C3687F597CF60A112B",
+      "height": 5959848,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 254372,
+      "gas_wanted": 330684,
+      "gas_used": 190189,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9AA82AC68C476FE2FCF779095C0533C53370C4EF96D368C3687F597CF60A112B",
+      "at": "2026-12-21T03:37:41.723Z"
+    },
+    "apply v2 book terms and growth tiers 32": {
+      "hash": "45B48C2055EEFE194B9675E89D8F2BE7E6506A92B3CD64B4617FDD0D62FB175C",
+      "height": 5959850,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 254574,
+      "gas_wanted": 330947,
+      "gas_used": 190448,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/45B48C2055EEFE194B9675E89D8F2BE7E6506A92B3CD64B4617FDD0D62FB175C",
+      "at": "2026-12-21T03:37:50.639Z"
+    },
+    "apply v2 book terms and growth tiers 33": {
+      "hash": "DC4E1EFFC47E50734A2CA2DC6373A87A9DDF2DDD123A71E07C5C266A7824B088",
+      "height": 5959852,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 254654,
+      "gas_wanted": 331051,
+      "gas_used": 190471,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/DC4E1EFFC47E50734A2CA2DC6373A87A9DDF2DDD123A71E07C5C266A7824B088",
+      "at": "2026-12-21T03:38:01.804Z"
+    },
+    "apply v2 book terms and growth tiers 34": {
+      "hash": "5B3D17ACCAB64F8EDFF0F97FB7F4EB06E17E734C0B041EC3A5012F4AF9FF17A0",
+      "height": 5959854,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 556616,
+      "gas_wanted": 723601,
+      "gas_used": 492490,
+      "fee_umec": "14473",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/5B3D17ACCAB64F8EDFF0F97FB7F4EB06E17E734C0B041EC3A5012F4AF9FF17A0",
+      "at": "2026-12-21T03:38:10.261Z"
+    },
+    "authorise v2-g tab.demo.c": {
+      "hash": "EB1B5D1DBDAA5EAC1B03CC937F9326AFE5C369E2B618C36EC13F288D220F5133",
+      "height": 5959856,
+      "signer": "me1euu6wc8823uys9fzjtduphv6ea7nlvhwf668tj",
+      "gas_simulated": 336419,
+      "gas_wanted": 437345,
+      "gas_used": 272167,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/EB1B5D1DBDAA5EAC1B03CC937F9326AFE5C369E2B618C36EC13F288D220F5133",
+      "at": "2026-12-21T03:38:22.742Z"
+    },
+    "authorise v2-g tab.watch": {
+      "hash": "808D15A90958809BC229E4B581359E85095AAA26CC222CC87A73419A6257E74B",
+      "height": 5959858,
+      "signer": "me1euu6wc8823uys9fzjtduphv6ea7nlvhwf668tj",
+      "gas_simulated": 326868,
+      "gas_wanted": 424929,
+      "gas_used": 262691,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/808D15A90958809BC229E4B581359E85095AAA26CC222CC87A73419A6257E74B",
+      "at": "2026-12-21T03:38:32.038Z"
+    },
+    "authorise v2-g v2proof.own": {
+      "hash": "08523BE79FB2B89D94D5BD55974076FE5D34F855949AF30CAC9506D7717BA377",
+      "height": 5959860,
+      "signer": "me1euu6wc8823uys9fzjtduphv6ea7nlvhwf668tj",
+      "gas_simulated": 327607,
+      "gas_wanted": 425890,
+      "gas_used": 263346,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/08523BE79FB2B89D94D5BD55974076FE5D34F855949AF30CAC9506D7717BA377",
+      "at": "2026-12-21T03:38:41.147Z"
+    },
+    "authorise v2-g v2proof.peer-two": {
+      "hash": "9493C5EC96FA09EA819F44B8B4E174BDFBB6BA3279E901D5E6E7CDF4BCB3FB72",
+      "height": 5959862,
+      "signer": "me1euu6wc8823uys9fzjtduphv6ea7nlvhwf668tj",
+      "gas_simulated": 328919,
+      "gas_wanted": 427595,
+      "gas_used": 264694,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9493C5EC96FA09EA819F44B8B4E174BDFBB6BA3279E901D5E6E7CDF4BCB3FB72",
+      "at": "2026-12-21T03:38:50.383Z"
+    },
+    "authorise v2-g v2proof.peer-three": {
+      "hash": "1F8B66FD052D043A01632AB0EE835E34C9E76DB73045AFCB69D76126F0285518",
+      "height": 5959864,
+      "signer": "me1euu6wc8823uys9fzjtduphv6ea7nlvhwf668tj",
+      "gas_simulated": 329891,
+      "gas_wanted": 428859,
+      "gas_used": 265630,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/1F8B66FD052D043A01632AB0EE835E34C9E76DB73045AFCB69D76126F0285518",
+      "at": "2026-12-21T03:38:59.679Z"
+    },
+    "record v2-g growth batch 1": {
+      "hash": "B58205E0A6E70ADD1535C6880E35DE9EA0E9645DBAC9128634D25E5B281AADB5",
+      "height": 5959867,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 835288,
+      "gas_wanted": 1085875,
+      "gas_used": 773545,
+      "fee_umec": "21718",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/B58205E0A6E70ADD1535C6880E35DE9EA0E9645DBAC9128634D25E5B281AADB5",
+      "at": "2026-12-21T03:39:15.581Z"
+    },
+    "settle_batch approver-1 growth batch 1": {
+      "hash": "5B9002F4C2BD5B11FF7A8813B8236CCA7E71C66AAA39AA55C35960B5DF8DA344",
+      "height": 5959870,
+      "signer": "me1vuh3fqnhj83nzyh4lse3qw0lapwtpc3dgtkn5z",
+      "gas_simulated": 890399,
+      "gas_wanted": 1157519,
+      "gas_used": 828656,
+      "fee_umec": "23151",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/5B9002F4C2BD5B11FF7A8813B8236CCA7E71C66AAA39AA55C35960B5DF8DA344",
+      "at": "2026-12-21T03:39:30.165Z"
+    },
+    "record v2-g growth batch 2": {
+      "hash": "8B73DE6EAAA663DD23F60B2665E8FF0F98A0784201872255E2111032FE76CE31",
+      "height": 5959872,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 658058,
+      "gas_wanted": 855476,
+      "gas_used": 596315,
+      "fee_umec": "17110",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/8B73DE6EAAA663DD23F60B2665E8FF0F98A0784201872255E2111032FE76CE31",
+      "at": "2026-12-21T03:39:40.245Z"
+    },
+    "settle_batch approver-1 growth batch 2": {
+      "hash": "203C8E0F478E798E32ACCA017FE81F0D16076E219E0EB007F427F18AFEDBB94F",
+      "height": 5959874,
+      "signer": "me1vuh3fqnhj83nzyh4lse3qw0lapwtpc3dgtkn5z",
+      "gas_simulated": 766460,
+      "gas_wanted": 996398,
+      "gas_used": 704717,
+      "fee_umec": "19928",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/203C8E0F478E798E32ACCA017FE81F0D16076E219E0EB007F427F18AFEDBB94F",
+      "at": "2026-12-21T03:39:49.818Z"
+    },
+    "refresh_limit approver-1": {
+      "hash": "1F04D3CDBF3598A56383904F6EDDC9BF5FC147F55D0EFD6ADA8E38184C93DDFF",
+      "height": 5959877,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 328134,
+      "gas_wanted": 426575,
+      "gas_used": 263978,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/1F04D3CDBF3598A56383904F6EDDC9BF5FC147F55D0EFD6ADA8E38184C93DDFF",
+      "at": "2026-12-21T03:40:05.766Z"
+    },
+    "claim_cover owner-b": {
+      "hash": "7CF9F1DE25FF729FACE060E5B8838E7B1A1BF39FFBA4485BB398F6896FFAA599",
+      "height": 5959880,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 408412,
+      "gas_wanted": 530936,
+      "gas_used": 346669,
+      "fee_umec": "10619",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/7CF9F1DE25FF729FACE060E5B8838E7B1A1BF39FFBA4485BB398F6896FFAA599",
+      "at": "2026-12-21T03:40:19.825Z"
+    },
+    "settle owner-b covered tab": {
+      "hash": "81FA66283E74055A3C43EC63863F623DC6686D9F3A0331B8BB6D2F96BA3CAF5F",
+      "height": 5959882,
+      "signer": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+      "gas_simulated": 644088,
+      "gas_wanted": 837315,
+      "gas_used": 582306,
+      "fee_umec": "16747",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/81FA66283E74055A3C43EC63863F623DC6686D9F3A0331B8BB6D2F96BA3CAF5F",
+      "at": "2026-12-21T03:40:28.563Z"
+    },
+    "record v2-b before the withdrawal request": {
+      "hash": "886DF140309275CCB8D523525615B4D88F6DCCB7C77EA542566A1A5403BCFA15",
+      "height": 5959885,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 484355,
+      "gas_wanted": 629662,
+      "gas_used": 422612,
+      "fee_umec": "12594",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/886DF140309275CCB8D523525615B4D88F6DCCB7C77EA542566A1A5403BCFA15",
+      "at": "2026-12-21T03:40:45.063Z"
+    },
+    "request_withdraw tab.grants": {
+      "hash": "9F0C51483609E63D12775992EB953FE9928C01791AAE0D3E6A05C11A667FF57C",
+      "height": 5959887,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 379711,
+      "gas_wanted": 493625,
+      "gas_used": 317968,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9F0C51483609E63D12775992EB953FE9928C01791AAE0D3E6A05C11A667FF57C",
+      "at": "2026-12-21T03:40:54.284Z"
+    },
+    "settle owner-b during the grace": {
+      "hash": "392B7B39E968FC2D4E0D02477AD8E50998BB95B2B83B8783881E3E6654676815",
+      "height": 5959889,
+      "signer": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+      "gas_simulated": 629263,
+      "gas_wanted": 818042,
+      "gas_used": 567481,
+      "fee_umec": "16361",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/392B7B39E968FC2D4E0D02477AD8E50998BB95B2B83B8783881E3E6654676815",
+      "at": "2026-12-21T03:41:04.002Z"
+    },
+    "record v2-b after the grace": {
+      "hash": "98F2492F34E1C9E06BACC9675E30CB2E6B4512B3CCE52679EEA1055B37414919",
+      "height": 5959951,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 483099,
+      "gas_wanted": 628029,
+      "gas_used": 421356,
+      "fee_umec": "12561",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/98F2492F34E1C9E06BACC9675E30CB2E6B4512B3CCE52679EEA1055B37414919",
+      "at": "2026-12-21T03:46:08.084Z"
+    },
+    "settle owner-b after the grace": {
+      "hash": "98C074ADFBB0D0E967A3AEB637F9D54F931CE14663F9894AC922A6DFFFC27862",
+      "height": 5959953,
+      "signer": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+      "gas_simulated": 630134,
+      "gas_wanted": 819175,
+      "gas_used": 568352,
+      "fee_umec": "16384",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/98C074ADFBB0D0E967A3AEB637F9D54F931CE14663F9894AC922A6DFFFC27862",
+      "at": "2026-12-21T03:46:16.909Z"
+    },
+    "cancel_withdraw tab.grants": {
+      "hash": "F40E633F5032D286F13ECF1F4B80FB432F95CF7928C45297F9A9E5EDF985E21C",
+      "height": 5959954,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 309743,
+      "gas_wanted": 402666,
+      "gas_used": 248000,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/F40E633F5032D286F13ECF1F4B80FB432F95CF7928C45297F9A9E5EDF985E21C",
+      "at": "2026-12-21T03:46:21.737Z"
+    },
+    "freeze owner-b": {
+      "hash": "4579DDB30273D2168724CAC128CB0028C605E1B3D99ACC6AC85C2B68C3A4E8FE",
+      "height": 5959956,
+      "signer": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+      "gas_simulated": 241987,
+      "gas_wanted": 314584,
+      "gas_used": 180205,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/4579DDB30273D2168724CAC128CB0028C605E1B3D99ACC6AC85C2B68C3A4E8FE",
+      "at": "2026-12-21T03:46:31.997Z"
+    },
+    "record v2-b around the freeze": {
+      "hash": "DF5DC36FFAD508608365FD289FD779F3568CAFEB3B5F2579A125F10B045CD8C6",
+      "height": 5959958,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 517433,
+      "gas_wanted": 672663,
+      "gas_used": 455690,
+      "fee_umec": "13454",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/DF5DC36FFAD508608365FD289FD779F3568CAFEB3B5F2579A125F10B045CD8C6",
+      "at": "2026-12-21T03:46:43.855Z"
+    },
+    "unfreeze owner-b": {
+      "hash": "4A2E0CBD9A7E95A0FE0D913CCBF03CDE4F1FB07565C089B7982FC8E03D0B21B4",
+      "height": 5959960,
+      "signer": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+      "gas_simulated": 243598,
+      "gas_wanted": 316678,
+      "gas_used": 181816,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/4A2E0CBD9A7E95A0FE0D913CCBF03CDE4F1FB07565C089B7982FC8E03D0B21B4",
+      "at": "2026-12-21T03:46:54.175Z"
+    },
+    "settle owner-b after the freeze": {
+      "hash": "90C34DA89C9E5DCAFABAB9D35AD9093377DF944DB2CC101DC19893ACAB4CED70",
+      "height": 5959962,
+      "signer": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+      "gas_simulated": 627113,
+      "gas_wanted": 815247,
+      "gas_used": 565331,
+      "fee_umec": "16305",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/90C34DA89C9E5DCAFABAB9D35AD9093377DF944DB2CC101DC19893ACAB4CED70",
+      "at": "2026-12-21T03:47:03.409Z"
+    },
+    "create_round": {
+      "hash": "1379E94D5D292C9975806A8769C3C0E026EA5F9BD7BE358AE23DB1E3DC310609",
+      "height": 5959964,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 341448,
+      "gas_wanted": 443883,
+      "gas_used": 279672,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/1379E94D5D292C9975806A8769C3C0E026EA5F9BD7BE358AE23DB1E3DC310609",
+      "at": "2026-12-21T03:47:12.413Z"
+    },
+    "fund the round": {
+      "hash": "17C5AF676637550F96E4CEBB97FF70CCE49666E5265DB7BDD05EC753A487D9D2",
+      "height": 5959965,
+      "signer": "me1950s80a0zqm5pdnyfm2c7ectwml92f2txy6vrm",
+      "gas_simulated": 289812,
+      "gas_wanted": 376756,
+      "gas_used": 228036,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/17C5AF676637550F96E4CEBB97FF70CCE49666E5265DB7BDD05EC753A487D9D2",
+      "at": "2026-12-21T03:47:17.345Z"
+    },
+    "propose_split": {
+      "hash": "A0F5581DD46AB81B1C4DECE26A762547EF4679CC9A1EE14F8DAB0F1B88E7950B",
+      "height": 5959966,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 284358,
+      "gas_wanted": 369666,
+      "gas_used": 222582,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/A0F5581DD46AB81B1C4DECE26A762547EF4679CC9A1EE14F8DAB0F1B88E7950B",
+      "at": "2026-12-21T03:47:22.161Z"
+    },
+    "seal_tree version 2": {
+      "hash": "94C53D6ED6A01756DA1FD61BFEB1D3DBC9AB05CFA515C807E530EBE015963DB6",
+      "height": 5959968,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 292523,
+      "gas_wanted": 380280,
+      "gas_used": 230747,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/94C53D6ED6A01756DA1FD61BFEB1D3DBC9AB05CFA515C807E530EBE015963DB6",
+      "at": "2026-12-21T03:47:33.226Z"
+    },
+    "approve_split approver-1": {
+      "hash": "40FF72D57DC5609D96C9B237F84B887F032852D429B1A7B2E3D8E173B9920DDE",
+      "height": 5959970,
+      "signer": "me1vuh3fqnhj83nzyh4lse3qw0lapwtpc3dgtkn5z",
+      "gas_simulated": 292232,
+      "gas_wanted": 379902,
+      "gas_used": 230495,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/40FF72D57DC5609D96C9B237F84B887F032852D429B1A7B2E3D8E173B9920DDE",
+      "at": "2026-12-21T03:47:42.363Z"
+    },
+    "approve_split approver-2 and claim every leaf": {
+      "hash": "0BFC0A3A9E5F387C8C4C39916F2F8D2B95179AFF20071BD5EC8A0B92C10F226E",
+      "height": 5959972,
+      "signer": "me1g4lvp8fmxfukkca45xmwswaqajga4rwgt3m3sl",
+      "gas_simulated": 629329,
+      "gas_wanted": 818128,
+      "gas_used": 559948,
+      "fee_umec": "16363",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/0BFC0A3A9E5F387C8C4C39916F2F8D2B95179AFF20071BD5EC8A0B92C10F226E",
+      "at": "2026-12-21T03:47:51.965Z"
+    },
+    "close_round": {
+      "hash": "497DE093D3FB6A61A118111869A72E223B2AFA2090142B32103E09D588CD92BD",
+      "height": 5959974,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 315529,
+      "gas_wanted": 410188,
+      "gas_used": 251379,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/497DE093D3FB6A61A118111869A72E223B2AFA2090142B32103E09D588CD92BD",
+      "at": "2026-12-21T03:48:02.646Z"
+    },
+    "record v2-a after the cooldown": {
+      "hash": "6B42B95F6C17FCFAD6EB758FE864F2CEF0A9EAFB8133E042C6A7A4E31F06A705",
+      "height": 5959976,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 483124,
+      "gas_wanted": 628062,
+      "gas_used": 421381,
+      "fee_umec": "12562",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/6B42B95F6C17FCFAD6EB758FE864F2CEF0A9EAFB8133E042C6A7A4E31F06A705",
+      "at": "2026-12-21T03:48:12.231Z"
+    },
+    "open_dispute after the cooldown": {
+      "hash": "CAC6FC6398DE1AA517C6676BEB636A5F488D433421D8C25DE3D489113A91275D",
+      "height": 5959977,
+      "signer": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "gas_simulated": 333344,
+      "gas_wanted": 433348,
+      "gas_used": 271562,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/CAC6FC6398DE1AA517C6676BEB636A5F488D433421D8C25DE3D489113A91275D",
+      "at": "2026-12-21T03:48:17.247Z"
+    },
+    "accept_dispute after the cooldown": {
+      "hash": "E118B5FE9B5F2F1982CE0F8639D02DAD7EFF31B21124925A0DD926BF705C5316",
+      "height": 5959978,
+      "signer": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "gas_simulated": 388053,
+      "gas_wanted": 504469,
+      "gas_used": 326310,
+      "fee_umec": "10090",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/E118B5FE9B5F2F1982CE0F8639D02DAD7EFF31B21124925A0DD926BF705C5316",
+      "at": "2026-12-21T03:48:22.234Z"
+    }
+  },
+  "pending": {},
+  "contracts": {
+    "book": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+    "registry": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+    "bond": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+    "rounds": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+    "curation": "me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6"
+  },
+  "gate": {
+    "tab-book": {
+      "address": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+      "code_id": 233,
+      "sha256": "956ff6731604b7a37e7acbb22433db044027a50c1b73f2df5a56ce86f8f7693e",
+      "cw2": {
+        "contract": "tab-book",
+        "version": "0.6.0"
+      },
+      "expected": {
+        "sha256": "956ff6731604b7a37e7acbb22433db044027a50c1b73f2df5a56ce86f8f7693e",
+        "version": "0.6.0"
+      },
+      "ok": true
+    },
+    "tab-registry": {
+      "address": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+      "code_id": 237,
+      "sha256": "53b6cb4aabff038c4ab3f1c2ef465c493371204784c305fbf4dc0d6986e82e3a",
+      "cw2": {
+        "contract": "tab-registry",
+        "version": "0.3.0"
+      },
+      "expected": {
+        "sha256": "53b6cb4aabff038c4ab3f1c2ef465c493371204784c305fbf4dc0d6986e82e3a",
+        "version": "0.3.0"
+      },
+      "ok": true
+    },
+    "tab-bond": {
+      "address": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+      "code_id": 234,
+      "sha256": "8a7109dc973c7c95517510f92e678b7ac535c1917c2099385183d28aae86fea8",
+      "cw2": {
+        "contract": "tab-bond",
+        "version": "0.4.0"
+      },
+      "expected": {
+        "sha256": "8a7109dc973c7c95517510f92e678b7ac535c1917c2099385183d28aae86fea8",
+        "version": "0.4.0"
+      },
+      "ok": true
+    },
+    "tab-rounds": {
+      "address": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+      "code_id": 235,
+      "sha256": "56e70f907533a0e6782222374ea53fca79993b99743a2b3f35af36f71b558460",
+      "cw2": {
+        "contract": "tab-rounds",
+        "version": "0.4.0"
+      },
+      "expected": {
+        "sha256": "56e70f907533a0e6782222374ea53fca79993b99743a2b3f35af36f71b558460",
+        "version": "0.4.0"
+      },
+      "ok": true
+    },
+    "tab-vault": {
+      "address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+      "code_id": 236,
+      "sha256": "fdcb456e9204d7bd734dcc25974ce7edbd11e913ffa8c7a439d92e767f96316e",
+      "cw2": {
+        "contract": "tab-vault",
+        "version": "0.1.0"
+      },
+      "expected": {
+        "sha256": "fdcb456e9204d7bd734dcc25974ce7edbd11e913ffa8c7a439d92e767f96316e",
+        "version": "0.1.0"
+      },
+      "ok": true
+    },
+    "config": {
+      "tab-book treasury is the curation multisig": true,
+      "tab-book cover_share_bps": true,
+      "tab-book lost_dispute_cooldown_secs": true,
+      "tab-registry min_timelock_secs": true,
+      "tab-bond credit_grace_secs": true
+    }
+  },
+  "windows": {
+    "response": 120,
+    "escalation": 120,
+    "ruling": 300,
+    "cooldown": 600,
+    "grace": 300,
+    "timelock": 120,
+    "floor": 60,
+    "claimAge": 300
+  },
+  "roles": {
+    "owner-a": {
+      "address": "me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame",
+      "did": "2612138641529",
+      "kyc": 2,
+      "region": "me_earth"
+    },
+    "owner-b": {
+      "address": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+      "did": "2612133445921",
+      "kyc": 2,
+      "region": "me_earth"
+    },
+    "approver-1": {
+      "address": "me1vuh3fqnhj83nzyh4lse3qw0lapwtpc3dgtkn5z",
+      "did": "2612136475915",
+      "kyc": 2,
+      "region": "me_earth"
+    },
+    "approver-2": {
+      "address": "me1g4lvp8fmxfukkca45xmwswaqajga4rwgt3m3sl",
+      "did": "2612136494236",
+      "kyc": 2,
+      "region": "me_earth"
+    },
+    "approver-3": {
+      "address": "me1950s80a0zqm5pdnyfm2c7ectwml92f2txy6vrm",
+      "did": "2612137813938",
+      "kyc": 2,
+      "region": "me_earth"
+    },
+    "services": {
+      "address": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "did": "2612130680195",
+      "kyc": 2,
+      "region": "me_earth"
+    },
+    "payee-1": {
+      "address": "me1cnccjxcyc88rkxllta63kxn5qpykm36uxzpz5n",
+      "did": "2612131994277",
+      "kyc": 1,
+      "region": "me_earth"
+    }
+  },
+  "seqs": {
+    "cover": 1,
+    "refund": 7,
+    "split": 8,
+    "spare": 9,
+    "loss": 4,
+    "gateway": 13,
+    "cooldown": 5,
+    "graceBefore": 1,
+    "graceAfter": 2,
+    "afterCooldown": 6
+  },
+  "checks": {
+    "fund_cover": {
+      "pool_before": "0",
+      "pool_after": "400000"
+    },
+    "refund": {
+      "spent_before": "1500000",
+      "authorisation_spent_before": "1500000",
+      "spent_after": "1000000"
+    },
+    "cooldown": {
+      "delivery_seq": 5,
+      "lost_dispute_at": 1797824215,
+      "cooldown_ends": 1797824815,
+      "tried_at": 1797824230,
+      "note": "the tab has no open dispute, so before the loss the exemption would have let this dispute open whatever the cap"
+    },
+    "cover_paid": {
+      "_contract_address": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+      "did": "2612133445921",
+      "service_id": "tab.watch",
+      "denom": "umec",
+      "amount": "494375",
+      "to": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+      "covered": "494375",
+      "pool": "0",
+      "by": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0"
+    },
+    "cover_settled": {
+      "height": 5959882,
+      "due": "1000000",
+      "to_cover": "494375",
+      "to_service": "503097",
+      "fee": "2528",
+      "pool_share": "1264",
+      "treasury_received": "1264",
+      "treasury": "me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6",
+      "pool_before": "0",
+      "pool_after": "495639"
+    },
+    "split": {
+      "spent_before": "4750000"
+    }
+  },
+  "by_other": {
+    "mark_delinquent owner-b": {
+      "hash": "19DD6EF8AE60E930B5281B8B7F225A98458BC34AEA4F60006A609650D9DDDB6B",
+      "height": 5959805,
+      "signer": "me18zk0jvs87g8fql5yyhjtxv9lj2kysmwuyt2kyu",
+      "note": "sent by another sender (the hosted keeper) before this run's own",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/19DD6EF8AE60E930B5281B8B7F225A98458BC34AEA4F60006A609650D9DDDB6B"
+    },
+    "resolve_expired split": {
+      "hash": "A1CA96FF240D6D39D39F520EEED28765EEA310FB9F1250BF7BDEE9EB58B8E0A2",
+      "height": 5959817,
+      "signer": "me18zk0jvs87g8fql5yyhjtxv9lj2kysmwuyt2kyu",
+      "note": "sent by another sender (the hosted keeper) before this run's own",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/A1CA96FF240D6D39D39F520EEED28765EEA310FB9F1250BF7BDEE9EB58B8E0A2"
+    }
+  },
+  "refusals": {
+    "queue set_book_terms above the fee cap": {
+      "simulated": true,
+      "as": "me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6",
+      "msg": {
+        "queue_change": {
+          "target": {
+            "config": {}
+          },
+          "change": {
+            "set_book_terms": {
+              "book": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+              "terms": {
+                "protocol_fee_bps": 600
+              }
+            }
+          }
+        }
+      },
+      "error": "failed to execute message; message index: 0: invalid book terms: protocol_fee_bps must be at most 500: execute wasm contract failed [CosmWasm/wasmd@v0.43.0/x/wasm/keeper/keeper.go:395]",
+      "at": "2026-12-21T03:33:55.462Z"
+    }
+  },
+  "updated_at": "2026-12-21T03:48:27.074Z",
+  "auth_expiry": 1799032984,
+  "observations": {
+    "owner_a_limit": {
+      "role": "owner-a",
+      "did": "2612138641529",
+      "height": 5959671,
+      "evaluated_at": 1797823384,
+      "computed": "20000000",
+      "effective": "20000000",
+      "cached": {
+        "tier": "credit",
+        "value": "42000000",
+        "computed_at": 1797789963,
+        "bonds_used": [
+          [
+            "tab.demo.c",
+            "13000000"
+          ],
+          [
+            "tab.demo.a",
+            "6000000"
+          ],
+          [
+            "tab.watch",
+            "1500000"
+          ],
+          [
+            "tab.grants",
+            "1500000"
+          ],
+          [
+            "tab.explain",
+            "2500000"
+          ]
+        ],
+        "by_owner": false
+      },
+      "variants": {
+        "by_owner_own_left_out": "20000000",
+        "by_owner_own_counted": "20000000",
+        "by_service_own_left_out": "42000000",
+        "by_service_own_counted": "42000000"
+      },
+      "owners": {
+        "tab.demo.a": "2612130680195",
+        "tab.demo.b": "2612130680195",
+        "tab.demo.c": "2612130680195",
+        "tab.watch": "2612130680195",
+        "tab.grants": "2612130680195",
+        "tab.explain": "2612130680195"
+      }
+    }
+  },
+  "agents": {
+    "v2-a": {
+      "address": "me1wkf7ccrcphj4nk55dhpmcvazxw80lu002mka7f",
+      "owner": "owner-a",
+      "for": "allow-list, request-bound claim, refund, split, lost dispute and cooldown",
+      "expiry": 1800415384
+    },
+    "v2-r": {
+      "address": "me1q0lyfas4mg9dlagmz6j0smah04txqe4vadyffy",
+      "owner": "owner-a",
+      "for": "a call served before its revocation is still recorded",
+      "expiry": 1800415384
+    },
+    "v2-b": {
+      "address": "me19k2wt3thum62dehmce9yyd6uw6japwr096s8mj",
+      "owner": "owner-b",
+      "for": "cover pool, Bond credit grace, freeze",
+      "expiry": 1800415384
+    },
+    "v2-g": {
+      "address": "me1euu6wc8823uys9fzjtduphv6ea7nlvhwf668tj",
+      "owner": "approver-1",
+      "for": "credit growth counted by service owner",
+      "expiry": 1800415384
+    }
+  },
+  "changes": {
+    "v2 timelock below the floor": {
+      "title": "Set the registry timelock below its floor (meant to be refused)",
+      "proposal_id": 17
+    },
+    "v2 book terms and growth tiers": {
+      "title": "Contract version 2 run: an unchanged book terms change, and curate the proof services",
+      "proposal_id": 18,
+      "queued": [
+        {
+          "change_id": 31,
+          "target": "v2proof.own",
+          "kind": "set_tier",
+          "eta": 1797823804,
+          "applied_at_height": 5959848
+        },
+        {
+          "change_id": 32,
+          "target": "v2proof.peer-two",
+          "kind": "set_tier",
+          "eta": 1797823804,
+          "applied_at_height": 5959850
+        },
+        {
+          "change_id": 33,
+          "target": "v2proof.peer-three",
+          "kind": "set_tier",
+          "eta": 1797823804,
+          "applied_at_height": 5959852
+        },
+        {
+          "change_id": 34,
+          "target": "config",
+          "kind": "set_book_terms",
+          "eta": 1797823804,
+          "applied_at_height": 5959854
+        }
+      ]
+    }
+  },
+  "batches": {
+    "record v2-b for cover": [
+      {
+        "index": 0,
+        "seq": 1,
+        "service_id": "tab.watch",
+        "amount": "1000000"
+      }
+    ],
+    "record v2-a allow-list batch": [
+      {
+        "index": 1,
+        "seq": 7,
+        "service_id": "tab.watch",
+        "amount": "500000"
+      },
+      {
+        "index": 2,
+        "seq": 8,
+        "service_id": "tab.watch",
+        "amount": "500000"
+      },
+      {
+        "index": 3,
+        "seq": 9,
+        "service_id": "tab.watch",
+        "amount": "500000"
+      }
+    ],
+    "record v2-a for the loss": [
+      {
+        "index": 0,
+        "seq": 4,
+        "service_id": "tab.grants",
+        "amount": "1000000"
+      }
+    ],
+    "record v2-r around its revocation": [
+      {
+        "index": 0,
+        "seq": 6,
+        "service_id": "tab.explain",
+        "amount": "1000000"
+      }
+    ],
+    "record v2-a for the cooldown": [
+      {
+        "index": 0,
+        "seq": 5,
+        "service_id": "tab.grants",
+        "amount": "1000000"
+      }
+    ],
+    "record v2-g growth batch 1": [
+      {
+        "index": 0,
+        "seq": 1,
+        "service_id": "tab.demo.c",
+        "amount": "4000000"
+      },
+      {
+        "index": 1,
+        "seq": 1,
+        "service_id": "tab.watch",
+        "amount": "4000000"
+      },
+      {
+        "index": 2,
+        "seq": 1,
+        "service_id": "v2proof.peer-two",
+        "amount": "8000000"
+      }
+    ],
+    "record v2-g growth batch 2": [
+      {
+        "index": 0,
+        "seq": 1,
+        "service_id": "v2proof.peer-three",
+        "amount": "8000000"
+      },
+      {
+        "index": 1,
+        "seq": 1,
+        "service_id": "v2proof.own",
+        "amount": "8000000"
+      }
+    ],
+    "record v2-b before the withdrawal request": [
+      {
+        "index": 0,
+        "seq": 1,
+        "service_id": "tab.grants",
+        "amount": "1000000"
+      }
+    ],
+    "record v2-b after the grace": [
+      {
+        "index": 0,
+        "seq": 2,
+        "service_id": "tab.grants",
+        "amount": "1000000"
+      }
+    ],
+    "record v2-b around the freeze": [
+      {
+        "index": 0,
+        "seq": 3,
+        "service_id": "tab.grants",
+        "amount": "1000000"
+      }
+    ],
+    "record v2-a after the cooldown": [
+      {
+        "index": 0,
+        "seq": 6,
+        "service_id": "tab.grants",
+        "amount": "1000000"
+      }
+    ]
+  },
+  "cover": {
+    "seq": 1,
+    "amount": "1000000",
+    "settle_by": 1797824004,
+    "dispute_by": 1797823944
+  },
+  "dispute_attempt": 1,
+  "amounts": {
+    "refund": "500000",
+    "split": "500000",
+    "loss": "1000000",
+    "cooldown": "1000000",
+    "afterCooldown": "1000000"
+  },
+  "split_deadline": 1797824078,
+  "loss_service": "tab.grants",
+  "loss_deadline": 1797824198,
+  "revocation": {
+    "before_issued_at": 1797824110,
+    "revoked_at": 1797824122
+  },
+  "lost_dispute_at": 1797824215,
+  "cooldown_attempt": 1,
+  "growth": {
+    "role": "approver-1",
+    "did": "2612136475915",
+    "height": 5959874,
+    "evaluated_at": 1797824383,
+    "computed": "23000000",
+    "effective": "23000000",
+    "cached": {
+      "tier": "credit",
+      "value": "23000000",
+      "computed_at": 1797824383,
+      "bonds_used": [
+        [
+          "tab.demo.c",
+          "1000000"
+        ],
+        [
+          "v2proof.peer-two",
+          "1000000"
+        ],
+        [
+          "v2proof.peer-three",
+          "1000000"
+        ]
+      ],
+      "by_owner": true
+    },
+    "variants": {
+      "by_owner_own_left_out": "23000000",
+      "by_owner_own_counted": "24000000",
+      "by_service_own_left_out": "20000000",
+      "by_service_own_counted": "24000000"
+    },
+    "owners": {
+      "tab.demo.c": "2612130680195",
+      "tab.watch": "2612130680195",
+      "v2proof.peer-two": "2612136494236",
+      "v2proof.peer-three": "2612137813938",
+      "v2proof.own": "2612136475915"
+    }
+  },
+  "grace": {
+    "amount": "5000000",
+    "notice_ends": 1797825287,
+    "credit_ends": 1797824747,
+    "requested_at_height": 5959887,
+    "during": {
+      "service_id": "tab.grants",
+      "denom": "umec",
+      "free": "0",
+      "credit": "5000000"
+    },
+    "after": {
+      "service_id": "tab.grants",
+      "denom": "umec",
+      "free": "0",
+      "credit": "0"
+    }
+  },
+  "freeze": {
+    "before_issued_at": 1797824774,
+    "frozen_at": 1797824786
+  },
+  "round": {
+    "id": 6,
+    "approve_by": 1797825721,
+    "pay_by": 1797825781,
+    "split_version": 1,
+    "tree": {
+      "tree_version": 2,
+      "root": "f6594b57cb4a37b3a321653b3a79dd6247bcaf150235a0352f99f455cc9ffdd4",
+      "top": "fe78e7702bef9e400ba1b0e9fc9a1be6bdd454347319bf9aaeb9cea86fe3db2d",
+      "total": "300000",
+      "line_count": 3,
+      "split": "9f1076447caa2f44e062f9dc091c3e3d99941f28032239904556fd963752fd14",
+      "document": {
+        "v": "tab-on-me/merkle-tree/v2",
+        "round_id": 6,
+        "split_version": 1,
+        "root": "f6594b57cb4a37b3a321653b3a79dd6247bcaf150235a0352f99f455cc9ffdd4",
+        "line_count": 3,
+        "total": "300000",
+        "lines": [
+          {
+            "address": "me1ryw4t6uvu896ayykggsa3pmle0rct4gqpj2tpc",
+            "did": "2612133445921",
+            "amount": "100000",
+            "note_hash": "446958a9ff80bad15cd5b7a99280e03ee7381f0354c38a127ee96b798f583ad0"
+          },
+          {
+            "address": "me1cnccjxcyc88rkxllta63kxn5qpykm36uxzpz5n",
+            "did": "2612131994277",
+            "amount": "100000",
+            "note_hash": "dfa1ba5fb85f7efe970ba1e21fa77dea29cdf7f2de5588f90493425757aa5770"
+          },
+          {
+            "address": "me1540ssy55laftu9xyd44dkptpflyy3rwngp4np0",
+            "did": "2612130680195",
+            "amount": "100000",
+            "note_hash": "b21b67b680692e29e9ae5b945a1a35efc7b23ef6708428c847c2b2fce6b713d0"
+          }
+        ]
+      }
+    },
+    "outcome": {
+      "status": "closed",
+      "pool": "500000",
+      "paid": "300000",
+      "refunded": "200000"
+    }
+  },
+  "findings": [],
+  "done_at": "2026-12-21T03:48:27.074Z",
+  "outcome": {
+    "ok": true,
+    "transactions": 92,
+    "refused_on_chain": 3,
+    "by_other": 2
+  }
+}

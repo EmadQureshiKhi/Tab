@@ -304,9 +304,13 @@ export function steps(c) {
   add("open_dispute split", "disputes", "owner-a", "book", "tx", "owner-a disputes a second delivery", () => ({ msg: msgs.openDispute(target(c, "owner-a", W, c.seqs.split), "v2 run: split"), funds: coin(c.amounts.split) }));
   add("contest_dispute split", "disputes", "services", "book", "tx", "the service contests", () => ({ msg: msgs.contestDispute(target(c, "owner-a", W, c.seqs.split), "v2 run: contest split") }));
   add("escalate_dispute split", "disputes", "owner-a", "book", "tx", "owner-a escalates to curation", () => ({ msg: msgs.escalateDispute(target(c, "owner-a", W, c.seqs.split)) }));
-  add("open_dispute loss", "disputes", "owner-a", "book", "tx", "owner-a disputes a third delivery", () => ({ msg: msgs.openDispute(target(c, "owner-a", W, c.seqs.loss), "v2 run: loss"), funds: coin(c.amounts.loss) }));
-  add("contest_dispute loss", "disputes", "services", "book", "tx", "the service contests and owner-a stays silent", () => ({ msg: msgs.contestDispute(target(c, "owner-a", W, c.seqs.loss), "v2 run: contest loss") }));
-  add("resolve_expired loss", "disputes", "deployer", "book", "anyone", "the escalation window passes: upheld for the service, owner-a lost a dispute (lost_dispute_at)", () => ({ msg: msgs.resolveExpired(target(c, "owner-a", W, c.seqs.loss)) }));
+  // A second dispute on a tab whose dispute is still open has no exemption from the cap (20 percent
+  // of what the person has unsettled), so the third delivery is settled and the loss goes on another tab.
+  add("settle owner-a past the escalated dispute", "disputes", "owner-a", "book", "tx", `a tab with an open dispute still settles: the third ${W} delivery is paid, the disputed ones stay out of the due`, () => ({ msg: msgs.settle(c.settles.spare), funds: coin(c.settles.spare.amount) }));
+  add("record v2-a for the loss", "disputes", "services", "book", "tx", `one ${G} delivery, on a tab with no open dispute, for the dispute owner-a will lose`, () => ({ msg: msgs.record(c.items.loss) }));
+  add("open_dispute loss", "disputes", "owner-a", "book", "tx", "owner-a disputes it (exempt from the cap: its tab has no open dispute)", () => ({ msg: msgs.openDispute(target(c, "owner-a", G, c.seqs.loss), "v2 run: loss"), funds: coin(c.amounts.loss) }));
+  add("contest_dispute loss", "disputes", "services", "book", "tx", "the service contests and owner-a stays silent", () => ({ msg: msgs.contestDispute(target(c, "owner-a", G, c.seqs.loss), "v2 run: contest loss") }));
+  add("resolve_expired loss", "disputes", "deployer", "book", "anyone", "the escalation window passes: upheld for the service, owner-a lost a dispute (lost_dispute_at)", () => ({ msg: msgs.resolveExpired(target(c, "owner-a", G, c.seqs.loss)) }));
 
   // Cooldown.
   add("settle owner-a before the cooldown check", "cooldown", "owner-a", "book", "tx", "owner-a's other open tabs are settled, so the dispute cap is exact", () => ({ msg: msgs.settleBatch(c.batches.beforeCooldown), funds: coin(c.batches.beforeCooldownTotal) }), { optional: true });
@@ -441,11 +445,12 @@ export function standInContext({ contracts } = {}) {
     coverFund: COVER_FUND,
     graceAmount: 5_000_000n,
     changeId: 1,
-    seqs: { refund: 7, split: 8, loss: 9, cooldown: 4, afterCooldown: 5, cover: 1 },
-    amounts: { refund: W.price, split: W.price, loss: W.price, cooldown: G.price, afterCooldown: G.price },
+    seqs: { refund: 7, split: 8, spare: 9, loss: 4, cooldown: 5, afterCooldown: 6, cover: 1 },
+    amounts: { refund: W.price, split: W.price, loss: G.price, cooldown: G.price, afterCooldown: G.price },
     items: {
       allowList: [item("v2-a", SERVICES.explain, 1), item("v2-a", W, 1), item("v2-a", W, 1), item("v2-a", W, 1), item("v2-a", W, 1, { requestHash: sha256Hex("a request it was not signed over") })],
       gateway: [item("v2-a", SERVICES.idcheck, 1, { requestHash: sha256Hex("POST /tab.demo.c/meter/meid.lookup") })],
+      loss: [item("v2-a", G, 1)],
       cooldown: [item("v2-a", G, 1)],
       afterCooldown: [item("v2-a", G, 1)],
       cover: [item("v2-b", W, COVER_UNITS)],
@@ -458,7 +463,8 @@ export function standInContext({ contracts } = {}) {
     },
     settles: {
       gateway: settle("owner-a", SERVICES.idcheck, 13, SERVICES.idcheck.price),
-      cooldown: settle("owner-a", G, 4, G.price),
+      spare: settle("owner-a", W, 9, W.price),
+      cooldown: settle("owner-a", G, 5, G.price),
       cover: settle("owner-b", W, 1, BigInt(COVER_UNITS) * W.price),
       revocation: settle("owner-a", SERVICES.explain, 6, SERVICES.explain.price),
       graceBefore: settle("owner-b", G, 1, G.price),
@@ -483,7 +489,7 @@ export function standInContext({ contracts } = {}) {
     c.batches[`growth${i + 1}`] = growthBatch(batch);
     c.batches[`growth${i + 1}Total`] = total(c.batches[`growth${i + 1}`]);
   });
-  c.batches.sweep = [settle("owner-a", G, 5, G.price)];
+  c.batches.sweep = [settle("owner-a", G, 6, G.price)];
   c.batches.sweepTotal = total(c.batches.sweep);
   return c;
 }
