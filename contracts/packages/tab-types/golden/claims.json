@@ -2,14 +2,14 @@
   "add_agent": [
     {
       "book": "me1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h",
-      "bytes_hex": "7461622d6f6e2d6d652f6164642d6167656e742f76310a6d65636861696e5f3430302d310a6d653174666c726e676e773470373834366e7167726b736d757a6e3538676d6a6a363974386a79797334786e6734376c6a676c786b33716c37773539680a31303030303030303030303031",
-      "bytes_text": "tab-on-me/add-agent/v1\nmechain_400-1\nme1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h\n1000000000001",
+      "bytes_hex": "7461622d6f6e2d6d652f6164642d6167656e742f76310a6d65636861696e5f3430302d310a6d653174666c726e676e773470373834366e7167726b736d757a6e3538676d6a6a363974386a79797334786e6734376c6a676c786b33716c37773539680a32363132313230303030303031",
+      "bytes_text": "tab-on-me/add-agent/v1\nmechain_400-1\nme1tflrngnw4p7846nqgrksmuzn58gmjj69t8jyys4xng47ljglxk3ql7w59h\n2612120000001",
       "chain_id": "mechain_400-1",
-      "digest_hex": "d4a53763d164777af7791250237379267678871f6d8770a62d5d34caf527448d",
+      "digest_hex": "d71a54f6360fb9703d5a50ee8a28c9c191f399af1eea2c586e43b913b5e3ee29",
       "name": "agent for a level-2 person on testnet",
-      "owner_did": "1000000000001",
-      "signature_base64": "xNGdylkbELz0jtKEcUbVHgccMA4GKcxBJ+SC7S79PutijTul5TwMjuJNGEYgW2CrCaxyLqGMyydcAHHgd7EzUg==",
-      "signature_hex": "c4d19dca591b10bcf48ed2847146d51e071c300e0629cc4127e482ed2efd3eeb628d3ba5e53c0c8ee24d1846205b60ab09ac722ea18ccb275c0071e077b13352",
+      "owner_did": "2612120000001",
+      "signature_base64": "5Nnu+RGDe1wrszJgthKF/HetygexbyfjLoNgo2SUPWoZGosvhrdkPxWFsKz5Z0lj+qvvN8sAlqfyeq42SQlTdg==",
+      "signature_hex": "e4d9eef911837b5c2bb33260b61285fc77adca07b16f27e32e8360a364943d6a191a8b2f86b7643f1585b0acf9674963faabef37cb0096a7f27aae3649095376",
       "signer_seed": "tab-on-me golden claim key v1"
     },
     {

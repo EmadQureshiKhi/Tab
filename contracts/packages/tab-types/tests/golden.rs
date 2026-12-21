@@ -217,7 +217,7 @@ fn add_agent_cases(api: &MockApiBech32) -> Vec<(&'static str, String, String, &'
             "agent for a level-2 person on testnet",
             "mechain_400-1".into(),
             api.addr_make("tab-book testnet").into_string(),
-            "1000000000001",
+            "2612120000001",
         ),
         (
             "the same key for another person on mainnet",
