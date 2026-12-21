@@ -5,7 +5,13 @@
  * A take reaches the pending withdrawal after the free Bond, so a pending
  * withdrawal still bears first loss. The bond keeps no curation of its own:
  * it reads the registry's current curation, which proposes a vault that
- * anyone may accept after twice the notice plus one second.
+ * anyone may accept after twice the notice plus one second (tab-bond 0.4.0:
+ * and no sooner than the registry's migrate delay).
+ *
+ * tab-bond 0.4.0 adds a credit grace: a requested withdrawal keeps counting
+ * toward credit for `credit_grace_secs` after the request. Only a tab-book
+ * that reads the bond's `credit` answer (0.6.0) honours it; 0.5.0 reads the
+ * free Bond alone, so a request lowers credit at once there.
  */
 
 import { amountOf, durationText, timeText } from "./amounts.js";
@@ -13,6 +19,7 @@ import { big, checkAddress, checkDenom, checkPayable, checkServiceId, noFunds, o
 import type { Draft } from "./explanation.js";
 import type { BondMessages } from "./messages.js";
 import type { ServiceInfo } from "./queries.js";
+import { generationOf } from "./versions.js";
 
 type Explainers<M> = { [K in keyof M]: (d: Draft, m: M[K]) => Promise<void> };
 
@@ -58,20 +65,48 @@ export const BOND_EXPLAINERS: Explainers<BondMessages> = {
   async request_withdraw(d, m) {
     noFunds(d);
     checkDenom(d, m.denom);
-    const [, position, config] = await Promise.all([
+    const [, position, config, bond, book] = await Promise.all([
       ownedService(d, m.service_id, m.denom),
       d.read(`the Bond of ${m.service_id}`, d.queries.bondPosition(m.service_id, m.denom)),
       d.read("tab-bond's settings", d.queries.bondConfig()),
+      generationOf(d, "tab-bond"),
+      generationOf(d, "tab-book"),
     ]);
+    // The grace holds only where both the bond keeps it (0.4.0) and the book reads it (0.6.0).
+    const grace = bond === "newer" && book === "newer" ? config?.credit_grace_secs : undefined;
     const amount = d.amount("To withdraw", m.denom, big(m.amount));
     if (big(m.amount) === 0n) d.warn("refused", "ZERO_AMOUNT", "The amount must be above zero. The contract will refuse it.");
     if (position !== undefined) {
       const free = big(position?.free ?? "0");
       d.amount("Free Bond now", m.denom, free);
       if (big(m.amount) > free) d.warn("refused", "ABOVE_FREE", `Only ${amountOf(m.denom, free).display} of the Bond is free. The contract will refuse it.`);
-      if (big(position?.pending ?? "0") > 0n) d.warn("info", "RESTARTS_NOTICE", "A withdrawal is already pending; this adds to it and restarts the notice.");
+      if (big(position?.pending ?? "0") > 0n) {
+        d.warn(
+          "info",
+          "RESTARTS_NOTICE",
+          grace === undefined
+            ? "A withdrawal is already pending; this adds to it and restarts the notice."
+            : "A withdrawal is already pending; this adds to it and restarts the notice, and the credit grace, for the whole pending amount.",
+        );
+      }
     }
-    d.warn("caution", "CREDIT_SHRINKS", "A smaller free Bond lowers the credit this service's customers can use with it.");
+    if (grace !== undefined) {
+      d.warn(
+        "caution",
+        "CREDIT_SHRINKS",
+        `The amount still counts toward the credit this service's customers can use with it for ${durationText(grace)}; after that only the free Bond does.`,
+      );
+      // Informational only: a missing block time just leaves the fact out.
+      if (d.scope.now !== undefined) d.fact("Counts toward credit until", timeText(d.scope.now + grace));
+    } else if (bond === "unknown" || book === "unknown") {
+      d.warn(
+        "caution",
+        "CREDIT_SHRINKS",
+        "A smaller free Bond lowers the credit this service's customers can use with it: at once with tab-bond 0.3.0 or tab-book 0.5.0, after the bond's credit grace with tab-bond 0.4.0 and tab-book 0.6.0.",
+      );
+    } else {
+      d.warn("caution", "CREDIT_SHRINKS", "A smaller free Bond lowers the credit this service's customers can use with it.");
+    }
     d.warn("info", "PENDING_FIRST_LOSS", "Until it is withdrawn, the pending amount still bears first loss: Tab Vault may take from it for a loss on a tab it financed.");
     const notice = config === undefined ? "the notice period" : `a notice of ${durationText(config.notice_secs)}`;
     // Informational only: a missing block time just leaves the fact out.
@@ -144,7 +179,12 @@ export const BOND_EXPLAINERS: Explainers<BondMessages> = {
 
   async propose_vault(d, m) {
     noFunds(d);
-    const [config, curation] = await Promise.all([d.read("tab-bond's settings", d.queries.bondConfig()), registryCuration(d)]);
+    const [config, registry, generation] = await Promise.all([
+      d.read("tab-bond's settings", d.queries.bondConfig()),
+      d.read("the registry settings", d.queries.registryConfig()),
+      generationOf(d, "tab-bond"),
+    ]);
+    const curation = registry?.curation;
     if (curation !== undefined && curation !== d.scope.sender) {
       d.warn("refused", "NOT_CURATION", "Only the registry's current curation may propose the vault. The contract will refuse it.");
     }
@@ -153,14 +193,27 @@ export const BOND_EXPLAINERS: Explainers<BondMessages> = {
     if (config?.proposed_vault != null) d.warn("caution", "REPLACES_PROPOSAL", `This replaces the proposal of ${config.proposed_vault.vault} and restarts the wait.`);
     checkAddress(d, m.vault, "The vault");
     d.warn("info", "VAULT_PROBE", "The proposed vault must answer the bond's required_bond probe, or the contract refuses it.");
-    if (config !== undefined) {
-      const wait = 2 * config.notice_secs + 1;
-      d.fact("Can be accepted after", durationText(wait));
-      // Informational only: a missing block time just leaves the fact out.
-      if (d.scope.now !== undefined) d.fact("Can be accepted from", timeText(d.scope.now + wait));
+    // tab-bond 0.4.0 waits at least the registry's migrate delay as well.
+    const delay = registry?.migrate_delay_secs ?? 0;
+    const twice = config === undefined ? undefined : 2 * config.notice_secs + 1;
+    const delayBinds = generation !== "older" && twice !== undefined && delay > twice;
+    if (twice !== undefined) {
+      const wait = generation === "older" ? twice : Math.max(twice, delay);
+      if (generation === "unknown" && delayBinds) {
+        d.fact("Can be accepted after", `${durationText(wait)} on tab-bond 0.4.0, ${durationText(twice)} on 0.3.0`);
+      } else {
+        d.fact("Can be accepted after", durationText(wait));
+        // Informational only: a missing block time just leaves the fact out.
+        if (d.scope.now !== undefined) d.fact("Can be accepted from", timeText(d.scope.now + wait));
+      }
     }
     d.warn("danger", "VAULT_POWER", "Once accepted, the vault may take from Bonds, pending withdrawals included, for losses on tabs it financed; curation can replace it the same way.");
-    d.sentence = `Curation proposes ${m.vault} as Tab Vault for tab-bond; anyone may accept it after twice the withdrawal notice, so every Bond owner has time to withdraw first.`;
+    d.sentence =
+      generation === "newer" && delayBinds
+        ? `Curation proposes ${m.vault} as Tab Vault for tab-bond; anyone may accept it after the registry's migrate delay, which is longer than twice the withdrawal notice, so every Bond owner has time to withdraw first.`
+        : generation === "unknown" && delayBinds
+          ? `Curation proposes ${m.vault} as Tab Vault for tab-bond; anyone may accept it after twice the withdrawal notice (tab-bond 0.3.0) or the registry's longer migrate delay (0.4.0), so every Bond owner has time to withdraw first.`
+          : `Curation proposes ${m.vault} as Tab Vault for tab-bond; anyone may accept it after twice the withdrawal notice, so every Bond owner has time to withdraw first.`;
   },
 
   async accept_vault(d) {

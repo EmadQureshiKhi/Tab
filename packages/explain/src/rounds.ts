@@ -63,6 +63,7 @@ import type { Draft, MeIdView, PersonLine } from "./explanation.js";
 import type { RoundsMessages } from "./messages.js";
 import type { LineState, RoundInfo, RoundLine } from "./queries.js";
 import { MAX_LINES_PER_APPEND, MAX_LINES_PER_ROUND, splitHash } from "./split.js";
+import { generationOf } from "./versions.js";
 
 type Explainers<M> = { [K in keyof M]: (d: Draft, m: M[K]) => Promise<void> };
 
@@ -101,6 +102,10 @@ export function skipReason(view: MeIdView, region: string, minKyc: number, did?:
 }
 
 const roundName = (round: RoundInfo): string => `round ${round.id} ${quoted(round.title)}`;
+
+/** The amount label for the part of the pool a split leaves out. */
+const unallocatedLabel = (round: RoundInfo): string =>
+  round.return_rule === "pro_rata" ? "Unallocated, returned to the contributors at close" : "Unallocated, returns to the refund address at close";
 
 /** Most contributors a `pro_rata` round holds, the creator included (`MAX_FUNDERS`). */
 export const MAX_FUNDERS = 50;
@@ -475,12 +480,28 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
         dids.add(view.did);
       }
     }
+    // A round created on tab-rounds 0.4.0 returns what it does not pay pro rata: the creator's share to
+    // the refund address, each later contributor's to that contributor. On 0.3.0 all of it goes to the refund address.
+    const generation = await generationOf(d, "tab-rounds");
+    if (generation === "unknown") {
+      d.warn("caution", "RETURN_RULE_UNKNOWN", "On tab-rounds 0.4.0 anyone who adds to this round later gets their own share of what is not paid out back; on 0.3.0 all of it goes to the refund address.");
+    }
     if (m.refund_to === d.scope.contractAddress) {
       d.warn("refused", "REFUND_TO_CONTRACT", "The refund address may not be the round contract itself. The contract will refuse it.");
     } else if (checkPayable(d, m.refund_to, "The refund address")) {
-      await d.addParties([d.party(m.refund_to, "Refund address", "Gets back everything not paid out.")]);
+      await d.addParties([
+        d.party(
+          m.refund_to,
+          "Refund address",
+          generation === "newer"
+            ? "Gets back the creator's share of anything not paid out; anyone who adds to the pool later gets their own share back."
+            : "Gets back everything not paid out.",
+        ),
+      ]);
     }
-    if (m.refund_to !== d.scope.sender) d.warn("caution", "REFUND_ELSEWHERE", `Anything not paid out goes to ${m.refund_to}, not to you.`);
+    if (m.refund_to !== d.scope.sender) {
+      d.warn("caution", "REFUND_ELSEWHERE", `${generation === "newer" ? "Your share of anything" : "Anything"} not paid out goes to ${m.refund_to}, not to you.`);
+    }
     if (pool !== undefined) {
       await d.addRecipients([d.tabContract(d.scope.contractAddress, "The round's pool", pool.shown, "Held by tab-rounds until the approved split is paid or the round closes.")]);
     }
@@ -608,7 +629,7 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
     const shown = d.amount("Split total", round.denom, total);
     if (total > big(round.pool)) d.warn("refused", "ABOVE_POOL", "The split totals more than the pool. The contract will refuse it.");
     else if (total < big(round.pool)) {
-      const rest = d.amount("Unallocated, returns to the refund address at close", round.denom, big(round.pool) - total);
+      const rest = d.amount(unallocatedLabel(round), round.denom, big(round.pool) - total);
       d.warn("info", "UNALLOCATED", `${rest.display} of the pool is not in the split and returns to ${returnsTo(round)} at close.`);
     }
     d.fact("Split hash", splitHash(round.id, round.split_version, lines));
@@ -638,7 +659,7 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
     const shown = d.amount("Split total", round.denom, total);
     if (total > big(round.pool)) d.warn("refused", "ABOVE_POOL", "The tree totals more than the pool. The contract will refuse it.");
     else if (total < big(round.pool)) {
-      const rest = d.amount("Unallocated, returns to the refund address at close", round.denom, big(round.pool) - total);
+      const rest = d.amount(unallocatedLabel(round), round.denom, big(round.pool) - total);
       d.warn("info", "UNALLOCATED", `${rest.display} of the pool is not in the tree and returns to ${returnsTo(round)} at close.`);
     }
     // The version and, for version 2, the top hash the root must commit to with the total.
@@ -646,6 +667,16 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
     const version: TreeVersion | undefined = asked === 1 || asked === 2 ? asked : undefined;
     const top = m.top_hash === null || m.top_hash === undefined ? undefined : m.top_hash.toLowerCase();
     let versionOk = version !== undefined;
+    // tab-rounds 0.3.0 seals only version 1 trees and knows neither field, so it refuses a seal naming either.
+    if (m.tree_version !== undefined || m.top_hash !== undefined) {
+      const generation = await generationOf(d, "tab-rounds");
+      if (generation === "older") {
+        d.warn("refused", "TREE_FIELDS_UNKNOWN", "tab-rounds 0.3.0 seals only version 1 trees and refuses a seal that names tree_version or top_hash, even as null. The contract will refuse it.");
+        versionOk = false;
+      } else if (generation === "unknown") {
+        d.warn("caution", "TREE_FIELDS_NEED_040", "Only tab-rounds 0.4.0 takes tree_version and top_hash; 0.3.0 refuses the seal.");
+      }
+    }
     if (version === undefined) d.warn("refused", "TREE_VERSION", `Tree version ${asked} is not known: a seal takes version 1 or 2. The contract will refuse it.`);
     else if (version === 1 && top !== undefined) {
       d.warn("refused", "TOP_HASH", "A version 1 tree takes no top hash. The contract will refuse it.");

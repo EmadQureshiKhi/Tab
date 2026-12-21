@@ -5,11 +5,19 @@
  * fee is shown as the configured rate of the service's part, never as a
  * computed amount: the exact split is the contract's to make and appears in
  * the transaction's `SettleResult`.
+ *
+ * Where tab-book 0.5.0 (still live on mainnet) and 0.6.0 differ, the sheet
+ * follows the version the book reports (`versions.ts`): 0.6.0 keeps
+ * `cover_share_bps` of each fee in its cover pool, repays the pool first on a
+ * covered tab, splits an escalated dispute curation lets expire, gives a
+ * refund back to the agent's cap, takes a lost dispute's cap exemption away
+ * for `lost_dispute_cooldown_secs`, still records claims signed before a
+ * revocation or freeze while they are fresh, and has no prepaid credit.
  */
 
 import { amountOf, durationText, percentOfBps, symbolOf, timeText, type Amount } from "./amounts.js";
-import { keyAddress } from "./accounts.js";
-import { fromBase64 } from "./bytes.js";
+import { blockedModuleAccount, keyAddress } from "./accounts.js";
+import { fromBase64, fromHex } from "./bytes.js";
 import { verifyAddAgentConsent } from "./consent.js";
 import {
   big,
@@ -36,6 +44,7 @@ import {
 import type { Draft, PersonLine } from "./explanation.js";
 import type { BookMessages } from "./messages.js";
 import { countsTowardLimit, type Billing, type BookConfig, type Delivery, type DisputeInfo, type Owner } from "./queries.js";
+import { generationOf, type Generation } from "./versions.js";
 
 type Explainers<M> = { [K in keyof M]: (d: Draft, m: M[K]) => Promise<void> };
 
@@ -51,6 +60,10 @@ const you = "this address";
 /** What a curation pause means for the people a service bills. */
 const PAUSED =
   "A paused service takes no new charges, authorisations or prepaid calls (service_paused, reject code 23); settling its tabs, disputes and withdrawing its Bond still work.";
+
+/** What a revocation or freeze stops, when the book's version could not be read. */
+const STOP_BOTH =
+  "On tab-book 0.6.0 a call signed before now can still be recorded while its claim is fresh; on 0.5.0 nothing more can be charged from now on.";
 
 /**
  * Tab's own contracts, which the book never pays as a service: settlement
@@ -114,15 +127,43 @@ function checkLabel(d: Draft, label: string): void {
   if (!isValidText(label, LABEL_MAX_LEN)) d.warn("refused", "BAD_LABEL", `The label must be at most ${LABEL_MAX_LEN} bytes of text without control characters. The contract will refuse it.`);
 }
 
-/** The treasury line: receives the protocol fee, at the configured rate of the service's part. */
-function treasuryLine(d: Draft, config: BookConfig): PersonLine {
-  return d.configured(
-    config.treasury,
-    "Tab's fee address",
-    null,
-    `Receives the protocol fee: ${percentOfBps(config.protocol_fee_bps)} of the service's part, paid by the service.`,
+/** The denoms among `denoms` with credit terms, where tab-book 0.6.0 keeps a share of each fee in its cover pool. */
+function poolDenoms(config: BookConfig, denoms: readonly string[]): string[] {
+  const credit = new Set((config.credit ?? []).map((entry) => entry.denom));
+  return [...new Set(denoms)].filter((denom) => credit.has(denom)).sort();
+}
+
+/**
+ * The treasury line: receives the protocol fee, at the configured rate of the
+ * service's part; on tab-book 0.6.0 less the cover pool's share of it in the
+ * denoms with credit terms (rounded down, so the treasury takes the odd base unit).
+ */
+function treasuryLine(d: Draft, config: BookConfig, denoms: readonly string[], generation: Generation): PersonLine {
+  const fee = percentOfBps(config.protocol_fee_bps);
+  const whole = `Receives the protocol fee: ${fee} of the service's part, paid by the service.`;
+  const share = config.cover_share_bps ?? 0;
+  const pooled = poolDenoms(config, denoms);
+  const note =
+    generation === "newer" && share > 0 && pooled.length > 0
+      ? `Receives the protocol fee (${fee} of the service's part, paid by the service) less the cover pool's share: ${percentOfBps(share)} of the fee in ${listText(pooled.map(symbolOf))} stays in tab-book's cover pool, rounded down.`
+      : generation === "unknown"
+        ? `${whole} On tab-book 0.6.0 the cover pool keeps ${config.cover_share_bps === undefined ? "its share" : percentOfBps(share)} of the fee in each denom with credit terms; on 0.5.0 all of it comes here.`
+        : whole;
+  return d.configured(config.treasury, "Tab's fee address", null, note);
+}
+
+/** tab-book's cover pool, paid back first on a tab it covered: no protocol fee on that part. */
+function coverRepaymentLine(d: Draft, denom: string, repaid: bigint, covered: bigint): PersonLine {
+  return d.tabContract(
+    d.scope.contractAddress,
+    "tab-book's cover pool",
+    amountOf(denom, repaid),
+    `Paid back first for the ${amountOf(denom, covered).display} it paid the service on this tab; no protocol fee on this part.`,
   );
 }
+
+/** What the cover pool takes back first of a settlement's service part: what it paid on the tab, at most that part. */
+const coverRepaid = (covered: bigint, servicePart: bigint): bigint => (covered < servicePart ? covered : servicePart);
 
 /** Reads the set of Tab's own contracts at most once, and only when a line needs it. */
 function tabContractsOnce(d: Draft, config: BookConfig | undefined): () => Promise<Set<string>> {
@@ -253,6 +294,36 @@ function requireBeforeDeadline(d: Draft, dispute: DisputeInfo | undefined, actio
   }
 }
 
+/**
+ * Warns when the book is not tab-book 0.6.0, the first to take `message`
+ * (the cover pool and `set_terms`); returns whether it is in force.
+ */
+function newerOnly(d: Draft, generation: Generation, message: string): boolean {
+  if (generation === "older") {
+    d.warn("refused", "NOT_IN_050", `tab-book 0.5.0 has no ${message}: the cover pool and set_terms came with 0.6.0. The contract will refuse it.`);
+    return false;
+  }
+  if (generation === "unknown") d.warn("caution", "NEEDS_060", `Only tab-book 0.6.0 takes ${message}; 0.5.0 refuses it.`);
+  return true;
+}
+
+/** On tab-book 0.6.0 a refund lowers what the agent that made the delivery has spent. */
+function spentBack(d: Draft, generation: Generation): void {
+  if (generation === "newer") d.warn("info", "CAP_GIVEN_BACK", "The refund also gives the agent that made the delivery that much of its cap back.");
+  else if (generation === "unknown") d.warn("info", "CAP_GIVEN_BACK", "On tab-book 0.6.0 the refund also gives the agent that made the delivery that much of its cap back; on 0.5.0 its cap stays spent.");
+}
+
+/** On tab-book 0.6.0 a dispute released to the service counts as one the person lost, which takes away their cap exemption for a while. */
+function lostDispute(d: Draft, generation: Generation, did: string, config: BookConfig | undefined): void {
+  const cooldown = config?.lost_dispute_cooldown_secs;
+  const exemption = "even the first dispute on one of their tabs must fit the dispute cap";
+  if (generation === "newer") {
+    d.warn("info", "LOST_DISPUTE_COOLDOWN", `This counts as a dispute ${didText(did)} lost: for ${cooldown === undefined ? "the book's cooldown" : durationText(cooldown)} from now, ${exemption}.`);
+  } else if (generation === "unknown") {
+    d.warn("info", "LOST_DISPUTE_COOLDOWN", `On tab-book 0.6.0 this counts as a dispute ${didText(did)} lost: for the book's cooldown, ${exemption}. 0.5.0 keeps no such count.`);
+  }
+}
+
 /** Most service ids an agent's list names (tab-book 0.6.0). */
 const MAX_AGENT_SERVICES = 32;
 
@@ -262,14 +333,59 @@ function servicesText(services: readonly string[] | null): string {
   return listText(services.map((id) => id));
 }
 
-/** The rules tab-book 0.6.0 holds an agent's service list to. */
-function checkServices(d: Draft, services: readonly string[] | null): void {
-  if (services === null || (services.length === 1 && services[0] === "*")) return;
+/**
+ * The rules tab-book 0.6.0 holds an agent's service list to, and what 0.5.0
+ * does with one: it knows no such field and refuses the whole message, even
+ * for `null`. Returns whether the sheet may show the list as in force.
+ */
+function checkServices(d: Draft, services: readonly string[] | null | undefined, generation: Generation): boolean {
+  if (services === undefined) return generation === "newer";
+  if (generation === "older") {
+    d.warn("refused", "SERVICES_UNKNOWN_FIELD", "tab-book 0.5.0 takes no list of services for an agent and refuses a message that names one, even an empty or null one. The contract will refuse it.");
+    return false;
+  }
+  if (generation === "unknown") d.warn("caution", "SERVICES_NEED_060", "Only tab-book 0.6.0 takes a list of services for an agent; 0.5.0 refuses the whole message.");
+  if (services === null || (services.length === 1 && services[0] === "*")) return true;
   if (services.length === 0 || services.length > MAX_AGENT_SERVICES || new Set(services).size !== services.length || services.includes("*")) {
     d.warn("refused", "BAD_SERVICES", `An agent's services are 1 to ${MAX_AGENT_SERVICES} distinct service ids, or ["*"] for any. The contract will refuse it.`);
   }
   for (const id of services) if (id !== "*") checkServiceId(d, id);
-  d.warn("info", "SERVICES_ONLY", "The agent may authorise, and be billed by, only the services listed; a book before tab-book 0.6.0 refuses the field.");
+  d.warn("info", "SERVICES_ONLY", "The agent may authorise, and be billed by, only the services listed.");
+  return true;
+}
+
+/** How long a claim signed before a revocation or freeze may still be recorded on tab-book 0.6.0, in words. */
+const claimAge = (config: BookConfig | undefined): string =>
+  config?.claim_max_age_secs === undefined ? "the book's claim age" : durationText(config.claim_max_age_secs);
+
+/**
+ * A tab's first open dispute is allowed whatever the dispute cap; on tab-book
+ * 0.6.0 only while the person has not lost a dispute within the cooldown.
+ */
+function firstDispute(d: Draft, generation: Generation, owner: Owner | undefined, config: BookConfig | undefined, denom: string): void {
+  const exempt = "This tab has no open dispute, so this one is allowed whatever the dispute cap";
+  if (generation === "older") {
+    d.warn("info", "FIRST_DISPUTE", `${exempt}.`);
+    return;
+  }
+  if (generation === "unknown") {
+    d.warn("info", "FIRST_DISPUTE", `${exempt}, unless this is tab-book 0.6.0 and you lost a dispute within its cooldown.`);
+    return;
+  }
+  const cooldown = config?.lost_dispute_cooldown_secs;
+  const lostAt = owner?.lost_dispute_at ?? null;
+  const until = lostAt !== null && cooldown !== undefined ? lostAt + cooldown : undefined;
+  const now = until === undefined ? undefined : d.now();
+  if (lostAt !== null && until !== undefined && (now === undefined || now < until)) {
+    const cap = config === undefined ? "the dispute cap" : `${percentOfBps(config.dispute_cap_bps)} of your unsettled charges in ${symbolOf(denom)} across all your tabs`;
+    d.warn(
+      "caution",
+      "LOST_DISPUTE_COOLDOWN",
+      `You lost a dispute at ${timeText(lostAt)}, so until ${timeText(until)} even the first dispute on a tab must keep the disputed value within ${cap}, or the contract refuses it.`,
+    );
+    return;
+  }
+  d.warn("info", "FIRST_DISPUTE", `${exempt}${cooldown === undefined ? "" : `; a dispute you lose takes that away for ${durationText(cooldown)}`}.`);
 }
 
 /** Warns unless the sender is the service's operator or owner. */
@@ -293,12 +409,13 @@ const spanText = (from: number, through: number, capital = false): string => {
 async function settleTab(d: Draft, m: BookMessages["settle"], own: boolean): Promise<void> {
   checkServiceId(d, m.service_id);
   const coin = oneCoin(d, "You pay", m.denom);
-  const [due, billing, config, tab, owner] = await Promise.all([
+  const [due, billing, config, tab, owner, generation] = await Promise.all([
     d.read("the amount due", d.queries.due(m.did, m.service_id, m.denom, m.through_seq)),
     d.read(`service ${m.service_id}`, d.queries.billing(m.service_id, m.denom)),
     d.read("tab-book's settings", d.queries.bookConfig()),
     d.read("the tab", d.queries.tab(m.did, m.service_id, m.denom)),
     d.read(`the owner record of ${didText(m.did)}`, d.queries.owner(m.did)),
+    generationOf(d, "tab-book"),
   ]);
   if (tab !== undefined) {
     if (m.through_seq <= tab.settled_seq) d.warn("refused", "ALREADY_SETTLED", `This tab is already settled through delivery ${tab.settled_seq}. The contract will refuse it.`);
@@ -339,13 +456,18 @@ async function settleTab(d: Draft, m: BookMessages["settle"], own: boolean): Pro
       );
     }
     const lines: PersonLine[] = [];
-    const share = await serviceShareLine(d, m.service_id, m.denom, billing, config, tabContractsOnce(d, config), amountOf(m.denom, big(due.due) - financed));
+    // A tab the cover pool paid (tab-book 0.6.0) pays the pool back first, out of the service's part.
+    const servicePart = big(due.due) - financed;
+    const covered = big(tab?.covered ?? "0");
+    const repaid = coverRepaid(covered, servicePart);
+    const share = await serviceShareLine(d, m.service_id, m.denom, billing, config, tabContractsOnce(d, config), amountOf(m.denom, servicePart - repaid));
     if (share !== undefined) lines.push(share);
     if (config !== undefined) {
-      lines.push(treasuryLine(d, config));
+      lines.push(treasuryLine(d, config, [m.denom], generation));
       const vault = vaultRepaymentLine(d, config, m.denom, financed);
       if (vault !== undefined) lines.push(vault);
     }
+    if (repaid > 0n) lines.push(coverRepaymentLine(d, m.denom, repaid, covered));
     await d.addRecipients(lines);
     d.sentence =
       due.from_seq <= m.through_seq
@@ -362,7 +484,7 @@ async function settleBatch(d: Draft, m: BookMessages["settle_batch"], own: boole
   if (m.items.length > MAX_SETTLE_BATCH) {
     d.warn("refused", "TOO_MANY_ITEMS", `One batch settles at most ${MAX_SETTLE_BATCH} tabs; this one has ${m.items.length}. The contract will refuse it.`);
   }
-  const config = await d.read("tab-book's settings", d.queries.bookConfig());
+  const [config, generation] = await Promise.all([d.read("tab-book's settings", d.queries.bookConfig()), generationOf(d, "tab-book")]);
   const tabSet = tabContractsOnce(d, config);
   if (own) {
     const dids = [...new Set(m.items.map((item) => item.did))].sort();
@@ -378,20 +500,24 @@ async function settleBatch(d: Draft, m: BookMessages["settle_batch"], own: boole
       }
     }
   }
+  // tab-book 0.5.0 has no cover pool, so only a newer (or unread) book's tabs are read for what the pool covered.
+  const readTabs = generation !== "older";
   const dues = await Promise.all(
     m.items.map((item) =>
       Promise.all([
         d.read(`the amount due on ${item.service_id} for ${didText(item.did)}`, d.queries.due(item.did, item.service_id, item.denom, item.through_seq)),
         d.read(`service ${item.service_id}`, d.queries.billing(item.service_id, item.denom)),
+        readTabs ? d.read(`the tab of ${didText(item.did)} with ${item.service_id}`, d.queries.tab(item.did, item.service_id, item.denom)) : Promise.resolve(undefined),
       ]),
     ),
   );
   const totals = new Map<string, bigint>();
   const lines: PersonLine[] = [];
   const vaultLines: PersonLine[] = [];
+  const coverLines: PersonLine[] = [];
   let known = true;
   for (const [index, item] of m.items.entries()) {
-    const [due, billing] = dues[index] ?? [];
+    const [due, billing, tab] = dues[index] ?? [];
     if (due === undefined) {
       known = false;
       continue;
@@ -399,15 +525,20 @@ async function settleBatch(d: Draft, m: BookMessages["settle_batch"], own: boole
     totals.set(item.denom, (totals.get(item.denom) ?? 0n) + big(due.due));
     d.fact(`${item.service_id}, ${didText(item.did)}`, `${spanText(due.from_seq, item.through_seq)}: ${amountOf(item.denom, big(due.due)).display} due`);
     const financed = big(due.financed);
-    const share = await serviceShareLine(d, item.service_id, item.denom, billing, config, tabSet, amountOf(item.denom, big(due.due) - financed));
+    const servicePart = big(due.due) - financed;
+    const covered = big(tab?.covered ?? "0");
+    const repaid = coverRepaid(covered, servicePart);
+    const share = await serviceShareLine(d, item.service_id, item.denom, billing, config, tabSet, amountOf(item.denom, servicePart - repaid));
     if (share !== undefined) lines.push(share);
     if (config !== undefined) {
       const vault = vaultRepaymentLine(d, config, item.denom, financed);
       if (vault !== undefined) vaultLines.push(vault);
     }
+    if (repaid > 0n) coverLines.push(coverRepaymentLine(d, item.denom, repaid, covered));
   }
   await d.addRecipients(lines);
-  if (config !== undefined) await d.addRecipients([treasuryLine(d, config), ...vaultLines]);
+  if (config !== undefined) await d.addRecipients([treasuryLine(d, config, m.items.map((item) => item.denom), generation), ...vaultLines]);
+  await d.addRecipients(coverLines);
   const funds = new Map(d.scope.funds.map((coin) => [coin.denom, big(coin.amount)]));
   for (const coin of d.scope.funds) d.amount("You pay", coin.denom, big(coin.amount));
   for (const [denom, total] of [...totals].sort(([a], [b]) => (a < b ? -1 : 1))) {
@@ -473,7 +604,7 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
 
   async add_agent(d, m) {
     noFunds(d);
-    const [owner, me] = await Promise.all([senderOwner(d), senderMeId(d, "tier")]);
+    const [owner, me, generation] = await Promise.all([senderOwner(d), senderMeId(d, "tier"), generationOf(d, "tab-book")]);
     requireOwnerMain(d, owner, "add an agent");
     checkAddress(d, m.agent, "The agent");
     const key = compressedKey(d, m.pubkey, "The agent's public key");
@@ -500,10 +631,10 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     checkCaps(d, m.caps);
     checkLabel(d, m.label);
     checkFuture(d, m.expiry, "The expiry");
-    checkServices(d, m.services ?? null);
+    const listed = checkServices(d, m.services, generation);
     d.parties.push(keyLine(m.agent, `Agent ${quoted(m.label)}`, "Signs metering claims; never holds your money or main key."));
     d.fact("Expiry", timeText(m.expiry));
-    d.fact("May authorise", servicesText(m.services ?? null));
+    if (listed) d.fact("May authorise", servicesText(m.services ?? null));
     d.sentence =
       m.caps.length === 0
         ? `You add the agent ${quoted(m.label)} (${m.agent}) with no spending cap, so it cannot be charged until you set one; it expires ${timeText(m.expiry)}.`
@@ -512,10 +643,11 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
 
   async update_agent(d, m) {
     noFunds(d);
-    const [owner, agent] = await Promise.all([
+    const [owner, agent, , generation] = await Promise.all([
       senderOwner(d),
       d.read(`agent ${m.agent}`, d.queries.agent(m.agent)),
       senderMeId(d, "tier"),
+      generationOf(d, "tab-book"),
     ]);
     requireOwnerMain(d, owner, "change an agent");
     if (owner !== undefined && agent !== undefined && agent.did !== owner.did) {
@@ -547,11 +679,19 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
       d.fact("Label", `${agent?.label ?? "?"} -> ${label}`);
       changes.push(`label to ${quoted(label)}`);
     }
-    const services = m.services ?? null;
-    if (services !== null) {
-      checkServices(d, services);
-      d.fact("May authorise", servicesText(services));
-      changes.push(`the services it may authorise to ${servicesText(services)}`);
+    // `services: null` changes nothing on tab-book 0.6.0; 0.5.0 refuses the field whatever its value.
+    if (m.services !== undefined) {
+      const listed = checkServices(d, m.services, generation);
+      const services = m.services;
+      if (services !== null) {
+        if (listed) {
+          d.fact("May authorise", `${agent === undefined ? "?" : servicesText(agent.services ?? null)} -> ${servicesText(services)}`);
+          if (!(services.length === 1 && services[0] === "*")) {
+            d.warn("info", "LIST_IN_FORCE_AT_ONCE", "Authorisations this agent holds for services left off the list stop billing at once; charges already recorded stay payable.");
+          }
+        }
+        changes.push(`the services it may authorise to ${servicesText(services)}`);
+      }
     }
     d.parties.push(keyLine(m.agent, `Agent ${agentName(agent, m.agent)}`));
     d.sentence =
@@ -562,7 +702,8 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
 
   async revoke_agent(d, m) {
     noFunds(d);
-    const [owner, agent] = await Promise.all([senderOwner(d), d.read(`agent ${m.agent}`, d.queries.agent(m.agent))]);
+    const [owner, agent, generation] = await Promise.all([senderOwner(d), d.read(`agent ${m.agent}`, d.queries.agent(m.agent)), generationOf(d, "tab-book")]);
+    const config = generation === "older" ? undefined : await d.read("tab-book's settings", d.queries.bookConfig());
     requireOwnerMain(d, owner, "revoke an agent");
     if (owner !== undefined && agent !== undefined && agent.did !== owner.did) {
       d.warn("refused", "NOT_YOUR_AGENT", `Agent ${m.agent} belongs to ${didText(agent.did)}, not to you. The contract will refuse it.`);
@@ -570,17 +711,29 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     if (agent?.revoked) d.warn("info", "ALREADY_REVOKED", "This agent is already revoked.");
     d.parties.push(keyLine(m.agent, `Agent ${agentName(agent, m.agent)}`));
     d.warn("danger", "FINAL", "Revocation is final: this key can never be an agent again; a new key is a new agent.");
-    d.sentence = `You revoke the agent ${agentName(agent, m.agent)} (${m.agent}) now and for good; it can no longer be charged, and charges already recorded stay payable.`;
+    if (generation === "unknown") d.warn("caution", "CLAIMS_BEFORE_STOP", STOP_BOTH);
+    d.sentence =
+      generation === "newer"
+        ? `You revoke the agent ${agentName(agent, m.agent)} (${m.agent}) now and for good: it can sign no new charges, a call it signed before now can still be recorded while its claim is fresh (up to ${claimAge(config)}), and charges already recorded stay payable.`
+        : `You revoke the agent ${agentName(agent, m.agent)} (${m.agent}) now and for good; it can no longer be charged, and charges already recorded stay payable.`;
   },
 
   async freeze(d, m) {
     noFunds(d);
+    const generation = await generationOf(d, "tab-book");
+    const config = generation === "older" ? undefined : await d.read("tab-book's settings", d.queries.bookConfig());
+    if (generation === "unknown") d.warn("caution", "CLAIMS_BEFORE_STOP", STOP_BOTH);
+    /** What the freeze stops, and on tab-book 0.6.0 what it still lets through. */
+    const stops = (until: string): string =>
+      generation === "newer"
+        ? `none of them can sign new charges until ${until}, though a call signed before now can still be recorded while its claim is fresh (up to ${claimAge(config)})`
+        : `none of them can be charged until ${until}`;
     const did = m.did ?? null;
     if (did === null) {
       const owner = await senderOwner(d);
       requireOwnerMain(d, owner, "freeze");
       if (owner?.frozen) d.warn("refused", "ALREADY_FROZEN", "Your agents are already frozen. The contract will refuse it.");
-      d.sentence = `You freeze every agent of ${owner === undefined ? "your ME ID" : didText(owner.did)}: none of them can be charged until you unfreeze.`;
+      d.sentence = `You freeze every agent of ${owner === undefined ? "your ME ID" : didText(owner.did)}: ${stops("you unfreeze")}.`;
       return;
     }
     const owner = await d.read(`the owner record of ${didText(did)}`, d.queries.ownerOrNone(did));
@@ -596,8 +749,8 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     if (owner?.frozen) d.warn("refused", "ALREADY_FROZEN", `${didText(did)} is already frozen. The contract will refuse it.`);
     if (owner !== undefined && !asOwner) await d.addParties([d.party(owner.main, `Owner of ${didText(did)}`)]);
     d.sentence = asOwner
-      ? `You freeze every agent of ${didText(did)}: none of them can be charged until you unfreeze.`
-      : `As guardian, you freeze every agent of ${didText(did)}: none of them can be charged until the owner unfreezes.`;
+      ? `You freeze every agent of ${didText(did)}: ${stops("you unfreeze")}.`
+      : `As guardian, you freeze every agent of ${didText(did)}: ${stops("the owner unfreezes")}.`;
   },
 
   async unfreeze(d) {
@@ -624,6 +777,10 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
       if (owner.frozen) d.warn("refused", "OWNER_FROZEN", "The owner has frozen their agents. The contract will refuse it.");
     }
     if (agent?.revoked) d.warn("refused", "AGENT_REVOKED", "This agent is revoked. The contract will refuse it.");
+    // An agent's list of services (tab-book 0.6.0) is read from the agent record itself.
+    if (agent?.services != null && !agent.services.includes(m.service_id)) {
+      d.warn("refused", "SERVICE_NOT_ALLOWED", `This agent may authorise only ${listText(agent.services)}, and ${m.service_id} is not among them. The contract will refuse it.`);
+    }
     if (billing !== undefined) {
       if (billing.service == null) d.warn("refused", "UNKNOWN_SERVICE", `There is no service ${m.service_id}. The contract will refuse it.`);
       else if (billing.collection == null) d.warn("refused", "DENOM_NOT_ACCEPTED", `${m.service_id} does not accept ${m.denom}. The contract will refuse it.`);
@@ -678,6 +835,20 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     );
     if (m.items.length > MAX_DELIVERIES_PER_BATCH) {
       d.warn("refused", "TOO_MANY_ITEMS", `One message records at most ${MAX_DELIVERIES_PER_BATCH} deliveries; this one has ${m.items.length}. The contract will refuse it.`);
+    }
+    // Claims bound to their request (claim version 2) exist only on tab-book 0.6.0.
+    const bound = m.items.filter((item) => item.request_hash !== undefined);
+    if (bound.length > 0) {
+      const generation = await generationOf(d, "tab-book");
+      if (generation === "older") {
+        d.warn("refused", "REQUEST_HASH_UNKNOWN_FIELD", "tab-book 0.5.0 takes no request_hash on an item and refuses the whole batch that carries one. The contract will refuse it.");
+      } else {
+        if (generation === "unknown") d.warn("caution", "REQUEST_HASH_NEEDS_060", "Only tab-book 0.6.0 takes request_hash on an item; 0.5.0 refuses the whole batch.");
+        const wrong = bound.filter((item) => item.request_hash !== null && item.request_hash !== undefined && fromHex(item.request_hash)?.length !== 32);
+        if (wrong.length > 0) {
+          d.warn("caution", "BAD_REQUEST_HASH", `${plural(wrong.length, "item carries", "items carry")} a request hash that is not 32 bytes and will be rejected as signature_invalid (code 15).`);
+        }
+      }
     }
     const totals = new Map<string, bigint>();
     const services = new Set<string>();
@@ -738,9 +909,10 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
       d.sentence = `You prepay ${m.service_id} for one call outside credit (reference ${m.ref}).`;
       return;
     }
-    const [billing, config] = await Promise.all([
+    const [billing, config, generation] = await Promise.all([
       d.read(`service ${m.service_id}`, d.queries.billing(m.service_id, coin.denom)),
       d.read("tab-book's settings", d.queries.bookConfig()),
+      generationOf(d, "tab-book"),
     ]);
     const lines: (PersonLine | Promise<PersonLine>)[] = [];
     if (billing?.collection != null) {
@@ -754,7 +926,7 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     } else if (billing !== undefined) {
       d.warn("refused", billing.service == null ? "UNKNOWN_SERVICE" : "DENOM_NOT_ACCEPTED", `${m.service_id} does not take ${coin.denom}. The contract will refuse it.`);
     }
-    if (config !== undefined) lines.push(treasuryLine(d, config));
+    if (config !== undefined) lines.push(treasuryLine(d, config, [coin.denom], generation));
     await d.addRecipients(lines);
     d.fact("Reference", m.ref);
     if (billing?.paused) d.warn("refused", "SERVICE_PAUSED", `Curation has paused ${m.service_id}. ${PAUSED} The contract will refuse it.`);
@@ -783,6 +955,34 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     d.sentence = `You mark ${didText(m.did)} delinquent because delivery ${m.seq} to ${m.service_id} is unpaid past its settlement deadline.`;
   },
 
+  async return_credit(d, m) {
+    checkServiceId(d, m.service_id);
+    const generation = await generationOf(d, "tab-book");
+    if (generation === "newer") {
+      d.warn("refused", "NO_PREPAID_CREDIT", "tab-book 0.6.0 keeps no prepaid credit and no longer has return_credit. The contract will refuse it.");
+      d.sentence = `You ask tab-book to pay back the prepaid credit of ${didText(m.did)} on their tab with ${m.service_id}, a message only tab-book 0.5.0 takes.`;
+      return;
+    }
+    if (generation === "unknown") d.warn("caution", "RETURN_CREDIT_050_ONLY", "Only tab-book 0.5.0 takes return_credit; 0.6.0 keeps no prepaid credit and refuses it.");
+    const coin = oneCoin(d, "You pay back", m.denom);
+    const tab = await d.read("the tab", d.queries.tab(m.did, m.service_id, m.denom));
+    await requireServiceSide(d, m.service_id, m.denom, "return prepaid credit");
+    if (tab !== undefined) {
+      const credit = big(tab.prepaid);
+      const shown = d.amount("Prepaid credit on the tab", m.denom, credit);
+      if (credit === 0n) {
+        d.warn("refused", "NO_CREDIT", "This tab holds no prepaid credit. The contract will refuse it.");
+      } else if (coin !== undefined && coin.denom === m.denom && coin.amount !== credit) {
+        d.warn("refused", "FUNDS_NOT_CREDIT", `You attach ${coin.shown.display} but the tab holds exactly ${shown.display} of credit. The contract will refuse it.`);
+      }
+    }
+    if (coin !== undefined) {
+      const back = await refundLine(d, m.did, coin.shown, "Gets the prepaid credit back.");
+      if (back !== undefined) await d.addRecipients([back]);
+    }
+    d.sentence = `You pay back the prepaid credit of ${didText(m.did)} on their tab with ${m.service_id}: the book forwards ${coin?.shown.display ?? "it"} to their main address at once and the tab's credit drops to zero.`;
+  },
+
   async refresh_limit(d, m) {
     noFunds(d);
     d.sentence = `You recompute the cached credit limit of ${didText(m.did)} in ${symbolOf(m.denom)} from a live ME ID read; nothing is paid.`;
@@ -790,10 +990,11 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
 
   async open_dispute(d, m) {
     checkHash(d, m.reason_hash, "The reason hash");
-    const [delivery, owner, config] = await Promise.all([
+    const [delivery, owner, config, generation] = await Promise.all([
       deliveryAt(d, m.did, m.service_id, m.denom, m.seq),
       d.read(`the owner record of ${didText(m.did)}`, d.queries.owner(m.did)),
       d.read("tab-book's settings", d.queries.bookConfig()),
+      generationOf(d, "tab-book"),
     ]);
     requireOwnerMain(d, owner, "open a dispute");
     // Only the part not paid from prepaid credit is escrowed; with none, no coin is attached.
@@ -829,7 +1030,7 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
         (item) => item.service_id === m.service_id && item.denom === m.denom && ["open", "contested", "escalated"].includes(item.status),
       );
       if (open.length === 0) {
-        d.warn("info", "FIRST_DISPUTE", "This tab has no open dispute, so this one is allowed whatever the dispute cap.");
+        firstDispute(d, generation, owner, config, m.denom);
       } else {
         if (config !== undefined && open.length >= config.max_open_disputes) {
           d.warn("refused", "TOO_MANY_DISPUTES", `This tab already has ${open.length} open disputes, the most allowed. The contract will refuse it.`);
@@ -854,7 +1055,7 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
 
   async accept_dispute(d, m) {
     noFunds(d);
-    const dispute = await loadDispute(d, m);
+    const [dispute, generation] = await Promise.all([loadDispute(d, m), generationOf(d, "tab-book")]);
     await requireServiceSide(d, m.service_id, m.denom, "accept a dispute");
     requireStatus(d, dispute, ["open"], "accepted");
     requireBeforeDeadline(d, dispute, "accept");
@@ -863,6 +1064,7 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
       if (refund !== undefined) await d.addRecipients([refund]);
     }
     d.warn("info", "LOST_DISPUTE", "Accepting counts as a lost dispute for the service.");
+    spentBack(d, generation);
     d.sentence = `You accept the dispute on delivery ${m.seq}: the escrow goes back to the owner of ${didText(m.did)}.`;
   },
 
@@ -879,21 +1081,38 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
 
   async escalate_dispute(d, m) {
     noFunds(d);
-    const [dispute, owner, config] = await Promise.all([
+    const [dispute, owner, config, generation] = await Promise.all([
       loadDispute(d, m),
       d.read(`the owner record of ${didText(m.did)}`, d.queries.owner(m.did)),
       d.read("tab-book's settings", d.queries.bookConfig()),
+      generationOf(d, "tab-book"),
     ]);
     requireOwnerMain(d, owner, "escalate a dispute");
     requireStatus(d, dispute, ["contested"], "escalated");
     requireBeforeDeadline(d, dispute, "escalate");
     if (config !== undefined) d.fact("Curation must rule within", durationText(config.ruling_window_secs));
-    d.sentence = `You escalate the dispute on delivery ${m.seq} to curation; if curation does not rule in time, the escrow comes back to you.`;
+    const start = `You escalate the dispute on delivery ${m.seq} to curation; if curation does not rule in time,`;
+    // tab-book 0.6.0 splits the escrow of an escalated dispute curation lets expire, but refunds a financed delivery in full.
+    if (generation === "newer" && dispute?.financed !== true) {
+      d.sentence =
+        dispute === undefined
+          ? `${start} the escrow is split in half between you and ${m.service_id} (you get any odd base unit), unless the delivery was financed, when all of it comes back to you.`
+          : `${start} the escrow is split in half: half comes back to you, with any odd base unit, and half is released to ${m.service_id}.`;
+      return;
+    }
+    if (generation === "unknown") {
+      d.warn(
+        "caution",
+        "SILENT_CURATION",
+        `If curation does not rule in time, tab-book 0.5.0 gives the whole escrow back to you; 0.6.0 splits it in half between you and ${m.service_id}, unless the delivery was financed.`,
+      );
+    }
+    d.sentence = `${start} the escrow comes back to you.`;
   },
 
   async rule_dispute(d, m) {
     noFunds(d);
-    const [dispute, config] = await Promise.all([loadDispute(d, m), d.read("tab-book's settings", d.queries.bookConfig())]);
+    const [dispute, config, generation] = await Promise.all([loadDispute(d, m), d.read("tab-book's settings", d.queries.bookConfig()), generationOf(d, "tab-book")]);
     if (config !== undefined && config.curation !== d.scope.sender) {
       d.warn("refused", "NOT_CURATION", "Only the curation multisig may rule on a dispute. The contract will refuse it.");
     }
@@ -904,6 +1123,8 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
       const line = m.for_owner ? await refundLine(d, m.did, amount) : await releaseLine(d, dispute, amount);
       if (line !== undefined) await d.addRecipients([line]);
     }
+    if (m.for_owner) spentBack(d, generation);
+    else lostDispute(d, generation, m.did, config);
     d.sentence = m.for_owner
       ? `Curation rules for the owner of ${didText(m.did)}: the escrow for delivery ${m.seq} goes back to them.`
       : `Curation rules for ${m.service_id}: the escrow for delivery ${m.seq} is released to the service.`;
@@ -911,7 +1132,7 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
 
   async resolve_expired(d, m) {
     noFunds(d);
-    const dispute = await loadDispute(d, m);
+    const [dispute, generation] = await Promise.all([loadDispute(d, m), generationOf(d, "tab-book")]);
     if (dispute === undefined) {
       d.sentence = `You apply the passed deadline of the dispute on delivery ${m.seq}.`;
       return;
@@ -921,13 +1142,41 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
       d.warn("refused", "NOT_EXPIRED", `The current deadline is ${timeText(dispute.deadline)}. The contract will refuse it.`);
     }
     requireStatus(d, dispute, ["open", "contested", "escalated"], "resolved");
-    const amount = amountOf(m.denom, big(dispute.amount));
-    const toService = dispute.status === "contested";
-    const line = toService ? await releaseLine(d, dispute, amount) : await refundLine(d, m.did, amount);
+    const escrow = big(dispute.amount);
+    const amount = amountOf(m.denom, escrow);
+    if (dispute.status === "contested") {
+      const line = await releaseLine(d, dispute, amount);
+      if (line !== undefined) await d.addRecipients([line]);
+      lostDispute(d, generation, m.did, generation === "older" ? undefined : await d.read("tab-book's settings", d.queries.bookConfig()));
+      d.sentence = `You apply the passed deadline: the owner did not escalate, so the escrow for delivery ${m.seq} is released to ${m.service_id}.`;
+      return;
+    }
+    // A silent curation: tab-book 0.5.0 refunds in full; 0.6.0 splits the escrow, half
+    // (rounded down) released and the rest, any odd base unit included, back to the payer,
+    // except for a financed delivery, which it refunds in full.
+    const split = dispute.status === "escalated" && !dispute.financed;
+    if (split && generation === "unknown") {
+      d.warn(
+        "caution",
+        "SILENT_CURATION",
+        `Curation stayed silent: tab-book 0.5.0 gives the whole ${amount.display} back to the owner of ${didText(m.did)}; 0.6.0 gives back half, with any odd base unit, and releases the other half to ${m.service_id}. Who receives what depends on the version.`,
+      );
+      d.sentence = `You apply the passed deadline: curation stayed silent on the dispute on delivery ${m.seq}, so its escrow goes back to the owner in full on tab-book 0.5.0, or half to the owner and half to ${m.service_id} on 0.6.0.`;
+      return;
+    }
+    if (split && generation === "newer") {
+      const released = escrow / 2n;
+      const refunded = amountOf(m.denom, escrow - released);
+      const lines = [await refundLine(d, m.did, refunded, "Gets back half the escrow, with any odd base unit."), await releaseLine(d, dispute, amountOf(m.denom, released))];
+      await d.addRecipients(lines.filter((line): line is PersonLine => line !== undefined));
+      spentBack(d, generation);
+      d.sentence = `You apply the passed deadline: curation stayed silent, so the escrow for delivery ${m.seq} is split: ${refunded.display} goes back to the owner and ${amountOf(m.denom, released).display} is released to ${m.service_id}.`;
+      return;
+    }
+    const line = await refundLine(d, m.did, amount);
     if (line !== undefined) await d.addRecipients([line]);
-    d.sentence = toService
-      ? `You apply the passed deadline: the owner did not escalate, so the escrow for delivery ${m.seq} is released to ${m.service_id}.`
-      : `You apply the passed deadline: ${dispute.status === "open" ? "the service" : "curation"} stayed silent, so the escrow for delivery ${m.seq} goes back to the owner.`;
+    spentBack(d, generation);
+    d.sentence = `You apply the passed deadline: ${dispute.status === "open" ? "the service" : "curation"} stayed silent, so the escrow for delivery ${m.seq} goes back to the owner.`;
   },
 
   async set_financed(d, m) {
@@ -958,7 +1207,8 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
 
   async fund_cover(d) {
     const coin = oneCoin(d, "You add");
-    const config = await d.read("tab-book's settings", d.queries.bookConfig());
+    const [config, generation] = await Promise.all([d.read("tab-book's settings", d.queries.bookConfig()), generationOf(d, "tab-book")]);
+    newerOnly(d, generation, "fund_cover");
     if (coin !== undefined && config?.credit !== undefined && !config.credit.some((entry) => entry.denom === coin.denom)) {
       d.warn("refused", "NO_CREDIT_DENOM", `tab-book gives no credit in ${coin.denom}, so it keeps no cover pool in it. The contract will refuse it.`);
     }
@@ -972,30 +1222,75 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
   async claim_cover(d, m) {
     noFunds(d);
     checkServiceId(d, m.service_id);
+    const generation = await generationOf(d, "tab-book");
+    const inForce = newerOnly(d, generation, "claim_cover");
     await requireServiceSide(d, m.service_id, m.denom, "claim cover");
-    const [billing, tab, config] = await Promise.all([
+    const [billing, tab, config, pool] = await Promise.all([
       d.read(`service ${m.service_id}`, d.queries.billing(m.service_id, m.denom)),
       d.read("the tab", d.queries.tab(m.did, m.service_id, m.denom)),
       d.read("tab-book's settings", d.queries.bookConfig()),
+      inForce ? d.read(`tab-book's cover pool in ${symbolOf(m.denom)}`, d.queries.coverPool(m.denom)) : Promise.resolve(undefined),
     ]);
     if (billing?.service != null && billing.service.tier !== "curated") {
       d.warn("refused", "NOT_CURATED", `${m.service_id} is not curated, and only a curated service may claim cover. The contract will refuse it.`);
     }
+    const baseline = config?.credit?.find((entry) => entry.denom === m.denom)?.tier_two.baseline;
+    // What the contract pays: the open deliveries the vault did not finance that are past
+    // their settlement and dispute deadlines, up to the tier-two baseline per tab less what
+    // the pool already paid on it, and no more than the pool holds.
+    let cover: bigint | undefined;
     if (tab !== undefined) {
       if (tab.delinquent_seq == null) d.warn("refused", "NOT_DELINQUENT", "This tab is not marked delinquent. The contract will refuse it.");
-      d.amount("Covered on this tab so far", m.denom, big(tab.covered ?? "0"));
+      const covered = big(tab.covered ?? "0");
+      if (inForce && pool !== undefined && config !== undefined) {
+        const from = Math.max(tab.settled_seq, tab.financed_seq) + 1;
+        const listed = from > tab.last_seq ? { deliveries: [], partial: false } : await d.read("the tab's deliveries", d.queries.deliveries(m.did, m.service_id, m.denom, from, tab.last_seq));
+        const now = d.now();
+        if (listed !== undefined && now !== undefined) {
+          const unpaid = listed.deliveries
+            .filter((delivery) => delivery.state === "open" && now > Math.max(delivery.settle_by, delivery.dispute_by))
+            .reduce((total, delivery) => total + big(delivery.amount), 0n);
+          d.amount("Overdue, unfinanced and undisputed on this tab", m.denom, unpaid);
+          d.amount("In the cover pool now", m.denom, pool);
+          const limit = baseline === undefined ? 0n : big(baseline);
+          const capped = unpaid < limit ? unpaid : limit;
+          const room = capped > covered ? capped - covered : 0n;
+          cover = room < pool ? room : pool;
+          if (listed.partial) {
+            d.complete = false;
+            d.warn("caution", "LIST_PARTIAL", "Only part of the tab's deliveries could be listed, so the cover shown may be too low. Check it before signing.");
+          }
+          if (cover === 0n && !listed.partial) {
+            d.warn("refused", "NOTHING_TO_COVER", "Nothing on this tab can be covered now: no overdue delivery is left to cover within the tier-two baseline, or the pool is empty. The contract will refuse it.");
+          }
+        }
+      }
+      if (inForce) d.amount("Covered on this tab so far", m.denom, covered);
     }
-    const baseline = config?.credit?.find((entry) => entry.denom === m.denom)?.tier_two.baseline;
     if (baseline !== undefined) d.amount("Most covered on one tab", m.denom, big(baseline));
-    const to = billing?.collection ?? billing?.service?.owner ?? null;
-    if (to !== null) await d.addParties([d.party(to, `Collection address of ${m.service_id}`, "Receives the cover.")]);
+    if (billing?.service != null) {
+      // The book pays the collection address, or the owner when that is missing, a module account or a Tab contract.
+      const collection = billing.collection;
+      const toOwner = collection == null || blockedModuleAccount(collection) !== undefined || (await tabContracts(d, config)).has(collection);
+      const payee = toOwner ? billing.service.owner : collection;
+      const role = toOwner ? `Owner of ${m.service_id}` : `Collection address of ${m.service_id}`;
+      if (cover !== undefined && cover > 0n) {
+        await d.addRecipients([d.person(payee, role, { amount: amountOf(m.denom, cover), payer: null, note: "Paid from tab-book's cover pool, with no protocol fee." })]);
+      } else {
+        await d.addParties([d.party(payee, role, "Receives the cover.")]);
+      }
+    }
     d.warn("info", "STILL_OWED", `${didText(m.did)} still owes the whole tab and stays delinquent; their settlements pay the pool back first.`);
-    d.sentence = `You claim from tab-book's cover pool what ${didText(m.did)} owes ${m.service_id} on their delinquent tab: the overdue deliveries nobody financed, up to the tier-two baseline per tab and what the pool holds.`;
+    d.sentence =
+      cover !== undefined && cover > 0n
+        ? `You claim ${amountOf(m.denom, cover).display} from tab-book's cover pool for what ${didText(m.did)} owes ${m.service_id} on their delinquent tab and can no longer dispute.`
+        : `You claim from tab-book's cover pool what ${didText(m.did)} owes ${m.service_id} on their delinquent tab: the overdue deliveries nobody financed, up to the tier-two baseline per tab and what the pool holds.`;
   },
 
   async set_terms(d, m) {
     noFunds(d);
-    const config = await d.read("tab-book's settings", d.queries.bookConfig());
+    const [config, generation] = await Promise.all([d.read("tab-book's settings", d.queries.bookConfig()), generationOf(d, "tab-book")]);
+    newerOnly(d, generation, "set_terms");
     if (config !== undefined && d.scope.sender !== config.registry) {
       d.warn("refused", "NOT_REGISTRY", "Only the registry sends set_terms, when curation's set_book_terms change applies. The contract will refuse it.");
     }
@@ -1027,9 +1322,10 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
 
   async set_vault(d, m) {
     noFunds(d);
-    const [config, registry] = await Promise.all([
+    const [config, registry, generation] = await Promise.all([
       d.read("tab-book's settings", d.queries.bookConfig()),
       d.read("the registry settings", d.queries.registryConfig()),
+      generationOf(d, "tab-book"),
     ]);
     if (config !== undefined && config.curation !== d.scope.sender) {
       d.warn("refused", "NOT_CURATION", "Only the registry's current curation may propose the vault. The contract will refuse it.");
@@ -1039,14 +1335,36 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     if (config?.pending_vault != null) d.warn("caution", "REPLACES_PROPOSAL", `This replaces the proposal of ${config.pending_vault.vault}.`);
     checkPayable(d, m.vault, "The vault");
     const bond = await d.read("tab-bond's settings", d.queries.bondConfig());
-    if (registry !== undefined && bond !== undefined) {
-      const wait = Math.max(registry.timelock_secs, 2 * bond.notice_secs + 1);
-      d.fact("Can be accepted after", durationText(wait));
-      // Informational only: a missing block time just leaves the fact out.
-      if (d.scope.now !== undefined) d.fact("Can be accepted from", timeText(d.scope.now + wait));
+    // The wait is the longest of the registry's timelock and the bond's own wait
+    // (twice its notice plus one second); tab-book 0.6.0 adds the registry's migrate delay.
+    const bondWait = bond === undefined ? undefined : 2 * bond.notice_secs + 1;
+    let binds: "bond" | "timelock" | "migrate delay" = "bond";
+    if (registry !== undefined && bondWait !== undefined) {
+      const older = Math.max(registry.timelock_secs, bondWait);
+      const newer = Math.max(older, registry.migrate_delay_secs ?? 0);
+      const wait = generation === "older" ? older : newer;
+      binds = wait === bondWait ? "bond" : generation !== "older" && wait === registry.migrate_delay_secs && wait > older ? "migrate delay" : "timelock";
+      if (generation === "unknown" && newer !== older) {
+        d.fact("Can be accepted after", `${durationText(newer)} on tab-book 0.6.0, ${durationText(older)} on 0.5.0`);
+      } else {
+        d.fact("Can be accepted after", durationText(wait));
+        // Informational only: a missing block time just leaves the fact out.
+        if (d.scope.now !== undefined) d.fact("Can be accepted from", timeText(d.scope.now + wait));
+      }
     }
     d.warn("danger", "VAULT_POWER", "Once accepted, settlements of deliveries the vault financed repay it, and so do dispute releases of them; curation can replace it the same way.");
-    d.sentence = `Curation proposes ${m.vault} as Tab Vault for tab-book; anyone may accept it after the bond's wait, twice its withdrawal notice.`;
+    const after =
+      generation === "newer"
+        ? "the longest of the registry's timelock, the bond's wait (twice its withdrawal notice) and the registry's migrate delay"
+        : generation === "unknown"
+          ? "the longer of the registry's timelock and the bond's wait (twice its withdrawal notice), and on tab-book 0.6.0 no sooner than the registry's migrate delay"
+          : binds === "bond"
+            ? "the bond's wait, twice its withdrawal notice"
+            : "the registry's timelock, which is longer than the bond's wait";
+    d.sentence = `Curation proposes ${m.vault} as Tab Vault for tab-book; anyone may accept it after ${after}.`;
+    if (generation === "newer" && registry !== undefined && bondWait !== undefined) {
+      d.fact("Longest wait", binds === "bond" ? "the bond's wait" : binds === "migrate delay" ? "the registry's migrate delay" : "the registry's timelock");
+    }
   },
 
   async accept_vault(d) {

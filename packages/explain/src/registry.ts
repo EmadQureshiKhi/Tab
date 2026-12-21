@@ -8,6 +8,12 @@
  * queued change of the same kind on the same target (one contract for
  * `migrate`), except `set_prices`. A change curation queued applies only while
  * its proposer is still curation.
+ *
+ * tab-registry 0.3.0 adds a timelock floor (`min_timelock_secs`) no
+ * `set_timelock` may go below, read from its config, and the
+ * `set_book_terms` change, which 0.2.0 does not take and which applies only
+ * to a tab-book 0.6.0 (the registry reads that book's settings in 0.6.0's
+ * shape when the change is queued and again when it applies).
  */
 
 import { amountOf, durationText, symbolOf, timeText } from "./amounts.js";
@@ -28,6 +34,7 @@ import {
 import type { Draft, PersonLine } from "./explanation.js";
 import { CHANGES, decodeVariant, type Change, type ChangeTarget, type RegistryMessages } from "./messages.js";
 import type { RegistryConfig, ServiceInfo } from "./queries.js";
+import { generationOf } from "./versions.js";
 
 type Explainers<M> = { [K in keyof M]: (d: Draft, m: M[K]) => Promise<void> };
 
@@ -51,6 +58,55 @@ const OWNER_CHANGES = new Set<Change["kind"]>(["set_prices", "set_collections", 
 const CONFIG_CHANGES = new Set<Change["kind"]>(["set_timelock", "set_max_settlement_window", "set_curation", "set_tab_contracts", "migrate", "renounce_upgrades", "set_book_terms"]);
 /** Highest protocol fee tab-book takes (`book_terms::MAX_PROTOCOL_FEE_BPS`). */
 const MAX_PROTOCOL_FEE_BPS = 500;
+/** Largest `max_open_disputes` (`book_terms::MAX_OPEN_DISPUTES_LIMIT`). */
+const MAX_OPEN_DISPUTES_LIMIT = 64;
+/** Longest lost-dispute cooldown (`book::MAX_LOST_DISPUTE_COOLDOWN_SECS`). */
+const MAX_LOST_DISPUTE_COOLDOWN_SECS = 365 * 86_400;
+/** Most denoms with credit terms (`book_terms::MAX_CREDIT_DENOMS`). */
+const MAX_CREDIT_DENOMS = 16;
+/** A credit ramp is a whole number of these steps (`tab_limit::RAMP_STEPS`). */
+const RAMP_STEPS = 30;
+
+type BookTermsChange = Extract<Change, { kind: "set_book_terms" }>["value"]["terms"];
+
+/** The rule each term of a `set_book_terms` change must meet on its own, as `BookTerms::check` states it. */
+function checkBookTerms(d: Draft, terms: BookTermsChange): void {
+  const refuse = (code: string, text: string): void => d.warn("refused", code, `${text} The contract will refuse it.`);
+  if (terms.protocol_fee_bps != null && terms.protocol_fee_bps > MAX_PROTOCOL_FEE_BPS) {
+    refuse("FEE_TOO_HIGH", `The protocol fee may be at most ${MAX_PROTOCOL_FEE_BPS} basis points.`);
+  }
+  if (terms.cover_share_bps != null && terms.cover_share_bps > 10_000) refuse("BAD_COVER_SHARE", "The cover pool's share of the fee may be at most 10000 basis points.");
+  if (terms.dispute_cap_bps != null && terms.dispute_cap_bps > 10_000) refuse("BAD_DISPUTE_CAP", "The dispute cap may be at most 10000 basis points.");
+  const cooldown = terms.lost_dispute_cooldown_secs;
+  if (cooldown != null && (cooldown === 0 || cooldown > MAX_LOST_DISPUTE_COOLDOWN_SECS)) {
+    refuse("BAD_COOLDOWN", `The lost-dispute cooldown must be 1 second to ${durationText(MAX_LOST_DISPUTE_COOLDOWN_SECS)}.`);
+  }
+  const windows = [
+    terms.claim_max_age_secs,
+    terms.response_window_secs,
+    terms.escalation_window_secs,
+    terms.ruling_window_secs,
+    terms.min_settlement_window_secs,
+    terms.min_dispute_window_secs,
+  ];
+  if (windows.some((secs) => secs === 0)) refuse("ZERO_WINDOW", "The claim age and every window must be above zero.");
+  const open = terms.max_open_disputes;
+  if (open != null && (open === 0 || open > MAX_OPEN_DISPUTES_LIMIT)) refuse("BAD_MAX_OPEN", `The most open disputes per tab must be 1 to ${MAX_OPEN_DISPUTES_LIMIT}.`);
+  if (terms.growth_factor_bps != null && terms.growth_factor_bps > 10_000) refuse("BAD_GROWTH", "The growth factor may be at most 10000 basis points.");
+  if (terms.ramp_secs != null && (terms.ramp_secs === 0 || terms.ramp_secs % RAMP_STEPS !== 0)) refuse("BAD_RAMP", `The credit ramp must be a positive multiple of ${RAMP_STEPS} seconds.`);
+  const credit = terms.credit ?? null;
+  if (credit !== null) {
+    if (credit.length > MAX_CREDIT_DENOMS) refuse("TOO_MANY_DENOMS", `At most ${MAX_CREDIT_DENOMS} denoms may have credit terms.`);
+    const seen = new Set<string>();
+    for (const entry of credit) {
+      checkDenom(d, entry.denom);
+      if (seen.has(entry.denom)) refuse("DUPLICATE_DENOM", `${entry.denom} has two credit entries.`);
+      seen.add(entry.denom);
+      if (big(entry.tier_two.baseline) > big(entry.tier_two.ceiling)) refuse("BASELINE_ABOVE_CEILING", `The baseline of ${entry.denom} is above its ceiling.`);
+      if (big(entry.min_bond ?? "0") === 0n) refuse("ZERO_MIN_BOND", `The min_bond of ${entry.denom} must be above zero.`);
+    }
+  }
+}
 
 const PAUSE_EFFECT =
   "A paused service takes no new charges, authorisations or prepaid calls; settling its tabs and withdrawing its Bond still work.";
@@ -121,6 +177,8 @@ async function describeChange(
   change: Change,
   current: ServiceInfo | null | undefined,
   config: RegistryConfig | undefined,
+  /** Queueing or applying, when the registry checks the change again; not cancelling or pruning. */
+  acting: boolean,
 ): Promise<string> {
   const subject = serviceId ?? "the registry";
   switch (change.kind) {
@@ -177,11 +235,20 @@ async function describeChange(
       if (current != null) d.fact("Paused now", current.paused ? "yes" : "no");
       d.warn("info", "PAUSE_EFFECT", PAUSE_EFFECT);
       return `${change.value.paused ? "pause" : "resume"} ${subject}`;
-    case "set_timelock":
+    case "set_timelock": {
       if (change.value.timelock_secs < 1 || change.value.timelock_secs > MAX_TIMELOCK_SECS) {
         d.warn("refused", "BAD_TIMELOCK", `The timelock must be 1 second to ${durationText(MAX_TIMELOCK_SECS)}. The contract will refuse it.`);
       }
+      // The floor exists from tab-registry 0.3.0, whose config answers it.
+      const floor = config?.min_timelock_secs;
+      if (floor !== undefined) {
+        d.fact("Timelock floor", durationText(floor));
+        if (acting && change.value.timelock_secs >= 1 && change.value.timelock_secs < floor) {
+          d.warn("refused", "BELOW_FLOOR", `The timelock may never go below its floor of ${durationText(floor)}. The contract will refuse it.`);
+        }
+      }
       return `set the registry timelock to ${durationText(change.value.timelock_secs)}`;
+    }
     case "set_max_settlement_window":
       if (change.value.max_settlement_window_secs < 1 || change.value.max_settlement_window_secs > SETTLEMENT_WINDOW_CEILING_SECS) {
         d.warn("refused", "BAD_MAX_WINDOW", `The longest settlement window must be 1 second to ${durationText(SETTLEMENT_WINDOW_CEILING_SECS)}. The contract will refuse it.`);
@@ -232,12 +299,19 @@ async function describeChange(
       if (config !== undefined && !config.tab_contracts.includes(book)) {
         d.warn("refused", "NOT_A_TAB_CONTRACT", `${book} is not a listed Tab contract. The contract will refuse it.`);
       }
+      if (acting) {
+        // Only tab-book 0.6.0 has set_terms; the registry reads the book's settings in that version's shape.
+        const generation = await generationOf(d, "tab-book", book);
+        if (generation === "older") {
+          d.warn("refused", "BOOK_TOO_OLD", `${book} runs tab-book 0.5.0, which has no set_terms, so the registry cannot apply this change. The contract will refuse it.`);
+        } else if (generation === "unknown") {
+          d.warn("caution", "BOOK_NEEDS_060", "This change applies only to a tab-book 0.6.0; the registry refuses it for 0.5.0.");
+        }
+      }
       const set = Object.entries(terms).filter(([, value]) => value !== null && value !== undefined);
       if (set.length === 0) d.warn("refused", "NO_TERMS", "The change sets no term. The contract will refuse it.");
-      if (terms.protocol_fee_bps != null && terms.protocol_fee_bps > MAX_PROTOCOL_FEE_BPS) {
-        d.warn("refused", "FEE_TOO_HIGH", `The protocol fee may be at most ${MAX_PROTOCOL_FEE_BPS} basis points. The contract will refuse it.`);
-      }
-      if (terms.treasury != null && checkAddress(d, terms.treasury, "The new treasury")) {
+      checkBookTerms(d, terms);
+      if (terms.treasury != null && checkPayable(d, terms.treasury, "The new treasury")) {
         await d.addParties([d.party(terms.treasury, "New treasury", "Receives the protocol fee from the next payment on.")]);
       }
       d.fact("Book", book);
@@ -371,7 +445,11 @@ export const REGISTRY_EXPLAINERS: Explainers<RegistryMessages> = {
       }
     }
     if (current?.paused && m.change.kind !== "set_paused") d.warn("info", "SERVICE_PAUSED", `${current.service_id} is paused. ${PAUSE_EFFECT}`);
-    const phrase = await describeChange(d, serviceId, m.change, current, config);
+    // tab-registry 0.2.0 does not know the set_book_terms change and refuses the whole message.
+    if (m.change.kind === "set_book_terms" && (await generationOf(d, "tab-registry")) === "older") {
+      d.warn("refused", "REGISTRY_TOO_OLD", "tab-registry 0.2.0 has no set_book_terms change. The contract will refuse it.");
+    }
+    const phrase = await describeChange(d, serviceId, m.change, current, config, true);
     supersedeNote(d, m.change);
     // A migration waits the longer of the timelock and the registry's migrate delay.
     const migration = m.change.kind === "migrate";
@@ -410,7 +488,7 @@ export const REGISTRY_EXPLAINERS: Explainers<RegistryMessages> = {
     if (config !== undefined && !OWNER_CHANGES.has(change.change.kind) && change.proposer !== config.curation) {
       d.warn("refused", "CURATION_CHANGED", "This change was queued by a previous curation, so it can no longer apply. The contract will refuse it.");
     }
-    const phrase = await describeChange(d, change.serviceId, change.change, current, config);
+    const phrase = await describeChange(d, change.serviceId, change.change, current, config, true);
     supersedeNote(d, change.change);
     d.sentence = `You apply queued change ${m.change_id}, which will ${phrase}.`;
   },
@@ -430,7 +508,7 @@ export const REGISTRY_EXPLAINERS: Explainers<RegistryMessages> = {
       }
     }
     const current = change.serviceId === null ? null : await service(d, change.serviceId);
-    const phrase = await describeChange(d, change.serviceId, change.change, current, config);
+    const phrase = await describeChange(d, change.serviceId, change.change, current, config, false);
     d.sentence = `You drop queued change ${m.change_id}, which would ${phrase}.`;
   },
 
@@ -446,7 +524,7 @@ export const REGISTRY_EXPLAINERS: Explainers<RegistryMessages> = {
       d.warn("refused", "NOT_EXPIRED", `This change can still apply until ${timeText(change.expiresAt)}; it can be pruned only after that. The contract will refuse it.`);
     }
     const current = change.serviceId === null ? null : await service(d, change.serviceId);
-    const phrase = await describeChange(d, change.serviceId, change.change, current, config);
+    const phrase = await describeChange(d, change.serviceId, change.change, current, config, false);
     d.sentence = `You remove expired queued change ${m.change_id}, which would have ${phrase.replace(/^(\w+)/, (verb) => PAST[verb] ?? verb)}.`;
   },
 };

@@ -2,8 +2,10 @@
  * The execute messages of the five Tab contracts, as strict shapes.
  *
  * Each shape follows `contracts/schema/<contract>/raw/execute.json` (generated
- * from `tab-types`): every object refuses unknown fields, as the contracts do,
- * an `Option` field may be absent or `null`, a `Uint128` is a canonical
+ * from `tab-types`), joined with the older release still live, so a sheet
+ * can say which release refuses what: tab-book 0.5.0's `return_credit` is
+ * here, and the fields version 2 added are optional. Every object refuses
+ * unknown fields, as the contracts do, an `Option` field may be absent or `null`, a `Uint128` is a canonical
  * decimal string, a `u64` a whole JSON number at or below 2^53 - 1, a
  * `HexBinary` an even-length hex string and a `Binary` padded base64.
  * Meaning (a valid address, a 32-byte hash, a known service) is judged by the
@@ -111,6 +113,8 @@ export const BOOK_MESSAGES = {
   prepay: z.strictObject({ service_id: text, ref: text }),
   mark_delinquent: z.strictObject(deliveryRef),
   refresh_limit: z.strictObject({ did: text, denom: text }),
+  /** tab-book 0.5.0 only: pays a tab's legacy prepaid credit back to its owner. 0.6.0 has no prepaid credit and refuses it. */
+  return_credit: z.strictObject({ ...tabRef }),
   open_dispute: z.strictObject({ ...deliveryRef, reason_hash: hex }),
   accept_dispute: z.strictObject(deliveryRef),
   contest_dispute: z.strictObject({ ...deliveryRef, reason_hash: hex }),

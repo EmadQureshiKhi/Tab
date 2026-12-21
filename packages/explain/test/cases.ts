@@ -7,7 +7,7 @@
 
 import { buildMerkleTree, sealTreeMessage, treeDocument } from "@tabai/shared";
 
-import { moduleAccountAddress, type ExecuteToSign, type ExplainedKind, type ExplainHost, type MeIdLookup } from "../src/index.js";
+import { MESSAGES, moduleAccountAddress, RELEASES, type ExecuteToSign, type ExplainedKind, type ExplainHost, type MeIdLookup } from "../src/index.js";
 import {
   ABROAD,
   AGENT,
@@ -37,6 +37,7 @@ import {
   REGISTRY,
   ROUNDS,
   SLEEPER,
+  TREASURY as TREASURY_ADDRESS,
   VAULT,
   VAULT_CONTRACT,
   FakeChain,
@@ -50,6 +51,11 @@ import {
   TREE_8,
   agentConsent,
   addr,
+  bondV040,
+  bookV060,
+  registryV030,
+  roundsV040,
+  v2,
   claimOf,
   merkleRound,
   crowdAddress,
@@ -79,16 +85,44 @@ export interface Case {
   readonly failing?: readonly string[];
   /** Run without a published-tree reader. */
   readonly noTrees?: boolean;
+  /** Run on a host whose chain reader cannot read contract versions (only `smart`). */
+  readonly noVersions?: boolean;
 }
 
 const ADDRESS: Record<ExplainedKind, string> = { "tab-book": BOOK, "tab-registry": REGISTRY, "tab-bond": BOND, "tab-rounds": ROUNDS, "tab-vault": VAULT_CONTRACT };
 const umec = (amount: string) => [{ denom: "umec", amount }];
-/** A book that gives credit in umec, so it keeps a cover pool there (tab-book 0.6.0). */
+/** A tab-book 0.6.0 that gives credit in umec, so it keeps a cover pool there holding 5 MEC. */
 const withCredit = (w: WorldState): void => {
+  bookV060(w);
   w.bookConfig["credit"] = [{ denom: "umec", tier_two: { baseline: "20000000", ceiling: "200000000" }, min_counterparty_contribution: null, min_bond: "1000000" }];
+  w.coverPools["umec"] = "500000000";
 };
+/** A tab-book 0.5.0 with the same credit terms, to show what it refuses. */
+const withCreditOn050 = (w: WorldState): void => {
+  w.bookConfig["credit"] = [{ denom: "umec", tier_two: { baseline: "20000000", ceiling: "200000000" }, min_counterparty_contribution: null }];
+};
+/** Applies each world change in turn. */
+const all =
+  (...changes: ((w: WorldState) => void)[]) =>
+  (w: WorldState): void => {
+    for (const change of changes) change(w);
+  };
+/** The dispute on delivery 5 already ended, so the tab has no open dispute. */
+const noOpenDispute = (w: WorldState): void => {
+  const dispute = Object.values(w.disputes)[0];
+  if (dispute !== undefined) Object.assign(dispute, { status: "refunded" });
+  const fifth = w.deliveries[tabKey(DID_ALICE, "tab.demo.a", "umec")]?.[4];
+  if (fifth !== undefined) fifth["state"] = "refunded";
+};
+/** The dispute on delivery 5 in `status`, its deadline passed or not. */
+const disputeIs =
+  (status: string, extra: Record<string, unknown> = {}) =>
+  (w: WorldState): void => {
+    const dispute = Object.values(w.disputes)[0];
+    if (dispute !== undefined) Object.assign(dispute, { status, ...extra });
+  };
 
-export const CASES: readonly Case[] = [
+const BASE_CASES: readonly Case[] = [
   // ------------------------------------------------------------------ tab-book: owners and agents
   { name: "book register_owner with a guardian", kind: "tab-book", msg: { register_owner: { guardian: GUARDIAN } }, sender: NEWCOMER, meIds: { [NEWCOMER]: { found: true, record: { did: "2612129581200", address: NEWCOMER, status: "active", kyc_level: 2, region: "ken" } } } },
   { name: "book register_owner at KYC level 1", kind: "tab-book", msg: { register_owner: {} }, sender: ERIN },
@@ -234,6 +268,18 @@ export const CASES: readonly Case[] = [
   { name: "book mark_delinquent", kind: "tab-book", msg: { mark_delinquent: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 3 } }, sender: CAROL },
   { name: "book mark_delinquent too early", kind: "tab-book", msg: { mark_delinquent: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 6 } }, sender: CAROL },
   { name: "book refresh_limit", kind: "tab-book", msg: { refresh_limit: { did: DID_ALICE, denom: "umec" } }, sender: CAROL },
+  {
+    name: "book return_credit",
+    kind: "tab-book",
+    msg: { return_credit: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },
+    funds: umec("250000"),
+    sender: OPERATOR,
+    world: (w) => {
+      const tab = w.tabs[0];
+      if (tab !== undefined) tab["prepaid"] = "250000";
+    },
+  },
+  { name: "book return_credit with no credit, by a stranger", kind: "tab-book", msg: { return_credit: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } }, funds: umec("1"), sender: CAROL },
   // ------------------------------------------------------------------ tab-book: the cover pool (0.6.0)
   { name: "book fund_cover", kind: "tab-book", msg: { fund_cover: {} }, funds: umec("1000000"), sender: CAROL, world: withCredit },
   { name: "book fund_cover in a denom without credit", kind: "tab-book", msg: { fund_cover: {} }, funds: [{ denom: "uusdt", amount: "500000" }], sender: CAROL, world: withCredit },
@@ -267,8 +313,9 @@ export const CASES: readonly Case[] = [
       },
     },
     sender: CURATION,
+    world: bookV060,
   },
-  { name: "book update_agent names the services it may authorise", kind: "tab-book", msg: { update_agent: { agent: AGENT, services: ["tab.demo.a"] } }, sender: ALICE },
+  { name: "book update_agent names the services it may authorise", kind: "tab-book", msg: { update_agent: { agent: AGENT, services: ["tab.demo.a"] } }, sender: ALICE, world: bookV060 },
 
   // ------------------------------------------------------------------ tab-book: disputes
   {
@@ -432,8 +479,9 @@ export const CASES: readonly Case[] = [
     kind: "tab-registry",
     sender: CURATION,
     msg: { queue_change: { target: { config: {} }, change: { set_book_terms: { book: BOOK, terms: { protocol_fee_bps: 60, cover_share_bps: 4000, treasury: CURATION } } } } },
+    world: v2,
   },
-  { name: "registry queue_change set_book_terms above the fee cap", kind: "tab-registry", sender: CURATION, msg: { queue_change: { target: { config: {} }, change: { set_book_terms: { book: BOOK, terms: { protocol_fee_bps: 501 } } } } } },
+  { name: "registry queue_change set_book_terms above the fee cap", kind: "tab-registry", sender: CURATION, msg: { queue_change: { target: { config: {} }, change: { set_book_terms: { book: BOOK, terms: { protocol_fee_bps: 501 } } } } }, world: v2 },
   {
     name: "registry queue_change set_max_settlement_window",
     kind: "tab-registry",
@@ -983,6 +1031,7 @@ export const CASES: readonly Case[] = [
     funds: umec("50000000"),
     sender: CAROL,
     world: (w) => {
+      roundsV040(w);
       Object.assign(w.rounds[1] ?? {}, { return_rule: "pro_rata", funders: 1 });
       w.contributions[1] = [{ funder: ALICE, amount: "200000000", returned: null, returned_to: null }];
     },
@@ -994,6 +1043,7 @@ export const CASES: readonly Case[] = [
     funds: umec("50000000"),
     sender: CAROL,
     world: (w) => {
+      roundsV040(w);
       const others = Array.from({ length: 49 }, (_, i) => ({ funder: addr(`funder ${i}`), amount: "1", returned: null, returned_to: null }));
       Object.assign(w.rounds[1] ?? {}, { return_rule: "pro_rata", funders: 50, pool: "200000049" });
       w.contributions[1] = [{ funder: ALICE, amount: "200000000", returned: null, returned_to: null }, ...others];
@@ -1006,6 +1056,7 @@ export const CASES: readonly Case[] = [
     sender: CAROL,
     now: NOW + 7_200,
     world: (w) => {
+      roundsV040(w);
       Object.assign(w.rounds[3] ?? {}, { cursor: 3, processed: 3, paid: "170000000", skipped: "30000000", pool: "300000000", return_rule: "pro_rata", funders: 3 });
       w.contributions[3] = [
         { funder: ALICE, amount: "200000000", returned: null, returned_to: null },
@@ -1019,6 +1070,7 @@ export const CASES: readonly Case[] = [
     kind: "tab-rounds",
     msg: { cancel_round: { round_id: 1 } },
     world: (w) => {
+      roundsV040(w);
       Object.assign(w.rounds[1] ?? {}, { pool: "250000000", return_rule: "pro_rata", funders: 2 });
       w.contributions[1] = [
         { funder: ALICE, amount: "200000000", returned: null, returned_to: null },
@@ -1031,6 +1083,7 @@ export const CASES: readonly Case[] = [
     kind: "tab-rounds",
     msg: { cancel_round: { round_id: 1 } },
     world: (w) => {
+      roundsV040(w);
       Object.assign(w.rounds[1] ?? {}, { return_rule: "pro_rata", funders: 1 });
     },
   },
@@ -1183,6 +1236,7 @@ export const CASES: readonly Case[] = [
     kind: "tab-rounds",
     msg: sealTreeMessage(TREE_5_V2),
     world: (w) => {
+      roundsV040(w);
       w.trees[5] = treeDocument(TREE_5_V2);
     },
   },
@@ -1191,6 +1245,7 @@ export const CASES: readonly Case[] = [
     kind: "tab-rounds",
     msg: { seal_tree: { ...sealTreeMessage(TREE_5_V2).seal_tree, total: (TREE_5_V2.total - 1n).toString() } },
     world: (w) => {
+      roundsV040(w);
       w.trees[5] = treeDocument(TREE_5_V2);
     },
   },
@@ -1198,17 +1253,20 @@ export const CASES: readonly Case[] = [
     name: "rounds seal_tree of a version 2 tree without its top hash",
     kind: "tab-rounds",
     msg: { seal_tree: { round_id: 5, root: TREE_5_V2.rootHex, line_count: TREE_5_V2.lineCount, total: TREE_5_V2.total.toString(), tree_version: 2 } },
+    world: roundsV040,
   },
   {
     name: "rounds seal_tree of an unknown tree version",
     kind: "tab-rounds",
     msg: { seal_tree: { round_id: 5, root: TREE_5_V2.rootHex, line_count: TREE_5_V2.lineCount, total: TREE_5_V2.total.toString(), tree_version: 3 } },
+    world: roundsV040,
   },
   {
     name: "rounds seal_tree of a version 1 seal over a published version 2 tree",
     kind: "tab-rounds",
     msg: { seal_tree: { round_id: 5, root: TREE_5_V2.rootHex, line_count: TREE_5_V2.lineCount, total: TREE_5_V2.total.toString() } },
     world: (w) => {
+      roundsV040(w);
       w.trees[5] = treeDocument(TREE_5_V2);
     },
   },
@@ -1218,6 +1276,7 @@ export const CASES: readonly Case[] = [
     msg: { approve_split: { round_id: 6, split_hash: "" } },
     sender: BOB,
     world: (w) => {
+      roundsV040(w);
       w.rounds[6] = merkleRound(6, TREE_6_V2, { status: "sealed", approvals: 1, tree_version: 2 });
       w.trees[6] = treeDocument(TREE_6_V2);
     },
@@ -1228,6 +1287,7 @@ export const CASES: readonly Case[] = [
     msg: { approve_split: { round_id: 6, split_hash: "" } },
     sender: BOB,
     world: (w) => {
+      roundsV040(w);
       w.rounds[6] = merkleRound(6, TREE_6_V2, { status: "sealed", approvals: 1, tree_version: 2 });
     },
   },
@@ -1237,6 +1297,7 @@ export const CASES: readonly Case[] = [
     msg: { claim: { round_id: 7, claims: [claimOf(TREE_7_V2, 0), claimOf(TREE_7_V2, 1)] } },
     sender: CAROL,
     world: (w) => {
+      roundsV040(w);
       w.rounds[7] = merkleRound(7, TREE_7_V2, { status: "approved", approvals: 2, processed: 1, skipped: "20000000", tree_version: 2 });
       w.trees[7] = treeDocument(TREE_7_V2);
     },
@@ -1247,6 +1308,7 @@ export const CASES: readonly Case[] = [
     msg: { claim: { round_id: 7, claims: [claimOf(TREE_7, 0)] } },
     sender: CAROL,
     world: (w) => {
+      roundsV040(w);
       w.rounds[7] = merkleRound(7, TREE_7_V2, { status: "approved", approvals: 2, processed: 1, skipped: "20000000", tree_version: 2 });
     },
   },
@@ -1488,7 +1550,612 @@ export const CASES: readonly Case[] = [
       if (tab !== undefined) tab["financed_seq"] = 3;
     },
   },
+  // ------------------------------------------------------------------ the rules version 2 changed, on each version
+  {
+    name: "book settle on tab-book 0.6.0 keeps the cover pool's share of the fee",
+    kind: "tab-book",
+    msg: { settle: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", through_seq: 4 } },
+    funds: umec("800000"),
+    world: withCredit,
+  },
+  {
+    name: "book settle of a tab the cover pool paid, on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { settle: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", through_seq: 4 } },
+    funds: umec("800000"),
+    world: all(withCredit, (w) => {
+      const tab = w.tabs[0];
+      if (tab !== undefined) tab["covered"] = "300000";
+    }),
+  },
+  {
+    name: "book settle_batch of a tab the cover pool paid, on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { settle_batch: { items: [{ did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", through_seq: 4 }] } },
+    funds: umec("800000"),
+    world: all(withCredit, (w) => {
+      const tab = w.tabs[0];
+      if (tab !== undefined) tab["covered"] = "300000";
+    }),
+  },
+  {
+    name: "book settle when the book's version cannot be read",
+    kind: "tab-book",
+    msg: { settle: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", through_seq: 4 } },
+    funds: umec("800000"),
+    world: all(withCredit, (w) => {
+      w.versions[BOOK] = "fail";
+    }),
+  },
+  {
+    name: "book settle on a host that cannot read versions, judged 0.6.0 from the book's settings",
+    kind: "tab-book",
+    msg: { settle: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", through_seq: 4 } },
+    funds: umec("800000"),
+    world: withCredit,
+    noVersions: true,
+  },
+  {
+    name: "book settle on a host that cannot read versions, judged 0.5.0 from the book's settings",
+    kind: "tab-book",
+    msg: { settle: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", through_seq: 4 } },
+    funds: umec("800000"),
+    world: withCreditOn050,
+    noVersions: true,
+  },
+  {
+    name: "book settle on a host that cannot read versions or the book's settings",
+    kind: "tab-book",
+    msg: { settle: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", through_seq: 4 } },
+    funds: umec("800000"),
+    world: withCredit,
+    noVersions: true,
+    failing: ["config"],
+  },
+  {
+    name: "book settle on a book newer than this sheet knows",
+    kind: "tab-book",
+    msg: { settle: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", through_seq: 4 } },
+    funds: umec("800000"),
+    world: all(withCredit, (w) => {
+      w.versions[BOOK] = { contract: "tab-book", version: "0.7.0" };
+    }),
+  },
+  {
+    name: "book settle where the book's address reports another contract",
+    kind: "tab-book",
+    msg: { settle: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", through_seq: 4 } },
+    funds: umec("800000"),
+    world: (w) => {
+      w.versions[BOOK] = { contract: "tab-bond", version: "0.4.0" };
+    },
+  },
+  { name: "book prepay on tab-book 0.6.0", kind: "tab-book", msg: { prepay: { service_id: "tab.demo.a", ref: "x402:abc-1" } }, funds: umec("100000"), sender: CAROL, world: withCredit },
+  {
+    name: "book open_dispute on tab-book 0.5.0, the tab's first",
+    kind: "tab-book",
+    msg: { open_dispute: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 6, reason_hash: hash("not delivered") } },
+    funds: umec("300000"),
+    world: noOpenDispute,
+  },
+  {
+    name: "book open_dispute on tab-book 0.6.0, the tab's first",
+    kind: "tab-book",
+    msg: { open_dispute: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 6, reason_hash: hash("not delivered") } },
+    funds: umec("300000"),
+    world: all(bookV060, noOpenDispute),
+  },
+  {
+    name: "book open_dispute on tab-book 0.6.0 soon after losing one",
+    kind: "tab-book",
+    msg: { open_dispute: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 6, reason_hash: hash("not delivered") } },
+    funds: umec("300000"),
+    world: all(bookV060, noOpenDispute, (w) => {
+      const alice = w.owners.find((owner) => owner["did"] === DID_ALICE);
+      if (alice !== undefined) alice["lost_dispute_at"] = NOW - 100;
+    }),
+  },
+  {
+    name: "book open_dispute on tab-book 0.6.0 after the cooldown of a lost one",
+    kind: "tab-book",
+    msg: { open_dispute: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 6, reason_hash: hash("not delivered") } },
+    funds: umec("300000"),
+    world: all(bookV060, noOpenDispute, (w) => {
+      const alice = w.owners.find((owner) => owner["did"] === DID_ALICE);
+      if (alice !== undefined) alice["lost_dispute_at"] = NOW - 600;
+    }),
+  },
+  {
+    name: "book open_dispute when the book's version cannot be read",
+    kind: "tab-book",
+    msg: { open_dispute: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 6, reason_hash: hash("not delivered") } },
+    funds: umec("300000"),
+    world: all(noOpenDispute, (w) => {
+      w.versions[BOOK] = "fail";
+    }),
+  },
+  { name: "book accept_dispute on tab-book 0.6.0", kind: "tab-book", msg: { accept_dispute: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5 } }, sender: OPERATOR, now: NOW - 20, world: bookV060 },
+  {
+    name: "book escalate_dispute on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { escalate_dispute: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5 } },
+    world: all(bookV060, disputeIs("contested", { deadline: NOW + 60 })),
+  },
+  {
+    name: "book escalate_dispute of a financed delivery on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { escalate_dispute: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5 } },
+    world: all(bookV060, disputeIs("contested", { deadline: NOW + 60, financed: true })),
+  },
+  {
+    name: "book escalate_dispute when the book's version cannot be read",
+    kind: "tab-book",
+    msg: { escalate_dispute: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5 } },
+    world: all(disputeIs("contested", { deadline: NOW + 60 }), (w) => {
+      w.versions[BOOK] = "fail";
+    }),
+  },
+  {
+    name: "book rule_dispute for the owner on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { rule_dispute: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5, for_owner: true } },
+    sender: CURATION,
+    world: all(bookV060, disputeIs("escalated", { deadline: NOW + 60 })),
+  },
+  {
+    name: "book rule_dispute for the service on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { rule_dispute: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5, for_owner: false } },
+    sender: CURATION,
+    world: all(bookV060, disputeIs("escalated", { deadline: NOW + 60 })),
+  },
+  {
+    name: "book resolve_expired with a silent curation on tab-book 0.5.0",
+    kind: "tab-book",
+    msg: { resolve_expired: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5 } },
+    sender: CAROL,
+    world: disputeIs("escalated", { amount: "300001" }),
+  },
+  {
+    name: "book resolve_expired with a silent curation on tab-book 0.6.0 splits the escrow",
+    kind: "tab-book",
+    msg: { resolve_expired: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5 } },
+    sender: CAROL,
+    world: all(bookV060, disputeIs("escalated", { amount: "300001" })),
+  },
+  {
+    name: "book resolve_expired with a silent curation on a financed delivery, tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { resolve_expired: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5 } },
+    sender: CAROL,
+    world: all(bookV060, disputeIs("escalated", { amount: "300001", financed: true })),
+  },
+  {
+    name: "book resolve_expired with a silent curation when the book's version cannot be read",
+    kind: "tab-book",
+    msg: { resolve_expired: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5 } },
+    sender: CAROL,
+    world: all(disputeIs("escalated", { amount: "300001" }), (w) => {
+      w.versions[BOOK] = "fail";
+    }),
+  },
+  {
+    name: "book resolve_expired with a silent owner on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { resolve_expired: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5 } },
+    sender: CAROL,
+    world: all(bookV060, disputeIs("contested")),
+  },
+  { name: "book resolve_expired with a silent service on tab-book 0.6.0", kind: "tab-book", msg: { resolve_expired: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec", seq: 5 } }, sender: CAROL, world: bookV060 },
+  { name: "book set_vault on tab-book 0.6.0", kind: "tab-book", msg: { set_vault: { vault: VAULT } }, sender: CURATION, world: bookV060 },
+  {
+    name: "book set_vault on tab-book 0.6.0 under a migrate delay longer than the bond's wait",
+    kind: "tab-book",
+    msg: { set_vault: { vault: VAULT } },
+    sender: CURATION,
+    world: all(bookV060, (w) => {
+      w.registryConfig["migrate_delay_secs"] = 35 * 86_400;
+    }),
+  },
+  {
+    name: "book set_vault on tab-book 0.5.0 under a timelock longer than the bond's wait",
+    kind: "tab-book",
+    msg: { set_vault: { vault: VAULT } },
+    sender: CURATION,
+    world: (w) => {
+      w.registryConfig["timelock_secs"] = 20 * 86_400;
+    },
+  },
+  {
+    name: "book set_vault when the book's version cannot be read",
+    kind: "tab-book",
+    msg: { set_vault: { vault: VAULT } },
+    sender: CURATION,
+    world: (w) => {
+      w.registryConfig["migrate_delay_secs"] = 35 * 86_400;
+      w.versions[BOOK] = "fail";
+    },
+  },
+  {
+    name: "book return_credit on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { return_credit: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },
+    funds: umec("250000"),
+    sender: OPERATOR,
+    world: bookV060,
+  },
+  { name: "book fund_cover on tab-book 0.5.0", kind: "tab-book", msg: { fund_cover: {} }, funds: umec("1000000"), sender: CAROL, world: withCreditOn050 },
+  { name: "book claim_cover on tab-book 0.5.0", kind: "tab-book", msg: { claim_cover: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } }, sender: OPERATOR, world: withCreditOn050 },
+  {
+    name: "book claim_cover on tab-book 0.6.0 with nothing left to cover",
+    kind: "tab-book",
+    msg: { claim_cover: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },
+    sender: OPERATOR,
+    world: all(withCredit, (w) => {
+      const tab = w.tabs[0];
+      if (tab !== undefined) tab["covered"] = "800000";
+    }),
+  },
+  {
+    name: "book claim_cover on tab-book 0.6.0 from a nearly empty pool",
+    kind: "tab-book",
+    msg: { claim_cover: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },
+    sender: OPERATOR,
+    world: all(withCredit, (w) => {
+      w.coverPools["umec"] = "1000";
+    }),
+  },
+  {
+    name: "book set_terms on tab-book 0.5.0",
+    kind: "tab-book",
+    msg: {
+      set_terms: {
+        terms: {
+          registry: REGISTRY,
+          bond: BOND,
+          curation: CURATION,
+          treasury: TREASURY_ADDRESS,
+          protocol_fee_bps: 50,
+          cover_share_bps: 5000,
+          claim_max_age_secs: 300,
+          response_window_secs: 120,
+          escalation_window_secs: 120,
+          ruling_window_secs: 300,
+          dispute_cap_bps: 2000,
+          max_open_disputes: 16,
+          lost_dispute_cooldown_secs: 600,
+          credit: [],
+          growth_factor_bps: 5000,
+          ramp_secs: 1800,
+          min_settlement_window_secs: 300,
+          min_dispute_window_secs: 240,
+        },
+      },
+    },
+    sender: REGISTRY,
+  },
+  {
+    name: "book add_agent with a list of services on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: {
+      add_agent: {
+        agent: AGENT,
+        pubkey: AGENT_PUBKEY,
+        caps: [{ denom: "umec", max_spend: "200000000" }],
+        expiry: NOW + 86_400,
+        label: "research-bot",
+        signature: agentConsent(DID_ALICE),
+        services: ["tab.demo.a", "other.verify"],
+      },
+    },
+    world: bookV060,
+  },
+  {
+    name: "book add_agent with a list of services on tab-book 0.5.0",
+    kind: "tab-book",
+    msg: {
+      add_agent: {
+        agent: AGENT,
+        pubkey: AGENT_PUBKEY,
+        caps: [{ denom: "umec", max_spend: "200000000" }],
+        expiry: NOW + 86_400,
+        label: "research-bot",
+        signature: agentConsent(DID_ALICE),
+        services: ["tab.demo.a"],
+      },
+    },
+  },
+  { name: "book update_agent with services null on tab-book 0.5.0", kind: "tab-book", msg: { update_agent: { agent: AGENT, label: "renamed", services: null } }, sender: ALICE },
+  { name: "book update_agent with services null on tab-book 0.6.0", kind: "tab-book", msg: { update_agent: { agent: AGENT, label: "renamed", services: null } }, sender: ALICE, world: bookV060 },
+  {
+    name: "book update_agent names services when the book's version cannot be read",
+    kind: "tab-book",
+    msg: { update_agent: { agent: AGENT, services: ["tab.demo.a"] } },
+    sender: ALICE,
+    world: (w) => {
+      w.versions[BOOK] = "fail";
+    },
+  },
+  {
+    name: "book authorise a service the agent's list leaves out, on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { authorise: { service_id: "tab.demo.a", denom: "umec", max: "50000000", expiry: NOW + 86_400 } },
+    sender: AGENT,
+    world: all(bookV060, (w) => {
+      const agent = w.agents[0];
+      if (agent !== undefined) agent["services"] = ["other.verify"];
+    }),
+  },
+  { name: "book revoke_agent on tab-book 0.6.0", kind: "tab-book", msg: { revoke_agent: { agent: AGENT } }, world: bookV060 },
+  { name: "book freeze own agents on tab-book 0.6.0", kind: "tab-book", msg: { freeze: { did: null } }, world: bookV060 },
+  { name: "book freeze as guardian on tab-book 0.6.0", kind: "tab-book", msg: { freeze: { did: DID_ALICE } }, sender: GUARDIAN, world: bookV060 },
+  {
+    name: "book revoke_agent when the book's version cannot be read",
+    kind: "tab-book",
+    msg: { revoke_agent: { agent: AGENT } },
+    world: (w) => {
+      w.versions[BOOK] = "fail";
+    },
+  },
+  {
+    name: "book record_deliveries with a request hash on tab-book 0.5.0",
+    kind: "tab-book",
+    sender: OPERATOR,
+    msg: {
+      record_deliveries: {
+        items: [
+          { agent: AGENT, service_id: "tab.demo.a", denom: "umec", tool: "verify", units: 3, expected_unit_price: "100000", issued_at: NOW - 5, nonce: 11, signature: "A".repeat(86) + "==", request_hash: hash("request 11") },
+        ],
+      },
+    },
+  },
+  {
+    name: "book record_deliveries with request hashes on tab-book 0.6.0",
+    kind: "tab-book",
+    sender: OPERATOR,
+    msg: {
+      record_deliveries: {
+        items: [
+          { agent: AGENT, service_id: "tab.demo.a", denom: "umec", tool: "verify", units: 3, expected_unit_price: "100000", issued_at: NOW - 5, nonce: 11, signature: "A".repeat(86) + "==", request_hash: hash("request 11") },
+          { agent: AGENT, service_id: "tab.demo.a", denom: "umec", tool: "verify", units: 1, expected_unit_price: "100000", issued_at: NOW - 4, nonce: 12, signature: "A".repeat(86) + "==", request_hash: "abcd" },
+        ],
+      },
+    },
+    world: bookV060,
+  },
+  {
+    name: "bond request_withdraw on tab-bond 0.4.0 with tab-book 0.6.0",
+    kind: "tab-bond",
+    msg: { request_withdraw: { service_id: "tab.demo.a", denom: "umec", amount: "500000000" } },
+    sender: BOB,
+    world: all(bondV040, bookV060),
+  },
+  {
+    name: "bond request_withdraw on tab-bond 0.4.0 with tab-book 0.5.0",
+    kind: "tab-bond",
+    msg: { request_withdraw: { service_id: "tab.demo.a", denom: "umec", amount: "500000000" } },
+    sender: BOB,
+    world: bondV040,
+  },
+  {
+    name: "bond request_withdraw when the bond's version cannot be read",
+    kind: "tab-bond",
+    msg: { request_withdraw: { service_id: "tab.demo.a", denom: "umec", amount: "500000000" } },
+    sender: BOB,
+    world: all(bookV060, (w) => {
+      w.versions[BOND] = "fail";
+    }),
+  },
+  { name: "bond propose_vault on tab-bond 0.4.0", kind: "tab-bond", msg: { propose_vault: { vault: VAULT } }, sender: CURATION, world: bondV040 },
+  {
+    name: "bond propose_vault on tab-bond 0.4.0 under a migrate delay longer than its wait",
+    kind: "tab-bond",
+    msg: { propose_vault: { vault: VAULT } },
+    sender: CURATION,
+    world: all(bondV040, (w) => {
+      w.registryConfig["migrate_delay_secs"] = 35 * 86_400;
+    }),
+  },
+  {
+    name: "bond propose_vault on tab-bond 0.3.0 under a migrate delay longer than its wait",
+    kind: "tab-bond",
+    msg: { propose_vault: { vault: VAULT } },
+    sender: CURATION,
+    world: (w) => {
+      w.registryConfig["migrate_delay_secs"] = 35 * 86_400;
+    },
+  },
+  {
+    name: "registry queue_change set_timelock below the floor on tab-registry 0.3.0",
+    kind: "tab-registry",
+    sender: CURATION,
+    msg: { queue_change: { target: { config: {} }, change: { set_timelock: { timelock_secs: 30 } } } },
+    world: registryV030,
+  },
+  { name: "registry queue_change set_timelock on tab-registry 0.3.0", kind: "tab-registry", sender: CURATION, msg: { queue_change: { target: { config: {} }, change: { set_timelock: { timelock_secs: 172_800 } } } }, world: registryV030 },
+  {
+    name: "registry queue_change set_book_terms on tab-registry 0.2.0",
+    kind: "tab-registry",
+    sender: CURATION,
+    msg: { queue_change: { target: { config: {} }, change: { set_book_terms: { book: BOOK, terms: { protocol_fee_bps: 60 } } } } },
+  },
+  {
+    name: "registry queue_change set_book_terms for a tab-book 0.5.0",
+    kind: "tab-registry",
+    sender: CURATION,
+    msg: { queue_change: { target: { config: {} }, change: { set_book_terms: { book: BOOK, terms: { protocol_fee_bps: 60 } } } } },
+    world: registryV030,
+  },
+  {
+    name: "registry queue_change set_book_terms with terms out of range",
+    kind: "tab-registry",
+    sender: CURATION,
+    msg: {
+      queue_change: {
+        target: { config: {} },
+        change: {
+          set_book_terms: {
+            book: BOOK,
+            terms: {
+              cover_share_bps: 10_001,
+              dispute_cap_bps: 10_001,
+              lost_dispute_cooldown_secs: 0,
+              response_window_secs: 0,
+              max_open_disputes: 65,
+              growth_factor_bps: 10_001,
+              ramp_secs: 31,
+              credit: [
+                { denom: "umec", tier_two: { baseline: "300", ceiling: "200" }, min_bond: "0" },
+                { denom: "umec", tier_two: { baseline: "100", ceiling: "200" }, min_bond: "1" },
+              ],
+            },
+          },
+        },
+      },
+    },
+    world: v2,
+  },
+  {
+    name: "registry apply_change of set_book_terms when the book's version cannot be read",
+    kind: "tab-registry",
+    msg: { apply_change: { change_id: 9 } },
+    sender: CAROL,
+    world: all(v2, (w) => {
+      w.versions[BOOK] = "fail";
+      w.pending[9] = {
+        id: 9,
+        target: { config: {} },
+        change: { set_book_terms: { book: BOOK, terms: { protocol_fee_bps: 60 } } },
+        proposer: CURATION,
+        queued_at: NOW - 200,
+        eta: NOW - 80,
+        expires_at: NOW - 80 + 7 * 86_400,
+      };
+    }),
+  },
+  {
+    name: "rounds create_round on tab-rounds 0.4.0",
+    kind: "tab-rounds",
+    funds: umec("200000000"),
+    msg: {
+      create_round: {
+        region: "me_earth",
+        min_kyc: 1,
+        denom: "umec",
+        approvers: [ALICE, BOB],
+        quorum: 2,
+        approve_by: NOW + 3_600,
+        pay_by: NOW + 7_200,
+        refund_to: ALICE,
+        title: "December community clean-up",
+        purpose_hash: hash("purpose"),
+      },
+    },
+    world: roundsV040,
+  },
+  {
+    name: "rounds create_round with another refund address on tab-rounds 0.4.0",
+    kind: "tab-rounds",
+    funds: umec("200000000"),
+    sender: BOB,
+    msg: {
+      create_round: {
+        region: "me_earth",
+        min_kyc: 1,
+        denom: "umec",
+        approvers: [ALICE, BOB],
+        quorum: 2,
+        approve_by: NOW + 3_600,
+        pay_by: NOW + 7_200,
+        refund_to: ALICE,
+        title: "December community clean-up",
+        purpose_hash: hash("purpose"),
+      },
+    },
+    world: roundsV040,
+  },
+  {
+    name: "rounds create_round when the rounds contract's version cannot be read",
+    kind: "tab-rounds",
+    funds: umec("200000000"),
+    msg: {
+      create_round: {
+        region: "me_earth",
+        min_kyc: 1,
+        denom: "umec",
+        approvers: [ALICE, BOB],
+        quorum: 2,
+        approve_by: NOW + 3_600,
+        pay_by: NOW + 7_200,
+        refund_to: ALICE,
+        title: "December community clean-up",
+        purpose_hash: hash("purpose"),
+      },
+    },
+    world: (w) => {
+      w.versions[ROUNDS] = "fail";
+    },
+  },
+  {
+    name: "rounds seal_tree of a version 2 tree on tab-rounds 0.3.0",
+    kind: "tab-rounds",
+    msg: { seal_tree: { round_id: 5, root: TREE_5_V2.rootHex, line_count: TREE_5_V2.lineCount, total: TREE_5_V2.total.toString(), tree_version: 2, top_hash: TREE_5_V2.topHex } },
+    world: (w) => {
+      w.trees[5] = treeDocument(TREE_5_V2);
+    },
+  },
+  {
+    name: "rounds seal_tree naming tree_version 1 on tab-rounds 0.3.0",
+    kind: "tab-rounds",
+    msg: { seal_tree: { round_id: 5, root: TREE_5.rootHex, line_count: TREE_5.lineCount, total: TREE_5.total.toString(), tree_version: 1 } },
+  },
+  {
+    name: "rounds seal_tree of a version 2 tree on a host that cannot read versions",
+    kind: "tab-rounds",
+    msg: { seal_tree: { round_id: 5, root: TREE_5_V2.rootHex, line_count: TREE_5_V2.lineCount, total: TREE_5_V2.total.toString(), tree_version: 2, top_hash: TREE_5_V2.topHex } },
+    noVersions: true,
+    world: (w) => {
+      roundsV040(w);
+      w.trees[5] = treeDocument(TREE_5_V2);
+    },
+  },
 ];
+
+/** The contracts whose rules differ between their two live versions. */
+const VERSIONED: readonly ("tab-book" | "tab-registry" | "tab-bond" | "tab-rounds")[] = ["tab-book", "tab-registry", "tab-bond", "tab-rounds"];
+
+/** The version of `kind` a case's world reports. */
+export function caseVersion(c: Case, kind: ExplainedKind = c.kind): string | undefined {
+  const world = baseWorld();
+  c.world?.(world);
+  const found = world.versions[ADDRESS[kind]];
+  return found === undefined || found === null || found === "fail" ? undefined : found.version;
+}
+
+/**
+ * The first case of each message of the four versioned contracts, again with
+ * every contract at version 2, so each message is explained against both
+ * versions' state.
+ */
+function versionTwins(cases: readonly Case[]): Case[] {
+  const twins: Case[] = [];
+  const seen = new Set<string>();
+  for (const c of cases) {
+    if (!(VERSIONED as readonly string[]).includes(c.kind) || typeof c.msg !== "object" || c.msg === null || Array.isArray(c.msg)) continue;
+    if (c.contract !== undefined || c.chainId !== undefined) continue;
+    const variant = Object.keys(c.msg)[0] ?? "";
+    const key = `${c.kind}/${variant}`;
+    if (!Object.prototype.hasOwnProperty.call(MESSAGES[c.kind], variant) || seen.has(key)) continue;
+    seen.add(key);
+    // A message whose first case already runs on version 2 (the cover pool, set_terms) has its 0.5.0 cases by hand.
+    if (caseVersion(c) !== RELEASES[c.kind as keyof typeof RELEASES].older) continue;
+    const own = c.world;
+    twins.push({ ...c, name: `${c.name}, with every contract at version 2`, world: own === undefined ? v2 : all(v2, own) });
+  }
+  return twins;
+}
+
+export const CASES: readonly Case[] = [...BASE_CASES, ...versionTwins(BASE_CASES)];
 
 /** The message input and host for a case. */
 export function setup(c: Case): { input: ExecuteToSign; host: ExplainHost; chain: FakeChain; meIds: FakeMeIds } {
@@ -1515,7 +2182,7 @@ export function setup(c: Case): { input: ExecuteToSign; host: ExplainHost; chain
     },
     host: {
       meId: meIds,
-      chain,
+      chain: c.noVersions === true ? { smart: (contract, query) => chain.smart(contract, query) } : chain,
       payments: basePayments(),
       trees: c.noTrees === true ? undefined : new FakeTrees(world),
       deployment: DEPLOYMENT,

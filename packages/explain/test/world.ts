@@ -13,6 +13,7 @@ import {
   splitHash,
   toBase64,
   type ChainReader,
+  type ContractVersionInfo,
   type MeIdLookup,
   type MeIdReader,
   type PaymentHistoryReader,
@@ -113,6 +114,15 @@ export interface WorldState {
   vaultServices: Record<string, Json>;
   vaultPositions: Record<string, Json>;
   vaultRecoveries: Record<string, Json>;
+  /**
+   * The cw2 record each contract answers: tab-book 0.5.0, tab-registry 0.2.0,
+   * tab-bond 0.3.0 and tab-rounds 0.3.0 (what mainnet runs) unless a case
+   * moves one to version 2; `"fail"` fails the read as an outage would.
+   */
+  versions: Record<string, ContractVersionInfo | null | "fail">;
+  roundsConfig: Json;
+  /** What tab-book's cover pool holds, by denom (tab-book 0.6.0). */
+  coverPools: Record<string, string>;
 }
 
 const service = (id: string, owner: string, extra: Json = {}): Json => ({
@@ -460,7 +470,51 @@ export function baseWorld(): WorldState {
       2: [{ address: ALICE, did: DID_ALICE, split_version: 2, approved_at: NOW - 60 }],
       6: [{ address: ALICE, did: DID_ALICE, split_version: 2, approved_at: NOW - 60 }],
     },
+    versions: {
+      [BOOK]: { contract: "tab-book", version: "0.5.0" },
+      [REGISTRY]: { contract: "tab-registry", version: "0.2.0" },
+      [BOND]: { contract: "tab-bond", version: "0.3.0" },
+      [ROUNDS]: { contract: "tab-rounds", version: "0.3.0" },
+      [VAULT_CONTRACT]: { contract: "tab-vault", version: "0.1.0" },
+    },
+    roundsConfig: { max_chunk: 100 },
+    coverPools: {},
   };
+}
+
+/** tab-book 0.6.0: its config answers the cover share and the cooldown, its tabs what the pool covered. */
+export function bookV060(w: WorldState): void {
+  w.versions[BOOK] = { contract: "tab-book", version: "0.6.0" };
+  w.bookConfig["cover_share_bps"] = 5_000;
+  w.bookConfig["lost_dispute_cooldown_secs"] = 600;
+  for (const tab of w.tabs) tab["covered"] ??= "0";
+  for (const owner of w.owners) owner["lost_dispute_at"] ??= null;
+}
+
+/** tab-registry 0.3.0: a timelock floor. */
+export function registryV030(w: WorldState): void {
+  w.versions[REGISTRY] = { contract: "tab-registry", version: "0.3.0" };
+  w.registryConfig["min_timelock_secs"] = 60;
+}
+
+/** tab-bond 0.4.0: a credit grace shorter than the notice. */
+export function bondV040(w: WorldState): void {
+  w.versions[BOND] = { contract: "tab-bond", version: "0.4.0" };
+  w.bondConfig["credit_grace_secs"] = 259_200;
+}
+
+/** tab-rounds 0.4.0: version 2 trees and pro rata returns. */
+export function roundsV040(w: WorldState): void {
+  w.versions[ROUNDS] = { contract: "tab-rounds", version: "0.4.0" };
+  w.roundsConfig = { max_chunk: 100, max_funders: 50, tree_versions: [1, 2] };
+}
+
+/** Every Tab contract at version 2, as testnet runs it after the upgrade. */
+export function v2(w: WorldState): void {
+  bookV060(w);
+  registryV030(w);
+  bondV040(w);
+  roundsV040(w);
 }
 
 /** A contract's refusal of a query for a record that does not exist, in the contract's own words. */
@@ -476,12 +530,21 @@ const missing = (contractMessage: string): Result<never> =>
 /** A fake chain over `world`; `failing` names query keys that fail as an outage would. */
 export class FakeChain implements ChainReader {
   readonly calls: { contract: string; query: Json }[] = [];
+  /** Addresses whose cw2 record was read, in order. */
+  readonly versionReads: string[] = [];
   private readonly world: WorldState;
   private readonly failing: ReadonlySet<string>;
 
   constructor(world: WorldState, failing: readonly string[] = []) {
     this.world = world;
     this.failing = new Set(failing);
+  }
+
+  async contractVersion(contract: string): Promise<Result<ContractVersionInfo | null>> {
+    this.versionReads.push(contract);
+    const found = this.world.versions[contract];
+    if (found === "fail") return err({ category: "UPSTREAM", code: "RPC_TIMEOUT", message: "the node did not answer in time", retryable: true });
+    return ok(found ?? null);
   }
 
   async smart(contract: string, query: Json): Promise<Result<unknown>> {
@@ -594,6 +657,13 @@ export class FakeChain implements ChainReader {
       }
       case `${BOND}:config`:
         return ok(w.bondConfig);
+      case `${ROUNDS}:config`:
+        return ok(w.roundsConfig);
+      case `${BOOK}:cover_pool`: {
+        // tab-book 0.5.0 has no such query.
+        if (w.bookConfig["cover_share_bps"] === undefined) return err({ category: "CHAIN", code: "CONTRACT_ERROR", message: "the contract refused the query: unknown variant `cover_pool`", retryable: false, details: { contractMessage: "Error parsing into type tab_types::book::QueryMsg: unknown variant `cover_pool`" } });
+        return ok({ denom: args["denom"], amount: w.coverPools[String(args["denom"])] ?? "0" });
+      }
       case `${BOOK}:vault_hooks`: {
         const after = (args["start_after"] as number | null) ?? 0;
         return ok({ hooks: w.heldHooks.filter((hook) => Number(hook["id"]) > after).slice(0, (args["limit"] as number | null) ?? 30) });

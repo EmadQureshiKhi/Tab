@@ -18,14 +18,15 @@ import {
   EXPLAINED_MESSAGES,
   MERKLE_SAMPLE_SIZE,
   MESSAGES,
+  RELEASES,
   canonicalExecute,
   explain,
   limitReads,
   merkleSample,
   type Explanation,
 } from "../src/index.js";
-import { CASES, CAST, setup } from "./cases.js";
-import { ALICE, BOOK, FakeMeIds, ROUNDS, type FakeTrees } from "./world.js";
+import { CASES, CAST, caseVersion, setup } from "./cases.js";
+import { ALICE, BOND, BOOK, FakeMeIds, REGISTRY, ROUNDS, type FakeTrees } from "./world.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const REPO = join(here, "..", "..", "..");
@@ -34,11 +35,28 @@ const golden = JSON.parse(readFileSync(join(here, "golden", "explanations.json")
   cases: Record<string, Explanation>;
 };
 
-const schemaVariants = (kind: string): string[] => {
-  const schema = JSON.parse(readFileSync(join(REPO, "contracts", "schema", kind, "raw", "execute.json"), "utf8")) as {
-    oneOf: { required: string[] }[];
-  };
-  return schema.oneOf.map((variant) => variant.required[0] ?? "").sort();
+/**
+ * A contract's execute schema: today's from `contracts/schema`, or, for the
+ * older release still live (tab-book 0.5.0, tab-registry 0.2.0, tab-bond
+ * 0.3.0, tab-rounds 0.3.0), the one generated at that release, kept in
+ * `test/schema-older`. Tab Vault has one release.
+ */
+const schemaPath = (kind: string, release: "newer" | "older"): string =>
+  release === "older" && kind in RELEASES ? join(here, "schema-older", kind, "execute.json") : join(REPO, "contracts", "schema", kind, "raw", "execute.json");
+const schemaOf = (kind: string, release: "newer" | "older"): { oneOf: { required: string[] }[] } =>
+  JSON.parse(readFileSync(schemaPath(kind, release), "utf8")) as { oneOf: { required: string[] }[] };
+const schemaVariants = (kind: string, release: "newer" | "older" = "newer"): string[] =>
+  schemaOf(kind, release)
+    .oneOf.map((variant) => variant.required[0] ?? "")
+    .sort();
+const RELEASE_NAMES = ["newer", "older"] as const;
+/** Which release a case's world runs for its contract, or `undefined` when its version read fails. */
+const releaseOf = (c: (typeof CASES)[number]): "newer" | "older" | undefined => {
+  const version = caseVersion(c);
+  if (version === undefined) return undefined;
+  const releases = RELEASES[c.kind as keyof typeof RELEASES];
+  if (releases === undefined) return "newer";
+  return version === releases.older ? "older" : "newer";
 };
 
 test("every case matches its golden explanation", async (t) => {
@@ -53,39 +71,59 @@ test("every case matches its golden explanation", async (t) => {
   }
 });
 
-test("the explainer covers exactly the execute messages of each contract schema", () => {
+test("the explainer covers exactly the execute messages of both live releases of each contract", () => {
   for (const kind of EXPLAINED_KINDS) {
-    const variants = schemaVariants(kind);
+    const variants = [...new Set([...schemaVariants(kind, "newer"), ...schemaVariants(kind, "older")])].sort();
     assert.deepEqual([...EXPLAINED_MESSAGES[kind]].sort(), variants, `${kind} explainers`);
     assert.deepEqual(Object.keys(MESSAGES[kind]).sort(), variants, `${kind} message shapes`);
   }
 });
 
-test("every message variant has an explained golden case", () => {
+test("every message variant has an explained golden case on each release that takes it, and on the one that does not", () => {
   for (const kind of EXPLAINED_KINDS) {
     for (const variant of EXPLAINED_MESSAGES[kind]) {
-      const covered = CASES.some((c) => {
-        const result = golden.cases[c.name];
-        return c.kind === kind && result?.status === "explained" && result.message === variant;
-      });
-      assert.ok(covered, `${kind} ${variant} has an explained case`);
+      for (const release of RELEASE_NAMES) {
+        // Tab Vault has one release; the other three have the same variants in both, so both are checked.
+        if (kind === "tab-vault" && release === "older") continue;
+        const covered = CASES.some((c) => {
+          const result = golden.cases[c.name];
+          return c.kind === kind && releaseOf(c) === release && result?.status === "explained" && result.message === variant;
+        });
+        assert.ok(covered, `${kind} ${variant} has an explained case on its ${release} release`);
+      }
     }
   }
 });
 
-test("every explained fixture is a valid message by the contract's JSON schema", () => {
+test("every explained fixture is valid by its release's JSON schema, or its sheet says the contract refuses it", () => {
   const ajv = new Ajv({ strict: false, validateFormats: false, allErrors: true });
-  const validators = Object.fromEntries(
-    EXPLAINED_KINDS.map((kind) => [kind, ajv.compile(JSON.parse(readFileSync(join(REPO, "contracts", "schema", kind, "raw", "execute.json"), "utf8")))]),
-  );
+  const validators = new Map<string, ReturnType<typeof ajv.compile>>();
+  const validator = (kind: string, release: "newer" | "older") => {
+    const key = `${kind}/${release}`;
+    let found = validators.get(key);
+    if (found === undefined) {
+      found = ajv.compile(schemaOf(kind, release));
+      validators.set(key, found);
+    }
+    return found;
+  };
+  let refusedByRelease = 0;
   for (const c of CASES) {
     const { input } = setup(c);
     const result = golden.cases[c.name];
     if (result?.status !== "explained") continue;
-    const validate = validators[c.kind];
-    assert.ok(validate !== undefined);
-    assert.ok(validate(input.msg), `${c.name}: ${JSON.stringify(validate.errors)}`);
+    const release = releaseOf(c);
+    if (release === undefined) continue;
+    const validate = validator(c.kind, release);
+    if (validate(input.msg)) continue;
+    // A message (or field) only the other release takes: explained, with the refusal named.
+    refusedByRelease += 1;
+    assert.ok(
+      result.warnings.some((warning) => warning.level === "refused"),
+      `${c.name}: not valid for ${c.kind} ${release} (${JSON.stringify(validate.errors?.[0])}) and the sheet names no refusal`,
+    );
   }
+  assert.ok(refusedByRelease > 0, "some cases send a message only the other release takes");
 });
 
 test("a message that is not valid by the schema is never explained", () => {
@@ -93,9 +131,11 @@ test("a message that is not valid by the schema is never explained", () => {
   for (const c of CASES) {
     const result = golden.cases[c.name];
     if (result?.status !== "cannot_explain" || !["UNKNOWN_MESSAGE", "MALFORMED_MESSAGE"].includes(result.code)) continue;
-    const validate = ajv.compile(JSON.parse(readFileSync(join(REPO, "contracts", "schema", c.kind, "raw", "execute.json"), "utf8")));
     // Schema-valid but semantically unexplainable shapes (a leading zero, a negative amount) are refused by our stricter shapes.
-    if (validate(setup(c).input.msg)) assert.match(result.reason, /decimal string|whole number/, c.name);
+    for (const release of RELEASE_NAMES) {
+      const validate = ajv.compile(schemaOf(c.kind, release));
+      if (validate(setup(c).input.msg)) assert.match(result.reason, /decimal string|whole number/, c.name);
+    }
   }
 });
 
@@ -243,4 +283,38 @@ test("a settle_batch of one tab names the same recipients as the settle of that 
 test("the contracts named in the cast are the deployment", () => {
   assert.equal(CAST["BOOK"], BOOK);
   assert.equal(CAST["ROUNDS"], ROUNDS);
+});
+
+test("a sheet reads each contract's version at most once, and only where its rules differ", async () => {
+  for (const [name, reads] of [
+    ["bond request_withdraw on tab-bond 0.4.0 with tab-book 0.6.0", [BOND, BOOK]],
+    ["book resolve_expired with a silent owner on tab-book 0.6.0", [BOOK]],
+    ["book set_guardian", []],
+    ["registry queue_change set_book_terms", [REGISTRY, BOOK]],
+  ] as const) {
+    const c = CASES.find((item) => item.name === name);
+    assert.ok(c !== undefined, name);
+    const { input, host, chain } = setup(c);
+    await explain(input, host);
+    assert.deepEqual([...chain.versionReads].sort(), [...reads].sort(), name);
+  }
+});
+
+test("a version reader that throws leaves the version unknown, said plainly", async () => {
+  const c = CASES.find((item) => item.name === "book settle on tab-book 0.6.0 keeps the cover pool's share of the fee");
+  assert.ok(c !== undefined);
+  const { input, host, chain } = setup(c);
+  const result = await explain(input, {
+    ...host,
+    chain: {
+      smart: (contract, query) => chain.smart(contract, query),
+      contractVersion: async () => {
+        throw new Error("socket hang up");
+      },
+    },
+  });
+  assert.equal(result.status, "explained");
+  if (result.status !== "explained") return;
+  assert.equal(result.complete, false);
+  assert.ok(result.warnings.some((warning) => warning.code === "VERSION_UNKNOWN" && /socket hang up/.test(warning.message)));
 });
