@@ -10,11 +10,11 @@ It is one outsider that makes the calls, so deadlines hold even when nobody invo
 
 It reads the head, takes candidates from the indexer's `/keeper/*` feeds, re-judges each one against the chain's latest state by the chain's own clock, simulates it, and sends what simulates clean from one key, one transaction at a time:
 
-- `resolve_expired` for a dispute still open, contested or escalated past its deadline;
+- `resolve_expired` for a dispute still open, contested or escalated past its deadline, which on tab-book 0.6.0 splits an escalated one 50/50 and leaves a split one alone;
 - only with `KEEPER_DELEGATED_SETTLE=1` (off by default): [delegated settlement](/concepts/delegated-settlement) for each person who gave the keeper's address a settlement grant, of their own tabs near their `settle_by`, within the grant's budget left;
 - `mark_delinquent` for a tab whose oldest unsettled open delivery is past its `settle_by`;
 - `pay` for an approved lines-mode round before `pay_by`, in chunks of up to 50 lines, halving a refused chunk down to one line, and `pay_lines` around a line that cannot be paid on its own;
-- `claim` for an approved Merkle-mode round before `pay_by`, from the indexer's tree only when it rebuilds to the root, line count, total and split version sealed on chain: pending leaves in batches of up to 50, a refused batch split down to the one leaf that fails, and skipped or refused leaves again at most every `KEEPER_CLAIM_RETRY_SECS` (1,800 s);
+- `claim` for an approved Merkle-mode round before `pay_by`, from the indexer's tree only when it rebuilds, in the round's own tree version (version 2 from tab-rounds 0.4.0), to the root, line count, total and split version sealed on chain: pending leaves in batches of up to 50, a refused batch split down to the one leaf that fails, and skipped or refused leaves again at most every `KEEPER_CLAIM_RETRY_SECS` (1,800 s);
 - `close_round` once every line or leaf is paid, from `approve_by` without quorum, or from `pay_by`;
 - `refresh_limit` where the book's full recomputation is above the cached limit.
 

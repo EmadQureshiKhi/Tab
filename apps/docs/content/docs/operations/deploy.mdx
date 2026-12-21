@@ -45,8 +45,20 @@ The mainnet column is the set in `deploy/lib/params.mjs` (`MAINNET`) that `deplo
 | Growth factor, Bond cap, concentration | 50%, 95%, 25% | same |
 | Protocol fee on settled and prepaid volume | 0.5%, paid by the service | same |
 | Claim max age | 300 s | 300 s |
+| Treasury | A team address; the curation multisig after its version 2 migration | The curation multisig |
 
 Testnet runs on these demonstration values, so a tab's whole life fits in minutes.
+
+[Contract version 2](/contracts/version-2) adds these terms, set by the migrate messages in `V2_MIGRATE` (`deploy/lib/params.mjs`); testnet holds them now, and mainnet takes them at its migration:
+
+| Version 2 term | Mainnet, after its migration | Testnet |
+|---|---|---|
+| Cover pool's share of each protocol fee | 50% | 50% |
+| Lost-dispute cooldown | 30 days | 600 s |
+| Bond credit grace | 72 h, the longest settlement window | 300 s |
+| Registry timelock floor | 24 h | 60 s |
+| Highest protocol fee a terms change may set | 5% (500 bps) | 5% (500 bps) |
+| Highest claim age a terms change may set | 3,600 s | 3,600 s |
 
 ## Deploying to testnet
 
@@ -149,6 +161,17 @@ node upgrade.mjs --network testnet --set rehearsal --reason "<why>"      # queue
 The main set (`deploy/records/testnet-contracts.json`) includes the vault when its bytes changed, and one run goes from the stores to the read-back.
 The rehearsal set (`deploy/records/testnet-rehearsal-launch.json`) mirrors mainnet: no vault and a 35-day migrate delay, so a run there queues the migrations and stops, saying when they may apply; run it again inside that window.
 `node mainnet.mjs run --rehearse --batch upgrade` queues on the same rehearsal registry through the mainnet batches; each refuses a contract that already has a migrate queued, so only one queues at a time, and after the batches' `upgrade-cancel` `upgrade.mjs` may queue again.
+
+The testnet main set moved to contract version 2 this way, in one proposal and one apply, and the run below then proved each change on it:
+
+```bash
+node scripts/v2-testnet.mjs --dry      # the plan: every message built and checked against contracts/schema, offline, no keys
+node scripts/v2-testnet.mjs --check    # read only: the set runs version 2, the windows, the roster's ME IDs and balances
+node scripts/v2-testnet.mjs            # the run: after pnpm build, and pnpm install --ignore-workspace in deploy/
+```
+
+The run refuses to start unless every contract of the set runs the code `deploy/checksums.txt` pins, at its crate's version, with the configuration the migration set.
+Each step is checked against its events and the state it should change, every transaction goes to `deploy/records/testnet-v2.json` and is never sent twice (a rerun continues from the record), and what the run leaves open is settled at the end.
 
 ### On mainnet
 
