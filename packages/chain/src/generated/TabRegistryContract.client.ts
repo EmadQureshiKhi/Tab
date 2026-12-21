@@ -6,7 +6,7 @@
 
 import type { ICosmWasmClient, ISigningCosmWasmClient } from "../contract-client.js";
 import type { Coin, StdFee } from "../contract-client.js";
-import type { InstantiateMsg, ExecuteMsg, Uint128, Change, ServiceTier, Binary, ChangeTarget, Collection, Price, PriceUpdate, QueryMsg, PriceKey, MigrateMsg, Addr, BillingResponse, ToolPrice, ServiceInfo, CollectionInfo, ConfigResponse, PendingChangeResponse, PendingChange, PendingChangesResponse, PriceResponse, PricesResponse, ServiceResponse, ServicesResponse } from "./TabRegistryContract.types.js";
+import type { InstantiateMsg, ExecuteMsg, Uint128, Change, ServiceTier, Binary, ChangeTarget, Collection, Price, PriceUpdate, BookTerms, DenomCredit, CreditTerms, QueryMsg, PriceKey, MigrateMsg, Addr, BillingResponse, ToolPrice, ServiceInfo, CollectionInfo, ConfigResponse, PendingChangeResponse, PendingChange, PendingChangesResponse, PriceResponse, PricesResponse, ServiceResponse, ServicesResponse } from "./TabRegistryContract.types.js";
 export interface TabRegistryContractReadOnlyInterface {
   contractAddress: string;
   config: () => Promise<ConfigResponse>;

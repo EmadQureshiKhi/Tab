@@ -24,7 +24,7 @@ export const REJECT_CODES = [
   { code: 17, reason: "authorisation_missing", meaning: "The agent never authorised this service and denom, or the service is no longer one of the person's counterparties" },
   { code: 18, reason: "authorisation_expired", meaning: "The authorisation has expired" },
   { code: 19, reason: "authorisation_exceeded", meaning: "The authorisation has no room" },
-  { code: 20, reason: "limit_exceeded", meaning: "The shortfall after prepaid credit does not fit the credit limit" },
+  { code: 20, reason: "limit_exceeded", meaning: "The amount does not fit the credit limit" },
   { code: 21, reason: "zero_units", meaning: "Zero units" },
   { code: 22, reason: "denom_not_accepted", meaning: "The service does not accept the denom" },
   { code: 23, reason: "service_paused", meaning: "Curation paused the service in the registry; settling and disputes still work" },

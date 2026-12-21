@@ -226,6 +226,15 @@
             "format": "uint64",
             "minimum": 0.0
           },
+          "cover_share_bps": {
+            "description": "At most 10000: the share of each protocol fee that fills the cover pool, from the next payment on.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint16",
+            "minimum": 0.0
+          },
           "credit": {
             "description": "Credit terms per denom: each entry replaces that denom's terms, or adds the denom, and denoms not listed keep theirs (a ceiling of zero ends a denom's credit). Each entry has a valid denom listed once, a baseline at most its ceiling and a `min_bond` above zero. A cached limit computed before the change is recomputed at its next use.",
             "type": [
@@ -1416,6 +1425,15 @@
               "format": "uint64",
               "minimum": 0.0
             },
+            "cover_share_bps": {
+              "description": "At most 10000: the share of each protocol fee that fills the cover pool, from the next payment on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint16",
+              "minimum": 0.0
+            },
             "credit": {
               "description": "Credit terms per denom: each entry replaces that denom's terms, or adds the denom, and denoms not listed keep theirs (a ceiling of zero ends a denom's credit). Each entry has a valid denom listed once, a baseline at most its ceiling and a `min_bond` above zero. A cached limit computed before the change is recomputed at its next use.",
               "type": [
@@ -2110,6 +2128,15 @@
                 "null"
               ],
               "format": "uint64",
+              "minimum": 0.0
+            },
+            "cover_share_bps": {
+              "description": "At most 10000: the share of each protocol fee that fills the cover pool, from the next payment on.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint16",
               "minimum": 0.0
             },
             "credit": {

@@ -5,6 +5,7 @@
 */
 
 export interface InstantiateMsg {
+  credit_grace_secs: number;
   notice_secs: number;
   registry: string;
 }
@@ -72,9 +73,12 @@ export type QueryMsg = {
     service_id: string;
   };
 };
-export interface MigrateMsg {}
+export interface MigrateMsg {
+  credit_grace_secs?: number | null;
+}
 export type Addr = string;
 export interface ConfigResponse {
+  credit_grace_secs: number;
   notice_secs: number;
   proposed_removal?: VaultRemoval | null;
   proposed_vault?: VaultProposal | null;
@@ -96,6 +100,7 @@ export interface VaultProposal {
   vault: Addr;
 }
 export interface FreeResponse {
+  credit: Uint128;
   denom: string;
   free: Uint128;
   service_id: string;
@@ -106,6 +111,7 @@ export interface FreeSumResponse {
   total: Uint128;
 }
 export interface FreeEntry {
+  credit: Uint128;
   free: Uint128;
   service_id: string;
 }
@@ -114,6 +120,7 @@ export interface LedgerResponse {
   service_id: string;
 }
 export interface BondPosition {
+  credit_ends?: number | null;
   denom: string;
   free: Uint128;
   notice_ends?: number | null;

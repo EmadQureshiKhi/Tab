@@ -403,6 +403,7 @@ fn a_tab_is_covered_up_to_the_baseline() {
                     value: Uint128::new(CEILING),
                     computed_at: now,
                     bonds_used: Some(vec![]),
+                    by_owner: true,
                 },
             )
             .unwrap();

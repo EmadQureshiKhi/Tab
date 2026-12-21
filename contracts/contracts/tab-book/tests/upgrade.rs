@@ -187,6 +187,7 @@ fn the_testnet_tab_paid_from_legacy_credit_upgrades_and_settles() {
             settle_by: 1_797_147_094,
             dispute_by: 1_797_147_034,
             claim_hash: cosmwasm_std::HexBinary::from([seq as u8; 32]),
+            request_hash: None,
             from_prepaid: Uint128::new(from_prepaid),
             cum_total: Uint128::new(cum_total),
             cum_prepaid: Uint128::new(cum_prepaid),
@@ -196,7 +197,11 @@ fn the_testnet_tab_paid_from_legacy_credit_upgrades_and_settles() {
                 DeliveryState::Open
             },
         };
-        store(&mut t, &DELIVERIES.key((id, seq)), &record);
+        // Written by 0.5.0, so without the request hash 0.6.0 added.
+        let json = String::from_utf8(to_json_vec(&record).unwrap()).unwrap();
+        let old = json.replace(",\"request_hash\":null", "");
+        assert_ne!(old, json);
+        store_json(&mut t, &DELIVERIES.key((id, seq)), &old);
     }
     assert_eq!(cum_prepaid, 22_500_000);
     // The tab as stored on testnet: written before `financed_by` existed.

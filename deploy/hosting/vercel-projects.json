@@ -6,7 +6,7 @@
     "rootDirectory": "apps/app",
     "url": "https://tab-on-me-app.vercel.app",
     "deployment": "https://tab-on-me-ebtq3mal7-emadqureshikhis-projects.vercel.app",
-    "commit": "d35a31db9a38",
+    "commit": "d7df7d4819c0",
     "protection": "all_except_custom_domains"
   },
   "docs": {
@@ -15,7 +15,7 @@
     "rootDirectory": "apps/docs",
     "url": "https://tab-on-me-docs.vercel.app",
     "deployment": "https://tab-on-me-docs-h338200yv-emadqureshikhis-projects.vercel.app",
-    "commit": "d35a31db9a38",
+    "commit": "d7df7d4819c0",
     "protection": "all_except_custom_domains"
   }
 }

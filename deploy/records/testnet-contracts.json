@@ -1103,7 +1103,7 @@
     "curation": {
       "artifact": "cw3_fixed_multisig.wasm",
       "sha256": "1d6ca40f2918cb1ee0a1433cb6d1251beb263591353cd4de0f7013bbf8f2d128",
-      "built_from": "693f282d857c13d45907e1597a1f9cf16ce50f85",
+      "built_from": "75e2505b0c9d39cf5fa5bc8c08aeb8000ba11656",
       "bytes": 276068,
       "code_id": 137,
       "data_hash_checked_at": "2026-12-14T13:40:40.457Z"
@@ -1111,7 +1111,7 @@
     "tab-rounds": {
       "artifact": "tab_rounds.wasm",
       "sha256": "56e70f907533a0e6782222374ea53fca79993b99743a2b3f35af36f71b558460",
-      "built_from": "1316a9933e0a01337e59ceb74efe161f96086e27",
+      "built_from": "5056d536c5faa37db632ed958d2b23d22c220730",
       "bytes": 482158,
       "code_id": 235,
       "data_hash_checked_at": "2026-12-21T03:15:34.031Z"
@@ -1119,7 +1119,7 @@
     "tab-registry": {
       "artifact": "tab_registry.wasm",
       "sha256": "53b6cb4aabff038c4ab3f1c2ef465c493371204784c305fbf4dc0d6986e82e3a",
-      "built_from": "1316a9933e0a01337e59ceb74efe161f96086e27",
+      "built_from": "5056d536c5faa37db632ed958d2b23d22c220730",
       "bytes": 478311,
       "code_id": 237,
       "data_hash_checked_at": "2026-12-21T03:15:34.031Z"
@@ -1127,7 +1127,7 @@
     "tab-bond": {
       "artifact": "tab_bond.wasm",
       "sha256": "8a7109dc973c7c95517510f92e678b7ac535c1917c2099385183d28aae86fea8",
-      "built_from": "448d60cdd900ae517d99ee0e6dece0682904d5df",
+      "built_from": "23efcf30cba2bc62986f241bbc97bbdac793448a",
       "bytes": 311450,
       "code_id": 234,
       "data_hash_checked_at": "2026-12-21T03:15:34.031Z"
@@ -1135,7 +1135,7 @@
     "tab-book": {
       "artifact": "tab_book.wasm",
       "sha256": "956ff6731604b7a37e7acbb22433db044027a50c1b73f2df5a56ce86f8f7693e",
-      "built_from": "1316a9933e0a01337e59ceb74efe161f96086e27",
+      "built_from": "5056d536c5faa37db632ed958d2b23d22c220730",
       "bytes": 792065,
       "code_id": 233,
       "data_hash_checked_at": "2026-12-21T03:15:34.031Z"
@@ -1143,7 +1143,7 @@
     "tab-vault": {
       "artifact": "tab_vault.wasm",
       "sha256": "fdcb456e9204d7bd734dcc25974ce7edbd11e913ffa8c7a439d92e767f96316e",
-      "built_from": "448d60cdd900ae517d99ee0e6dece0682904d5df",
+      "built_from": "23efcf30cba2bc62986f241bbc97bbdac793448a",
       "bytes": 666431,
       "code_id": 236,
       "data_hash_checked_at": "2026-12-21T03:15:34.031Z"
@@ -2606,7 +2606,7 @@
       "code_id": 139,
       "artifact": "tab_registry.wasm",
       "sha256": "1a5d5fde196ff1f769c3768a529ada90f96846881463bc83e04faebfaf45776d",
-      "built_from": "f045f59427ee42221f841a5002b75027b8efc241",
+      "built_from": "b640e62a377100248381e38b7272084045ac67e5",
       "replaced_by_code_id": 142,
       "reason": "Genesis tab_contracts may name predicted instantiate2 addresses (code 139 required existing contracts); stored state unchanged",
       "superseded_at": "2026-12-13T07:01:58.234Z"
@@ -2616,7 +2616,7 @@
       "code_id": 142,
       "artifact": "tab_registry.wasm",
       "sha256": "29c1f6d7df7eee38d8c22d5b4798794a700aac53af19425fe419a756418a02be",
-      "built_from": "c3ee270eab1b3d6d46ac13eb28d5f8f180b7359b",
+      "built_from": "da82bb40ae680ddd3fe5514c1f720e574aff3c2c",
       "replaced_by_code_id": 143,
       "reason": "Final review: the registry refuses a set_prices overlapping a queued one (f67d8ddc); tab-book 0.3.0 blocks counterparty removal while prepaid credit remains, tightens vault proposal and accept, and refuses to migrate from before 0.2.0 (042e5e80)",
       "superseded_at": "2026-12-13T09:12:01.327Z"
@@ -2626,7 +2626,7 @@
       "code_id": 141,
       "artifact": "tab_book.wasm",
       "sha256": "1a9907f726e11449a8a4640e6d275421d6ce7da1c6f7320bf3f3f11e8e340316",
-      "built_from": "3f7f6850cfd50dd0b2e2e22be76bf9925ae5454b",
+      "built_from": "e49b9c1c4d1951099aed7bf9a2db2e2def94fbb7",
       "replaced_by_code_id": 144,
       "reason": "Final review: the registry refuses a set_prices overlapping a queued one (f67d8ddc); tab-book 0.3.0 blocks counterparty removal while prepaid credit remains, tightens vault proposal and accept, and refuses to migrate from before 0.2.0 (042e5e80)",
       "superseded_at": "2026-12-13T09:12:02.645Z"
@@ -2636,7 +2636,7 @@
       "code_id": 144,
       "artifact": "tab_book.wasm",
       "sha256": "042e5e80be0174b4e48490d12b2e9ff75073629422c2d10a940be9ae86b69b78",
-      "built_from": "fab632d2f3f2743659a15cda75b80c72bd06375b",
+      "built_from": "14dbeeeaca3cab4da6e1f012b08a88fee86039a6",
       "replaced_by_code_id": 156,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:33.381Z"
@@ -2646,7 +2646,7 @@
       "code_id": 140,
       "artifact": "tab_bond.wasm",
       "sha256": "20c8b6254ac74e8fea7cd11b432a3ef6aba135df348e31de1cc80df56cc64c1f",
-      "built_from": "f045f59427ee42221f841a5002b75027b8efc241",
+      "built_from": "b640e62a377100248381e38b7272084045ac67e5",
       "replaced_by_code_id": 158,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:34.875Z"
@@ -2656,7 +2656,7 @@
       "code_id": 138,
       "artifact": "tab_rounds.wasm",
       "sha256": "9ea3a5b2eb6012d05cd21651082282bb8ce0ac7c4f416321dd07c11e0918e906",
-      "built_from": "417bd9ee08f12f7b5c62ee36776bd35ee7c1676e",
+      "built_from": "f82cefe3aa317bf9354873a6e8950e2fbd52a251",
       "replaced_by_code_id": 161,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:36.462Z"
@@ -2666,7 +2666,7 @@
       "code_id": 143,
       "artifact": "tab_registry.wasm",
       "sha256": "f67d8ddcb8e3fc3f973a540884c23df000578ab4b088da5b0d0ae04cbc3145b4",
-      "built_from": "e2765ea7b1e7c5e0e3c38acbfdf98955d8bea542",
+      "built_from": "2c0dd17b3d2a2907d975504214c01209d23f48a3",
       "replaced_by_code_id": 162,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:38.073Z"
@@ -2676,7 +2676,7 @@
       "code_id": 156,
       "artifact": "tab_book.wasm",
       "sha256": "057034f108195e2eacdc8c49cc1d204b584a7e92c09f42458ba1b57242275a8b",
-      "built_from": "0925519f1f2b9aa8c9febd96fd50afdb085113a9",
+      "built_from": "2b3077620e83cb8e8d2938f2d8397bb99f187e7a",
       "replaced_by_code_id": 164,
       "reason": "Tab Vault phase two: tab-book 0.5.0 records which vault financed each tab and holds failed vault hooks for retry_vault_hook; tab-bond 0.3.0 keeps a replaced vault's cover until release_vaults and lets curation remove a broken one (vault review fixes R-1 to R-5, T-1, T-2)",
       "superseded_at": "2026-12-14T13:39:04.356Z"
@@ -2686,7 +2686,7 @@
       "code_id": 158,
       "artifact": "tab_bond.wasm",
       "sha256": "d2800e58a78ecbb74289e8a6eb3ec326e42023f1d993c21d34b84caee90f398a",
-      "built_from": "277832120cf5b44594ce32edf273f740a768b2e3",
+      "built_from": "a09de148f19faa3478b6eb1f4c55b6d5bf47f0e2",
       "replaced_by_code_id": 165,
       "reason": "Tab Vault phase two: tab-book 0.5.0 records which vault financed each tab and holds failed vault hooks for retry_vault_hook; tab-bond 0.3.0 keeps a replaced vault's cover until release_vaults and lets curation remove a broken one (vault review fixes R-1 to R-5, T-1, T-2)",
       "superseded_at": "2026-12-14T13:39:05.655Z"
@@ -2696,7 +2696,7 @@
       "code_id": 164,
       "artifact": "tab_book.wasm",
       "sha256": "a37a2b50008f5e378058447d2c2e08f903bae491743bced44f18f57c7131925e",
-      "built_from": "0b270ea13234cff00544aa899352f3fb18077156",
+      "built_from": "5571f8def47e3d45b11f6dc178731d0dde536c2f",
       "replaced_by_code_id": 167,
       "reason": "Hardening before mainnet: tab-book per-counterparty growth capped at its own Bond, min_bond, tab_history_recorded and settle_own (964d413c); tab-bond notice check (378f41d7); tab-vault U-1 fix (b2b10655). Same versions, layout-compatible.",
       "superseded_at": "2026-12-14T15:11:47.672Z"
@@ -2706,7 +2706,7 @@
       "code_id": 165,
       "artifact": "tab_bond.wasm",
       "sha256": "4c138c09bd7507473a763b28d4cb85b69a87b612906ab5bad3f2a62c0e6d9430",
-      "built_from": "35b698fb7bb3b6617309646220064ff14fb8dc7d",
+      "built_from": "38f5b7af9bfee00e6094d02782f18cec38fcf18f",
       "replaced_by_code_id": 168,
       "reason": "Hardening before mainnet: tab-book per-counterparty growth capped at its own Bond, min_bond, tab_history_recorded and settle_own (964d413c); tab-bond notice check (378f41d7); tab-vault U-1 fix (b2b10655). Same versions, layout-compatible.",
       "superseded_at": "2026-12-14T15:11:49.109Z"
@@ -2716,7 +2716,7 @@
       "code_id": 166,
       "artifact": "tab_vault.wasm",
       "sha256": "9b013b2b4ccd9cb5c2d4fffdd688c95e77f6cb3be3dd8bf16e9266d87558a52d",
-      "built_from": "35b698fb7bb3b6617309646220064ff14fb8dc7d",
+      "built_from": "38f5b7af9bfee00e6094d02782f18cec38fcf18f",
       "replaced_by_code_id": 169,
       "reason": "Hardening before mainnet: tab-book per-counterparty growth capped at its own Bond, min_bond, tab_history_recorded and settle_own (964d413c); tab-bond notice check (378f41d7); tab-vault U-1 fix (b2b10655). Same versions, layout-compatible.",
       "superseded_at": "2026-12-14T15:11:50.553Z"
@@ -2726,7 +2726,7 @@
       "code_id": 161,
       "artifact": "tab_rounds.wasm",
       "sha256": "130eff72b4da4de5a437efcd5c9c62b73e725c401366d7f62100f9e18cf56e06",
-      "built_from": "277832120cf5b44594ce32edf273f740a768b2e3",
+      "built_from": "a09de148f19faa3478b6eb1f4c55b6d5bf47f0e2",
       "replaced_by_code_id": 170,
       "reason": "tab-rounds 0.3.0: Merkle mode (seal_tree, claim with proofs, ME ID read again at claim) and one payment per address per round (a866a256)",
       "superseded_at": "2026-12-14T16:00:33.864Z"
@@ -2736,7 +2736,7 @@
       "code_id": 167,
       "artifact": "tab_book.wasm",
       "sha256": "964d413c362a9a719afe208ad90a01b1febab7710b955935ca38fa8a83c0cf31",
-      "built_from": "d1cc023eb70fe47ab44f5022e5a6ce7a77261157",
+      "built_from": "00c51b75fcd2e643dd796d8ae8729d12f1aa0566",
       "bytes": 796204,
       "replaced_by_code_id": 233,
       "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
@@ -2747,7 +2747,7 @@
       "code_id": 168,
       "artifact": "tab_bond.wasm",
       "sha256": "378f41d72bc7ea901857a1aecdea7b2e70a9625ca212254c5a90e5f14fa5e461",
-      "built_from": "d1cc023eb70fe47ab44f5022e5a6ce7a77261157",
+      "built_from": "00c51b75fcd2e643dd796d8ae8729d12f1aa0566",
       "bytes": 304653,
       "replaced_by_code_id": 234,
       "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
@@ -2758,7 +2758,7 @@
       "code_id": 170,
       "artifact": "tab_rounds.wasm",
       "sha256": "a866a256b133867c2058563d7a32ead6f003528d89398f52b42e889bb16bd25d",
-      "built_from": "35c13cf0c7de8c61c7af0c41f48d0f1ed1183e20",
+      "built_from": "e69b7520f25de23a45ed78fe30043ef0967c8cc7",
       "bytes": 436571,
       "replaced_by_code_id": 235,
       "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
@@ -2769,7 +2769,7 @@
       "code_id": 169,
       "artifact": "tab_vault.wasm",
       "sha256": "b2b106554983d1d34fdcd6151d427803f8171709e0cc1ef1c68dd5354ad28553",
-      "built_from": "d1cc023eb70fe47ab44f5022e5a6ce7a77261157",
+      "built_from": "00c51b75fcd2e643dd796d8ae8729d12f1aa0566",
       "bytes": 661370,
       "replaced_by_code_id": 236,
       "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
@@ -2780,7 +2780,7 @@
       "code_id": 162,
       "artifact": "tab_registry.wasm",
       "sha256": "53db594d63f81e98f4af805281b74b60f2c36bf40d8a5de481d8c501ac1d2ed2",
-      "built_from": "277832120cf5b44594ce32edf273f740a768b2e3",
+      "built_from": "a09de148f19faa3478b6eb1f4c55b6d5bf47f0e2",
       "bytes": 427543,
       "replaced_by_code_id": 237,
       "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",

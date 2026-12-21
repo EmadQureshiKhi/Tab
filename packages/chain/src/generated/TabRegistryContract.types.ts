@@ -8,6 +8,7 @@ export interface InstantiateMsg {
   curation: string;
   max_settlement_window_secs: number;
   migrate_delay_secs: number;
+  min_timelock_secs: number;
   tab_contracts: string[];
   timelock_secs: number;
 }
@@ -88,6 +89,11 @@ export type Change = {
     new_code_id: number;
   };
 } | {
+  set_book_terms: {
+    book: string;
+    terms: BookTerms;
+  };
+} | {
   renounce_upgrades: {};
 };
 export type ServiceTier = "permissionless" | "curated";
@@ -112,6 +118,33 @@ export interface PriceUpdate {
   denom: string;
   tool: string;
   unit_price?: Uint128 | null;
+}
+export interface BookTerms {
+  claim_max_age_secs?: number | null;
+  cover_share_bps?: number | null;
+  credit?: DenomCredit[] | null;
+  dispute_cap_bps?: number | null;
+  escalation_window_secs?: number | null;
+  growth_factor_bps?: number | null;
+  lost_dispute_cooldown_secs?: number | null;
+  max_open_disputes?: number | null;
+  min_dispute_window_secs?: number | null;
+  min_settlement_window_secs?: number | null;
+  protocol_fee_bps?: number | null;
+  ramp_secs?: number | null;
+  response_window_secs?: number | null;
+  ruling_window_secs?: number | null;
+  treasury?: string | null;
+}
+export interface DenomCredit {
+  denom: string;
+  min_bond?: Uint128 & string;
+  min_counterparty_contribution?: Uint128 | null;
+  tier_two: CreditTerms;
+}
+export interface CreditTerms {
+  baseline: Uint128;
+  ceiling: Uint128;
 }
 export type QueryMsg = {
   config: {};
@@ -159,6 +192,7 @@ export interface PriceKey {
 }
 export interface MigrateMsg {
   migrate_delay_secs?: number | null;
+  min_timelock_secs?: number | null;
 }
 export type Addr = string;
 export interface BillingResponse {
@@ -191,6 +225,7 @@ export interface ConfigResponse {
   curation: Addr;
   max_settlement_window_secs: number;
   migrate_delay_secs: number;
+  min_timelock_secs: number;
   tab_contracts: Addr[];
   timelock_secs: number;
   upgrades_renounced: boolean;

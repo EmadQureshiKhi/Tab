@@ -20,7 +20,7 @@ test("a known level-two ME ID is found, tier 2, with its region and sub-account"
   const lookup = value(classifyMeIdAnswer(KNOWN, answer.status, answer.body));
   assert.equal(lookup.found, true);
   assert.deepEqual(lookup.id, {
-    did: "1000000000001",
+    did: "2612129581092",
     address: KNOWN,
     active: true,
     kycLevel: 2,
@@ -145,7 +145,7 @@ test("readMeId retries a proxy's bare 502 and reports a dead endpoint as retryab
 });
 
 test("whois reads the probe's typed answer", async () => {
-  const probe = "me1gdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rgdp5xs6rgdps4d4xez";
+  const probe = "me1awf7h3ej4tfuwacta3yl8gduvut7j7kyz05e858mp32kvy7vyyjqfr0746";
   const answers = recorded.tab_probe.whois;
   const chain = {
     smartQuery: async (contract, msg) => {

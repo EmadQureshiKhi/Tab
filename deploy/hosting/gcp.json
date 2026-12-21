@@ -1,7 +1,7 @@
 {
   "project": "tab-on-me",
   "region": "asia-southeast1",
-  "commit": "c22c5a6d8329",
+  "commit": "bb02153edb4e",
   "updatedAt": "2026-12-21T04:25:08.626Z",
   "images": {
     "gateway": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/gateway@sha256:f3010cd163044ce39c809c021ba9298f52810ba97029ab1dc32b3bf1fb6a9492",

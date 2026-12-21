@@ -625,6 +625,7 @@ fn whole_terms(current: BookConfig, curation: &Addr, terms: &BookTerms) -> book:
             .clone()
             .unwrap_or_else(|| current.treasury.into_string()),
         protocol_fee_bps: terms.protocol_fee_bps.unwrap_or(current.protocol_fee_bps),
+        cover_share_bps: terms.cover_share_bps.unwrap_or(current.cover_share_bps),
         claim_max_age_secs: or(terms.claim_max_age_secs, current.claim_max_age_secs),
         response_window_secs: or(terms.response_window_secs, current.response_window_secs),
         escalation_window_secs: or(terms.escalation_window_secs, current.escalation_window_secs),
@@ -1165,6 +1166,7 @@ mod tests {
             curation: "me1curation".into(),
             treasury: "me1treasury".into(),
             protocol_fee_bps: 50,
+            cover_share_bps: 5_000,
             claim_max_age_secs: 300,
             response_window_secs: 120,
             escalation_window_secs: 120,
