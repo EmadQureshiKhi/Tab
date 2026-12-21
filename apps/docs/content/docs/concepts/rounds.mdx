@@ -65,14 +65,16 @@ The leaf format and its test vectors are in `contracts/INTERFACES.md`.
 
 ### Merkle mode on testnet
 
-Testnet tab-rounds runs 0.3.0 (code 170), reached from code 161 through one curation proposal and the registry's 1,800-second migrate delay, with admin, config and history read back after it.
-Round 5 is a Merkle round run with `scripts/merkle-round-testnet.mjs` (`deploy/records/testnet-merkle-round.json`):
+Testnet tab-rounds ran 0.3.0 (code 170), reached from code 161 through one curation proposal and the registry's 1,800-second migrate delay, with admin, config and history read back after it; it now runs 0.4.0 ([Contract version 2](/contracts/version-2#payout-rounds)).
+Round 5 is a Merkle round run on 0.3.0 with `scripts/merkle-round-testnet.mjs` (`deploy/records/testnet-merkle-round.json`):
 
 - owner-a created it in `me_earth` with `min_kyc` 2, a pool of 0.005 MEC, approvers 1 and 2, quorum 2 and the shortest pay window, 60 seconds after `approve_by`;
 - the tree was built with `buildMerkleTree` of `@tabai/shared` for four roster payees at 0.001 MEC each (owner-b, payee-1, approver-3 and the services key), and `seal_tree` sealed its root `738ef34d...54a0` with the split hash the builder computed;
 - the tree was published to the hosted indexer, which stored it because it rebuilt to the sealed root, and served owner-b's leaf with the same proof;
 - approver-1 approved, and approver-2's approval reached quorum and claimed all four leaves with their proofs in the same transaction: three were paid and payee-1's leaf was skipped for `kyc`, since payee-1 holds level 1, and it stayed skipped until the round closed;
 - after `pay_by`, `close_round` returned the skipped leaf and the rest of the pool, 0.002 MEC, to owner-a, so paid plus skipped plus refunded equals the pool.
+
+On tab-rounds 0.4.0, `scripts/v2-testnet.mjs` runs a Merkle round with a second funder: owner-a creates it, approver-3 adds to the pool, the creator seals a version 2 tree, approvers 1 and 2 approve and every leaf is claimed, and `close_round` returns the unpaid pool to both funders pro rata (`deploy/records/testnet-v2.json`).
 
 ### Merkle mode on mainnet
 

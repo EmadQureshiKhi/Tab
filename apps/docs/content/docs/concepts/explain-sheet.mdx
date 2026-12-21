@@ -12,13 +12,19 @@ Nothing on it comes from a model.
 - One sentence of what happens, for every execute message of tab-registry, tab-bond, tab-book, tab-rounds and tab-vault, and for the authz grant, revoke and `MsgExec` of delegated settlement.
 - Every amount in MEC or USDT, with its base units.
 - Each recipient with their ME ID status, KYC level and region, read live, and whether this is the first payment to them.
-- Warnings in three levels: what the contract will refuse (no ME ID, funds below what is due, a payee outside the round's rules), what deserves caution (an ME ID that could not be read), and plain information (the part of a disputed delivery paid from prepaid credit, silence favouring the payer in a dispute).
+- Warnings in three levels: what the contract will refuse (no ME ID, funds below what is due, a payee outside the round's rules), what deserves caution (an ME ID that could not be read), and plain information (on tab-book 0.5.0 the part of a disputed delivery paid from prepaid credit, and what each party's silence does in a dispute).
 - Who pays the fee: the signer, or a fee granter that sponsors it.
 - The message hash: SHA-256 of the canonical execute bytes, which are exactly the bytes the signer sends.
 - For a settlement, the deliveries paid and the protocol fee as a rate; the exact split is the contract's to make.
 - For a round approval, the split hash being approved.
 
 A message the explainer cannot explain gets an explicit "cannot explain" result instead of a guess.
+
+## By each contract's version
+
+Mainnet and testnet can run different versions of a Tab contract for weeks, since a mainnet upgrade waits 35 days ([Contract version 2](/contracts/version-2)).
+So a sheet whose rules differ between versions (a dispute's endings, the cover pool, an agent's services list, the registry's terms, a Bond withdrawal, a round's return) reads the contract's version from its cw2 record on chain and explains the message by that version's rules, never by the network's name.
+When the version cannot be read, the sheet says so, marks itself incomplete and states the rule of both versions where they differ.
 
 ## After signing
 
