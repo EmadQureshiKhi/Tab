@@ -24116,6 +24116,82 @@
         "message_hash": "b8fd84b381c71be98da780acd1a43d685c816681ea7cda8742670f6fb5e972a2"
       }
     },
+    "book claim_cover for a delinquent tab with a service that is not curated": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "claim_cover",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+      "sentence": "You claim from tab-book's cover pool what ME ID 2612129581092 owes tab.demo.a on their delinquent tab: the overdue deliveries nobody financed, up to the tier-two baseline per tab and what the pool holds.",
+      "amounts": [
+        {
+          "label": "Covered on this tab so far",
+          "amount": {
+            "denom": "umec",
+            "base": "0",
+            "display": "0 MEC",
+            "words": "zero MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Most covered on one tab",
+          "amount": {
+            "denom": "umec",
+            "base": "20000000",
+            "display": "0.2 MEC",
+            "words": "zero point two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [
+        {
+          "role": "Collection address of tab.demo.a",
+          "address": "me1rajjvkj7vcvk4frzu0fafj0m63kk6vanjwey56",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": "Receives the cover."
+        }
+      ],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "NOT_CURATED",
+          "message": "tab.demo.a is not curated, and only a curated service may claim cover. The contract will refuse it."
+        },
+        {
+          "level": "info",
+          "code": "STILL_OWED",
+          "message": "ME ID 2612129581092 still owes the whole tab and stays delinquent; their settlements pay the pool back first."
+        }
+      ],
+      "fee": {
+        "payer": "me18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme18vn85awe8t24cqml2udkhmfk7tmq3pvyq76a7s\n\n{\"claim_cover\":{\"denom\":\"umec\",\"did\":\"2612129581092\",\"service_id\":\"tab.demo.a\"}}",
+        "message_hash": "b8fd84b381c71be98da780acd1a43d685c816681ea7cda8742670f6fb5e972a2"
+      }
+    },
     "book claim_cover for a service whose owner ME ID is unknown": {
       "status": "explained",
       "contract": "tab-book",
