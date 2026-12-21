@@ -92,7 +92,7 @@ How the records name a build:
 | 166 | tab-vault, superseded | `9b013b2b...` | `rebuild-code.sh` with the code id |
 | 134, 135 | tab-probe, superseded | `fbd46514...`, `b81af09f...` | stored before the reproducible build: checked against the hash each record kept |
 
-`pnpm verify:chain` passed every check on 2026-12-20, including all 427 recorded transactions (367 on testnet, 60 on mainnet) and every mainnet contract's code, admin and configuration.
+`pnpm verify:chain` passed every check on 2026-12-21, after testnet's migration to contract version 2 and mainnet's queueing of it: all 538 recorded transactions (470 on testnet, 68 on mainnet), and every contract's code, admin and configuration on both networks, with mainnet's queued upgrade read back.
 Those were the contract version 1 codes on both networks.
 
 ### Contract version 2 codes
@@ -109,7 +109,7 @@ Today's `deploy/checksums.txt` lists contract version 2, which testnet runs, eac
 
 Testnet's codes 162 and 167 to 170 are superseded by these, keep their `built_from` commits, and build from commit `990d6b9` like mainnet's.
 Mainnet's codes 10 to 13 move to the same hashes when its migration applies, after the registry's 35-day migrate delay.
-{{V2_MAINNET_QUEUE}}
+The migration to contract version 2 is queued on mainnet: on 2026-12-21 its codes were stored (tab-book 0.6.0 as code 17, tab-bond 0.4.0 as 18, tab-rounds 0.4.0 as 19 and tab-registry 0.3.0 as 20), and one curation proposal ([5B6C4A24...412A](https://explorer.mec.me/en-US/transactions/5B6C4A24948EDFC68C6F6F99C9DA2A84CA2A7DAF6A93A48F1E01DDEFC6DB412A)) queued changes 5 to 8, which may apply from 2027-01-25 03:53 UTC for seven days.
 
 ## Automated analysis of the contracts
 

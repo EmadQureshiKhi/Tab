@@ -24,7 +24,7 @@ Owners on mainnet are real people, so mainnet shows no one's account: its Home s
 3. Run `node scripts/verify.mjs --chain` on a full clone: it reads every deployed contract's code hash, admin and config back from chain and checks every recorded transaction, and needs only Node 22, git and the full history (each code is checked against its recorded line of `deploy/checksums.txt`), no key and nothing installed.
    The mainnet node is one plain-HTTP address and each read is retried for about a minute; if a check still fails with HTTP 0, the node did not answer, so run the command again.
 4. In the run records, open "register_owner owner-a" and the refused "register_owner refused without an ME ID": the contract read ME ID inside each transaction, and accepted one and refused the other.
-   The whole end-to-end run is there, among {{V2_FACT:testnet recorded transaction count}} testnet transactions: owners, agents, metered calls, a 402 and prepay, settlement, both dispute endings, delinquency and its clearing, a payout round, credit growth and the registry's timelocked upgrade.
+   The whole end-to-end run is there, among 470 testnet transactions: owners, agents, metered calls, a 402 and prepay, settlement, both dispute endings, delinquency and its clearing, a payout round, credit growth and the registry's timelocked upgrade.
 5. Read `contracts/packages/me-id/src` for the on-chain `Did` query, and `contracts/INTERFACES.md` for who may send what.
 6. Open the README's [Mainnet](../README.md#mainnet-me-chain) section: Tab's five contracts live on mainnet at contract version 1, the owner's steps signed in ME Pass on a phone (register, add an agent, open a payout round, propose, seal and approve its split), and the service owner's (register three services, give the round its second approval), each reading a real KYC level 2 ME ID inside the transaction.
    Round 1 then paid both of its lines in MEC and closed.
@@ -239,7 +239,7 @@ The full list is in the README's [Built on Meta Earth](../README.md#built-on-met
 
 ## Run records
 
-[RUN_RECORDS.md](../RUN_RECORDS.md) is generated from `deploy/records/*.json` and lists all {{V2_FACT:recorded transaction total}} transactions, {{V2_FACT:testnet recorded transaction count}} on testnet and {{V2_FACT:mainnet recorded transaction count}} on mainnet (store, instantiate, upgrade and every product step), with explorer links; `pnpm verify:chain` checks each one on chain.
+[RUN_RECORDS.md](../RUN_RECORDS.md) is generated from `deploy/records/*.json` and lists all 538 transactions, 470 on testnet and 68 on mainnet (store, instantiate, upgrade and every product step), with explorer links; `pnpm verify:chain` checks each one on chain.
 The mainnet rows are the probe's store, instantiate and `whoami`, the four `whoami` transactions signed in ME Pass on a phone, the launch's deploy batch (the stewards' gas money, five stores and five instantiations), the owner's registration and agent, round 1 from creation to its claim and close, the three services registered, bonded and curated, the agent's authorisations, metered calls, `settle_batch` and refunded dispute, the USDT Bond and settlement, the Bond exit request, and the registry's timelock raised to 48 hours.
 The app shows the same list at `/records`.
 

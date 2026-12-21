@@ -19,7 +19,7 @@
   <a href="SECURITY.md#coverage"><img alt="Contract line coverage 98.4%" src="https://img.shields.io/badge/contract%20coverage-98.4%25-2E7D32?style=flat-square"></a>
   <a href="SECURITY.md"><img alt="Kani: 10 proofs" src="https://img.shields.io/badge/Kani-10%20proofs-2E7D32?style=flat-square"></a>
   <a href="SECURITY.md#verifying-the-deployed-code"><img alt="Reproducible wasm" src="https://img.shields.io/badge/wasm-reproducible-2E7D32?style=flat-square"></a>
-  <a href="docs/on-chain.md"><img alt="60 mainnet transactions" src="https://img.shields.io/badge/mainnet-60%20transactions-0B6B62?style=flat-square"></a>
+  <a href="docs/on-chain.md"><img alt="68 mainnet transactions" src="https://img.shields.io/badge/mainnet-68%20transactions-0B6B62?style=flat-square"></a>
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-43434E?style=flat-square"></a>
 </p>
 
@@ -50,7 +50,7 @@ Each payment is the person's to sign after reading what it does, unless they let
 
 Tab's five contracts run on ME Network mainnet as codes 9 to 13, each equal to the reproducible build of this repository at the commit it was built from; mainnet runs contract version 1, and testnet runs [contract version 2](#contract-version-2).
 On mainnet, the two of us signed 21 transactions with our own ME ID keys, in ME Pass on our phones, with real MEC and USDT: registering, adding an agent, settling, disputing a charge, and creating and approving a payout round ([each step](docs/on-chain.md)).
-The rest of the {{V2_FACT:recorded transaction total}} recorded transactions on both networks came from Tab's own tooling: deployment, the end-to-end run and the tests that were meant to be refused ([run records](RUN_RECORDS.md)).
+The rest of the 538 recorded transactions on both networks came from Tab's own tooling: deployment, the end-to-end run and the tests that were meant to be refused ([run records](RUN_RECORDS.md)).
 
 It is a beta, and these are its limits today:
 
@@ -68,7 +68,7 @@ It is a beta, and these are its limits today:
    Inside ME Pass Tab runs as a mini program (ask the team for experience access).
 2. Want to sign, with no ME ID of your own?
    Two testnet judge wallets with verified test ME IDs and test MEC ship in the submission folder ([how to use them](docs/judges-guide.md#judge-wallets-sign-without-your-own-me-id)).
-3. Run `node scripts/verify.mjs --chain` on a full clone: it reads every deployed code hash, admin and config back from chain and checks all {{V2_FACT:recorded transaction total}} recorded transactions, and needs only Node 22, git and the full history, no key and nothing installed.
+3. Run `node scripts/verify.mjs --chain` on a full clone: it reads every deployed code hash, admin and config back from chain and checks all 538 recorded transactions, and needs only Node 22, git and the full history, no key and nothing installed.
    The mainnet node is one plain-HTTP address and each read is retried for about a minute; if a check still fails with HTTP 0, the node did not answer, so run the command again.
 4. [Watch the demo](https://youtu.be/REPLACE_WITH_DEMO_VIDEO), then follow the [judges' guide](docs/judges-guide.md).
 
@@ -170,7 +170,7 @@ Each person's step was signed in ME Pass on a phone.
 
 These codes are contract version 1 (tab-book 0.5.0, tab-registry 0.2.0, tab-bond 0.3.0 and tab-rounds 0.3.0).
 Mainnet moves to [contract version 2](#contract-version-2) through the registry's `migrate` change, which waits the registry's 35-day migrate delay.
-{{V2_MAINNET_QUEUE}}
+The migration to contract version 2 is queued on mainnet: on 2026-12-21 its codes were stored (tab-book 0.6.0 as code 17, tab-bond 0.4.0 as 18, tab-rounds 0.4.0 as 19 and tab-registry 0.3.0 as 20), and one curation proposal ([5B6C4A24...412A](https://explorer.mec.me/en-US/transactions/5B6C4A24948EDFC68C6F6F99C9DA2A84CA2A7DAF6A93A48F1E01DDEFC6DB412A)) queued changes 5 to 8, which may apply from 2027-01-25 03:53 UTC for seven days.
 
 The registry is the wasm admin of itself, tab-book, tab-bond and tab-rounds, so an upgrade goes through the curation multisig and the registry's timelock; curation has no admin, and the probe's admin is the deployer key.
 
@@ -476,7 +476,7 @@ It starts with a tour that needs no wallet, and says how to use the two [testnet
 
 ## Run records
 
-[RUN_RECORDS.md](RUN_RECORDS.md) lists every recorded transaction, {{V2_FACT:testnet recorded transaction count}} on testnet and {{V2_FACT:mainnet recorded transaction count}} on mainnet (21 of the mainnet ones signed by the two of us in ME Pass), with explorer links, and the app shows the same list at `/records`.
+[RUN_RECORDS.md](RUN_RECORDS.md) lists every recorded transaction, 470 on testnet and 68 on mainnet (21 of the mainnet ones signed by the two of us in ME Pass), with explorer links, and the app shows the same list at `/records`.
 It is generated from `deploy/records/*.json` by `pnpm run-records`, and `pnpm verify:chain` re-checks each one on chain.
 What the mainnet ones did is in [Tab on chain](docs/on-chain.md).
 

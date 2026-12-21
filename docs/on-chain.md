@@ -3,8 +3,8 @@
 Every transaction of Tab's mainnet launch that a person or the launch script made, with what it did and its explorer link.
 The complete list for both networks is [RUN_RECORDS.md](../RUN_RECORDS.md), and `node scripts/verify.mjs --chain` re-checks each one.
 
-Of the 60 mainnet transactions, 21 were signed by a person in ME Pass on a phone: the owner's and the service owner's launch steps below, and four calls to the probe.
-The other 39 are Tab's own tooling: storing and setting up the contracts, the services' Bonds and listing, and the agent's and the operator's side of each billed call.
+Of the 68 mainnet transactions, 21 were signed by a person in ME Pass on a phone: the owner's and the service owner's launch steps below, and four calls to the probe.
+The other 47 are Tab's own tooling: storing and setting up the contracts, the services' Bonds and listing, the agent's and the operator's side of each billed call, and storing and queueing the migration to contract version 2.
 
 ## The owner's steps
 
@@ -81,7 +81,7 @@ Each later code arrived the way the design allows: curation (2 of 3) queued the 
 - [Contract version 2](../README.md#contract-version-2) moved tab-book to 0.6.0, tab-registry to 0.3.0, tab-bond to 0.4.0, tab-rounds to 0.4.0 and the vault to new bytes, in one proposal applied in one transaction, the registry last; `scripts/v2-testnet.mjs` then proved each change with real transactions (`deploy/records/testnet-v2.json`).
 
 Mainnet runs contract version 1 (tab-book 0.5.0, tab-registry 0.2.0, tab-bond 0.3.0 and tab-rounds 0.3.0) until its own migration, which waits the registry's 35-day migrate delay.
-{{V2_MAINNET_QUEUE}}
+The migration to contract version 2 is queued on mainnet: on 2026-12-21 its codes were stored (tab-book 0.6.0 as code 17, tab-bond 0.4.0 as 18, tab-rounds 0.4.0 as 19 and tab-registry 0.3.0 as 20), and one curation proposal ([5B6C4A24...412A](https://explorer.mec.me/en-US/transactions/5B6C4A24948EDFC68C6F6F99C9DA2A84CA2A7DAF6A93A48F1E01DDEFC6DB412A)) queued changes 5 to 8, which may apply from 2027-01-25 03:53 UTC for seven days.
 
 Tab's paid services are registered, curated and bonded (0.05 MEC each for `tab.explain`, `tab.watch` and `tab.grants`, of which Tab Vault took 0.003925 MEC of `tab.watch`'s to cover a financed dispute; 0.15 MEC for `tab.demo.c`).
 A full Bond exit ran in the app: the services key took the whole 0.15 MEC Bond of `tab.demo.b` back with a withdrawal request, the 840-second testnet notice counting down on the service page, and the withdrawal (`deploy/records/testnet-bond-exit.json`).

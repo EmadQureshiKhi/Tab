@@ -7,7 +7,7 @@ Contract version 2 is tab-book 0.6.0, tab-registry 0.3.0, tab-bond 0.4.0 and tab
 Testnet runs it: the registry migrated the whole testnet set in one curation proposal, which waited the 1,800-second migrate delay and applied in one transaction, the registry last.
 Mainnet runs contract version 1 (tab-book 0.5.0, tab-registry 0.2.0, tab-bond 0.3.0 and tab-rounds 0.3.0) until its own migration, which waits the registry's 35-day migrate delay.
 
-`{{V2_MAINNET_QUEUE}}`
+The migration to contract version 2 is queued on mainnet: on 2026-12-21 its codes were stored (tab-book 0.6.0 as code 17, tab-bond 0.4.0 as 18, tab-rounds 0.4.0 as 19 and tab-registry 0.3.0 as 20), and one curation proposal ([5B6C4A24...412A](https://explorer.mec.me/en-US/transactions/5B6C4A24948EDFC68C6F6F99C9DA2A84CA2A7DAF6A93A48F1E01DDEFC6DB412A)) queued changes 5 to 8, which may apply from 2027-01-25 03:53 UTC for seven days.
 
 Every client reads each contract's version from its cw2 record and follows that version's rules, never the network's name: the SDK and MCP server, the CLI, the gateway, the app, the explain sheets, the keeper, the indexer and the AI drafter.
 
@@ -109,6 +109,6 @@ The migrate messages that set these are `V2_MIGRATE` in `deploy/lib/params.mjs`,
 
 `node scripts/v2-testnet.mjs` proves every change above with real transactions on the testnet set, each checked against its events and the state it changes.
 It refuses a timelock below the floor on chain and a fee above the cap when simulated, applies a `set_book_terms` through the timelock, narrows an agent's services list, records a claim bound to its request through the gateway's own code, refunds, splits and loses disputes, funds the cover pool, claims cover for a delinquent tab and settles it with the pool paid back first, counts credit growth by service owner while leaving out the person's own service, keeps a Bond request counting during its grace, records calls served before a revocation and a freeze, and runs a Merkle round with a second funder, a version 2 tree and a pro rata return.
-Its `{{V2_FACT:version 2 run transaction count}}` transactions are in `deploy/records/testnet-v2.json` and the repository's `RUN_RECORDS.md`, and `pnpm verify:chain` checks each one on chain.
+Its 94 transactions are in `deploy/records/testnet-v2.json` and the repository's `RUN_RECORDS.md`, and `pnpm verify:chain` checks each one on chain.
 
 The full rules of each message are in [Interfaces](/contracts/interfaces), and every event in [Events](/contracts/events).
