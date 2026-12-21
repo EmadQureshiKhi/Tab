@@ -1833,6 +1833,15 @@ const BASE_CASES: readonly Case[] = [
     }),
   },
   {
+    name: "book claim_cover for a delinquent tab with a service that is not curated",
+    kind: "tab-book",
+    msg: { claim_cover: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },
+    sender: OPERATOR,
+    world: all(withCredit, (w) => {
+      Object.assign(w.services["tab.demo.a"] ?? {}, { tier: "permissionless" });
+    }),
+  },
+  {
     name: "book claim_cover for a service whose owner ME ID is unknown",
     kind: "tab-book",
     msg: { claim_cover: { did: DID_ALICE, service_id: "tab.demo.a", denom: "umec" } },

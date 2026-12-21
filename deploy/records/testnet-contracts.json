@@ -991,6 +991,110 @@
       "fee_umec": "10000",
       "link": "https://www.explorer-testnet.me/en-US/transactions/5A8A9054D84C3976BA97FD1012F6C004C5CCF0CA55BD2AEF0C95D6DE5A6D73AE",
       "at": "2026-12-14T16:00:29.915Z"
+    },
+    "store tab-book 956ff6731604": {
+      "hash": "A1B0AF8984B033200FFD1005753A6DD25EEF5904645CD75C0D1A7F5B9B881D5D",
+      "height": 5959192,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 30111520,
+      "gas_wanted": 39144976,
+      "gas_used": 30040004,
+      "fee_umec": "782900",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/A1B0AF8984B033200FFD1005753A6DD25EEF5904645CD75C0D1A7F5B9B881D5D",
+      "at": "2026-12-21T02:43:54.596Z",
+      "code_id": 233
+    },
+    "store tab-bond 8a7109dc973c": {
+      "hash": "9F1B3F2F4D9B9DD09A746E7A7198B2A5CDFA84F2AE55B7C5F31AD646145962A4",
+      "height": 5959194,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 11991495,
+      "gas_wanted": 15588944,
+      "gas_used": 11919952,
+      "fee_umec": "311779",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9F1B3F2F4D9B9DD09A746E7A7198B2A5CDFA84F2AE55B7C5F31AD646145962A4",
+      "at": "2026-12-21T02:44:04.157Z",
+      "code_id": 234
+    },
+    "store tab-rounds 56e70f907533": {
+      "hash": "2D4BFF4667BF969D7FD2DDE2DE3BDB4F237FB1511B2CAA7156BAEC439BB39612",
+      "height": 5959196,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 18559890,
+      "gas_wanted": 24127857,
+      "gas_used": 18488431,
+      "fee_umec": "482558",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/2D4BFF4667BF969D7FD2DDE2DE3BDB4F237FB1511B2CAA7156BAEC439BB39612",
+      "at": "2026-12-21T02:44:14.022Z",
+      "code_id": 235
+    },
+    "store tab-vault fdcb456e9204": {
+      "hash": "4DA9499DEBA632A2760222A9C71BB2B2923DD6DBD3DCB936533B765C812973B1",
+      "height": 5959198,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 24575390,
+      "gas_wanted": 31948007,
+      "gas_used": 24503883,
+      "fee_umec": "638961",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/4DA9499DEBA632A2760222A9C71BB2B2923DD6DBD3DCB936533B765C812973B1",
+      "at": "2026-12-21T02:44:23.898Z",
+      "code_id": 236
+    },
+    "store tab-registry 53b6cb4aabff": {
+      "hash": "9BF3F033F95ED4BD759382A00B252D831143ED44CDC9B67071BE4CB832B07D2C",
+      "height": 5959200,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 18498774,
+      "gas_wanted": 24048407,
+      "gas_used": 18427231,
+      "fee_umec": "480969",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/9BF3F033F95ED4BD759382A00B252D831143ED44CDC9B67071BE4CB832B07D2C",
+      "at": "2026-12-21T02:44:33.616Z",
+      "code_id": 237
+    },
+    "curation propose upgrade tab-book 956ff6731604, tab-bond 8a7109dc973c, tab-rounds 56e70f907533, tab-vault fdcb456e9204, tab-registry 53b6cb4aabff": {
+      "hash": "900C46C6DE5E31F2879ED4DF103C4F949E5FA422F36DD3759B632BDE360D35AA",
+      "height": 5959202,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 577367,
+      "gas_wanted": 750578,
+      "gas_used": 512998,
+      "fee_umec": "15012",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/900C46C6DE5E31F2879ED4DF103C4F949E5FA422F36DD3759B632BDE360D35AA",
+      "at": "2026-12-21T02:44:44.113Z"
+    },
+    "curation vote upgrade tab-book 956ff6731604, tab-bond 8a7109dc973c, tab-rounds 56e70f907533, tab-vault fdcb456e9204, tab-registry 53b6cb4aabff": {
+      "hash": "7BF1199222F418F29E612AC2FB1B9EDBD5D797945FFE3B52442CA5B4A296FF5A",
+      "height": 5959204,
+      "signer": "me10rjty9cc0c50hqsdvl0xz6llpuk2tf0h2f8vjm",
+      "gas_simulated": 334788,
+      "gas_wanted": 435225,
+      "gas_used": 270383,
+      "fee_umec": "10000",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/7BF1199222F418F29E612AC2FB1B9EDBD5D797945FFE3B52442CA5B4A296FF5A",
+      "at": "2026-12-21T02:44:54.560Z"
+    },
+    "curation execute upgrade tab-book 956ff6731604, tab-bond 8a7109dc973c, tab-rounds 56e70f907533, tab-vault fdcb456e9204, tab-registry 53b6cb4aabff": {
+      "hash": "C5649227CEC7531B408FD262FA0E96B6D8E5488368FB227158A7F02D289A7025",
+      "height": 5959206,
+      "signer": "me1wzaegt50kl28nfefsd4tx5hg390kdlsde08996",
+      "gas_simulated": 793187,
+      "gas_wanted": 1031144,
+      "gas_used": 728809,
+      "fee_umec": "20623",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/C5649227CEC7531B408FD262FA0E96B6D8E5488368FB227158A7F02D289A7025",
+      "at": "2026-12-21T02:45:02.833Z"
+    },
+    "apply upgrade tab-book 956ff6731604, tab-bond 8a7109dc973c, tab-rounds 56e70f907533, tab-vault fdcb456e9204, tab-registry 53b6cb4aabff": {
+      "hash": "54298AD5DF7A23D034D0459164FDF02321A51555D28A5A4B245102EA9222FD80",
+      "height": 5959576,
+      "signer": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      "gas_simulated": 1288946,
+      "gas_wanted": 1675630,
+      "gas_used": 1217887,
+      "fee_umec": "33513",
+      "link": "https://www.explorer-testnet.me/en-US/transactions/54298AD5DF7A23D034D0459164FDF02321A51555D28A5A4B245102EA9222FD80",
+      "at": "2026-12-21T03:15:24.925Z"
     }
   },
   "pending": {},
@@ -999,50 +1103,50 @@
     "curation": {
       "artifact": "cw3_fixed_multisig.wasm",
       "sha256": "1d6ca40f2918cb1ee0a1433cb6d1251beb263591353cd4de0f7013bbf8f2d128",
-      "built_from": "75e2505b0c9d39cf5fa5bc8c08aeb8000ba11656",
+      "built_from": "693f282d857c13d45907e1597a1f9cf16ce50f85",
       "bytes": 276068,
       "code_id": 137,
       "data_hash_checked_at": "2026-12-14T13:40:40.457Z"
     },
     "tab-rounds": {
       "artifact": "tab_rounds.wasm",
-      "sha256": "a866a256b133867c2058563d7a32ead6f003528d89398f52b42e889bb16bd25d",
-      "built_from": "e69b7520f25de23a45ed78fe30043ef0967c8cc7",
-      "bytes": 436571,
-      "code_id": 170,
-      "data_hash_checked_at": "2026-12-14T16:00:33.864Z"
+      "sha256": "56e70f907533a0e6782222374ea53fca79993b99743a2b3f35af36f71b558460",
+      "built_from": "1316a9933e0a01337e59ceb74efe161f96086e27",
+      "bytes": 482158,
+      "code_id": 235,
+      "data_hash_checked_at": "2026-12-21T03:15:34.031Z"
     },
     "tab-registry": {
       "artifact": "tab_registry.wasm",
-      "sha256": "53db594d63f81e98f4af805281b74b60f2c36bf40d8a5de481d8c501ac1d2ed2",
-      "built_from": "a09de148f19faa3478b6eb1f4c55b6d5bf47f0e2",
-      "bytes": 427543,
-      "code_id": 162,
-      "data_hash_checked_at": "2026-12-14T13:40:43.194Z"
+      "sha256": "53b6cb4aabff038c4ab3f1c2ef465c493371204784c305fbf4dc0d6986e82e3a",
+      "built_from": "1316a9933e0a01337e59ceb74efe161f96086e27",
+      "bytes": 478311,
+      "code_id": 237,
+      "data_hash_checked_at": "2026-12-21T03:15:34.031Z"
     },
     "tab-bond": {
       "artifact": "tab_bond.wasm",
-      "sha256": "378f41d72bc7ea901857a1aecdea7b2e70a9625ca212254c5a90e5f14fa5e461",
-      "built_from": "00c51b75fcd2e643dd796d8ae8729d12f1aa0566",
-      "bytes": 304653,
-      "code_id": 168,
-      "data_hash_checked_at": "2026-12-14T15:11:49.109Z"
+      "sha256": "8a7109dc973c7c95517510f92e678b7ac535c1917c2099385183d28aae86fea8",
+      "built_from": "448d60cdd900ae517d99ee0e6dece0682904d5df",
+      "bytes": 311450,
+      "code_id": 234,
+      "data_hash_checked_at": "2026-12-21T03:15:34.031Z"
     },
     "tab-book": {
       "artifact": "tab_book.wasm",
-      "sha256": "964d413c362a9a719afe208ad90a01b1febab7710b955935ca38fa8a83c0cf31",
-      "built_from": "00c51b75fcd2e643dd796d8ae8729d12f1aa0566",
-      "bytes": 796204,
-      "code_id": 167,
-      "data_hash_checked_at": "2026-12-14T15:11:47.672Z"
+      "sha256": "956ff6731604b7a37e7acbb22433db044027a50c1b73f2df5a56ce86f8f7693e",
+      "built_from": "1316a9933e0a01337e59ceb74efe161f96086e27",
+      "bytes": 792065,
+      "code_id": 233,
+      "data_hash_checked_at": "2026-12-21T03:15:34.031Z"
     },
     "tab-vault": {
       "artifact": "tab_vault.wasm",
-      "sha256": "b2b106554983d1d34fdcd6151d427803f8171709e0cc1ef1c68dd5354ad28553",
-      "built_from": "00c51b75fcd2e643dd796d8ae8729d12f1aa0566",
-      "bytes": 661370,
-      "code_id": 169,
-      "data_hash_checked_at": "2026-12-14T15:11:50.553Z"
+      "sha256": "fdcb456e9204d7bd734dcc25974ce7edbd11e913ffa8c7a439d92e767f96316e",
+      "built_from": "448d60cdd900ae517d99ee0e6dece0682904d5df",
+      "bytes": 666431,
+      "code_id": 236,
+      "data_hash_checked_at": "2026-12-21T03:15:34.031Z"
     }
   },
   "contracts": {
@@ -1059,7 +1163,7 @@
     "tab-rounds": {
       "address": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
       "salt": "tab-on-me/testnet/g1/tab-rounds",
-      "code_id": 170,
+      "code_id": 235,
       "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
       "label": "tab-rounds",
       "link": "https://www.explorer-testnet.me/en-US/accountDetails/me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
@@ -1069,7 +1173,7 @@
     "tab-registry": {
       "address": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
       "salt": "tab-on-me/testnet/g1/tab-registry",
-      "code_id": 162,
+      "code_id": 237,
       "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
       "label": "tab-registry",
       "link": "https://www.explorer-testnet.me/en-US/accountDetails/me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
@@ -1079,7 +1183,7 @@
     "tab-bond": {
       "address": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
       "salt": "tab-on-me/testnet/g1/tab-bond",
-      "code_id": 168,
+      "code_id": 234,
       "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
       "label": "tab-bond",
       "link": "https://www.explorer-testnet.me/en-US/accountDetails/me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
@@ -1089,7 +1193,7 @@
     "tab-book": {
       "address": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
       "salt": "tab-on-me/testnet/g1/tab-book",
-      "code_id": 167,
+      "code_id": 233,
       "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
       "label": "tab-book",
       "link": "https://www.explorer-testnet.me/en-US/accountDetails/me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
@@ -1099,7 +1203,7 @@
     "tab-vault": {
       "address": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
       "salt": "tab-on-me/testnet/g1/tab-vault",
-      "code_id": 169,
+      "code_id": 236,
       "instantiated_code_id": 166,
       "instantiated_sha256": "9b013b2b4ccd9cb5c2d4fffdd688c95e77f6cb3be3dd8bf16e9266d87558a52d",
       "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
@@ -1125,7 +1229,7 @@
       "address": "me1jwzugjz375f6kkdqjc8wrwjp9emc8u9s3yf2af"
     }
   ],
-  "updated_at": "2026-12-14T16:00:33.864Z",
+  "updated_at": "2026-12-21T03:15:34.033Z",
   "parameters": {
     "testnet": {
       "registry_timelock_secs": 120,
@@ -1232,6 +1336,19 @@
           "write_down_windows": 3,
           "min_hold_secs": 300
         }
+      }
+    },
+    "applied": {
+      "tab-book": {
+        "treasury": "me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6",
+        "cover_share_bps": 5000,
+        "lost_dispute_cooldown_secs": 600
+      },
+      "tab-bond": {
+        "credit_grace_secs": 300
+      },
+      "tab-registry": {
+        "min_timelock_secs": 60
       }
     }
   },
@@ -1438,6 +1555,42 @@
           "kind": "migrate",
           "eta": 1797264009,
           "applied_at_height": 5845937
+        }
+      ]
+    },
+    "upgrade tab-book 956ff6731604, tab-bond 8a7109dc973c, tab-rounds 56e70f907533, tab-vault fdcb456e9204, tab-registry 53b6cb4aabff": {
+      "title": "Migrate tab-book to code 233, tab-bond to code 234, tab-rounds to code 235, tab-vault to code 236, tab-registry to code 237",
+      "proposal_id": 16,
+      "queued": [
+        {
+          "change_id": 26,
+          "target": "config",
+          "kind": "migrate",
+          "eta": 1797822896
+        },
+        {
+          "change_id": 27,
+          "target": "config",
+          "kind": "migrate",
+          "eta": 1797822896
+        },
+        {
+          "change_id": 28,
+          "target": "config",
+          "kind": "migrate",
+          "eta": 1797822896
+        },
+        {
+          "change_id": 29,
+          "target": "config",
+          "kind": "migrate",
+          "eta": 1797822896
+        },
+        {
+          "change_id": 30,
+          "target": "config",
+          "kind": "migrate",
+          "eta": 1797822896
         }
       ]
     }
@@ -2106,6 +2259,345 @@
         "migrated_at_height": 5845937
       },
       "done_at": "2026-12-14T16:00:33.864Z"
+    },
+    "upgrade tab-book 956ff6731604": {
+      "contract": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+      "from_code_id": 167,
+      "from_sha256": "964d413c362a9a719afe208ad90a01b1febab7710b955935ca38fa8a83c0cf31",
+      "to_sha256": "956ff6731604b7a37e7acbb22433db044027a50c1b73f2df5a56ce86f8f7693e",
+      "to_version": "0.6.0",
+      "migrate_msg": {
+        "treasury": "me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6",
+        "cover_share_bps": 5000,
+        "lost_dispute_cooldown_secs": 600
+      },
+      "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
+      "started_at": "2026-12-21T02:43:40.935Z",
+      "proposal_key": "upgrade tab-book 956ff6731604, tab-bond 8a7109dc973c, tab-rounds 56e70f907533, tab-vault fdcb456e9204, tab-registry 53b6cb4aabff",
+      "to_code_id": 233,
+      "queue_readback": {
+        "at": "2026-12-21T02:45:05.278Z",
+        "change_id": 26,
+        "checks": {
+          "queued": true,
+          "target_config": true,
+          "migrates_contract": true,
+          "to_code": true,
+          "with_message": true,
+          "waits_the_migrate_delay": true,
+          "apply_window": true
+        }
+      },
+      "change_id": 26,
+      "eta": 1797822896,
+      "expires_at": 1798427696,
+      "queued_at": "2026-12-21T02:45:07.776Z",
+      "before_apply": {
+        "at": "2026-12-21T03:15:07.985Z",
+        "code_id": 167,
+        "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+        "cw2": {
+          "contract": "tab-book",
+          "version": "0.5.0"
+        },
+        "config": {
+          "registry": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+          "bond": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+          "curation": "me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6",
+          "treasury": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+          "vault": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+          "pending_vault": null,
+          "protocol_fee_bps": 50,
+          "claim_max_age_secs": 300,
+          "response_window_secs": 120,
+          "escalation_window_secs": 120,
+          "ruling_window_secs": 300,
+          "dispute_cap_bps": 2000,
+          "max_open_disputes": 16,
+          "credit": [
+            {
+              "denom": "umec",
+              "tier_two": {
+                "baseline": "20000000",
+                "ceiling": "200000000"
+              },
+              "min_counterparty_contribution": null,
+              "min_bond": "0"
+            }
+          ],
+          "growth_factor_bps": 5000,
+          "ramp_secs": 1800,
+          "min_settlement_window_secs": 300,
+          "min_dispute_window_secs": 240
+        }
+      },
+      "readback": {
+        "at": "2026-12-21T03:15:28.651Z",
+        "checks": {
+          "code_id": true,
+          "admin_unchanged": true,
+          "last_history_entry_is_this_migration": true,
+          "cw2_name_unchanged": true,
+          "cw2_version": true,
+          "config_kept": true,
+          "config_set": true
+        },
+        "migrated_at_height": 5959576
+      },
+      "done_at": "2026-12-21T03:15:34.031Z"
+    },
+    "upgrade tab-bond 8a7109dc973c": {
+      "contract": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+      "from_code_id": 168,
+      "from_sha256": "378f41d72bc7ea901857a1aecdea7b2e70a9625ca212254c5a90e5f14fa5e461",
+      "to_sha256": "8a7109dc973c7c95517510f92e678b7ac535c1917c2099385183d28aae86fea8",
+      "to_version": "0.4.0",
+      "migrate_msg": {
+        "credit_grace_secs": 300
+      },
+      "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
+      "started_at": "2026-12-21T02:43:40.935Z",
+      "proposal_key": "upgrade tab-book 956ff6731604, tab-bond 8a7109dc973c, tab-rounds 56e70f907533, tab-vault fdcb456e9204, tab-registry 53b6cb4aabff",
+      "to_code_id": 234,
+      "queue_readback": {
+        "at": "2026-12-21T02:45:06.756Z",
+        "change_id": 27,
+        "checks": {
+          "queued": true,
+          "target_config": true,
+          "migrates_contract": true,
+          "to_code": true,
+          "with_message": true,
+          "waits_the_migrate_delay": true,
+          "apply_window": true
+        }
+      },
+      "change_id": 27,
+      "eta": 1797822896,
+      "expires_at": 1798427696,
+      "queued_at": "2026-12-21T02:45:07.776Z",
+      "before_apply": {
+        "at": "2026-12-21T03:15:09.074Z",
+        "code_id": 168,
+        "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+        "cw2": {
+          "contract": "tab-bond",
+          "version": "0.3.0"
+        },
+        "config": {
+          "registry": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+          "vault": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+          "proposed_vault": null,
+          "notice_secs": 840,
+          "retiring": [],
+          "proposed_removal": null
+        }
+      },
+      "readback": {
+        "at": "2026-12-21T03:15:29.988Z",
+        "checks": {
+          "code_id": true,
+          "admin_unchanged": true,
+          "last_history_entry_is_this_migration": true,
+          "cw2_name_unchanged": true,
+          "cw2_version": true,
+          "config_kept": true,
+          "config_set": true
+        },
+        "migrated_at_height": 5959576
+      },
+      "done_at": "2026-12-21T03:15:34.031Z"
+    },
+    "upgrade tab-rounds 56e70f907533": {
+      "contract": "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+      "from_code_id": 170,
+      "from_sha256": "a866a256b133867c2058563d7a32ead6f003528d89398f52b42e889bb16bd25d",
+      "to_sha256": "56e70f907533a0e6782222374ea53fca79993b99743a2b3f35af36f71b558460",
+      "to_version": "0.4.0",
+      "migrate_msg": {},
+      "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
+      "started_at": "2026-12-21T02:43:40.935Z",
+      "proposal_key": "upgrade tab-book 956ff6731604, tab-bond 8a7109dc973c, tab-rounds 56e70f907533, tab-vault fdcb456e9204, tab-registry 53b6cb4aabff",
+      "to_code_id": 235,
+      "queue_readback": {
+        "at": "2026-12-21T02:45:07.098Z",
+        "change_id": 28,
+        "checks": {
+          "queued": true,
+          "target_config": true,
+          "migrates_contract": true,
+          "to_code": true,
+          "with_message": true,
+          "waits_the_migrate_delay": true,
+          "apply_window": true
+        }
+      },
+      "change_id": 28,
+      "eta": 1797822896,
+      "expires_at": 1798427696,
+      "queued_at": "2026-12-21T02:45:07.776Z",
+      "before_apply": {
+        "at": "2026-12-21T03:15:10.308Z",
+        "code_id": 170,
+        "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+        "cw2": {
+          "contract": "tab-rounds",
+          "version": "0.3.0"
+        },
+        "config": {
+          "max_chunk": 100
+        }
+      },
+      "readback": {
+        "at": "2026-12-21T03:15:31.353Z",
+        "checks": {
+          "code_id": true,
+          "admin_unchanged": true,
+          "last_history_entry_is_this_migration": true,
+          "cw2_name_unchanged": true,
+          "cw2_version": true,
+          "config_kept": true,
+          "config_set": true
+        },
+        "migrated_at_height": 5959576
+      },
+      "done_at": "2026-12-21T03:15:34.031Z"
+    },
+    "upgrade tab-vault fdcb456e9204": {
+      "contract": "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd",
+      "from_code_id": 169,
+      "from_sha256": "b2b106554983d1d34fdcd6151d427803f8171709e0cc1ef1c68dd5354ad28553",
+      "to_sha256": "fdcb456e9204d7bd734dcc25974ce7edbd11e913ffa8c7a439d92e767f96316e",
+      "to_version": "0.1.0",
+      "migrate_msg": {},
+      "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
+      "started_at": "2026-12-21T02:43:40.935Z",
+      "proposal_key": "upgrade tab-book 956ff6731604, tab-bond 8a7109dc973c, tab-rounds 56e70f907533, tab-vault fdcb456e9204, tab-registry 53b6cb4aabff",
+      "to_code_id": 236,
+      "queue_readback": {
+        "at": "2026-12-21T02:45:07.438Z",
+        "change_id": 29,
+        "checks": {
+          "queued": true,
+          "target_config": true,
+          "migrates_contract": true,
+          "to_code": true,
+          "with_message": true,
+          "waits_the_migrate_delay": true,
+          "apply_window": true
+        }
+      },
+      "change_id": 29,
+      "eta": 1797822896,
+      "expires_at": 1798427696,
+      "queued_at": "2026-12-21T02:45:07.776Z",
+      "before_apply": {
+        "at": "2026-12-21T03:15:11.359Z",
+        "code_id": 169,
+        "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+        "cw2": {
+          "contract": "tab-vault",
+          "version": "0.1.0"
+        },
+        "config": {
+          "registry": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+          "book": "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+          "bond": "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+          "treasury": "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+          "denom": "umec",
+          "params": {
+            "advance_bps": 8000,
+            "discount_bps": 150,
+            "bond_cover_bps": 9500,
+            "did_cap_bps": 500,
+            "treasury_share_bps": 1000,
+            "write_down_windows": 3,
+            "min_hold_secs": 300
+          },
+          "pending_params": null
+        }
+      },
+      "readback": {
+        "at": "2026-12-21T03:15:32.700Z",
+        "checks": {
+          "code_id": true,
+          "admin_unchanged": true,
+          "last_history_entry_is_this_migration": true,
+          "cw2_name_unchanged": true,
+          "cw2_version": true,
+          "config_kept": true,
+          "config_set": true
+        },
+        "migrated_at_height": 5959576
+      },
+      "done_at": "2026-12-21T03:15:34.031Z"
+    },
+    "upgrade tab-registry 53b6cb4aabff": {
+      "contract": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+      "from_code_id": 162,
+      "from_sha256": "53db594d63f81e98f4af805281b74b60f2c36bf40d8a5de481d8c501ac1d2ed2",
+      "to_sha256": "53b6cb4aabff038c4ab3f1c2ef465c493371204784c305fbf4dc0d6986e82e3a",
+      "to_version": "0.3.0",
+      "migrate_msg": {
+        "min_timelock_secs": 60
+      },
+      "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
+      "started_at": "2026-12-21T02:43:40.935Z",
+      "proposal_key": "upgrade tab-book 956ff6731604, tab-bond 8a7109dc973c, tab-rounds 56e70f907533, tab-vault fdcb456e9204, tab-registry 53b6cb4aabff",
+      "to_code_id": 237,
+      "queue_readback": {
+        "at": "2026-12-21T02:45:07.776Z",
+        "change_id": 30,
+        "checks": {
+          "queued": true,
+          "target_config": true,
+          "migrates_contract": true,
+          "to_code": true,
+          "with_message": true,
+          "waits_the_migrate_delay": true,
+          "apply_window": true
+        }
+      },
+      "change_id": 30,
+      "eta": 1797822896,
+      "expires_at": 1798427696,
+      "queued_at": "2026-12-21T02:45:07.776Z",
+      "before_apply": {
+        "at": "2026-12-21T03:15:12.409Z",
+        "code_id": 162,
+        "admin": "me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0",
+        "cw2": {
+          "contract": "tab-registry",
+          "version": "0.2.0"
+        },
+        "config": {
+          "curation": "me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6",
+          "timelock_secs": 120,
+          "max_settlement_window_secs": 300,
+          "tab_contracts": [
+            "me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw",
+            "me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j",
+            "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq",
+            "me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd"
+          ],
+          "migrate_delay_secs": 1800,
+          "upgrades_renounced": false
+        }
+      },
+      "readback": {
+        "at": "2026-12-21T03:15:34.031Z",
+        "checks": {
+          "code_id": true,
+          "admin_unchanged": true,
+          "last_history_entry_is_this_migration": true,
+          "cw2_name_unchanged": true,
+          "cw2_version": true,
+          "config_kept": true,
+          "config_set": true
+        },
+        "migrated_at_height": 5959576
+      },
+      "done_at": "2026-12-21T03:15:34.031Z"
     }
   },
   "superseded_codes": [
@@ -2114,7 +2606,7 @@
       "code_id": 139,
       "artifact": "tab_registry.wasm",
       "sha256": "1a5d5fde196ff1f769c3768a529ada90f96846881463bc83e04faebfaf45776d",
-      "built_from": "b640e62a377100248381e38b7272084045ac67e5",
+      "built_from": "f045f59427ee42221f841a5002b75027b8efc241",
       "replaced_by_code_id": 142,
       "reason": "Genesis tab_contracts may name predicted instantiate2 addresses (code 139 required existing contracts); stored state unchanged",
       "superseded_at": "2026-12-13T07:01:58.234Z"
@@ -2124,7 +2616,7 @@
       "code_id": 142,
       "artifact": "tab_registry.wasm",
       "sha256": "29c1f6d7df7eee38d8c22d5b4798794a700aac53af19425fe419a756418a02be",
-      "built_from": "da82bb40ae680ddd3fe5514c1f720e574aff3c2c",
+      "built_from": "c3ee270eab1b3d6d46ac13eb28d5f8f180b7359b",
       "replaced_by_code_id": 143,
       "reason": "Final review: the registry refuses a set_prices overlapping a queued one (f67d8ddc); tab-book 0.3.0 blocks counterparty removal while prepaid credit remains, tightens vault proposal and accept, and refuses to migrate from before 0.2.0 (042e5e80)",
       "superseded_at": "2026-12-13T09:12:01.327Z"
@@ -2134,7 +2626,7 @@
       "code_id": 141,
       "artifact": "tab_book.wasm",
       "sha256": "1a9907f726e11449a8a4640e6d275421d6ce7da1c6f7320bf3f3f11e8e340316",
-      "built_from": "e49b9c1c4d1951099aed7bf9a2db2e2def94fbb7",
+      "built_from": "3f7f6850cfd50dd0b2e2e22be76bf9925ae5454b",
       "replaced_by_code_id": 144,
       "reason": "Final review: the registry refuses a set_prices overlapping a queued one (f67d8ddc); tab-book 0.3.0 blocks counterparty removal while prepaid credit remains, tightens vault proposal and accept, and refuses to migrate from before 0.2.0 (042e5e80)",
       "superseded_at": "2026-12-13T09:12:02.645Z"
@@ -2144,7 +2636,7 @@
       "code_id": 144,
       "artifact": "tab_book.wasm",
       "sha256": "042e5e80be0174b4e48490d12b2e9ff75073629422c2d10a940be9ae86b69b78",
-      "built_from": "14dbeeeaca3cab4da6e1f012b08a88fee86039a6",
+      "built_from": "fab632d2f3f2743659a15cda75b80c72bd06375b",
       "replaced_by_code_id": 156,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:33.381Z"
@@ -2154,7 +2646,7 @@
       "code_id": 140,
       "artifact": "tab_bond.wasm",
       "sha256": "20c8b6254ac74e8fea7cd11b432a3ef6aba135df348e31de1cc80df56cc64c1f",
-      "built_from": "b640e62a377100248381e38b7272084045ac67e5",
+      "built_from": "f045f59427ee42221f841a5002b75027b8efc241",
       "replaced_by_code_id": 158,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:34.875Z"
@@ -2164,7 +2656,7 @@
       "code_id": 138,
       "artifact": "tab_rounds.wasm",
       "sha256": "9ea3a5b2eb6012d05cd21651082282bb8ce0ac7c4f416321dd07c11e0918e906",
-      "built_from": "f82cefe3aa317bf9354873a6e8950e2fbd52a251",
+      "built_from": "417bd9ee08f12f7b5c62ee36776bd35ee7c1676e",
       "replaced_by_code_id": 161,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:36.462Z"
@@ -2174,7 +2666,7 @@
       "code_id": 143,
       "artifact": "tab_registry.wasm",
       "sha256": "f67d8ddcb8e3fc3f973a540884c23df000578ab4b088da5b0d0ae04cbc3145b4",
-      "built_from": "2c0dd17b3d2a2907d975504214c01209d23f48a3",
+      "built_from": "e2765ea7b1e7c5e0e3c38acbfdf98955d8bea542",
       "replaced_by_code_id": 162,
       "reason": "Independent audit fixes: exact settle, credit-part disputes, migrate delay, renounce switch, fee fallbacks",
       "superseded_at": "2026-12-14T10:25:38.073Z"
@@ -2184,7 +2676,7 @@
       "code_id": 156,
       "artifact": "tab_book.wasm",
       "sha256": "057034f108195e2eacdc8c49cc1d204b584a7e92c09f42458ba1b57242275a8b",
-      "built_from": "2b3077620e83cb8e8d2938f2d8397bb99f187e7a",
+      "built_from": "0925519f1f2b9aa8c9febd96fd50afdb085113a9",
       "replaced_by_code_id": 164,
       "reason": "Tab Vault phase two: tab-book 0.5.0 records which vault financed each tab and holds failed vault hooks for retry_vault_hook; tab-bond 0.3.0 keeps a replaced vault's cover until release_vaults and lets curation remove a broken one (vault review fixes R-1 to R-5, T-1, T-2)",
       "superseded_at": "2026-12-14T13:39:04.356Z"
@@ -2194,7 +2686,7 @@
       "code_id": 158,
       "artifact": "tab_bond.wasm",
       "sha256": "d2800e58a78ecbb74289e8a6eb3ec326e42023f1d993c21d34b84caee90f398a",
-      "built_from": "a09de148f19faa3478b6eb1f4c55b6d5bf47f0e2",
+      "built_from": "277832120cf5b44594ce32edf273f740a768b2e3",
       "replaced_by_code_id": 165,
       "reason": "Tab Vault phase two: tab-book 0.5.0 records which vault financed each tab and holds failed vault hooks for retry_vault_hook; tab-bond 0.3.0 keeps a replaced vault's cover until release_vaults and lets curation remove a broken one (vault review fixes R-1 to R-5, T-1, T-2)",
       "superseded_at": "2026-12-14T13:39:05.655Z"
@@ -2204,7 +2696,7 @@
       "code_id": 164,
       "artifact": "tab_book.wasm",
       "sha256": "a37a2b50008f5e378058447d2c2e08f903bae491743bced44f18f57c7131925e",
-      "built_from": "5571f8def47e3d45b11f6dc178731d0dde536c2f",
+      "built_from": "0b270ea13234cff00544aa899352f3fb18077156",
       "replaced_by_code_id": 167,
       "reason": "Hardening before mainnet: tab-book per-counterparty growth capped at its own Bond, min_bond, tab_history_recorded and settle_own (964d413c); tab-bond notice check (378f41d7); tab-vault U-1 fix (b2b10655). Same versions, layout-compatible.",
       "superseded_at": "2026-12-14T15:11:47.672Z"
@@ -2214,7 +2706,7 @@
       "code_id": 165,
       "artifact": "tab_bond.wasm",
       "sha256": "4c138c09bd7507473a763b28d4cb85b69a87b612906ab5bad3f2a62c0e6d9430",
-      "built_from": "38f5b7af9bfee00e6094d02782f18cec38fcf18f",
+      "built_from": "35b698fb7bb3b6617309646220064ff14fb8dc7d",
       "replaced_by_code_id": 168,
       "reason": "Hardening before mainnet: tab-book per-counterparty growth capped at its own Bond, min_bond, tab_history_recorded and settle_own (964d413c); tab-bond notice check (378f41d7); tab-vault U-1 fix (b2b10655). Same versions, layout-compatible.",
       "superseded_at": "2026-12-14T15:11:49.109Z"
@@ -2224,7 +2716,7 @@
       "code_id": 166,
       "artifact": "tab_vault.wasm",
       "sha256": "9b013b2b4ccd9cb5c2d4fffdd688c95e77f6cb3be3dd8bf16e9266d87558a52d",
-      "built_from": "38f5b7af9bfee00e6094d02782f18cec38fcf18f",
+      "built_from": "35b698fb7bb3b6617309646220064ff14fb8dc7d",
       "replaced_by_code_id": 169,
       "reason": "Hardening before mainnet: tab-book per-counterparty growth capped at its own Bond, min_bond, tab_history_recorded and settle_own (964d413c); tab-bond notice check (378f41d7); tab-vault U-1 fix (b2b10655). Same versions, layout-compatible.",
       "superseded_at": "2026-12-14T15:11:50.553Z"
@@ -2234,10 +2726,65 @@
       "code_id": 161,
       "artifact": "tab_rounds.wasm",
       "sha256": "130eff72b4da4de5a437efcd5c9c62b73e725c401366d7f62100f9e18cf56e06",
-      "built_from": "a09de148f19faa3478b6eb1f4c55b6d5bf47f0e2",
+      "built_from": "277832120cf5b44594ce32edf273f740a768b2e3",
       "replaced_by_code_id": 170,
       "reason": "tab-rounds 0.3.0: Merkle mode (seal_tree, claim with proofs, ME ID read again at claim) and one payment per address per round (a866a256)",
       "superseded_at": "2026-12-14T16:00:33.864Z"
+    },
+    {
+      "contract": "tab-book",
+      "code_id": 167,
+      "artifact": "tab_book.wasm",
+      "sha256": "964d413c362a9a719afe208ad90a01b1febab7710b955935ca38fa8a83c0cf31",
+      "built_from": "d1cc023eb70fe47ab44f5022e5a6ce7a77261157",
+      "bytes": 796204,
+      "replaced_by_code_id": 233,
+      "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
+      "superseded_at": "2026-12-21T03:15:34.031Z"
+    },
+    {
+      "contract": "tab-bond",
+      "code_id": 168,
+      "artifact": "tab_bond.wasm",
+      "sha256": "378f41d72bc7ea901857a1aecdea7b2e70a9625ca212254c5a90e5f14fa5e461",
+      "built_from": "d1cc023eb70fe47ab44f5022e5a6ce7a77261157",
+      "bytes": 304653,
+      "replaced_by_code_id": 234,
+      "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
+      "superseded_at": "2026-12-21T03:15:34.031Z"
+    },
+    {
+      "contract": "tab-rounds",
+      "code_id": 170,
+      "artifact": "tab_rounds.wasm",
+      "sha256": "a866a256b133867c2058563d7a32ead6f003528d89398f52b42e889bb16bd25d",
+      "built_from": "35c13cf0c7de8c61c7af0c41f48d0f1ed1183e20",
+      "bytes": 436571,
+      "replaced_by_code_id": 235,
+      "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
+      "superseded_at": "2026-12-21T03:15:34.031Z"
+    },
+    {
+      "contract": "tab-vault",
+      "code_id": 169,
+      "artifact": "tab_vault.wasm",
+      "sha256": "b2b106554983d1d34fdcd6151d427803f8171709e0cc1ef1c68dd5354ad28553",
+      "built_from": "d1cc023eb70fe47ab44f5022e5a6ce7a77261157",
+      "bytes": 661370,
+      "replaced_by_code_id": 236,
+      "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
+      "superseded_at": "2026-12-21T03:15:34.031Z"
+    },
+    {
+      "contract": "tab-registry",
+      "code_id": 162,
+      "artifact": "tab_registry.wasm",
+      "sha256": "53db594d63f81e98f4af805281b74b60f2c36bf40d8a5de481d8c501ac1d2ed2",
+      "built_from": "277832120cf5b44594ce32edf273f740a768b2e3",
+      "bytes": 427543,
+      "replaced_by_code_id": 237,
+      "reason": "Contract version 2: the cover pool, a split when curation is silent, credit growth per service owner, claims bound to their request, the timelock floor, the Bond credit grace, rounds contributions with a pro rata return and version 2 trees, with the review fixes",
+      "superseded_at": "2026-12-21T03:15:34.031Z"
     }
   ],
   "vault_wiring": {
