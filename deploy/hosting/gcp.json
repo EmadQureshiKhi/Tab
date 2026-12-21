@@ -1,13 +1,13 @@
 {
   "project": "tab-on-me",
   "region": "asia-southeast1",
-  "commit": "bb02153edb4e",
-  "updatedAt": "2026-12-21T04:25:08.626Z",
+  "commit": "b316650a5c46",
+  "updatedAt": "2026-12-21T08:09:35.124Z",
   "images": {
-    "gateway": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/gateway@sha256:f3010cd163044ce39c809c021ba9298f52810ba97029ab1dc32b3bf1fb6a9492",
-    "indexer": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/indexer@sha256:c84f20c0653b3c4a6cd3daffdd33aaedca6ec2eef051ea702c94d8e456745b04",
-    "keeper": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/keeper@sha256:4566cab07a791d5a48bc942d7c159674ff72b6db9e3061cfe31a625a7f548ad3",
-    "ai": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/ai@sha256:d1b1204e8e8d9f55f2aae9f2f2d92d97b85a1ba8c904a4209d6279b8509ccf44"
+    "gateway": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/gateway@sha256:a3b5ca59d31e722a147b26f861354e2bd1a1b36f3a57e452f7cb4147b2c3a5bf",
+    "indexer": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/indexer@sha256:2415d4d082cc3bd13b741ba818f43d2a888494a32a2a72fc3c130b1d6670cba6",
+    "keeper": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/keeper@sha256:0754810a77a787229637a27330cb5cd8e07cd3c4985e6e04b21fb0b18010f079",
+    "ai": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/ai@sha256:2f3da8b2b09cb0860bc6a04c8c1a9805b9ebe88891b960813e715663d5f03b73"
   },
   "services": {
     "tab-gateway": {
@@ -113,7 +113,7 @@
   "indexerStartHeight": 5821130,
   "mainnetIndexerStartHeight": 16562239,
   "mainnetWriters": true,
-  "appUrl": "https://tab-on-me-app.vercel.app",
+  "appUrl": "https://tabai.tech",
   "sql": {
     "instance": "tab-pg",
     "connectionName": "tab-on-me:asia-southeast1:tab-pg",
