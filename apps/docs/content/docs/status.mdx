@@ -3,15 +3,19 @@ title: "Status"
 description: "Where each part of Tab runs today, on testnet and on mainnet."
 ---
 
-Tab runs end to end on ME Network testnet: every contract is deployed there, and the hosted app, docs, gateway, indexer, keeper and AI service run against it.
-Tab is live on ME Network mainnet: its five contracts are deployed, the app and a mainnet gateway, indexer, keeper and AI service run against them, and the launch ran end to end with real MEC and USDT, each person's step signed in ME Pass on a phone.
+Tab runs end to end on ME Network testnet: every contract is deployed there at [contract version 2](/contracts/version-2), and the hosted app, docs, gateway, indexer, keeper and AI service run against it.
+Tab is live on ME Network mainnet: its five contracts are deployed at contract version 1, the app and a mainnet gateway, indexer, keeper and AI service run against them, and the launch ran end to end with real MEC and USDT, each person's step signed in ME Pass on a phone.
 This page shows where each part runs.
 
 ## On chain
 
-- **Testnet (`mechain_400-1`).** curation (code 137), tab-rounds 0.3.0 with Merkle mode (170), tab-registry (162), tab-bond (168), tab-book (167), Tab Vault (169, phase two) and tab-probe (136); addresses in [the testnet deployment](/contracts#testnet-deployment).
-  The repository's `RUN_RECORDS.md` lists 367 testnet transactions with explorer links, and `pnpm verify:chain` checks each one on chain.
-- **Mainnet (`me-chain`).** curation (code 9), tab-rounds 0.3.0 (10), tab-registry (11), tab-bond (12) and tab-book (13), stored and instantiated on 2026-12-15 by one owner-approved batch, each code hash equal to the reproducible build of the repository; addresses in [the mainnet deployment](/contracts#mainnet-deployment).
+- **Testnet (`mechain_400-1`).** Contract version 2: curation (code 137), tab-rounds 0.4.0 (`{{V2_FACT:testnet tab-rounds code id}}`), tab-registry 0.3.0 (`{{V2_FACT:testnet tab-registry code id}}`), tab-bond 0.4.0 (`{{V2_FACT:testnet tab-bond code id}}`), tab-book 0.6.0 (`{{V2_FACT:testnet tab-book code id}}`), Tab Vault (`{{V2_FACT:testnet tab-vault code id}}`, phase two) and tab-probe (136); addresses in [the testnet deployment](/contracts#testnet-deployment).
+  The repository's `RUN_RECORDS.md` lists `{{V2_FACT:testnet recorded transaction count}}` testnet transactions with explorer links, and `pnpm verify:chain` checks each one on chain.
+- **Contract version 2 on testnet.** One curation proposal moved the testnet set to version 2 through the registry's 1,800-second migrate delay, applied in one transaction with the registry last, and `scripts/v2-testnet.mjs` then proved every change it brings with real transactions: the timelock floor, a terms change through the timelock, an agent's services list, a claim bound to its request through the gateway, a refund giving the agent its spending back, an escalated dispute split 50/50, the lost-dispute cooldown, the cover pool funded, claimed for a delinquent tab and paid back first, credit growth counted by service owner, a Bond request counting during its grace, calls served before a revocation and a freeze still billed, and a Merkle round with a version 2 tree returning its pool to both funders pro rata.
+  Its `{{V2_FACT:version 2 run transaction count}}` transactions are in `deploy/records/testnet-v2.json` and `RUN_RECORDS.md`.
+- **Mainnet (`me-chain`).** Contract version 1: curation (code 9), tab-rounds 0.3.0 (10), tab-registry 0.2.0 (11), tab-bond 0.3.0 (12) and tab-book 0.5.0 (13), stored and instantiated on 2026-12-15 by one owner-approved batch, each code hash equal to the reproducible build of the repository at the commit it was built from; addresses in [the mainnet deployment](/contracts#mainnet-deployment).
+  Mainnet moves to version 2 through the registry's `migrate` change, which waits the 35-day migrate delay once curation queues it.
+  `{{V2_MAINNET_QUEUE}}`
   The repository's `RUN_RECORDS.md` lists 60 mainnet transactions, and `pnpm verify:chain` checks each one on chain.
   Signed in ME Pass by Tab's owner: register as an owner ([EFE8FA7C...6BF9](https://explorer.mec.me/en-US/transactions/EFE8FA7CD7C786E7887DEC83664BA6E9A120C7738CF3F978587A806A2C616BF9)), add an agent ([FC5C72B6...E598](https://explorer.mec.me/en-US/transactions/FC5C72B6AF50E0B9529B88797DEBC47F7428E6B8FE280DE4DF0D06CD826FE598)), create payout round 1 in Merkle mode for region `pak` ([ABF2DD26...2C00](https://explorer.mec.me/en-US/transactions/ABF2DD2685510B9A8B63BA7CBF0DEEAA19859E61AEB6076FC52A62D25B3D2C00)), propose the AI-drafted split ([F882AB5B...6632](https://explorer.mec.me/en-US/transactions/F882AB5BCEC97859B13642CC25F74A5625D290779C0F16046CB73D7870DA6632)), seal its tree ([3DD04358...8684](https://explorer.mec.me/en-US/transactions/3DD043588D90095D2C77E158988BDA6F26CEAA98CF25C4C7B5E351B6632C8684)) and approve it ([55B26314...8CEC](https://explorer.mec.me/en-US/transactions/55B26314194496B716FA7BB6DF795FEAB02C58D7FEDDADF68341CA33B5638CEC)).
   The round's tree is published to Tab's mainnet indexer, and every device rebuilds it and checks it against the root on chain.
@@ -68,19 +72,22 @@ The cosmjs path is checked by the chain layer's live testnet tests, and Keplr us
 
 ## Parameters and governance
 
-- **Parameters.** Baselines, ceilings, fees, caps and windows for mainnet are chosen with a 90-day stress model of use and attack ([Parameters](/operations/parameters)), and most of them change only by a migration.
+- **Parameters.** Baselines, ceilings, fees, caps and windows for mainnet are chosen with a 90-day stress model of use and attack ([Parameters](/operations/parameters)).
+  On version 1 most of them change only by a migration; from version 2 curation changes tab-book's terms through the registry's timelock (`set_book_terms`), with the protocol fee capped at 5% and the claim age at one hour.
 - **Curation.** Curation is one 2 of 3 multisig of the team's stewards; it pauses services, sets tiers and changes config, each behind the timelock, and rules escalated disputes directly within the ruling window.
 - **Escalation and curation rulings on testnet.** A demo owner disputed two real deliveries that the hosted gateway recorded, the service contested both, the owner escalated both, and curation ruled each through its multisig, one steward proposing and a second voting yes (`deploy/records/testnet-escalation.json`).
   The ruling for the owner refunded the 0.01 MEC escrow of a `tab.demo.a` call; the ruling for the service released a `tab.demo.b` call's 0.005 MEC as 0.004975 MEC to the service and 0.000025 MEC protocol fee.
 - **The registry timelock on mainnet.** Mainnet's registry started at a 1-hour timelock for the launch, and the `harden` batch raised it to 48 hours through curation and the timelock ([A12689EA...CF4E](https://explorer.mec.me/en-US/transactions/A12689EA03F2A0F62D1807BD2EDBFF023DD1E96FFDA1CF43152BC5B955A3CF4E)).
+  Version 2's migration gives it a floor of one day that no change can lower; testnet's floor is 60 seconds.
 - **Security.** The contracts have had internal security reviews and an internal audit with a funds-exit matrix, with every finding and its outcome in the repository's `SECURITY.md`; their builds are reproducible byte for byte on macOS and Linux, CI rebuilds and checks them on every push, every live code's hash is checked against `deploy/checksums.txt`, and `contracts/scripts/rebuild-code.sh` rebuilds each earlier code from its source.
-- **What comes next.** The known points of the mainnet beta and what the next contract version changes are in the [Roadmap](/roadmap).
+- **What comes next.** The known points of the mainnet beta are in the [Roadmap](/roadmap), and what contract version 2 changes, which testnet runs and mainnet runs after its migration, is in [Contract version 2](/contracts/version-2).
 
 ## Tab Vault and Merkle rounds
 
 - **The vault.** [Tab Vault](/concepts/vault) runs on testnet as phase two, held by the book and the bond and listed in the registry.
   On mainnet services are paid at settlement.
-- **Merkle rounds.** tab-rounds 0.3.0 (Merkle mode, up to 65,536 payees who claim with proofs) runs on testnet as code 170, migrated through curation and the timelock, and one Merkle round ran there end to end with four roster payees: the tree sealed, published to the hosted indexer, approved, three leaves paid and one skipped for KYC level in one claim batch, and the round closed after `pay_by` ([Payout rounds](/concepts/rounds#merkle-mode-on-testnet)).
+- **Merkle rounds.** tab-rounds 0.3.0 (Merkle mode, up to 65,536 payees who claim with proofs) ran on testnet as code 170, migrated through curation and the timelock, and one Merkle round ran there end to end with four roster payees: the tree sealed, published to the hosted indexer, approved, three leaves paid and one skipped for KYC level in one claim batch, and the round closed after `pay_by` ([Payout rounds](/concepts/rounds#merkle-mode-on-testnet)).
+  On tab-rounds 0.4.0 a version 2 tree, whose nodes commit to their sums, was sealed and claimed in the version 2 run.
   Larger trees run in contract, indexer, keeper and app tests (gas for 50 claims at depth 13 to 16 is worked out in `contracts/contracts/tab-rounds/tests/gas.rs`); the hosted indexer lists round 5's paid leaves at `/rounds/5/payouts`.
   The receipts page lists Merkle payouts beside lines-mode ones: `/receipts/` with owner-b's address shows round 5's leaf paid in claim transaction `51365020...29D8`, and payee-1's shows its leaf skipped for `kyc` and returned at close, each with its transaction link.
 
@@ -99,11 +106,12 @@ The cosmjs path is checked by the chain layer's live testnet tests, and Keplr us
 | A sub-account address | Read as "not found"; the app asks for the main ME Pass address |
 | Owner key lost | Agents keep working within caps until they expire, the guardian can freeze, anyone can settle |
 | Agent key compromised | Revoke or freeze; loss is bounded by the cap and the authorisations; bogus charges can be disputed |
-| Revoked mid-call | Deliveries still in the gateway's queue are refused at record; the service carries what was queued for the next flush |
+| Revoked mid-call | On version 2, deliveries still in the gateway's queue are recorded when their claims were issued before the revocation and are within the 300-second claim age; on version 1 they are refused at record and the service carries what was queued for the next flush |
 | Price change mid-tab | The item is refused (`price_changed_mid_call`); changes land only after the timelock |
 | A tab marked overdue after its settlement window (anyone may mark it) | No agent of that person can be charged until every marked tab is settled through its marked delivery |
-| Payee inactive at payout | Skipped with its reason; the amount returns to the refund address at close |
+| A person never pays | On version 2 a curated service claims the overdue deliveries from the cover pool, up to the tier-two baseline per tab, and the person still owes them and repays the pool first; on version 1 the service carries the tab |
+| Payee inactive at payout | Skipped with its reason; at close the amount returns to the round's funders pro rata (a round created on tab-rounds 0.4.0) or to the refund address (an older round) |
 | A `multi_send` output refused | The whole chunk reverts and the cursor stays; the keeper pays around the line with `pay_lines` |
 | The fee grant used up | The transaction fails on its fee; the person pays their own fee or the grant is topped up |
 | A chain halt | The keeper pauses delinquency marks for one window after the chain resumes; the app says "ME Network paused" |
-| An ME ID read fails for another reason | The whole call aborts: no one is charged, refused or skipped by an outage |
+| An ME ID read fails for another reason | The whole call aborts: no one is charged, refused or skipped by an outage; on version 2, `record_deliveries` refuses only that owner's items (reject code 24) and records the rest |

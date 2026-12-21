@@ -8,28 +8,30 @@ Every message, response, event and reject code is defined once in `contracts/pac
 
 | Contract | Holds |
 |---|---|
-| `tab-registry` | Services, price lists, collection addresses, windows, tier and pause, behind one timelocked change queue; also migrates every Tab contract |
+| `tab-registry` | Services, price lists, collection addresses, windows, tier and pause, behind one timelocked change queue; also migrates every Tab contract and, from version 2, changes tab-book's terms |
 | `tab-bond` | Service Bonds: deposits, notice-period withdrawals, and takes by the vault to cover a loss on what it advanced |
-| `tab-book` | Owners, agents, caps, authorisations, delegates, deliveries, tabs, settlement, prepay, credit limits, delinquency and disputes |
-| `tab-rounds` | Community payout rounds: pools, splits, approvals, `multi_send` payouts, skips and refunds |
+| `tab-book` | Owners, agents, caps, authorisations, delegates, deliveries, tabs, settlement, prepay, credit limits, delinquency, disputes and, from version 2, the cover pool |
+| `tab-rounds` | Community payout rounds: pools and their contributions, splits and Merkle trees, approvals, `multi_send` payouts, skips and returns |
 | `tab-vault` | [Tab Vault](/concepts/vault) (phase two, testnet only): lenders' shares, advances to curated services on signed, undisputed and unpaid deliveries, the redemption queue and realised losses |
 | `tab-probe` | Live ME ID reads and gas measurements; not part of the product |
 | curation | The stock `cw3-fixed-multisig` 1.1.2 (2 of 3), built from crates.io |
 
-Shared crates: `me-id` reads ME ID on chain, `tab-limit` computes the credit limit, and `tab-testing` is a cw-multi-test harness that behaves like ME Network (ME ID reads with the chain's exact error texts, `multi_send`, blocked module accounts and wasmd 0.43's event rules).
+Shared crates: `me-id` reads ME ID on chain, `tab-limit` computes the credit limit, `tab-merkle` builds and checks round trees (version 1, and version 2 with sums), and `tab-testing` is a cw-multi-test harness that behaves like ME Network (ME ID reads with the chain's exact error texts, `multi_send`, blocked module accounts and wasmd 0.43's event rules).
+
+Tab's contracts are at [contract version 2](/contracts/version-2) on testnet and at version 1 on mainnet until its migration.
 
 ## Testnet deployment
 
-On ME Network testnet (`mechain_400-1`), each live Tab contract's code hash equals its line in today's `deploy/checksums.txt`, the probe's equals the line at the commit it was built from, `contracts/scripts/rebuild-code.sh <code id>` rebuilds every earlier code from its own source and compares it with the chain, and the registry is the wasm admin of itself, tab-book, tab-bond, tab-rounds and tab-vault.
+On ME Network testnet (`mechain_400-1`), each live Tab contract runs contract version 2 and its code hash equals its line in today's `deploy/checksums.txt`, the probe's equals the line at the commit it was built from, every superseded code's record names the commit whose `deploy/checksums.txt` lists it (`built_from`), `contracts/scripts/rebuild-code.sh <code id>` rebuilds the earlier codes it lists (`--list`) from their own source and compares them with the chain, and the registry is the wasm admin of itself, tab-book, tab-bond, tab-rounds and tab-vault.
 
 | Contract | Code id | Address |
 |---|---|---|
 | curation (2 of 3) | 137 | [`me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6`](https://www.explorer-testnet.me/en-US/accountDetails/me12hysak0t6jrsc0435ppg75fx2y3zuzvyq8sfkzwsvdsf6kh3gpdq5n7ql6) |
-| tab-rounds | 170 (instantiated from 138) | [`me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw`](https://www.explorer-testnet.me/en-US/accountDetails/me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw) |
-| tab-registry | 162 (instantiated from 139) | [`me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0`](https://www.explorer-testnet.me/en-US/accountDetails/me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0) |
-| tab-bond | 168 (instantiated from 140) | [`me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j`](https://www.explorer-testnet.me/en-US/accountDetails/me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j) |
-| tab-book | 167 (instantiated from 141) | [`me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq`](https://www.explorer-testnet.me/en-US/accountDetails/me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq) |
-| tab-vault (phase two) | 169 (instantiated from 166) | [`me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd`](https://www.explorer-testnet.me/en-US/accountDetails/me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd) |
+| tab-rounds 0.4.0 | `{{V2_FACT:testnet tab-rounds code id}}` (instantiated from 138) | [`me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw`](https://www.explorer-testnet.me/en-US/accountDetails/me1jpgttdy94c097zw7t6wvweagldueuajfall2x8dq08dcww4fkefs8494dw) |
+| tab-registry 0.3.0 | `{{V2_FACT:testnet tab-registry code id}}` (instantiated from 139) | [`me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0`](https://www.explorer-testnet.me/en-US/accountDetails/me1ux0xwdm4sfalv4437dvwezjjtrpsfftz8c2fpu8cjenjxq6yk3tqvzp0e0) |
+| tab-bond 0.4.0 | `{{V2_FACT:testnet tab-bond code id}}` (instantiated from 140) | [`me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j`](https://www.explorer-testnet.me/en-US/accountDetails/me165mtzdh6j3p43dutrj24qhre6hyfaskctyal8n5zut652hfkudvq2n9n8j) |
+| tab-book 0.6.0 | `{{V2_FACT:testnet tab-book code id}}` (instantiated from 141) | [`me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq`](https://www.explorer-testnet.me/en-US/accountDetails/me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq) |
+| tab-vault (phase two) | `{{V2_FACT:testnet tab-vault code id}}` (instantiated from 166) | [`me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd`](https://www.explorer-testnet.me/en-US/accountDetails/me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd) |
 | tab-probe | 136 | [`me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z`](https://www.explorer-testnet.me/en-US/accountDetails/me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z) |
 
 The deployment runs on the testnet demonstration parameters (see [Deploy](/operations/deploy#parameters)).
@@ -39,20 +41,24 @@ The audit's fixes then moved tab-book to 156, tab-bond to 158, tab-rounds to 161
 For Tab Vault, tab-book moved to code 164 (0.5.0) and tab-bond to code 165 (0.3.0) in one curation proposal that waited the registry's 1,800 s migrate delay; the vault (code 166, the registry as its admin) was then set in both after twice the Bond notice plus one second, and only then listed in `tab_contracts`.
 A second proposal then moved tab-book, tab-bond and the vault to the hardening codes 167, 168 and 169, at the same versions, through the same delay; tab-book 167 adds `settle_own` and `settle_batch_own`, the minimum Bond, growth capped by each counterparty's own free Bond and the `tab_history_recorded` event.
 tab-rounds then moved from code 161 to 0.3.0 with Merkle mode (code 170) through one more curation proposal and the same delay, and a Merkle round ran on it ([Payout rounds](/concepts/rounds#merkle-mode-on-testnet)).
+Contract version 2 then moved tab-book from 167 to 0.6.0, tab-registry from 162 to 0.3.0, tab-bond from 168 to 0.4.0, tab-rounds from 170 to 0.4.0 and the vault from 169 to new bytes at its same version, in one curation proposal that waited the 1,800 s migrate delay and applied in one transaction, the registry last (`deploy/upgrade.mjs`); `scripts/v2-testnet.mjs` then proved each change with real transactions (`deploy/records/testnet-v2.json`).
 Code 142 lets a fresh deploy list every Tab contract in the registry's genesis `tab_contracts`; this deployment predates it and listed bond and book through a curation change.
 Tab's paid services are registered, curated and bonded, and the demo services `tab.demo.a` and `tab.demo.b` are paused ([Tab's paid services](/services/tab-services)).
 
 ## Mainnet deployment
 
-On ME Network mainnet (`me-chain`), Tab's contracts were stored and instantiated on 2026-12-15 by one batch the owner approved by its id (`deploy/mainnet.mjs`), each at the address `instantiate2` predicted, each code hash equal to its line in `deploy/checksums.txt`, and the registry the wasm admin of every Tab contract and of itself.
+On ME Network mainnet (`me-chain`), Tab's contracts were stored and instantiated on 2026-12-15 by one batch the owner approved by its id (`deploy/mainnet.mjs`), each at the address `instantiate2` predicted, each code hash equal to its line in `deploy/checksums.txt` at the commit it was built from (`built_from`), and the registry the wasm admin of every Tab contract and of itself.
+They run contract version 1 until mainnet's migration to version 2, which waits the registry's 35-day migrate delay once curation queues it.
+
+`{{V2_MAINNET_QUEUE}}`
 
 | Contract | Code id | Address |
 |---|---|---|
 | curation (2 of 3) | 9 | [`me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x`](https://explorer.mec.me/en-US/accountDetails/me1rhms9lwr29hxu9u8nxw7s0gtfnjqrzdldda69yjvgt253axjc9fsrarp3x) |
 | tab-rounds 0.3.0 | 10 | [`me1j2s09ukrw3fvxdqv566dr33gyusqqlrthjmlmmwk657szdkrsgpqvfky72`](https://explorer.mec.me/en-US/accountDetails/me1j2s09ukrw3fvxdqv566dr33gyusqqlrthjmlmmwk657szdkrsgpqvfky72) |
-| tab-registry | 11 | [`me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4`](https://explorer.mec.me/en-US/accountDetails/me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4) |
-| tab-bond | 12 | [`me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap`](https://explorer.mec.me/en-US/accountDetails/me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap) |
-| tab-book | 13 | [`me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h`](https://explorer.mec.me/en-US/accountDetails/me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h) |
+| tab-registry 0.2.0 | 11 | [`me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4`](https://explorer.mec.me/en-US/accountDetails/me1a0spdqcdwt03n3559g9xv29ca04hrf7jk6crwdxaa9magchrlrmsedzyl4) |
+| tab-bond 0.3.0 | 12 | [`me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap`](https://explorer.mec.me/en-US/accountDetails/me1zfu2z7vazsx07kaq3skl6ndzr46c8y7rutcj348fh6tal96m2xaqggegap) |
+| tab-book 0.5.0 | 13 | [`me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h`](https://explorer.mec.me/en-US/accountDetails/me1n04g2lhfenrrt60qycxr34xewhlpkh74kqekn5fzcjvfqhu6wz8qzhvg2h) |
 | tab-probe | 8 | [`me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj`](https://explorer.mec.me/en-US/accountDetails/me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj) |
 
 The mainnet deployment runs on the mainnet parameters ([Parameters](/operations/parameters)): MEC and USDT, a 48-hour settlement window and a 35-day migrate delay.
@@ -61,6 +67,7 @@ The probe, stored before the launch from the same reproducible artifact as testn
 
 ## Reference
 
+- [Contract version 2](/contracts/version-2): what version 2 changes in each contract, the rule each change follows, and the terms on each network.
 - [Interfaces](/contracts/interfaces): who may send each message, whether it reads ME ID, what funds it takes, the claim and consent formats, the split hash and every reject code.
   Rendered from `contracts/INTERFACES.md` at build time.
 - [Events](/contracts/events): every `wasm-tab_*` event and its attributes.
@@ -68,9 +75,10 @@ The probe, stored before the launch from the same reproducible artifact as testn
 
 ## Who controls what
 
-- **Curation** (the 2 of 3 multisig) can queue a service's tier and pause, the registry's timelock and maximum settlement window, a curation handover, the list of Tab contracts and migrations; it rules escalated disputes and proposes the vault.
+- **Curation** (the 2 of 3 multisig) can queue a service's tier and pause, the registry's timelock and maximum settlement window, a curation handover, the list of Tab contracts and migrations, and from version 2 tab-book's terms (`set_book_terms`); it rules escalated disputes and proposes the vault.
   Every curation change waits the same timelock as everyone else's.
   The wait is there so that nothing changes by surprise: each change is public on chain for 48 hours on mainnet before it applies, so people and services have time to react, and curation can tune the wait itself through the same queue.
+  From version 2 the wait never goes below a floor no change can lower: one day on mainnet after its migration, 60 seconds on testnet.
 - **The registry is the wasm admin** of itself, tab-book, tab-bond, tab-rounds and, on testnet, tab-vault, so a migration is a `migrate` change in its queue, visible to everyone before it can apply.
   Curation has no admin, and the probe's admin is the deployer key.
   A migration waits the registry's migrate delay, fixed at instantiation (35 days on mainnet, 1,800 s on testnet); lowering the timelock never shortens it.
@@ -81,7 +89,7 @@ The probe, stored before the launch from the same reproducible artifact as testn
 
 ## Invariants the contracts keep
 
-- tab-book's bank balance in each denom equals the escrow it holds plus any vault payment held after a failed hook: settle and prepay forward everything else at once.
+- tab-book's bank balance in each denom equals the escrow it holds plus any vault payment held after a failed hook plus, from version 2, the cover pool: settle and prepay forward everything else at once.
 - A tab's open amount equals the sum of its unsettled, open, non-prepaid deliveries; an agent's spend never exceeds its cap; an authorisation's spend never exceeds its maximum.
 - A delivery's amount equals its units times the registry price at that block.
 - A delinquent person's deliveries all fail; settlement never reads ME ID.
