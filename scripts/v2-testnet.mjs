@@ -616,7 +616,69 @@ const receivedBy = (events, address) =>
     .filter((e) => e.receiver === address)
     .reduce((sum, e) => sum + BigInt(/^(\d+)umec$/.exec(e.amount)?.[1] ?? "0"), 0n);
 
+/**
+ * A person's limit as the book computes it at one height, beside the
+ * TypeScript port of tab-limit under four counting rules at that block's
+ * time: by service owner or by service, the person's own services left out
+ * or counted. Records written before 0.6.0 carry no owner: filled from the
+ * registry as the book fills them.
+ */
+async function limitRules(role) {
+  const did = roles[role].did;
+  const height = Number((await rest(network, "/cosmos/base/tendermint/v1beta1/blocks/latest")).body.block.header.height);
+  const at = await blockTime(height);
+  const limit = await smartAt(A.book, { credit_limit: { did, denom: DENOM } }, height);
+  const history = [];
+  for (let startAfter = null; ; ) {
+    const page = (await smartAt(A.book, { history: { did, denom: DENOM, start_after: startAfter, limit: 100 } }, height)).records;
+    history.push(...page.map((r) => r.record));
+    if (page.length < 100) break;
+    startAfter = page.at(-1).index;
+  }
+  const serviceIds = [...new Set(history.map((r) => r.service_id))].slice(0, 32);
+  const credit = serviceIds.length === 0 ? [] : (await smartAt(A.bond, { free_sum: { service_ids: serviceIds, denom: DENOM } }, height)).entries;
+  const owners = {};
+  for (const id of serviceIds) owners[id] = (await smartAt(A.registry, { service: { service_id: id } }, height).catch(() => null))?.service?.owner_did ?? null;
+  const records = chainLib.fillOwners(
+    history.map((r) => ({ serviceId: r.service_id, ownerDid: r.owner_did ?? null, denom: r.denom, amount: BigInt(r.amount), settledAt: BigInt(r.settled_at), firstDeliveryAt: BigInt(r.first_delivery_at), curated: r.curated, bonded: r.bonded, onTime: r.on_time })),
+    (id) => owners[id] ?? null,
+  );
+  const bonds = credit.map((e) => ({ serviceId: e.service_id, denom: DENOM, amount: BigInt(e.credit) }));
+  const terms = bookConfig.credit.find((x) => x.denom === DENOM);
+  const params = { denom: DENOM, terms: { baseline: BigInt(terms.tier_two.baseline), ceiling: BigInt(terms.tier_two.ceiling) }, growthFactorBps: BigInt(bookConfig.growth_factor_bps), rampSecs: BigInt(bookConfig.ramp_secs), evaluatedAt: BigInt(at), minCounterpartyContribution: terms.min_counterparty_contribution ? BigInt(terms.min_counterparty_contribution) : BigInt(terms.tier_two.baseline) / 10n };
+  const value = (result) => (result.ok ? result.value.toString() : `refused: ${result.error.message}`);
+  const notOwn = records.filter((r) => r.ownerDid !== did);
+  return {
+    role,
+    did,
+    height,
+    evaluated_at: at,
+    computed: limit.computed,
+    effective: limit.effective,
+    cached: limit.cached ?? null,
+    variants: {
+      by_owner_own_left_out: value(chainLib.creditLimit(records, bonds, { ...params, countBy: "owner", personDid: did })),
+      by_owner_own_counted: value(chainLib.creditLimit(records, bonds, { ...params, countBy: "owner" })),
+      by_service_own_left_out: value(chainLib.creditLimit(notOwn, bonds, { ...params, countBy: "service" })),
+      by_service_own_counted: value(chainLib.creditLimit(records, bonds, { ...params, countBy: "service" })),
+    },
+    owners,
+  };
+}
+
 // ================================================================ 3. funding, owners, agents
+
+step("owner-a's limit, counted by service owner from the first read after the upgrade");
+{
+  // Every one of Tab's testnet services has one owner, the services key's ME ID, so
+  // the four services owner-a's growth came from under 0.5.0 are one counterparty now.
+  data.observations ??= {};
+  data.observations.owner_a_limit ??= await limitRules("owner-a");
+  record.save();
+  const o = data.observations.owner_a_limit;
+  console.log(`  owner-a at height ${o.height}: the book computes ${o.computed} (cached ${o.cached?.value ?? "none"}, by_owner ${o.cached?.by_owner ?? false}); the port gives ${JSON.stringify(o.variants)}`);
+  verdict(o.computed === o.variants.by_owner_own_left_out, "the book's limit for owner-a is the one counted by service owner");
+}
 
 step("funding (only what each account lacks)");
 for (const [role, need] of Object.entries(NEEDS)) await fund(`fund ${role}`, signers[role].address, need);
@@ -745,8 +807,9 @@ async function ensureDisputeDeliveries() {
     const entries = data.dispute_attempt === 1 ? [{ agent: "v2-a", serviceId: X.id, units: 1 }, ...watch, { agent: "v2-a", serviceId: W.id, units: 1, carry: plan.sha256Hex("a request this claim was not signed over") }] : watch;
     const expected = data.dispute_attempt === 1 ? [17, "recorded", "recorded", "recorded", 15] : ["recorded", "recorded", "recorded"];
     const seqs = await recordItems("record v2-a allow-list batch", "allowList", entries, expected, { label });
-    const [refund, split, loss] = seqs.filter((s) => s.service_id === W.id).map((s) => s.seq);
-    Object.assign(data.seqs, { refund, split, loss });
+    const [refund, split, loss] = seqs.filter((s) => s.service_id === W.id);
+    Object.assign(data.seqs, { refund: refund.seq, split: split.seq, loss: loss.seq });
+    data.amounts = { ...data.amounts, refund: refund.amount, split: split.amount, loss: loss.amount };
     record.save();
   }
 }
@@ -762,7 +825,8 @@ const disputeLabel = (id) => (data.dispute_attempt > 1 ? `${id} attempt ${data.d
     await ensureDisputeDeliveries();
   }
 }
-for (const name of ["refund", "split", "loss"]) c.amounts[name] = W.price;
+// Each dispute escrows exactly its delivery's amount, as the book recorded it.
+for (const name of ["refund", "split", "loss"]) c.amounts[name] = BigInt(data.amounts[name]);
 
 // ================================================================ 7. refund, split, loss
 
@@ -880,12 +944,13 @@ if (!run.done(GATEWAY_LABEL)) {
   check(expectedHash.ok && Buffer.from(expectedHash.value).toString("hex") === hash, "the request hash is SHA-256 of tab-on-me/request/v1, the method, the path and the body");
   const flushed = await gateway.queue.flush();
   if (!flushed.ok || flushed.value === undefined) die(`the gateway's flush failed: ${flushed.ok ? "nothing queued" : flushed.error.message}`);
-  const { body: found } = await rest(network, `/cosmos/tx/v1beta1/txs/${flushed.value.txHash}`);
+  const landed = await waitForTx(deployer.client, flushed.value.txHash);
+  if (!landed || landed.code !== 0) die(`the gateway's record_deliveries ${flushed.value.txHash} is not in a block with code 0`);
   data.txs[GATEWAY_LABEL] = {
     hash: flushed.value.txHash,
-    height: Number(found.tx_response.height),
+    height: landed.height,
     signer: operator.address,
-    gas_used: Number(found.tx_response.gas_used),
+    gas_used: Number(landed.gasUsed),
     sent_by: "the gateway's own code (assembleGateway in process, its queue and operator sender), for a call signed by the SDK's createMeClaimSigner",
     request_hash_bound: hash,
     request: { method: "POST", path: `/${C.id}/meter/${C.tool}`, body },
@@ -978,6 +1043,7 @@ if (!run.done(cooldownLabel("open_dispute refused in the cooldown"))) {
   if (data.seqs.cooldown === undefined) {
     const [d] = await recordItems("record v2-a for the cooldown", "cooldown", [{ agent: "v2-a", serviceId: G.id, units: 1 }], ["recorded"], { label: cooldownLabel("record v2-a for the cooldown") });
     data.seqs.cooldown = d.seq;
+    data.amounts = { ...data.amounts, cooldown: d.amount };
     record.save();
   }
   {
@@ -986,7 +1052,7 @@ if (!run.done(cooldownLabel("open_dispute refused in the cooldown"))) {
   }
   const now = await chainSeconds(network);
   check(now < data.lost_dispute_at + windows.cooldown, `still within the cooldown (${data.lost_dispute_at + windows.cooldown - now} s left)`);
-  c.amounts.cooldown = G.price;
+  c.amounts.cooldown = BigInt(data.amounts.cooldown);
   data.checks.cooldown = { delivery_seq: data.seqs.cooldown, lost_dispute_at: data.lost_dispute_at, cooldown_ends: data.lost_dispute_at + windows.cooldown, tried_at: now, note: "the tab has no open dispute, so before the loss the exemption would have let this dispute open whatever the cap" };
   record.save();
   await refused("open_dispute refused in the cooldown", { label: cooldownLabel("open_dispute refused in the cooldown") });
@@ -1015,29 +1081,8 @@ if (!SKIP_GROWTH) {
     const history = ev(events, "tab_history_recorded");
     check(history.length === batch.length && history.every((h) => h.curated === "true" && h.bonded === "true"), `batch ${n}: ${history.length} settlements on time with curated, bonded services`);
   }
-  if (data.growth === undefined) {
-    const did = roles["approver-1"].did;
-    const height = Number((await rest(network, "/cosmos/base/tendermint/v1beta1/blocks/latest")).body.block.header.height);
-    const at = await blockTime(height);
-    const limit = await smartAt(A.book, { credit_limit: { did, denom: DENOM } }, height);
-    const history = (await smartAt(A.book, { history: { did, denom: DENOM, start_after: null, limit: 100 } }, height)).records.map((r) => r.record);
-    const serviceIds = [...new Set(history.map((r) => r.service_id))];
-    const credit = (await smartAt(A.bond, { free_sum: { service_ids: serviceIds, denom: DENOM } }, height)).entries;
-    const records = history.map((r) => ({ serviceId: r.service_id, ownerDid: r.owner_did ?? null, denom: r.denom, amount: BigInt(r.amount), settledAt: BigInt(r.settled_at), firstDeliveryAt: BigInt(r.first_delivery_at), curated: r.curated, bonded: r.bonded, onTime: r.on_time }));
-    const bonds = credit.map((e) => ({ serviceId: e.service_id, denom: DENOM, amount: BigInt(e.credit) }));
-    const terms = bookConfig.credit.find((x) => x.denom === DENOM);
-    const params = { denom: DENOM, terms: { baseline: BigInt(terms.tier_two.baseline), ceiling: BigInt(terms.tier_two.ceiling) }, growthFactorBps: BigInt(bookConfig.growth_factor_bps), rampSecs: BigInt(bookConfig.ramp_secs), evaluatedAt: BigInt(at), minCounterpartyContribution: terms.min_counterparty_contribution ? BigInt(terms.min_counterparty_contribution) : BigInt(terms.tier_two.baseline) / 10n };
-    const value = (result) => (result.ok ? result.value.toString() : `refused: ${result.error.message}`);
-    const notOwn = records.filter((r) => r.ownerDid !== did);
-    const variants = {
-      by_owner_own_left_out: value(chainLib.creditLimit(records, bonds, { ...params, countBy: "owner", personDid: did })),
-      by_owner_own_counted: value(chainLib.creditLimit(records, bonds, { ...params, countBy: "owner" })),
-      by_service_own_left_out: value(chainLib.creditLimit(notOwn, bonds, { ...params, countBy: "service" })),
-      by_service_own_counted: value(chainLib.creditLimit(records, bonds, { ...params, countBy: "service" })),
-    };
-    data.growth = { did, height, evaluated_at: at, computed: limit.computed, effective: limit.effective, variants, owners: Object.fromEntries(history.map((r) => [r.service_id, r.owner_did])) };
-    record.save();
-  }
+  data.growth ??= await limitRules("approver-1");
+  record.save();
   const g = data.growth;
   console.log(`  at height ${g.height}: the book computes ${g.computed}; the TypeScript port gives ${JSON.stringify(g.variants)}`);
   verdict(g.computed === g.variants.by_owner_own_left_out, "the book's limit is the one counted by service owner with the person's own service left out", JSON.stringify(g));
@@ -1280,9 +1325,10 @@ await untilChainTime(network, data.lost_dispute_at + windows.cooldown + 1, "the 
   if (data.seqs.afterCooldown === undefined) {
     const [d] = await recordItems("record v2-a after the cooldown", "afterCooldown", [{ agent: "v2-a", serviceId: G.id, units: 1 }], ["recorded"]);
     data.seqs.afterCooldown = d.seq;
+    data.amounts = { ...data.amounts, afterCooldown: d.amount };
     record.save();
   }
-  c.amounts.afterCooldown = G.price;
+  c.amounts.afterCooldown = BigInt(data.amounts.afterCooldown);
   const opened = await send("open_dispute after the cooldown");
   check(ev(opened, "tab_dispute_opened").length === 1, "the dispute opened: the exemption is back");
   const accepted = await send("accept_dispute after the cooldown");
