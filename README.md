@@ -517,6 +517,10 @@ Tab runs on mainnet as a beta, so every part is watched with real money before i
 
 - An owner moves to a new main address that holds the same ME ID: the current address signs the move, the new one signs its consent, the book checks the ME ID live, and the move waits a period in which the guardian can cancel it, while every tab, agent and settlement record stays with the ME ID; a lost main key gets a move led by the guardian, with a longer wait ([the plan](docs/contract-version-2.md#the-plan-for-contract-version-3)).
 
+<p align="center">
+  <a href="https://tabai.tech"><img alt="Tab: post paid billing and credit facility for agents" src="apps/app/public/og.jpg" width="760"></a>
+</p>
+
 ## Team
 
 Built by **Emad Qureshi** and **Arham Khan**.
