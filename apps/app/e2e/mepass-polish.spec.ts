@@ -147,16 +147,19 @@ test("first paint: a channel present at boot, or a user agent naming ME Pass (ma
 
 test("scripts on, the channel arriving late (Flutter): the page is never dark at any moment, on the first page or the next", async ({ page }) => {
   await onThePhone(page, { mode: "flutter" });
-  // Every theme state the page ever has, from before the first paint.
+  // Every theme state the page ever has, from before the first paint. The document is watched rather
+  // than <html>, which may not exist yet when an init script runs (observing it would throw and
+  // record nothing, and "never dark" would pass on an empty list).
   await page.addInitScript(`(() => {
     const seen = [];
     window.__themes = seen;
-    const record = () => seen.push(document.documentElement.classList.contains("dark") ? "dark" : document.documentElement.getAttribute("data-tab-theme") || "unset");
-    new MutationObserver(record).observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-tab-theme"] });
+    const record = () => { const root = document.documentElement; if (root) seen.push(root.classList.contains("dark") ? "dark" : root.getAttribute("data-tab-theme") || "unset"); };
+    new MutationObserver(record).observe(document, { subtree: true, attributes: true, attributeFilter: ["class", "data-tab-theme"] });
   })();`);
   await page.goto("/?isPreApp=true&env=REVIEWING&version=1.0.0", READY);
   await page.waitForURL("**/connect?**");
   await expect(page.getByRole("heading", { name: "Connected" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __themes: string[] }).__themes)).toContain("light");
   expect(await page.evaluate(() => (window as unknown as { __themes: string[] }).__themes)).not.toContain("dark");
   // The next page knows ME Pass from the session cookie and renders on Mainnet, ME Pass's default, from the start.
   await openInMePass(page, "/identity");

@@ -93,7 +93,7 @@ test("the call picture draws real client marks from Simple Icons, each named, an
   assert.match(marks, /CC0-1\.0/, "the licence is named");
   assert.doesNotMatch(flow, /\/logos\/clients\//, "no client logo files");
   assert.match(flow, /from "\.\/client-marks"/, "the marks come from the copied set");
-  // OpenAI asked Simple Icons to remove its mark, so it is not drawn.
+  // Simple Icons removed OpenAI's mark in version 16, so it is not drawn.
   assert.doesNotMatch(marks, /slug: "openai"/i);
   // Every mark is an image with its client's name.
   assert.match(flow, /role="img"\s+aria-label=\{mark\.name\}/, "each mark is named for a screen reader");

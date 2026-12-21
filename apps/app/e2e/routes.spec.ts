@@ -102,12 +102,18 @@ test("the mainnet proxy refuses a path outside its allowlist", async ({ request 
 
 /* ---------------------------------------------------------------- the theme outside ME Pass */
 
-/** Records every theme state `<html>` takes, from before the first paint. */
+/**
+ * Records every theme state `<html>` takes, from before the first paint.
+ *
+ * It watches the document rather than `<html>`: an init script can run before
+ * the root element exists, and observing a missing root throws and records
+ * nothing, which would let a "never light" check pass on an empty list.
+ */
 const RECORD_THEMES = `(() => {
   const seen = [];
   window.__themes = seen;
-  const record = () => seen.push(document.documentElement.getAttribute("data-tab-theme") || "unset");
-  new MutationObserver(record).observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-tab-theme"] });
+  const record = () => seen.push(document.documentElement ? document.documentElement.getAttribute("data-tab-theme") || "unset" : "unset");
+  new MutationObserver(record).observe(document, { subtree: true, attributes: true, attributeFilter: ["class", "data-tab-theme"] });
 })();`;
 
 const themesSeen = (page: import("@playwright/test").Page) => page.evaluate(() => (window as unknown as { __themes: string[] }).__themes);
@@ -120,6 +126,8 @@ test.describe("the theme outside ME Pass", () => {
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
     await expect(page.locator("html")).toHaveAttribute("data-tab-theme", "dark");
+    // The recorder saw the boot script set dark, and never light.
+    expect(await themesSeen(page)).toContain("dark");
     expect(await themesSeen(page)).not.toContain("light");
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(0, 0, 0)");
     expect(await page.evaluate(() => localStorage.getItem("tab-theme"))).toBeNull();
@@ -136,6 +144,7 @@ test.describe("the theme outside ME Pass", () => {
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
     await expect(page.locator("html")).toHaveAttribute("data-tab-theme", "light");
+    expect(await themesSeen(page)).toContain("light");
     expect(await themesSeen(page)).not.toContain("dark");
   });
 
@@ -184,8 +193,11 @@ test("the developer section switches between agents and services, and copies the
   await expect(section.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
   await expect(section.getByText("npx -y @trytabai/sdk mcp")).toBeVisible();
   await expect(section.getByRole("link", { name: /Add an agent/i })).toHaveAttribute("href", "/agents");
-  await section.getByRole("button", { name: /Copy/ }).click();
-  await expect(section.getByRole("button", { name: /Copied/ })).toBeVisible();
+  // A press before the page has hydrated does nothing, so it is pressed until it takes.
+  await expect(async () => {
+    await section.getByRole("button", { name: /Copy/ }).click({ timeout: 2_000 });
+    await expect(section.getByRole("button", { name: /Copied/ })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("tab connect --client claude-code");
   await section.getByRole("tab", { name: "Services" }).click();
   await expect(section.getByRole("tab", { name: "Services" })).toHaveAttribute("aria-selected", "true");
