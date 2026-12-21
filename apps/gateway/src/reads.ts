@@ -9,7 +9,7 @@
  */
 
 import { bookCapabilities, isNotFound, TabBook, type BookCapabilities, type MeChainClient, type TabBookContractTypes, type TabRegistryContractTypes } from "@tabai/chain";
-import { BOOK_VERSION_TTL_MS, createBookVersionReader } from "@tabai/sdk";
+import { BOOK_VERSION_TTL_MS, createBookVersionReader } from "@trytabai/sdk";
 import { ok, type Result } from "@tabai/shared";
 
 type AgentInfo = TabBookContractTypes.AgentInfo;

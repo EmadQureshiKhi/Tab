@@ -236,7 +236,8 @@ Environment
   NEXT_PUBLIC_APP_URL         the Tab web app, for the owner's settle link
   TAB_AUTO_SETTLE_AT          settle automatically once the open amount reaches this many base units
 
-Run it with one line from a checkout (or a packed tarball):
+Run it with one line, installed from npm or from a checkout of the repository:
+  npx -y @trytabai/sdk mcp
   node packages/sdk/bin/tab.mjs mcp
 
 Configuration

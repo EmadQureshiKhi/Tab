@@ -17,7 +17,7 @@
  * ## Why the module-level state hangs off `globalThis`
  *
  * A plugin package that self-registers on import may resolve a *different copy*
- * of `@tabai/sdk` than the application does (different versions, a nested
+ * of `@trytabai/sdk` than the application does (different versions, a nested
  * `node_modules`, a bundled duplicate). With module-scoped state each copy gets
  * its own registry, the plugin registers into a registry the application never
  * reads, and the failure is silent: the strategy simply never resolves. So the
@@ -101,7 +101,7 @@ export interface StrategyRegistryOptions {
 }
 
 /** Versioned so a future state-shape change cannot be misread by an older copy. */
-const MODULE_STATE_KEY = Symbol.for("@tabai/sdk.paymentStrategies.v1");
+const MODULE_STATE_KEY = Symbol.for("@trytabai/sdk.paymentStrategies.v1");
 
 interface ModuleState {
   readonly version: 1;

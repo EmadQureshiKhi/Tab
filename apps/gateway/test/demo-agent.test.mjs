@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createTabToolset, resolveTabMcpSettings } from "@tabai/sdk";
+import { createTabToolset, resolveTabMcpSettings } from "@trytabai/sdk";
 
 import { runDemoAgent } from "../../../scripts/demo-agent-steps.mjs";
 import { DEMO_SERVICES, DID, world } from "./helpers.mjs";

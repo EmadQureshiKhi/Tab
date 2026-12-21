@@ -1,7 +1,6 @@
 {
-  "name": "@tabai/sdk",
+  "name": "@trytabai/sdk",
   "version": "0.1.0",
-  "private": true,
   "description": "Post-paid billing for AI agents on ME Network: MCP server, CLI and TypeScript SDK. Call a priced tool now, settle later, keyed to the owner's verified ME ID.",
   "keywords": [
     "me-network",
@@ -21,15 +20,19 @@
   ],
   "license": "MIT",
   "author": "Emad Qureshi and Arham Khan",
+  "homepage": "https://tab-on-me-docs.vercel.app",
   "type": "module",
   "engines": {
     "node": ">=22.11.0"
   },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "bin": {
     "tab": "./bin/tab.mjs"
@@ -46,7 +49,11 @@
     "typecheck": "tsc -b",
     "test": "tsc -b && node --test test/*.test.mjs",
     "bundle": "node scripts/bundle-workspace.mjs",
-    "prepack": "rm -rf dist && tsc -b --force && node scripts/bundle-workspace.mjs"
+    "prepack": "rm -rf dist && tsc -b --force && node scripts/bundle-workspace.mjs",
+    "postpack": "rm -rf dist"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "dependencies": {
     "@cosmjs/amino": "0.38.1",

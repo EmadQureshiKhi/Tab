@@ -1,5 +1,5 @@
 /**
- * `@tabai/sdk` is the client surface. It may draw on `@tabai/chain` (the ME
+ * `@trytabai/sdk` is the client surface. It may draw on `@tabai/chain` (the ME
  * chain layer) and `@tabai/shared`, and on nothing else inside the workspace.
  *
  * Seven surfaces, and the shape of the product is visible in how they relate:

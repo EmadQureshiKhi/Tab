@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { parseChargeHeaders, readPaymentRequired, X402_HEADER } from "@tabai/sdk";
+import { parseChargeHeaders, readPaymentRequired, X402_HEADER } from "@trytabai/sdk";
 
 import { DailyFeeBudget } from "@tabai/chain";
 

@@ -1,7 +1,7 @@
 /**
  * A third-party strategy, as a consumer would publish one.
  *
- * It imports nothing from `@tabai/sdk`. The seam is structural, so a strategy a
+ * It imports nothing from `@trytabai/sdk`. The seam is structural, so a strategy a
  * consumer writes around its own signer (a session key, a smart account) needs no
  * build-time relationship with this package at all.
  */

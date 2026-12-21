@@ -14,8 +14,8 @@
   "dependencies": {
     "@hono/node-server": "2.1.1",
     "@tabai/chain": "workspace:*",
-    "@tabai/sdk": "workspace:^",
     "@tabai/shared": "workspace:*",
+    "@trytabai/sdk": "workspace:^",
     "hono": "4.13.13"
   },
   "devDependencies": {

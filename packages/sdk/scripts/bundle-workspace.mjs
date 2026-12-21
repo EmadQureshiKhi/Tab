@@ -4,13 +4,13 @@
  * ## Why this exists
  *
  * Both are `workspace:*`. That is correct inside the repository and
- * unpublishable outside it: npm has neither name, so an install of `@tabai/sdk`
+ * unpublishable outside it: npm has neither name, so an install of `@trytabai/sdk`
  * would fail at resolution with an error about a package nobody can look up.
  *
  * The alternative was to publish them as more packages. Publishing three
  * packages to say one thing costs more names, more releases every time a
  * constant or a contract type moves, and version skew a consumer can hit without
- * doing anything wrong: `@tabai/sdk@1.2` against `@tabai/chain@1.1` is a
+ * doing anything wrong: `@trytabai/sdk@1.2` against `@tabai/chain@1.1` is a
  * combination nobody tested. Inlining means the SDK ships exactly the code it was
  * built and tested against. The chain layer's own runtime dependencies (cosmjs at
  * exactly 0.38.1, `cosmjs-types`) are listed in the SDK's `dependencies`, so they

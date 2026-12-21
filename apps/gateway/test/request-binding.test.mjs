@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { MeKey } from "@tabai/chain";
-import { bookTakesRequestHashes, createTabToolset, readPaymentRequired, resolveTabMcpSettings } from "@tabai/sdk";
+import { bookTakesRequestHashes, createTabToolset, readPaymentRequired, resolveTabMcpSettings } from "@trytabai/sdk";
 
 import { MNEMONIC, value, world } from "./helpers.mjs";
 

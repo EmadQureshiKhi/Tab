@@ -3,7 +3,7 @@
  *
  * Written as `.mjs` rather than `.ts` so a plain Node process loads it, which is
  * the case the loader has to keep working for. The entry is a module specifier,
- * resolved from this file rather than from inside `@tabai/sdk`.
+ * resolved from this file rather than from inside `@trytabai/sdk`.
  */
 
 export default {

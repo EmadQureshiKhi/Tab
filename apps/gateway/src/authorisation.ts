@@ -19,7 +19,7 @@
  * The book checks the same claim again, item by item, when it records.
  */
 
-import { claimFromHeaders, headerReaderOf, MAX_CLAIM_NUMBER, TAB_HEADER, type HeaderReader, type MeteringClaim } from "@tabai/sdk";
+import { claimFromHeaders, headerReaderOf, MAX_CLAIM_NUMBER, TAB_HEADER, type HeaderReader, type MeteringClaim } from "@trytabai/sdk";
 import { err, isMeAddress, ok, type MeAddress, type Result } from "@tabai/shared";
 
 import type { ClaimWindow } from "./clock.js";

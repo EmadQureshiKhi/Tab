@@ -55,7 +55,7 @@ import {
   type MeteringClaim,
   type PrepayVerifier,
   type VerifiableMeClaim,
-} from "@tabai/sdk";
+} from "@trytabai/sdk";
 import { httpStatusOf, type MeNetwork, type Result, type TabError } from "@tabai/shared";
 
 import { checkFreshness, readClaim, type NonceGuard } from "./authorisation.js";

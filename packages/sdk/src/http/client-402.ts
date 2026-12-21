@@ -89,7 +89,7 @@ import {
  * What the caller may put on a request.
  *
  * A near-mirror of the standard `RequestInit` rather than an import of it, because
- * `@tabai/sdk` compiles against the ES2023 library alone and must not acquire a DOM
+ * `@trytabai/sdk` compiles against the ES2023 library alone and must not acquire a DOM
  * or `undici` type dependency to describe a request. The index signature carries
  * every option this client does not read, `signal`, `redirect`, `cache`,
  * `keepalive`, a dispatcher, through to the host `fetch` untouched.

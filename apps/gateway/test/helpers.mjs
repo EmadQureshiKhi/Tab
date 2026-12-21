@@ -12,7 +12,7 @@ import { after } from "node:test";
 
 import { MeKey, TabBook } from "@tabai/chain";
 import { FakeMeChain } from "@tabai/chain/testing";
-import { createMeClaimSigner, createMePrepayPayer, prepayProofHeaders, registryClaimTerms, timeNonces } from "@tabai/sdk";
+import { createMeClaimSigner, createMePrepayPayer, prepayProofHeaders, registryClaimTerms, timeNonces } from "@trytabai/sdk";
 
 import { assembleGateway } from "../dist/assemble.js";
 import { openDeliveryJournal } from "../dist/journal.js";

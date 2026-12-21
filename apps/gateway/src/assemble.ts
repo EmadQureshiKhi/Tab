@@ -11,7 +11,7 @@
  */
 
 import { eventsNamed, deliveryRecorded, deliveryRejected, readTabEvents, type FeeBudgetStatus, type MeChainClient, type MeSigningClient } from "@tabai/chain";
-import { createMeClaimVerifier, createMePrepayVerifier } from "@tabai/sdk";
+import { createMeClaimVerifier, createMePrepayVerifier } from "@trytabai/sdk";
 import { ok, type MeNetwork, type Result } from "@tabai/shared";
 
 import { createNonceGuard } from "./authorisation.js";

@@ -21,6 +21,12 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+/**
+ * The scope the private workspace packages carry. The published SDK has its own
+ * scope, so an internal edge is any dependency naming a workspace package,
+ * whatever its scope; a name under this scope that matches no workspace is
+ * still reported, as a typo or a package that was renamed or removed.
+ */
 const INTERNAL_SCOPE = "@tabai/";
 const WORKSPACE_ROOTS = ["apps", "packages"];
 const DEPENDENCY_FIELDS = [
@@ -133,7 +139,7 @@ function main() {
       const block = from.manifest[field];
       if (block === undefined || block === null || typeof block !== "object") continue;
       for (const target of Object.keys(block)) {
-        if (!target.startsWith(INTERNAL_SCOPE)) continue;
+        if (!target.startsWith(INTERNAL_SCOPE) && !byName.has(target)) continue;
         const to = byName.get(target);
         if (to === undefined) {
           violations.push(

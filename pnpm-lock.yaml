@@ -247,12 +247,12 @@ importers:
       '@tabai/chain':
         specifier: workspace:*
         version: link:../../packages/chain
-      '@tabai/sdk':
-        specifier: workspace:^
-        version: link:../../packages/sdk
       '@tabai/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@trytabai/sdk':
+        specifier: workspace:^
+        version: link:../../packages/sdk
       hono:
         specifier: 4.13.13
         version: 4.13.13

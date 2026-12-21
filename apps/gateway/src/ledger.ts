@@ -22,7 +22,7 @@ import { mkdirSync } from "node:fs";
 import { open, readFile, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { PrepayRefLedger } from "@tabai/sdk";
+import type { PrepayRefLedger } from "@trytabai/sdk";
 
 /** An offer as the gateway made it in a 402. */
 export interface OfferRecord {

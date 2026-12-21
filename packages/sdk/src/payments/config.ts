@@ -7,7 +7,7 @@
  *
  * ```ts
  * // tab.config.ts, at the consumer's project root
- * import { defineTabConfig } from "@tabai/sdk";
+ * import { defineTabConfig } from "@trytabai/sdk";
  * export default defineTabConfig({ strategies: ["@acme/tab-strategy-session-key"] });
  * ```
  *
@@ -22,7 +22,7 @@
  *
  * From the **config file**, not from this package. `@acme/tab-strategy-session-key` is
  * the consumer's dependency and under pnpm it is not visible from inside
- * `@tabai/sdk` at all, so resolving relative to this module would fail for the
+ * `@trytabai/sdk` at all, so resolving relative to this module would fail for the
  * exact layout the workspace uses. `createRequire(configFileUrl)` resolves the
  * way the consumer's own `import` would, and a bare specifier that resolution
  * misses is retried as a plain dynamic import before the error is reported.
