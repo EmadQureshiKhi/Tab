@@ -15,11 +15,13 @@ description: "The words Tab uses, each in a sentence."
 | **Settlement window** | How long a person has to pay for a call before it counts as overdue: 48 hours for Tab's services on mainnet |
 | **Dispute window** | How long a person has to flag a wrong charge |
 | **Escrow** | Where a disputed amount waits until the service refunds it or the dispute is ruled |
+| **Cover pool** | Half of every protocol fee, kept by tab-book on contract version 2, that pays a curated service for a tab its person left unpaid; the person still owes it and repays the pool first |
 | **Bond** | Money a service locks so that the people who use it can buy on credit; it gets it back after a notice period |
 | **Notice** | The wait before a Bond can be withdrawn: 11.5 days on mainnet |
 | **Curation** | The multisig that lists services and rules escalated disputes; today it needs 2 of 3 team members' keys |
 | **Curated** | A service curation has listed; on-time payments to it count toward credit growth |
 | **Timelock** | The wait before a change to a price, a service or the registry's settings takes effect: 48 hours on mainnet; a contract upgrade waits the longer migrate delay, 35 days |
+| **Contract version** | The release of Tab's contracts a network runs: testnet runs version 2, mainnet version 1 until its migration, and every client follows the version each contract reports on chain |
 | **ME ID** | ME Network's on-chain identity: an active record with a KYC level and a region |
 | **KYC level** | How far a person's identity was checked; Tab gives credit from level 2, and level 1 can prepay |
 | **Tier** | Tab's reading of an ME ID: 2 can buy on credit, 1 can prepay and be paid, 0 is refused |
