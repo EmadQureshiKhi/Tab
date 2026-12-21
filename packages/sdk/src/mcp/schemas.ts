@@ -294,6 +294,10 @@ export const TAB_STATUS_INPUT: JsonObjectSchema = {
     },
     asset: assetRef("Report only this denom. Omitted reports every denom the person has a tab or a cap in."),
     historyLimit: { type: "integer", minimum: 0, maximum: 100, default: 10, description: "How many settlements and tabs per denom to list." },
+    serviceId: serviceId(
+      "Also check whether a call to this service would be served on credit now, and if not, every reason why with its fix. Use it after a refused tab_call, or before calling a service for the first time.",
+    ),
+    tool: toolName("With serviceId: the tool to price the check at. Omitted, the check needs room for at least one base unit."),
   },
   required: [],
   additionalProperties: false,
@@ -315,7 +319,7 @@ const PER_ASSET_SCHEMA: JsonSchema = {
         properties: {
           serviceId: serviceId("The service the tab is with."),
           openBaseUnits: baseUnits("Unsettled deliveries not covered by prepaid credit."),
-          prepaidBaseUnits: baseUnits("Prepaid credit left on the tab."),
+          prepaidBaseUnits: baseUnits("Prepaid credit left on the tab. Always 0 from tab-book 0.6.0, which keeps none."),
           lastSeq: { type: "integer", minimum: 0, description: "The latest delivery sequence on the tab." },
           settledSeq: { type: "integer", minimum: 0, description: "The sequence the tab is settled through." },
           delinquentSeq: { type: ["integer", "null"], minimum: 0, description: "The overdue delivery a delinquency mark stands on, or null." },
@@ -371,6 +375,12 @@ const AGENT_SCHEMA: JsonSchema = {
         additionalProperties: false,
       },
     },
+    services: {
+      type: ["array", "null"],
+      items: { type: "string", pattern: SERVICE_ID_PATTERN },
+      description:
+        "The services the owner lets this Agent use (tab-book 0.6.0 on): no other can bill it, whatever it authorised. Null: any service, and always on an older book.",
+    },
     authorisations: {
       type: "array",
       description: "The services this Agent agreed may bill it. A service it never authorised cannot charge it.",
@@ -388,7 +398,7 @@ const AGENT_SCHEMA: JsonSchema = {
       },
     },
   },
-  required: ["address", "label", "expiry", "revoked", "caps", "authorisations"],
+  required: ["address", "label", "expiry", "revoked", "caps", "services", "authorisations"],
   additionalProperties: false,
 };
 
@@ -413,10 +423,42 @@ const DISPUTE_SCHEMA: JsonSchema = {
     asset: assetRef("The denom."),
     seq: { type: "integer", minimum: 0, description: "The disputed delivery." },
     amountBaseUnits: baseUnits("Held in escrow."),
-    status: { type: "string", enum: ["open", "contested", "escalated", "refunded", "upheld"] },
+    status: {
+      type: "string",
+      enum: ["open", "contested", "escalated", "refunded", "upheld", "split"],
+      description: "split (tab-book 0.6.0 on): curation let an escalated dispute expire, so half the escrow went back to the person and half to the service.",
+    },
     deadline: { type: "integer", minimum: 0, description: "When the current step's window closes, seconds." },
   },
   required: ["serviceId", "asset", "seq", "amountBaseUnits", "status", "deadline"],
+  additionalProperties: false,
+};
+
+const CHECK_SCHEMA: JsonSchema = {
+  type: "object",
+  description: "Present when serviceId was given: whether a metered call to that service would be served on credit now, read from chain, and every reason it would not. The book decides at record time; a gateway can also refuse for reasons of its own, which its refusal names.",
+  properties: {
+    serviceId: serviceId("The service checked."),
+    asset: assetRef("The denom checked."),
+    tool: { type: ["string", "null"], pattern: TOOL_PATTERN, description: "The tool the check was priced at, when one was named." },
+    priceBaseUnits: { type: ["string", "null"], pattern: BASE_UNITS_PATTERN, description: "The registry price of that tool, when one is listed." },
+    wouldServe: { type: "boolean", description: "True when nothing on chain stands in the way of the call." },
+    reasons: {
+      type: "array",
+      description: "Every reason the call would be refused, in the order the book checks them. Empty when wouldServe is true.",
+      items: {
+        type: "object",
+        properties: {
+          code: { type: "string", description: "The same code a refused tab_call carries, such as AUTHORISATION_MISSING." },
+          message: { type: "string", description: "What stands in the way and who can clear it." },
+          fix: { type: "string", description: "The exact command that clears it, when one does. Run by the person or operator the message names, never a tool call." },
+        },
+        required: ["code", "message"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["serviceId", "asset", "tool", "priceBaseUnits", "wouldServe", "reasons"],
   additionalProperties: false,
 };
 
@@ -424,6 +466,7 @@ export const TAB_STATUS_OUTPUT: JsonObjectSchema = {
   type: "object",
   properties: {
     agent: { type: ["string", "null"], description: "The Agent the request was about, when one was named or configured." },
+    bookVersion: nullableString("tab-book's version as it reports it on chain, such as 0.5.0 or 0.6.0. Null when it could not be read."),
     did: nullableString("The person these figures are about. Null when none could be resolved."),
     height: { type: ["integer", "null"], minimum: 0, description: "The block height the figures were read at." },
     person: PERSON_SCHEMA,
@@ -432,6 +475,7 @@ export const TAB_STATUS_OUTPUT: JsonObjectSchema = {
     openDisputes: { type: "integer", minimum: 0, description: "Disputes still waiting on a party or a deadline." },
     disputes: { type: "array", items: DISPUTE_SCHEMA },
     settlements: { type: "array", items: SETTLEMENT_SCHEMA },
+    check: CHECK_SCHEMA,
     error: ERROR_SCHEMA,
   },
   required: ["agent", "did", "height", "person", "agentInfo", "perAsset", "openDisputes", "disputes", "settlements"],
@@ -529,7 +573,7 @@ export const TAB_TOOLS: readonly TabToolDeclaration[] = [
     name: "tab_status",
     title: "Read the person's credit picture",
     description:
-      "Reports, live from chain, the person behind this Agent (ME ID status, KYC level, region, tier, frozen), the Agent's caps and authorisations, the credit limit, open amount and headroom per denom, each tab, open disputes, delinquency and recent settlements. Read-only and keyless.",
+      "Reports, live from chain, the person behind this Agent (ME ID status, KYC level, region, tier, frozen), the Agent's caps, authorisations and the services its owner lets it use, the credit limit, open amount and headroom per denom, each tab, open disputes, delinquency and recent settlements. With serviceId it also says whether a call to that service would be served now and, if not, every reason why and what fixes each: use it to learn why a tab_call was refused. Read-only and keyless.",
     inputSchema: TAB_STATUS_INPUT,
     outputSchema: TAB_STATUS_OUTPUT,
     annotations: READ_ONLY,

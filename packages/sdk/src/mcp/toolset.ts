@@ -51,6 +51,8 @@ import { assetStringOf, formatAsset, parseAsset } from "./assets.js";
 import { createChainContext, type ChainContext, type McpChain, type McpSigning } from "./chain-context.js";
 import { createServiceDirectory, type DirectoryEntry, type DirectoryFetch } from "./directory.js";
 import { agentServicesFix, authoriseFix, serviceAllowed, serviceNotAllowedMessage } from "./authorise.js";
+import { judgeCall, type CallCheck } from "./check.js";
+import { createBookVersionReader, type BookVersionReader } from "../me/book-version.js";
 import { applyJsonDefaults, validateJsonValue } from "./json-schema.js";
 import { asBoolean, asRecord, asDigitsOrNull, asString, field, isRecord } from "./json.js";
 import { tabToolByName } from "./schemas.js";
@@ -152,6 +154,8 @@ export interface TabStatusAgent {
   readonly expiry: number;
   readonly revoked: boolean;
   readonly caps: readonly { readonly asset: string; readonly maxBaseUnits: string; readonly spentBaseUnits: string }[];
+  /** The services the owner lets this Agent use (tab-book 0.6.0 on); `null`: any. */
+  readonly services: readonly string[] | null;
   readonly authorisations: readonly {
     readonly serviceId: string;
     readonly asset: string;
@@ -163,6 +167,8 @@ export interface TabStatusAgent {
 
 export interface TabStatusOutput {
   readonly agent: string | null;
+  /** tab-book's cw2 version, or `null` when it could not be read. */
+  readonly bookVersion?: string | null;
   readonly did: string | null;
   readonly height: number | null;
   readonly person: TabStatusPerson | null;
@@ -198,6 +204,8 @@ export interface TabStatusOutput {
     readonly onTime: boolean;
     readonly settledAt: number;
   }[];
+  /** With `serviceId`: whether a call to it would be served now, and why not. */
+  readonly check?: CallCheck;
   readonly error?: TabToolError;
 }
 
@@ -744,7 +752,7 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
   // -------------------------------------------------------------- tab_status
 
   const status = async (raw: unknown): Promise<TabStatusOutput> => {
-    const input = readInput<{ agent?: string; did?: string; asset?: string; historyLimit: number }>("tab_status", raw);
+    const input = readInput<{ agent?: string; did?: string; asset?: string; historyLimit: number; serviceId?: string; tool?: string }>("tab_status", raw);
     const empty = (agent: string | null, did: string | null, error: TabError): TabStatusOutput => ({
       agent,
       did,
@@ -776,9 +784,13 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     const chain = await context.chain();
     if (!chain.ok) return empty(agent, null, chain.error);
     const query = <T>(msg: unknown) => chain.value.smartQuery<T>(bookAddress.value, msg);
+    const version = await bookVersionsOf(chain.value, bookAddress.value).capabilities();
+    const bookVersion = version.ok ? version.value.version : null;
 
     // The Agent's key on the book, and the person behind it.
     let agentInfo: TabStatusAgent | null = null;
+    let agentRecord: TabBookContractTypes.AgentInfo | null = null;
+    let agentAuths: AuthorisationsResponse["authorisations"] = [];
     let did = input.value.did ?? settings.ownerDid ?? null;
     if (agent !== null) {
       const found = await book.value.agent(agent);
@@ -787,12 +799,15 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
         did ??= found.value.did;
         const auths = await query<AuthorisationsResponse>({ authorisations: { agent, limit: 100 } });
         if (!auths.ok) return empty(agent, did, auths.error);
+        agentRecord = found.value;
+        agentAuths = auths.value.authorisations;
         agentInfo = {
           address: found.value.address,
           label: found.value.label === "" ? null : found.value.label,
           expiry: found.value.expiry,
           revoked: found.value.revoked,
           caps: found.value.caps.map((cap) => ({ asset: formatAsset(chainId, cap.denom), maxBaseUnits: cap.max_spend, spentBaseUnits: cap.spent })),
+          services: found.value.services === undefined || found.value.services === null ? null : [...found.value.services],
           authorisations: auths.value.authorisations.map((auth) => ({
             serviceId: auth.service_id,
             asset: formatAsset(chainId, auth.denom),
@@ -804,13 +819,17 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
       }
     }
     if (did === null) {
-      return empty(
+      const failed = empty(
         agent,
         null,
         agent === null
           ? agentUnconfigured()
           : tabError("NOT_FOUND", "AGENT_NOT_REGISTERED", `${agent} is not an agent on tab-book yet; its owner adds it from the Tab app with its address and public key`),
       );
+      // Why a call is refused is still worth saying for an agent the book does not know.
+      if (agent === null || input.value.serviceId === undefined) return { ...failed, bookVersion };
+      const checked = await checkFor({ agent, agentRecord: null, auths: [], frozen: null, meId: null, tier: null, did: null, serviceId: input.value.serviceId, tool: input.value.tool, denom: assetFilter?.denom ?? defaultDenom, chain: chain.value });
+      return { ...failed, bookVersion, ...(checked === undefined ? {} : { check: checked }) };
     }
 
     // The person: tab-book's owner record and the ME ID read live.
@@ -891,8 +910,25 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
       deadline: dispute.deadline,
     }));
     const height = await chain.value.getHeight();
+    const check =
+      agent === null || input.value.serviceId === undefined
+        ? undefined
+        : await checkFor({
+            agent,
+            agentRecord,
+            auths: agentAuths,
+            frozen: person === null ? null : person.frozen,
+            meId: person === null ? null : person.meId,
+            tier: person === null ? null : person.tier,
+            did,
+            serviceId: input.value.serviceId,
+            tool: input.value.tool,
+            denom: assetFilter?.denom ?? defaultDenom,
+            chain: chain.value,
+          });
     return {
       agent,
+      bookVersion,
       did,
       height: height.ok ? height.value : null,
       person,
@@ -901,7 +937,61 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
       openDisputes: listed.filter((dispute) => dispute.status === "open" || dispute.status === "contested" || dispute.status === "escalated").length,
       disputes: listed.slice(0, Math.max(1, input.value.historyLimit) * 3),
       settlements: settlements.slice(0, input.value.historyLimit),
+      ...(check === undefined ? {} : { check }),
     };
+  };
+
+  /** The book's version reader, one per book address, so its cached read is shared by every tool. */
+  let versionReader: { readonly book: string; readonly reader: BookVersionReader } | undefined;
+  const bookVersionsOf = (chain: McpChain, book: string): BookVersionReader => {
+    if (versionReader?.book !== book) versionReader = { book, reader: createBookVersionReader({ chain: chain as Partial<Pick<MeChainClient, "rawQuery">>, book, now }) };
+    return versionReader.reader;
+  };
+
+  /** The `check` block of `tab_status`: the facts read live, judged by `judgeCall`. Undefined when they cannot be read. */
+  const checkFor = async (input: {
+    readonly agent: string;
+    readonly agentRecord: TabBookContractTypes.AgentInfo | null;
+    readonly auths: AuthorisationsResponse["authorisations"];
+    readonly frozen: boolean | null;
+    readonly meId: TabStatusPerson["meId"] | null;
+    readonly tier: TabStatusPerson["tier"] | null;
+    readonly did: string | null;
+    readonly serviceId: string;
+    readonly tool: string | undefined;
+    readonly denom: string;
+    readonly chain: McpChain;
+  }): Promise<CallCheck | undefined> => {
+    const registry = context.contract("registry");
+    const book = await context.book();
+    if (!registry.ok || !book.ok) return undefined;
+    const service = await input.chain.smartQuery<TabRegistryContractTypes.ServiceResponse>(registry.value, { service: { service_id: input.serviceId } });
+    if (!service.ok && !isNotFound(service.error)) {
+      logger.warn("the service could not be read for the check", { code: service.error.code });
+      return undefined;
+    }
+    let price: bigint | null = null;
+    if (input.tool !== undefined && service.ok) {
+      const listed = await input.chain.smartQuery<{ unit_price?: string | null }>(registry.value, { price: { service_id: input.serviceId, tool: input.tool, denom: input.denom } });
+      if (listed.ok && typeof listed.value.unit_price === "string") price = BigInt(listed.value.unit_price);
+    }
+    const headroom = input.did === null ? undefined : await book.value.headroom(input.did, input.denom);
+    return judgeCall({
+      agent: input.agent,
+      agentInfo: input.agentRecord,
+      authorisation: input.auths.find((auth) => auth.service_id === input.serviceId && auth.denom === input.denom),
+      frozen: input.frozen,
+      meId: input.meId,
+      tier: input.tier,
+      headroom: headroom?.ok === true ? { headroom: BigInt(headroom.value.headroom), delinquent: headroom.value.delinquent } : null,
+      service: service.ok ? service.value.service : null,
+      serviceId: input.serviceId,
+      denom: input.denom,
+      asset: formatAsset(chainId, input.denom),
+      tool: input.tool ?? null,
+      price,
+      nowSeconds: Math.floor(now() / 1000),
+    });
   };
 
   // -------------------------------------------------------------- tab_settle

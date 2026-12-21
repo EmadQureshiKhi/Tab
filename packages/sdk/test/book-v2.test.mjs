@@ -18,6 +18,7 @@ import { MeKey, TabBook, signClaim } from "@tabai/chain";
 import { FakeMeChain } from "@tabai/chain/testing";
 
 import { describeServices, parseServices, runCli } from "../dist/cli/index.js";
+import { createTabToolset, resolveTabMcpSettings, tabToolByName, validateJsonValue } from "../dist/mcp/index.js";
 
 const DID = "2612129581092";
 const AGENT_HEX = "4f".repeat(32);
@@ -308,4 +309,80 @@ test("the help names the new commands", async () => {
   const help = await w.run(["help"]);
   assert.match(help.err, /agent update {7}Set the services an agent may use/);
   assert.match(help.err, /cover {14}The cover pool \(tab-book 0\.6\.0 on\)/);
+});
+
+// ---------------------------------------------------------------- tab_status at both versions
+
+const silent = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} };
+
+async function statusOf(w, input) {
+  const settings = await resolveTabMcpSettings({
+    config: false,
+    env: {},
+    logger: silent,
+    contracts: { book: w.fake.book, registry: w.fake.registry, bond: w.fake.bond },
+    agentKey: async () => ({ ok: true, value: w.agentKey }),
+  });
+  const out = await createTabToolset({ settings, chain: w.fake, logger: silent, now: () => w.fake.time * 1000 }).status(input);
+  const valid = validateJsonValue(tabToolByName("tab_status").outputSchema, out, "tab_status output");
+  assert.ok(valid.ok, valid.ok ? "" : valid.error.message);
+  return out;
+}
+
+test("tab_status names the book's version and the agent's services, and checks a call at both versions", async () => {
+  const old = await world({ bookVersion: "0.5.0" });
+  const before = await statusOf(old, { serviceId: "tab.demo.b", tool: "t" });
+  assert.equal(before.bookVersion, "0.5.0");
+  assert.equal(before.agentInfo.services, null, "a 0.5.0 book keeps no list");
+  assert.equal(before.check.wouldServe, false);
+  assert.deepEqual(before.check.reasons.map((r) => r.code), ["AUTHORISATION_MISSING"]);
+  assert.equal(before.check.reasons[0].fix, "tab authorise tab.demo.b --denom umec --max 40000000 --expiry 30d");
+  assert.equal(before.check.priceBaseUnits, "1000000");
+  const fine = await statusOf(old, { serviceId: "tab.demo.a", tool: "t" });
+  assert.equal(fine.check.wouldServe, true);
+  assert.deepEqual(fine.check.reasons, []);
+
+  const w = await world();
+  w.fake.agents.get(w.agent).services = ["tab.demo.a"];
+  const after = await statusOf(w, { serviceId: "tab.demo.b" });
+  assert.equal(after.bookVersion, "0.6.0");
+  assert.deepEqual(after.agentInfo.services, ["tab.demo.a"]);
+  assert.deepEqual(after.check.reasons.map((r) => r.code), ["SERVICE_NOT_ALLOWED"]);
+  assert.equal(after.check.reasons[0].fix, `tab agent update ${w.agent} --services tab.demo.a,tab.demo.b`);
+  assert.equal((await statusOf(w, {})).check, undefined, "no serviceId, no check");
+});
+
+test("tab_status check names every reason, with no fix the agent cannot make", async () => {
+  const w = await world();
+  w.fake.setLimit(DID, "umec", 0n);
+  w.fake.freeze(DID);
+  const out = await statusOf(w, { serviceId: "tab.unknown", tool: "t" });
+  assert.deepEqual(out.check.reasons.map((r) => r.code), ["OWNER_FROZEN", "SERVICE_UNKNOWN", "AUTHORISATION_MISSING", "LIMIT_EXCEEDED"]);
+  assert.equal(out.check.reasons[0].fix, undefined);
+  // An agent the book does not know still gets its check.
+  const stranger = await statusOf(w, { agent: w.owner.address, serviceId: "tab.demo.a" });
+  assert.equal(stranger.error.code, "AGENT_NOT_REGISTERED");
+  assert.deepEqual(stranger.check.reasons.map((r) => r.code), ["AGENT_UNKNOWN"]);
+});
+
+test("tab_status reports a split dispute on a 0.6.0 book within its published schema", async () => {
+  const w = await world();
+  await w.deliver(2);
+  w.fake.tabs.get(`${DID} tab.demo.a umec`).deliveries[0].state = "split";
+  const out = await statusOf(w, {});
+  assert.equal(out.error, undefined, JSON.stringify(out.error));
+  assert.deepEqual(out.disputes.map((d) => d.status), ["split"]);
+  assert.equal(out.openDisputes, 0, "a split dispute is over");
+});
+
+test("tab status prints the services, the book's version and the check", async () => {
+  const w = await world();
+  w.fake.agents.get(w.agent).services = ["tab.demo.a"];
+  const res = await w.run(["status", "--service", "tab.demo.b"]);
+  assert.equal(res.code, 0, res.err);
+  assert.match(res.err, /Book {3}tab-book 0\.6\.0/);
+  assert.match(res.err, /services {5}tab\.demo\.a/);
+  assert.match(res.err, /check tab\.demo\.b in mechain_400-1:umec: would be refused/);
+  assert.match(res.err, /SERVICE_NOT_ALLOWED: /);
+  assert.match(res.err, /fix: tab agent update me1[0-9a-z]+ --services tab\.demo\.a,tab\.demo\.b/);
 });

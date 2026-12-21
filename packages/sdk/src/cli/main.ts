@@ -206,6 +206,7 @@ Options
   authorise  <service_id> [--denom <d>] --max <baseUnits> [--expiry 30d|<date>] [--dry-run] [--json]
              --revoke <service_id> [--denom <d>] [--json]
   status     --agent <me1..> --did <id> --asset <chainId:denom> --history-limit <n> --json
+             [--service <id> [--tool <name>]]   also say whether a call to that service would be served, and why not
   settle     --service <id> [--asset <chainId:denom>] [--amount <baseUnits>]
              [--mode auto|agent|link] [--strategy <id>] --broadcast --json
              --as <owner me1..> [--service <id>] [--denom <d>] [--key-file <path>] [--key-style standard|evm]
@@ -393,6 +394,8 @@ async function commandStatus(flags: Flags, options: CliOptions): Promise<number>
     ...(flags.values["history-limit"] === undefined
       ? {}
       : { historyLimit: Number.parseInt(flags.values["history-limit"], 10) }),
+    ...(flags.values["service"] === undefined ? {} : { serviceId: flags.values["service"] }),
+    ...(flags.values["tool"] === undefined ? {} : { tool: flags.values["tool"] }),
   });
 
   if (flags.booleans.has("json")) {
@@ -400,13 +403,26 @@ async function commandStatus(flags: Flags, options: CliOptions): Promise<number>
     return output.error === undefined ? 0 : 1;
   }
 
+  /** The `--service` check, said the same way whether or not the rest could be read. */
+  const sayCheck = (): void => {
+    const check = output.check;
+    if (check === undefined) return;
+    io.err(`  check ${check.serviceId}${check.tool === null ? "" : ` ${check.tool}`} in ${check.asset}: ${check.wouldServe ? "nothing on chain stands in the way" : "would be refused"}`);
+    for (const reason of check.reasons) {
+      io.err(`    ${reason.code}: ${reason.message}`);
+      if (reason.fix !== undefined) io.err(`      fix: ${reason.fix}`);
+    }
+  };
   io.err("");
   io.err(`Agent  ${output.agent ?? "not configured"}`);
   io.err(`Person ${output.did ?? "unknown"}`);
+  if (output.bookVersion !== undefined && output.bookVersion !== null) io.err(`Book   tab-book ${output.bookVersion}`);
   if (output.error !== undefined) {
     io.err(`  ${output.error.code}: ${output.error.message}`);
+    sayCheck();
     return 1;
   }
+  if (output.agentInfo !== null) io.err(`  services     ${describeServices(output.agentInfo.services)}`);
   const person = output.person;
   if (person !== null) {
     io.err(`  ME ID        ${person.meId}${person.kycLevel === null ? "" : `, KYC level ${person.kycLevel}`}${person.region === null ? "" : `, region ${person.region}`}`);
@@ -425,6 +441,7 @@ async function commandStatus(flags: Flags, options: CliOptions): Promise<number>
   for (const settlement of output.settlements) {
     io.err(`    ${settlement.serviceId}  ${settlement.amountBaseUnits} ${settlement.asset}  ${settlement.onTime ? "on time" : "late"}`);
   }
+  sayCheck();
   return 0;
 }
 
