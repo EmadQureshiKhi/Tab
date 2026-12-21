@@ -49,6 +49,12 @@ test("the REST allowlist: known paths and their query keys only", () => {
   assert.ok(restAllowed("/cosmos/tx/v1beta1/txs", q("events=tx.hash%3D%27AB%27&pagination.limit=1")));
   assert.ok(restAllowed("/cosmos/base/tendermint/v1beta1/blocks/latest", q("")));
   assert.ok(restAllowed(`/cosmos/bank/v1beta1/balances/${ADDR}/by_denom`, q("denom=umec")));
+  // Delegated settlement reads its grants on mainnet too.
+  assert.ok(restAllowed("/cosmos/authz/v1beta1/grants", q(`granter=${ADDR}&grantee=${ADDR}&msg_type_url=%2Fcosmwasm.wasm.v1.MsgExecuteContract&pagination.limit=100`)));
+  assert.ok(restAllowed(`/cosmos/authz/v1beta1/grants/granter/${ADDR}`, q("pagination.limit=100&pagination.key=abc")));
+  assert.ok(restAllowed(`/cosmos/authz/v1beta1/grants/grantee/${ADDR}`, q("pagination.limit=100")));
+  assert.ok(!restAllowed(`/cosmos/authz/v1beta1/grants/other/${ADDR}`, q("")));
+  assert.ok(!restAllowed("/cosmos/authz/v1beta1/grants", q("height=1")));
   assert.ok(!restAllowed("/cosmos/base/tendermint/v1beta1/blocks/latest", q("x=1")));
   assert.ok(!restAllowed("/cosmos/staking/v1beta1/validators", q("")));
   assert.ok(!restAllowed("/cosmos/tx/v1beta1/txs", q("tx_bytes=abc")));

@@ -45,6 +45,9 @@ export const REST_RULES: readonly RestRule[] = [
   { path: new RegExp(`^/cosmos/auth/v1beta1/accounts/${ADDR}$`), query: [] },
   { path: new RegExp(`^/cosmos/feegrant/v1beta1/allowance/${ADDR}/${ADDR}$`), query: [] },
   { path: new RegExp(`^/cosmos/feegrant/v1beta1/allowances/${ADDR}$`), query: [] },
+  // Delegated settlement's grant list (read only): by granter and grantee, or by one of them.
+  { path: /^\/cosmos\/authz\/v1beta1\/grants$/, query: ["granter", "grantee", "msg_type_url", "pagination.limit", "pagination.key"] },
+  { path: new RegExp(`^/cosmos/authz/v1beta1/grants/(granter|grantee)/${ADDR}$`), query: ["pagination.limit", "pagination.key"] },
   { path: /^\/cosmos\/upgrade\/v1beta1\/current_plan$/, query: [] },
 ];
 
