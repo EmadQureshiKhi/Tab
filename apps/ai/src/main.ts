@@ -3,7 +3,8 @@
  * endpoint on `AI_PORT` (44040 by default).
  *
  * Chain reads go through `@tabai/chain`: ME ID over REST with the contracts'
- * rules, smart queries and the block time over RPC, connected on first use.
+ * rules, smart queries, contract versions and the block time over RPC,
+ * connected on first use.
  * "First payment to this person" comes from the indexer when `INDEXER_API_URL`
  * is set and is unknown otherwise. Without an Anthropic key, `/draft` answers
  * `AI_UNCONFIGURED` and `/explain` returns the deterministic explanation
@@ -17,7 +18,7 @@ import { loadAiConfig, processAiEnv } from "./config.js";
 import { stderrLogger } from "./log.js";
 import { chainConfig } from "@tabai/chain";
 
-import { chainMeIdReader, chainReader, connectChain, indexerPaymentHistory, indexerTreeReader } from "./chain.js";
+import { chainMeIdReader, chainReader, connectChain, indexerPaymentHistory, indexerTreeReader, roundsTreeVersions } from "./chain.js";
 import { clientIpOf } from "./guard.js";
 import { createAiApp } from "./server.js";
 
@@ -41,10 +42,12 @@ const meIds = chainMeIdReader(network.value);
 const chain = chainReader(connectChain(network.value));
 const payments = value.indexerUrl === undefined ? undefined : indexerPaymentHistory({ baseUrl: value.indexerUrl });
 const trees = value.indexerUrl === undefined ? undefined : indexerTreeReader({ baseUrl: value.indexerUrl });
+const rounds = value.deployment["tab-rounds"];
+const treeVersions = rounds === undefined ? undefined : roundsTreeVersions(chain, rounds);
 
 const app = createAiApp({
   network: value.network,
-  drafter: { claude, meIds },
+  drafter: { claude, meIds, treeVersions },
   explainer: { meIds, chain, deployment: value.deployment, claude, payments, trees },
   log: stderrLogger,
   guard: {

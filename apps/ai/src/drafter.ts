@@ -551,6 +551,37 @@ export interface DrafterDeps {
   readonly askPlan?: (claude: ClaudeClient, request: DraftRequest, table: Table) => Promise<Result<ModelAnswer>>;
   /** How failed ME ID reads are tried again; defaults to {@link ME_ID_READ_ATTEMPTS} attempts. */
   readonly readRetry?: ReadRetry | undefined;
+  /**
+   * The Merkle tree versions the rounds contract seals (tab-rounds 0.3.0
+   * takes version 1 only, 0.4.0 versions 1 and 2). When set, a version 2
+   * draft is refused before any model call unless the contract lists it, or
+   * when the list cannot be read.
+   */
+  readonly treeVersions?: (() => Promise<Result<readonly number[]>>) | undefined;
+}
+
+/** Refuses a tree version the rounds contract does not seal; version 1 is sealed by every one. */
+async function treeVersionOffered(request: DraftRequest, deps: DrafterDeps): Promise<Result<undefined>> {
+  const version = request.tree_version ?? 1;
+  if (version === 1 || deps.treeVersions === undefined) return ok(undefined);
+  const offered = await deps.treeVersions();
+  if (!offered.ok) {
+    return err({
+      category: "UPSTREAM",
+      code: "TREE_VERSIONS_UNREADABLE",
+      message: `the tree versions the rounds contract seals could not be read (${offered.error.message}), so no version ${version} tree is drafted`,
+      retryable: true,
+    });
+  }
+  if (!offered.value.includes(version)) {
+    return err({
+      category: "VALIDATION",
+      code: "TREE_VERSION_NOT_OFFERED",
+      message: `the rounds contract seals tree version ${offered.value.join(" and ")}, not ${version}; draft a version 1 tree`,
+      retryable: false,
+    });
+  }
+  return ok(undefined);
 }
 
 /**
@@ -635,6 +666,8 @@ export async function draftSplit(request: DraftRequest, deps: DrafterDeps): Prom
     const table = readTable(rows.value);
     if (!table.ok) return table;
     if (deps.claude === null) return unconfigured();
+    const offered = await treeVersionOffered(request, deps);
+    if (!offered.ok) return offered;
     return draftMerkle(request, deps, deps.claude, table.value, recordCells, recordsHash);
   }
   if (deps.claude === null) return unconfigured();

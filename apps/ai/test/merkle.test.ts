@@ -28,7 +28,7 @@ import {
   type Result,
 } from "@tabai/shared";
 
-import { indexerTreeReader, type Fetch } from "../src/chain.js";
+import { indexerTreeReader, roundsTreeVersions, type Fetch } from "../src/chain.js";
 import { MAX_CSV_ROWS, parseCsv } from "../src/csv.js";
 import { apportion, draftSplit, readMeIds, type DraftRequest, type MerkleDraftResult } from "../src/drafter.js";
 import { explainMessage } from "../src/explainer.js";
@@ -513,6 +513,38 @@ test("a version 2 draft builds the tree the contract's config asks for, and a ve
   assert.deepEqual(Object.keys(one.draft["tree"] as object).sort(), ["line_count", "root", "total"]);
   assert.deepEqual(two.draft["tree"], { root: seal.root, line_count: seal.line_count, total: seal.total, tree_version: 2, top_hash: seal.top_hash });
   assert.notEqual(two.draft_hash, one.draft_hash);
+});
+
+test("a version 2 tree is drafted only for a rounds contract that seals one, and the check runs before any model call", async () => {
+  const people = crowd(30);
+  const draftWith = async (treeVersions: () => Promise<Result<readonly number[]>>, version: 1 | 2) => {
+    const { client, requests } = mockAnthropic(() => ({ status: 200, body: messageWith(PLAN) }));
+    const result = await draftSplit(request(people.csv, { tree_version: version }), { claude: client, meIds: new FakeMeIds(people.meIds), readRetry: { sleep: noWait }, treeVersions });
+    return { result, requests };
+  };
+  // tab-rounds 0.3.0 seals version 1 only.
+  const older = await draftWith(async () => ok([1]), 2);
+  assert.equal(older.result.ok, false);
+  if (!older.result.ok) assert.equal(older.result.error.code, "TREE_VERSION_NOT_OFFERED");
+  assert.equal(older.requests.length, 0, "no model call for a tree the contract would refuse");
+  // A version the contract cannot be asked about is not drafted either.
+  const unread = await draftWith(async () => err({ category: "UPSTREAM", code: "RPC_TIMEOUT", message: "the node did not answer in time", retryable: true }), 2);
+  assert.equal(unread.result.ok, false);
+  if (!unread.result.ok) assert.equal(unread.result.error.code, "TREE_VERSIONS_UNREADABLE");
+  // tab-rounds 0.4.0 seals both; version 1 is drafted for either without asking.
+  assert.equal(merkle((await draftWith(async () => ok([1, 2]), 2)).result).tree.v, "tab-on-me/merkle-tree/v2");
+  let asked = 0;
+  const one = await draftWith(async () => ((asked += 1), ok([1])), 1);
+  assert.equal(merkle(one.result).tree.v, "tab-on-me/merkle-tree/v1");
+  assert.equal(asked, 0);
+});
+
+test("the rounds contract's tree versions: listed by tab-rounds 0.4.0, version 1 alone for 0.3.0's config", async () => {
+  const answer = (config: unknown) => roundsTreeVersions({ smart: async () => ok(config) }, "me1rounds")();
+  assert.deepEqual(await answer({ max_chunk: 100, max_funders: 50, tree_versions: [1, 2] }), { ok: true, value: [1, 2] });
+  assert.deepEqual(await answer({ max_chunk: 100 }), { ok: true, value: [1] });
+  assert.equal((await answer({ max_chunk: 100, tree_versions: "2" })).ok, false);
+  assert.equal((await roundsTreeVersions({ smart: async () => err({ category: "UPSTREAM", code: "X", message: "down", retryable: true }) }, "me1rounds")()).ok, false);
 });
 
 test("POST /draft takes tree_version for a Merkle draft only", async () => {

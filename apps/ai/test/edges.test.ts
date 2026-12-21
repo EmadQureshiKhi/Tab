@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { loadAiConfig } from "../src/config.js";
 import { parseCsv } from "../src/csv.js";
-import { chainConfig } from "@tabai/chain";
+import { chainConfig, contractVersion, restRawReader } from "@tabai/chain";
 import { err, ok } from "@tabai/shared";
 
 import { chainMeIdReader, chainReader, indexerPaymentHistory, type Fetch } from "../src/chain.js";
@@ -153,6 +153,26 @@ test("chain reader: smart queries and the block time, connecting on first use an
   assert.equal(connects, 2, "a failed connect is tried again; a good one is kept");
 });
 
+test("chain reader: a contract's cw2 version, read from the raw key contract_info", async () => {
+  const stored: Record<string, string> = { me1book: '{"contract":"tab-book","version":"0.6.0"}' };
+  const keys: string[] = [];
+  const client = {
+    smartQuery: async () => ok({}),
+    rawQuery: async (address: string, key: Uint8Array) => {
+      keys.push(new TextDecoder().decode(key));
+      const found = stored[address];
+      return ok(found === undefined ? null : new TextEncoder().encode(found));
+    },
+    comet: { status: async () => ({ syncInfo: { latestBlockTime: new Date(0) } }) },
+  };
+  const reader = chainReader(async () => ok(client as never));
+  assert.deepEqual(await reader.contractVersion("me1book"), { ok: true, value: { contract: "tab-book", version: "0.6.0" } });
+  assert.deepEqual(await reader.contractVersion("me1nothing"), { ok: true, value: null });
+  assert.deepEqual(keys, ["contract_info", "contract_info"]);
+  const down = chainReader(async () => err({ category: "UPSTREAM", code: "READ_FAILED", message: "rpc down", retryable: true }));
+  assert.equal((await down.contractVersion("me1book")).ok, false, "an outage is an error, never 'no version'");
+});
+
 test("payment history from the indexer: paid before, never paid, and unknown", async () => {
   const urls: string[] = [];
   const answer = (status: number, body: unknown): Fetch => async (url) => (urls.push(url), new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
@@ -165,4 +185,20 @@ test("payment history from the indexer: paid before, never paid, and unknown", a
     const unknown = await indexerPaymentHistory({ baseUrl: "http://indexer.test", fetch }).paidBefore("me1from", "me1to");
     assert.equal(unknown.ok, false, "anything else is unknown, never a first payment");
   }
+});
+
+test("cw2 versions over REST, as the web app reads them: the recorded testnet answers", async () => {
+  // GET /cosmwasm/wasm/v1/contract/<book>/raw/Y29udHJhY3RfaW5mbw== on testnet answered this (2026-12-21), and {"data":null} for a key not stored.
+  const BOOK = "me1mmcu5h7zfg9e7ptzqh8hfvaphr95etlr07cfqjt8jattjpklfpts8wfccq";
+  const { config, urls } = recordedConfig({
+    [`${BOOK}/raw/Y29udHJhY3RfaW5mbw%3D%3D`]: { status: 200, body: { data: "eyJjb250cmFjdCI6InRhYi1ib29rIiwidmVyc2lvbiI6IjAuNS4wIn0=" } },
+    "/raw/": { status: 200, body: { data: null } },
+  });
+  assert.deepEqual(await contractVersion(restRawReader(config), BOOK), { ok: true, value: { contract: "tab-book", version: "0.5.0" } });
+  assert.equal(urls[0], `https://rest.example/cosmwasm/wasm/v1/contract/${BOOK}/raw/Y29udHJhY3RfaW5mbw%3D%3D`);
+  assert.deepEqual(await contractVersion(restRawReader(config), "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m"), { ok: true, value: null });
+  const odd = recordedConfig({ "/raw/": { status: 200, body: { result: 1 } } });
+  assert.equal((await restRawReader(odd.config).rawQuery(BOOK, new Uint8Array([1]))).ok, false, "another shape is an error, never 'nothing stored'");
+  const down = recordedConfig({}, true);
+  assert.equal((await restRawReader(down.config).rawQuery(BOOK, new Uint8Array([1]))).ok, false);
 });

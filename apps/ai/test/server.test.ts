@@ -146,6 +146,30 @@ test("POST /explain returns the deterministic explanation", async () => {
   assert.equal(model?.requests.length, 0, "no model call unless asked");
 });
 
+test("POST /explain follows the version the book reports, and says so when it cannot read it", async () => {
+  const sheet = async (version: Result<{ contract: string; version: string } | null>) => {
+    const log = memoryLogger();
+    const meIds = new FakeMeIds();
+    const agent = { address: PEOPLE.amina, did: "3100000000001", label: "bot", caps: [], expiry: 2_000_000_000, revoked: false };
+    const owner = { did: "3100000000001", main: PEOPLE.amina, guardian: null, frozen: false, registered_at: 1, delinquent_tabs: 0 };
+    const config = { registry: VAULT, bond: VAULT, curation: VAULT, treasury: VAULT, vault: null, pending_vault: null, protocol_fee_bps: 50, claim_max_age_secs: 300, response_window_secs: 120, escalation_window_secs: 120, ruling_window_secs: 300, dispute_cap_bps: 2000, max_open_disputes: 16, min_settlement_window_secs: 300, min_dispute_window_secs: 240 };
+    const chain: ChainReader = {
+      smart: async (_contract, query) => ok("agent" in query ? { agent } : "owner_by_address" in query ? { owner } : config),
+      contractVersion: async () => version,
+    };
+    const server = createAiApp({ network: ME_TESTNET, drafter: { claude: null, meIds }, explainer: { meIds, chain, deployment: { "tab-book": BOOK }, claude: null }, log, guard: GUARD });
+    const response = await post(server, "/explain", { contract: BOOK, kind: "tab-book", sender: PEOPLE.amina, msg: { revoke_agent: { agent: PEOPLE.amina } } });
+    return ((await response.json()) as { explanation: { sentence: string; complete: boolean; warnings: { code: string }[] } }).explanation;
+  };
+  const older = await sheet(ok({ contract: "tab-book", version: "0.5.0" }));
+  assert.match(older.sentence, /it can no longer be charged/);
+  const newer = await sheet(ok({ contract: "tab-book", version: "0.6.0" }));
+  assert.match(newer.sentence, /it can sign no new charges, a call it signed before now can still be recorded while its claim is fresh \(up to 5 minutes\)/);
+  const unread = await sheet(err({ category: "UPSTREAM", code: "RPC_TIMEOUT", message: "the node did not answer in time", retryable: true }));
+  assert.equal(unread.complete, false);
+  assert.ok(unread.warnings.some((warning) => warning.code === "VERSION_UNKNOWN"));
+});
+
 test("POST /explain refuses to explain what it cannot, and a network it does not read", async () => {
   const { server } = app();
   const unknown = (await (await post(server, "/explain", { contract: BOOK, kind: "tab-book", sender: PEOPLE.amina, msg: { drain: {} } })).json()) as {

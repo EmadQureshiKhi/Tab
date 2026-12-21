@@ -4,9 +4,14 @@
  * - {@link chainMeIdReader}: ME ID through `readMeId` (REST
  *   `/metaearth/did/did`, with the chain layer's read retries and the
  *   contracts' exact rules for found, not found and failure);
- * - {@link chainReader}: smart queries and the latest block time through a
- *   lazily connected `MeChainClient` (RPC), so `/health` answers while the RPC
- *   is down and the first read after it returns connects again;
+ * - {@link chainReader}: smart queries, each contract's cw2 version (raw
+ *   key `contract_info`, which the explain sheets follow where a contract's
+ *   rules differ between its live versions) and the latest block time
+ *   through a lazily connected `MeChainClient` (RPC), so `/health` answers
+ *   while the RPC is down and the first read after it returns connects again;
+ * - {@link roundsTreeVersions}: the Merkle tree versions the rounds
+ *   contract's `seal_tree` takes, so the drafter never drafts a tree the
+ *   contract would refuse;
  * - {@link indexerPaymentHistory}: "first payment to this person" from the
  *   indexer read API when `INDEXER_API_URL` is set. Without it, or when the
  *   indexer cannot say, the fact is unknown, never "first payment".
@@ -17,9 +22,9 @@
  * Every failure is a typed error, never a guessed answer.
  */
 
-import { MeChainClient, readMeId, type MeChainConfig } from "@tabai/chain";
+import { contractVersion, MeChainClient, readMeId, type MeChainConfig } from "@tabai/chain";
 import { err, ok, type Result, type TabError } from "@tabai/shared";
-import type { ChainReader, MeIdLookup, MeIdReader, PaymentHistoryReader, RoundTreeReader } from "@tabai/explain";
+import type { ChainReader, ContractVersionInfo, MeIdLookup, MeIdReader, PaymentHistoryReader, RoundTreeReader } from "@tabai/explain";
 
 /** Reads ME ID through the chain layer, in the explainer's shape. */
 export function chainMeIdReader(config: MeChainConfig): MeIdReader {
@@ -44,11 +49,12 @@ export function chainMeIdReader(config: MeChainConfig): MeIdReader {
 }
 
 /** What the chain reader needs of a connected client. */
-export type ChainClientLike = Pick<MeChainClient, "smartQuery"> & {
+export type ChainClientLike = Pick<MeChainClient, "smartQuery" | "rawQuery"> & {
   readonly comet: { status(): Promise<{ readonly syncInfo: { readonly latestBlockTime: { getTime(): number } } }> };
 };
 
 export interface AiChainReader extends ChainReader {
+  contractVersion(contract: string): Promise<Result<ContractVersionInfo | null>>;
   latestBlockTime(): Promise<Result<number>>;
 }
 
@@ -68,6 +74,11 @@ export function chainReader(connect: () => Promise<Result<ChainClientLike>>): Ai
       if (!connected.ok) return connected;
       return connected.value.smartQuery<unknown>(contract, query);
     },
+    async contractVersion(contract) {
+      const connected = await get();
+      if (!connected.ok) return connected;
+      return contractVersion(connected.value, contract);
+    },
     async latestBlockTime() {
       const connected = await get();
       if (!connected.ok) return connected;
@@ -79,6 +90,25 @@ export function chainReader(connect: () => Promise<Result<ChainClientLike>>): Ai
         return err(upstream("BLOCK_TIME_UNREADABLE", "the latest block could not be read"));
       }
     },
+  };
+}
+
+/**
+ * The tree versions the rounds contract at `address` seals: its config's
+ * `tree_versions` (tab-rounds 0.4.0 on), or version 1 alone for a contract
+ * whose config has no such field (tab-rounds 0.3.0). Any other answer is an error.
+ */
+export function roundsTreeVersions(chain: ChainReader, address: string): () => Promise<Result<readonly number[]>> {
+  return async () => {
+    const answer = await chain.smart(address, { config: {} });
+    if (!answer.ok) return answer;
+    const config = answer.value as { tree_versions?: unknown } | null;
+    if (config === null || typeof config !== "object") return err(upstream("ROUNDS_CONFIG_UNREADABLE", "the rounds contract's config has an unexpected shape"));
+    if (config.tree_versions === undefined) return ok([1]);
+    if (!Array.isArray(config.tree_versions) || !config.tree_versions.every((version) => Number.isSafeInteger(version))) {
+      return err(upstream("ROUNDS_CONFIG_UNREADABLE", "the rounds contract's tree versions have an unexpected shape"));
+    }
+    return ok(config.tree_versions as number[]);
   };
 }
 
