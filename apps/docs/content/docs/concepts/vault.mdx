@@ -75,7 +75,7 @@ Nothing on this page is a promise of income.
 
 ## What ran on testnet
 
-The vault was instantiated from code 166 at `me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd` (it runs code 169 since a later timelocked migration), with the registry as its admin; curation set it in the book and the bond, which accepted it after twice the Bond notice, and only then listed it in the registry.
+The vault was instantiated from code 166 at `me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd` (it ran code 169 after a later timelocked migration, and runs code `{{V2_FACT:testnet tab-vault code id}}` since contract version 2), with the registry as its admin; curation set it in the book and the bond, which accepted it after twice the Bond notice, and only then listed it in the registry.
 One run (`deploy/records/testnet-vault.json`, every transaction in `RUN_RECORDS.md`) went through each path once:
 
 - A lender deposited 0.25 MEC.
