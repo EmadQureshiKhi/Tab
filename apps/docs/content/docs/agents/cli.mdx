@@ -9,19 +9,25 @@ Human-readable lines go to stderr and machine-readable output to stdout, so `--j
 | Command | What it does |
 |---|---|
 | `tab mcp` | Serves the four tools over MCP on stdio; `--http` serves streamable HTTP on 127.0.0.1:44014 |
-| `tab agent new --owner-did <did> [--network testnet\|mainnet] [--book <me1..>] [--out <path>] [--json]` | Creates the agent's own key in a mode 600 file (never printed) and prints its address, public key and signed add-agent consent |
+| `tab agent new --owner-did <did> [--network testnet\|mainnet] [--book <me1..>] [--out <path>] [--services <id,id,..\|*>] [--json]` | Creates the agent's own key in a mode 600 file (never printed) and prints its address, public key and signed add-agent consent; `--services` names the services the owner should limit it to (tab-book 0.6.0 on), carried in `--json` and said to the owner, who sets the list |
+| `tab agent update <agent me1..> --services <id,id,..\|*> [--key-file <path>] [--key-style standard\|evm] [--dry-run] [--json]` | Sets the services an agent may use (tab-book 0.6.0 on), signed with the owner's own key (`TAB_OWNER_MNEMONIC_FILE` or `--key-file`), never the agent key: 1 to 32 service ids, or `*` for any; a service left out bills nothing, whatever the agent authorised |
 | `tab key [--new <path>] [--json]` | Prints a configured key's address and public key; `--new` creates a key without a consent |
 | `tab connect --client <id> \| --config <path> \| --dry-run` | Writes the `tab` entry into an MCP client's config, keeping every other key in the file and a timestamped copy beside it; it never writes a key |
-| `tab authorise <service_id> [--denom <d>] --max <baseUnits> [--expiry 30d\|<date>] [--dry-run] [--json]` | Lets one service bill this agent up to a maximum until an expiry, signed with the agent's key; shows the owner's cap and the person's limit first |
+| `tab authorise <service_id> [--denom <d>] --max <baseUnits> [--expiry 30d\|<date>] [--dry-run] [--json]` | Lets one service bill this agent up to a maximum until an expiry, signed with the agent's key; shows the owner's cap and the person's limit first, and refuses a service the owner's services list leaves out, with the owner's command that adds it |
 | `tab authorise --revoke <service_id> [--denom <d>] [--json]` | Ends that authorisation |
 | `tab doctor [--client <id> \| --config <path>] [--json]` | Checks that sign nothing: the key, the network, the contracts, the agent's registration and expiry, frozen state, its authorisations, and its balance or fee grant for gas |
-| `tab status --agent <me1..> --did <id> --asset <chainId:denom>` | What the person owes, may still spend, and has settled |
+| `tab status --agent <me1..> --did <id> --asset <chainId:denom> [--service <id> [--tool <name>]]` | What the person owes, may still spend, and has settled, with the book's version and the agent's services list; `--service` also says whether a call to that service would be served now, and every reason why not with its fix |
 | `tab settle --service <id> [--amount <baseUnits>] [--mode auto\|agent\|link] --broadcast` | Pays down a tab; a dry run unless `--broadcast` is given |
 | `tab delegate grant <me1..> --budget <baseUnits> [--expiry 7d\|<date>] [--calls <n>] [--dry-run]` | [Delegated settlement](/concepts/delegated-settlement): lets an address settle your tabs from your balance, signed with your own key (`TAB_OWNER_MNEMONIC_FILE` or `--key-file`), never the agent key |
 | `tab delegate revoke <me1..>` and `tab delegate list --owner <me1..> \| --delegate <me1..>` | Ends a settlement grant; lists grants |
 | `tab settle --as <owner me1..> [--service <id>] --broadcast` | The delegate's side: settles that person's own due tabs within their grant (`TAB_DELEGATE_MNEMONIC_FILE` or `--key-file`); a dry run unless `--broadcast` |
+| `tab cover [--denom <d>] [--json]` | Reads the [cover pool](/contracts/version-2#the-cover-pool) (tab-book 0.6.0 on): what it holds per denom, the share of each fee it keeps, and the most it pays on one tab |
+| `tab cover fund --amount <baseUnits> [--denom <d>] [--key-file <path>] [--broadcast] [--json]` | Adds to the pool from your own key (`TAB_OWNER_MNEMONIC_FILE` or `--key-file`); anyone may, and nothing leaves the pool but cover; a dry run unless `--broadcast` |
+| `tab cover claim --did <id> --service <id> [--denom <d>] [--key-file <path>] [--broadcast] [--json]` | Claims cover for a delinquent tab's overdue deliveries, signed by the curated service's operator or owner (`GATEWAY_OPERATOR_MNEMONIC_FILE` or `--key-file`); shows what it would pay first, and is a dry run unless `--broadcast` |
 
-`settle` never spends by default: it resolves the service and reports exactly what would be sent.
+`settle`, `cover fund` and `cover claim` never spend by default: they resolve what they would do and report exactly what would be sent.
+`agent update` and the `cover` commands read the book's version first, and say plainly when it is older than tab-book 0.6.0 instead of sending a message it would refuse.
+None of them is an MCP tool: a model never widens what may bill its person or moves the pool.
 The MCP tool `tab_settle` has the same `dryRun` field, defaulted the other way, because a model calling it has already decided.
 
 ## Keys
@@ -29,3 +35,4 @@ The MCP tool `tab_settle` has the same `dryRun` field, defaulted the other way, 
 - An agent key is standard secp256k1 at `m/44'/118'/0'/0/0`, and never an owner's main key.
 - It is loaded only when needed (to sign, to derive the agent's address when none is configured, and by `tab doctor` to check it), from `TAB_AGENT_MNEMONIC_FILE` (mode 600), `TAB_AGENT_MNEMONIC` or `TAB_AGENT_PRIVATE_KEY`; set exactly one.
 - Gas comes from the agent's own small balance or from a fee grant its owner made (`TAB_AGENT_FEE_GRANTER`).
+- `agent update` and `cover fund` sign with the person's own key and `cover claim` with the service's operator or owner key, each from `--key-file` or its variable (`TAB_OWNER_MNEMONIC_FILE`, `GATEWAY_OPERATOR_MNEMONIC_FILE`), with `--key-style evm` for an EVM-style ME address; the agent key is never used for them.

@@ -28,8 +28,8 @@ That file is code and runs beside the agent's key, so it loads only when named h
 | Tool | Reads or does |
 |---|---|
 | `tab_discover` | Reads tab-registry and tab-bond: every service with its tools, on-chain prices, tier, windows and Bonds, plus its endpoint from the directory |
-| `tab_status` | Reads tab-book and the owner's ME ID: status, KYC level, region, tier, credit limit, open amount, headroom, delinquency, tabs, disputes and settlements |
-| `tab_call` | Signs a claim with the agent's key at the registry price, calls the service, and returns the result with the charge and the new position |
+| `tab_status` | Reads tab-book and the owner's ME ID: status, KYC level, region, tier, credit limit, open amount, headroom, delinquency, tabs, disputes and settlements, with the book's version (`bookVersion`) and the services the owner lets the agent use (`agentInfo.services`, `null` for any); with `serviceId` (and optionally `tool`) it adds a `check` block saying whether a call to that service would be served now and, if not, every reason why with its fix |
+| `tab_call` | Signs a claim with the agent's key at the registry price, calls the service, and returns the result with the charge and the new position; on a tab-book at 0.6.0 or later the claim is bound to the exact request |
 | `tab_settle` | Settles a tab: from the agent's key when it holds enough, else (or in `link` mode) a link to the owner's settle screen; `dryRun` sends nothing |
 
 - Amounts are decimal strings of base units, never numbers, because a `Uint128` does not survive a double.
@@ -37,6 +37,14 @@ That file is code and runs beside the agent's key, so it loads only when named h
 - `LIMIT_EXCEEDED` carries `requiredBaseUnits` and `headroomBaseUnits`, so a model can decide to settle rather than guess.
 - `AUTHORISATION_MISSING`, `AUTHORISATION_EXPIRED` and `AUTHORISATION_EXCEEDED` carry a `fix` field with the exact `tab authorise` line for that service and denom, up to the owner's cap; it is a command for the person or operator, not a tool call.
   When the authorisation already stands at the cap, the message says only the owner can raise it.
+- `SERVICE_NOT_ALLOWED` (tab-book 0.6.0 on) means the owner listed the services this agent may use and left this one out: no authorisation by the agent helps, and the `fix` field is the owner's `tab agent update` line, signed with the owner's key.
+- A dispute's `status` is `open`, `contested`, `escalated`, `refunded`, `upheld` or, from tab-book 0.6.0, `split`: curation let an escalated dispute expire, so half the escrow went back to the person and half to the service.
+
+## Which claim each book takes
+
+The server reads tab-book's version from its cw2 record, reuses the answer for five minutes, and reads it again when a service's answer suggests the book has moved.
+On tab-book 0.6.0 and later, `tab_call` binds each claim to its request (the `Tab-Claim-Request-Hash` header, [consent and claims](/agents/consent#claims-bound-to-their-request)); on an older book, or while the version cannot be read, it signs a plain claim, which every version takes.
+When a service refuses a bound claim (`REQUEST_HASH_UNSUPPORTED`, `BOOK_VERSION_UNREADABLE` or a signature it cannot check), `tab_call` calls once more with a plain claim and, when that fares better, keeps sending that service plain claims for ten minutes, so binding never stops a call.
 
 ## What an agent cannot do
 
