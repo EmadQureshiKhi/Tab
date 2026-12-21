@@ -599,7 +599,7 @@ export function RoundView(props: RoundViewProps) {
       ) : null}
 
       {sealedTree ? (
-        <Panel title="The tree" aside={<span className="text-sm text-muted-foreground">split version {round.split_version}</span>}>
+        <Panel title="The tree" aside={<span className="text-sm text-muted-foreground">{treeAside(round)}</span>}>
           <TreePanel
             round={round}
             tree={merkle.tree}
@@ -1452,4 +1452,13 @@ export function ReceiptsScreen({ address }: { address: string }) {
       onRetry={reload}
     />
   );
+}
+
+/**
+ * The tree panel's note: which tree version the round sealed (a version 2 tree
+ * also commits to each line's amount and the total; a round without the field,
+ * from tab-rounds 0.3.0, sealed version 1) and which split version it is at.
+ */
+export function treeAside(round: { readonly tree_version?: number | null; readonly split_version: number }): string {
+  return `tree version ${round.tree_version ?? 1}, split version ${round.split_version}`;
 }

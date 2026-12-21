@@ -19,7 +19,7 @@ import { AgentDetailView, AgentFormView, type AgentDetail } from "../components/
 import { ChargesView, silenceWords } from "../components/app/screens/charges";
 import { CoverClaimsView, CoverPoolView, coverPoolWords, coveredWords, loadCoverClaims, loadCoverPool, nodeDelinquentTabs, overdueWords, shareWords } from "../components/app/screens/cover";
 import { HomeView } from "../components/app/screens/home";
-import { FundingPanel, returnWords, RoundView } from "../components/app/screens/rounds";
+import { FundingPanel, returnWords, RoundView, treeAside } from "../components/app/screens/rounds";
 import { escalatedWords, ServiceDetailView, type ServiceDetail } from "../components/app/screens/services";
 import { SettleView, type SettlePlan } from "../components/app/screens/settle";
 import { CONTRACT_INFO_KEY, readContractVersion, readTabVersions, tabFeatures, NO_VERSIONS } from "../src/chain/versions";
@@ -521,4 +521,10 @@ test("mainnet round 1, a tab-rounds 0.3.0 round, keeps verifying against its pub
   assert.ok(checkTreeForRound(document, { ...round, tree_version: null, return_rule: "refund_to" }).ok);
   // A round that claimed version 2 would not take this tree.
   assert.ok(!checkTreeForRound(document, { ...round, tree_version: 2 }).ok);
+});
+
+test("the tree panel names the tree version the round sealed, version 1 for a round from before tab-rounds 0.4.0", () => {
+  assert.equal(treeAside({ tree_version: 2, split_version: 1 }), "tree version 2, split version 1");
+  assert.equal(treeAside({ tree_version: null, split_version: 3 }), "tree version 1, split version 3");
+  assert.equal(treeAside({ split_version: 1 }), "tree version 1, split version 1");
 });
