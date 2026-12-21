@@ -12,9 +12,27 @@
 import { err, ok, type Result, type TabError } from "@tabai/shared";
 import { z } from "zod";
 
-/** A smart query against a contract, resolving to the contract's JSON answer. */
+/** A contract's cw2 record: the name and version its code stores under the raw key `contract_info`. */
+export interface ContractVersionInfo {
+  readonly contract: string;
+  readonly version: string;
+}
+
+/**
+ * A smart query against a contract, resolving to the contract's JSON answer,
+ * and, when the host can make raw reads, the contract's cw2 record.
+ *
+ * `contractVersion` is optional so older hosts keep working: the AI service
+ * wires it to `contractVersion` of `@tabai/chain` over its client's
+ * `rawQuery`, the app to `restRawReader` of `@tabai/chain`. It answers `null`
+ * when the contract stores no cw2 record. Without it, the sheets that differ
+ * between contract versions judge the version from the contract's own
+ * `config` answer (a field the newer version always answers, the older never
+ * does), and say so; see `versions.ts`.
+ */
 export interface ChainReader {
   smart(contract: string, query: Record<string, unknown>): Promise<Result<unknown>>;
+  contractVersion?(contract: string): Promise<Result<ContractVersionInfo | null>>;
 }
 
 /** Whether `from` has paid `to` before, from indexed history: the "first payment to this person" fact. */
@@ -91,6 +109,8 @@ const registryConfig = z.object({
   migrate_delay_secs: u64.optional(),
   /** Set for good by `renounce_upgrades` (registry 0.2.0 on). */
   upgrades_renounced: z.boolean().optional(),
+  /** The floor no `set_timelock` change may go below (registry 0.3.0 on; absent before). */
+  min_timelock_secs: u64.optional(),
 });
 export type RegistryConfig = z.infer<typeof registryConfig>;
 
@@ -130,6 +150,12 @@ const bookConfig = z.object({
   min_dispute_window_secs: u64,
   /** Tier-two credit terms per denom; the cover pool exists only in these denoms. */
   credit: z.array(z.object({ denom: z.string(), tier_two: z.object({ baseline: uint128, ceiling: uint128 }) })).optional(),
+  /** How old a metering claim may be when it is recorded. */
+  claim_max_age_secs: u64.optional(),
+  /** The cover pool's share of each protocol fee (tab-book 0.6.0 on; absent before). */
+  cover_share_bps: z.number().int().min(0).max(10_000).optional(),
+  /** How long a lost dispute takes away a person's cap exemption (tab-book 0.6.0 on; absent before). */
+  lost_dispute_cooldown_secs: u64.optional(),
 });
 export type BookConfig = z.infer<typeof bookConfig>;
 
@@ -140,6 +166,8 @@ const owner = z.object({
   frozen: z.boolean(),
   registered_at: u64,
   delinquent_tabs: z.number().int().min(0),
+  /** When the person last lost a dispute (tab-book 0.6.0 on; absent before and when never). */
+  lost_dispute_at: nullable(u64).optional(),
 });
 export type Owner = z.infer<typeof owner>;
 
@@ -150,6 +178,8 @@ const agentInfo = z.object({
   caps: z.array(z.object({ denom: z.string(), max_spend: uint128, spent: uint128 })),
   expiry: u64,
   revoked: z.boolean(),
+  /** The services the agent may authorise; `null` or absent is any (tab-book 0.6.0 on). */
+  services: nullable(z.array(z.string())).optional(),
 });
 export type AgentInfo = z.infer<typeof agentInfo>;
 
@@ -197,7 +227,8 @@ const tabInfo = z.object({
 });
 export type TabInfo = z.infer<typeof tabInfo>;
 
-const deliveryState = z.enum(["open", "disputed", "contested", "escalated", "refunded", "upheld"]);
+/** `split` is tab-book 0.6.0's end of an escalated dispute curation let expire. */
+const deliveryState = z.enum(["open", "disputed", "contested", "escalated", "refunded", "upheld", "split"]);
 const delivery = z.object({
   seq: u64,
   agent: z.string(),
@@ -233,7 +264,7 @@ const dispute = z.object({
   amount: uint128,
   /** The part paid from prepaid credit (tab-book 0.4.0 on; absent before). */
   credit: uint128.optional(),
-  status: z.enum(["open", "contested", "escalated", "refunded", "upheld"]),
+  status: z.enum(["open", "contested", "escalated", "refunded", "upheld", "split"]),
   deadline: u64,
   financed: z.boolean(),
 });
@@ -249,6 +280,8 @@ const bondConfig = z.object({
   retiring: z.array(z.string()).optional(),
   /** A retiring vault curation proposed to remove (absent before tab-bond 0.3.0). */
   proposed_removal: nullable(z.object({ vault: z.string(), service_id: z.string(), denom: z.string(), witnessed: z.boolean(), proposed_by: z.string(), remove_after: u64 })).optional(),
+  /** How long a requested withdrawal still counts toward credit (tab-bond 0.4.0 on; absent before). */
+  credit_grace_secs: u64.optional(),
 });
 export type BondConfig = z.infer<typeof bondConfig>;
 
@@ -257,6 +290,8 @@ const bondPosition = z.object({
   staked: uint128,
   pending: uint128,
   notice_ends: nullable(u64),
+  /** When the pending amount stops counting toward credit (tab-bond 0.4.0 on; absent before). */
+  credit_ends: nullable(u64).optional(),
   free: uint128,
 });
 export type BondPosition = z.infer<typeof bondPosition>;
@@ -407,6 +442,17 @@ export type RoundLine = z.infer<typeof line>;
 const approval = z.object({ address: z.string(), did: z.string(), split_version: z.number().int().min(0), approved_at: u64 });
 export type RoundApproval = z.infer<typeof approval>;
 
+const roundsConfig = z.object({
+  max_chunk: z.number().int().min(0),
+  /** Most contributors a round holds (tab-rounds 0.4.0 on; absent before). */
+  max_funders: z.number().int().min(0).optional(),
+  /** The Merkle tree versions `seal_tree` takes (tab-rounds 0.4.0 on; absent before, when only version 1 exists). */
+  tree_versions: z.array(z.number().int().min(0)).optional(),
+});
+export type RoundsConfig = z.infer<typeof roundsConfig>;
+
+const coverPool = z.object({ denom: z.string(), amount: uint128 });
+
 /**
  * The contracts' own words for "no such record" (tab-book, tab-registry,
  * tab-rounds), plus cosmwasm-std's `not found`. A query error counts as
@@ -443,10 +489,42 @@ const unconfigured = (kind: ExplainedKind): TabError => ({
 export class TabQueries {
   private readonly chain: ChainReader;
   private readonly deployment: Deployment;
+  /** cw2 reads, once per address for the sheet. */
+  private readonly versions = new Map<string, Promise<Result<ContractVersionInfo | null>>>();
 
   constructor(chain: ChainReader, deployment: Deployment) {
     this.chain = chain;
     this.deployment = deployment;
+  }
+
+  /** Whether the host can read cw2 records at all. */
+  get readsVersions(): boolean {
+    return this.chain.contractVersion !== undefined;
+  }
+
+  /** The address of `kind` on this network, when configured. */
+  address(kind: ExplainedKind): string | undefined {
+    return this.deployment[kind];
+  }
+
+  /**
+   * The cw2 record at `address`, read once per sheet; an error when the host
+   * cannot read cw2 records or the read fails, `null` when the contract stores none.
+   */
+  contractVersion(address: string): Promise<Result<ContractVersionInfo | null>> {
+    let pending = this.versions.get(address);
+    if (pending === undefined) {
+      const reader = this.chain.contractVersion?.bind(this.chain);
+      pending =
+        reader === undefined
+          ? Promise.resolve(err({ category: "UNAVAILABLE", code: "VERSION_UNREADABLE", message: "this device cannot read contract versions", retryable: false }))
+          : reader(address).catch(
+              (cause: unknown): Result<ContractVersionInfo | null> =>
+                err({ category: "UPSTREAM", code: "VERSION_UNREADABLE", message: `the version read failed (${cause instanceof Error ? cause.message : String(cause)})`, retryable: true }),
+            );
+      this.versions.set(address, pending);
+    }
+    return pending;
   }
 
   private async query<T>(kind: ExplainedKind, query: Record<string, unknown>, schema: z.ZodType<T>): Promise<Result<T>> {
@@ -653,6 +731,14 @@ export class TabQueries {
   }
 
   bondConfig = (): Promise<Result<BondConfig>> => this.query("tab-bond", { config: {} }, bondConfig);
+
+  roundsConfig = (): Promise<Result<RoundsConfig>> => this.query("tab-rounds", { config: {} }, roundsConfig);
+
+  /** What tab-book's cover pool holds in `denom` (tab-book 0.6.0 on). */
+  async coverPool(denom: string): Promise<Result<bigint>> {
+    const answer = await this.query("tab-book", { cover_pool: { denom } }, coverPool);
+    return answer.ok ? ok(BigInt(answer.value.amount)) : answer;
+  }
 
   vaultConfig = (): Promise<Result<VaultConfig>> => this.query("tab-vault", { config: {} }, vaultConfig);
 

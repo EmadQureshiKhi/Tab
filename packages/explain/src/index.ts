@@ -4,7 +4,9 @@
  * - `explain` turns the exact execute message about to be signed into a
  *   plain-language explanation built only from the message and chain facts
  *   read through injected readers (`MeIdReader`, `ChainReader`, optionally
- *   `PaymentHistoryReader`), or an explicit "cannot explain" result.
+ *   `PaymentHistoryReader`), or an explicit "cannot explain" result. Where
+ *   a contract's rules differ between its live versions, the sheet follows
+ *   the version the contract reports (`ChainReader.contractVersion`).
  * - `canonicalExecute` gives the bytes a signer should send and the message
  *   hash the sheet shows.
  * - `splitHash`, `noteHash` and the split constants match `tab-types` exactly.
@@ -43,6 +45,7 @@ export {
   TabQueries,
   type ChainReader,
   type ContractKind,
+  type ContractVersionInfo,
   type Deployment,
   type ExplainedKind,
   type LineState,
@@ -52,3 +55,4 @@ export {
 export { MERKLE_SAMPLE_SIZE, merkleSample, skipReason } from "./rounds.js";
 export * from "./split.js";
 export * from "./summary.js";
+export { generationOf, RELEASES, versionParts, type Generation, type VersionedKind } from "./versions.js";
