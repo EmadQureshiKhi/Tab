@@ -18,11 +18,12 @@
 //! migrate delay, a treasury that is not a Tab contract) need the book's
 //! stored config, so only the book applies them, when the change applies.
 //!
-//! Adding a term: a field here, a line in [`BookTerms::check`], a line in
-//! the registry's `whole_terms` (which the compiler asks for once the term is
-//! in `book::InstantiateMsg` and `book::ConfigResponse`), and in tab-book's
-//! `terms::save` a `changed` line, and the term in the set that makes cached
-//! limits recompute if it is a credit term.
+//! Adding a term: a field here, a line in [`BookTerms::check`], the field in
+//! the registry's lenient `BookConfig` (its read of the book's `config`) and
+//! a line in its `whole_terms` (which the compiler asks for once the term is
+//! in `book::InstantiateMsg`), and in tab-book's `terms::save` a `changed`
+//! line, and the term in the set that makes cached limits recompute if it is
+//! a credit term.
 
 use cosmwasm_schema::cw_serde;
 use cosmwasm_std::Api;

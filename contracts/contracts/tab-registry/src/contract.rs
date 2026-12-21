@@ -47,6 +47,34 @@ enum BookQueryMsg {
     Config {},
 }
 
+/// The parts of tab-book's `config` answer `whole_terms` uses. Read into this
+/// local shape rather than `tab_types::book::ConfigResponse`, which refuses
+/// unknown fields, so a later book that adds a field to its config never
+/// stops `set_book_terms`. The credit entries stay `DenomCredit`, which
+/// refuses unknown fields: they go back to the book whole in `set_terms`, so
+/// a per-denom term this registry does not know refuses the change instead
+/// of being dropped from it.
+#[derive(serde::Deserialize)]
+struct BookConfig {
+    registry: Addr,
+    bond: Addr,
+    treasury: Addr,
+    protocol_fee_bps: u16,
+    cover_share_bps: u16,
+    claim_max_age_secs: u64,
+    response_window_secs: u64,
+    escalation_window_secs: u64,
+    ruling_window_secs: u64,
+    dispute_cap_bps: u16,
+    max_open_disputes: u32,
+    lost_dispute_cooldown_secs: u64,
+    credit: Vec<book::DenomCredit>,
+    growth_factor_bps: u32,
+    ramp_secs: u64,
+    min_settlement_window_secs: u64,
+    min_dispute_window_secs: u64,
+}
+
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn instantiate(
     deps: DepsMut,
@@ -565,7 +593,7 @@ fn book_terms_plan(
             })
         }
     }
-    let current: book::ConfigResponse = deps
+    let current: BookConfig = deps
         .querier
         .query_wasm_smart(&address, &BookQueryMsg::Config {})?;
     let whole = whole_terms(current, &config.curation, terms);
@@ -579,11 +607,7 @@ fn book_terms_plan(
 /// The book's terms after the change: its current terms (`current`, its
 /// `config` answer), each term the change sets in place of the old one, and
 /// each credit entry the change lists replacing that denom's or added.
-fn whole_terms(
-    current: book::ConfigResponse,
-    curation: &Addr,
-    terms: &BookTerms,
-) -> book::InstantiateMsg {
+fn whole_terms(current: BookConfig, curation: &Addr, terms: &BookTerms) -> book::InstantiateMsg {
     let mut credit = current.credit;
     for entry in terms.credit.iter().flatten() {
         match credit.iter_mut().find(|old| old.denom == entry.denom) {
@@ -1165,6 +1189,83 @@ mod tests {
             to_json_binary(&BookQueryMsg::Config {}).unwrap(),
             to_json_binary(&book::QueryMsg::Config {}).unwrap()
         );
+    }
+
+    /// The book's `config` answer as tab-book 0.6.0 gives it.
+    fn book_config() -> book::ConfigResponse {
+        book::ConfigResponse {
+            registry: Addr::unchecked("me1registry"),
+            bond: Addr::unchecked("me1bond"),
+            curation: Addr::unchecked("me1curation"),
+            treasury: Addr::unchecked("me1treasury"),
+            vault: Some(Addr::unchecked("me1vault")),
+            pending_vault: None,
+            protocol_fee_bps: 50,
+            cover_share_bps: 5_000,
+            claim_max_age_secs: 300,
+            response_window_secs: 129_600,
+            escalation_window_secs: 259_200,
+            ruling_window_secs: 345_600,
+            dispute_cap_bps: 3_000,
+            max_open_disputes: 16,
+            lost_dispute_cooldown_secs: 2_592_000,
+            credit: vec![cosmwasm_std::from_json(
+                r#"{"denom":"umec","tier_two":{"baseline":"5000000","ceiling":"100000000"},"min_counterparty_contribution":null,"min_bond":"25000000"}"#,
+            )
+            .unwrap()],
+            growth_factor_bps: 5_000,
+            ramp_secs: 2_592_000,
+            min_settlement_window_secs: 21_600,
+            min_dispute_window_secs: 21_600,
+        }
+    }
+
+    /// The registry reads the book's `config` leniently: every field of
+    /// tab-book's answer reaches `set_terms` unchanged, and a field a later
+    /// book adds to its config is ignored rather than failing the change. A
+    /// field unknown inside a credit entry still refuses it.
+    #[test]
+    fn the_book_config_reads_leniently_and_every_term_goes_back() {
+        let answer = book_config();
+        let json = String::from_utf8(cosmwasm_std::to_json_vec(&answer).unwrap()).unwrap();
+        let curation = Addr::unchecked("me1curation");
+        let whole = whole_terms(
+            cosmwasm_std::from_json(&json).unwrap(),
+            &curation,
+            &BookTerms::default(),
+        );
+        assert_eq!(
+            whole,
+            book::InstantiateMsg {
+                registry: answer.registry.to_string(),
+                bond: answer.bond.to_string(),
+                curation: curation.to_string(),
+                treasury: answer.treasury.to_string(),
+                protocol_fee_bps: answer.protocol_fee_bps,
+                cover_share_bps: answer.cover_share_bps,
+                claim_max_age_secs: answer.claim_max_age_secs,
+                response_window_secs: answer.response_window_secs,
+                escalation_window_secs: answer.escalation_window_secs,
+                ruling_window_secs: answer.ruling_window_secs,
+                dispute_cap_bps: answer.dispute_cap_bps,
+                max_open_disputes: answer.max_open_disputes,
+                lost_dispute_cooldown_secs: answer.lost_dispute_cooldown_secs,
+                credit: answer.credit.clone(),
+                growth_factor_bps: answer.growth_factor_bps,
+                ramp_secs: answer.ramp_secs,
+                min_settlement_window_secs: answer.min_settlement_window_secs,
+                min_dispute_window_secs: answer.min_dispute_window_secs,
+            }
+        );
+        // A later book's config with a new field: read, and the same terms.
+        let later = json.replacen('{', r#"{"a_later_term_secs":7,"#, 1);
+        assert!(cosmwasm_std::from_json::<book::ConfigResponse>(&later).is_err());
+        let read: BookConfig = cosmwasm_std::from_json(&later).unwrap();
+        assert_eq!(whole_terms(read, &curation, &BookTerms::default()), whole);
+        // A new field inside a credit entry is refused, not dropped.
+        let later_credit = json.replace(r#""min_bond":"#, r#""a_later_credit_term":1,"min_bond":"#);
+        assert_ne!(later_credit, json);
+        assert!(cosmwasm_std::from_json::<BookConfig>(&later_credit).is_err());
     }
 
     #[test]

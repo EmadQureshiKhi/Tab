@@ -983,3 +983,75 @@ fn set_terms_never_moves_the_books_registry_bond_or_curation() {
         .unwrap();
     assert_eq!(book_config(&world), config);
 }
+
+/// tab-book's `query`, with a field no registry knows added to its `config`
+/// answer: a later book.
+fn later_book_query(
+    deps: cosmwasm_std::Deps,
+    env: cosmwasm_std::Env,
+    msg: book::QueryMsg,
+) -> cosmwasm_std::StdResult<cosmwasm_std::Binary> {
+    let config = matches!(msg, book::QueryMsg::Config {});
+    let answer = tab_book::contract::query(deps, env, msg)?;
+    if !config {
+        return Ok(answer);
+    }
+    let text = String::from_utf8(answer.to_vec()).unwrap();
+    let later = text.replacen('{', r#"{"a_later_term_secs":7,"#, 1);
+    Ok(cosmwasm_std::Binary::from(later.into_bytes()))
+}
+
+/// The book's stored config.
+fn stored_config(world: &World) -> tab_book::state::Config {
+    let storage = world.chain.app.contract_storage(&world.book);
+    cosmwasm_std::from_json(storage.get(tab_book::state::CONFIG.as_slice()).unwrap()).unwrap()
+}
+
+/// A later book that adds a field to its `config` answer still takes a terms
+/// change: the registry reads the answer leniently and sends back every term
+/// it knows, unchanged but for the change.
+#[test]
+fn a_later_book_with_a_new_config_field_still_takes_a_terms_change() {
+    use cw_multi_test::ContractWrapper;
+
+    #[derive(serde::Deserialize)]
+    struct Later {
+        a_later_term_secs: u64,
+    }
+
+    let mut world = World::deploy();
+    let book = world.book.clone();
+    let later = world.chain.app.store_code(Box::new(
+        ContractWrapper::new(
+            tab_book::contract::execute,
+            tab_book::contract::instantiate,
+            later_book_query,
+        )
+        .with_migrate(tab_book::contract::migrate)
+        .with_reply(tab_book::contract::reply),
+    ));
+    world.migrate_through_registry(&book, later);
+    let read: Later = world.book_query(&book::QueryMsg::Config {});
+    assert_eq!(read.a_later_term_secs, 7);
+    let before = stored_config(&world);
+    assert_ne!(before.protocol_fee_bps, 70);
+
+    let res = change_terms(
+        &mut world,
+        BookTerms {
+            protocol_fee_bps: Some(70),
+            ..BookTerms::default()
+        },
+    );
+    assert_eq!(
+        attr(one(&res, kind::BOOK_TERMS_SET), key::TERMS),
+        "protocol_fee_bps"
+    );
+    assert_eq!(
+        stored_config(&world),
+        tab_book::state::Config {
+            protocol_fee_bps: 70,
+            ..before
+        }
+    );
+}
