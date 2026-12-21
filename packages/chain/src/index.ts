@@ -23,6 +23,7 @@ export * from "./errors.js";
 export * from "./retry.js";
 export * from "./networks.js";
 export * from "./rest.js";
+export * from "./rest-raw.js";
 export * from "./keys.js";
 export * from "./accounts.js";
 export * from "./client.js";
