@@ -91,13 +91,32 @@ for (const indexer of ["healthy", "unset"] as const) {
   });
 }
 
-test("claim cover is not offered to someone who neither runs nor owns the service, nor on tab-book 0.5.0", async ({ page }) => {
-  await installWorld(page, { address: COLLECTOR, versions: "v1" });
+for (const [who, versions] of [
+  ["someone who neither runs nor owns the service", "v2"],
+  ["its owner on tab-book 0.5.0", "v1"],
+] as const) {
+  test(`claim cover is not offered to ${who}`, async ({ page }) => {
+    await installWorld(page, versions === "v2" ? {} : { address: COLLECTOR, versions });
+    await connect(page);
+    await page.goto("/services/tab.demo.a", READY);
+    await expect(page.getByRole("heading", { name: "Dispute inbox" })).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page.getByRole("heading", { name: "Tabs left unpaid" })).toHaveCount(0);
+  });
+}
+
+test("settle on tab-book 0.5.0, as mainnet runs it today: the wallet pays exactly what is due, and nothing about a cover pool is said", async ({ page }) => {
+  await installWorld(page, { versions: "v1" });
   await connect(page);
-  await page.goto("/services/tab.demo.a", READY);
-  await expect(page.getByRole("heading", { name: "Dispute inbox" })).toBeVisible();
-  await page.waitForTimeout(500);
-  await expect(page.getByRole("heading", { name: "Tabs left unpaid" })).toHaveCount(0);
+  await page.goto("/settle?service=tab.demo.a&denom=umec", READY);
+  await expect(page.getByText("Where the money goes")).toBeVisible();
+  await expect(page.getByTestId("settle-to-cover")).toHaveCount(0);
+  await page.getByTestId("settle-submit").click();
+  await signSheet(page);
+  const request = await lastRequest(page);
+  expect(request?.contractAddress).toBe(BOOK);
+  expect(request?.msg).toEqual({ settle: { did: "2612129581092", service_id: "tab.demo.a", denom: "umec", through_seq: 4 } });
+  expect(request?.funds).toEqual([{ denom: "umec", amount: "600000" }]);
 });
 
 test("never by the network's name: a mainnet book reporting tab-book 0.6.0 shows its pool, one reporting 0.5.0 does not", async ({ page }) => {
