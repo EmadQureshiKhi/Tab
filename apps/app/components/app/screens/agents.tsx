@@ -656,6 +656,12 @@ export async function loadAgentDetail(
   });
 }
 
+/** The book's version is unknown, so which refunds lowered spending is too. */
+const unknownRefunds = async (): Promise<Result<ReadonlySet<string>>> => ({
+  ok: false,
+  error: { category: "UPSTREAM", code: "VERSION_UNKNOWN", message: "the tab book's version could not be read", retryable: true },
+});
+
 /** A refunded delivery's key in {@link refundedCharges}: service, denom and sequence number. */
 export const refundKey = (serviceId: string, denom: string, seq: number): string => `${serviceId}|${denom}|${seq}`;
 
@@ -763,9 +769,10 @@ function AgentDetailLoaded({ example, agent, book, owner, did, query }: { exampl
         },
         app.contracts["tab-registry"],
         // A tab-book 0.6.0 refund lowers the agent's spending and says so in an event; one from before does neither.
-        app.features.refundLowersSpent ? () => loweredRefunds(searchTxs, app.config, book, agent) : undefined,
+        // While the book's version is unknown, nothing is said about refunds rather than a guess either way.
+        !app.features.bookKnown ? unknownRefunds : app.features.refundLowersSpent ? () => loweredRefunds(searchTxs, app.config, book, agent) : undefined,
       ),
-    [agent, book, owner, app.features.refundLowersSpent],
+    [agent, book, owner, app.features.bookKnown, app.features.refundLowersSpent],
   );
   const isOwner = detail.state === "ready" && detail.value.agent.did === did;
   return (

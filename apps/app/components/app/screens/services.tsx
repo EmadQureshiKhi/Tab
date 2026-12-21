@@ -505,6 +505,19 @@ export function disputeCountWords(stats: Pick<Book.ServiceStatsResponse, "lost_d
   return `${stats.lost_disputes} refunded, ${stats.upheld_disputes} paid to the service, ${split === undefined ? "" : `${split} split, `}${stats.open_disputes} open`;
 }
 
+/**
+ * What happens to an escalated dispute in a service's inbox if curation does
+ * not rule in time: the owner is refunded on tab-book 0.5.0; from 0.6.0 the
+ * escrow is split, except on a delivery a lender financed, which is refunded.
+ * Where the inbox cannot tell whether a lender financed it, it says both.
+ */
+export function escalatedWords(dispute: Pick<Book.DisputeInfo, "financed">, silence: "refund" | "split", financedKnown: boolean): string {
+  if (silence === "refund" || dispute.financed === true) return "If it does not, the owner is refunded.";
+  return financedKnown
+    ? "If it does not, the escrow is split in half between the owner and this service."
+    : "If it does not, the escrow is split in half between the owner and this service, or refunded to the owner if a lender financed the delivery.";
+}
+
 /* ------------------------------------------------------------------ the Bond on its way out */
 
 export interface BondExitProps {
@@ -686,6 +699,8 @@ export function ServiceDetailView(props: {
     );
   }
   const { service, prices, pending, ledger, stats, inbox } = detail.value;
+  // The node's read of each dispute says whether a lender financed it; the indexer's list does not.
+  const financedKnown = inbox !== null && !("error" in inbox) && inbox.source.kind === "node";
   const answers = props.me !== undefined && (props.me === service.operator || props.me === service.owner);
   const bondBase = parseDisplayAmount(props.bondAmount, props.assets.find((a) => a.denom === props.bondDenom)?.decimals ?? 8);
   return (
@@ -856,8 +871,7 @@ export function ServiceDetailView(props: {
                 </div>
                 {dispute.status === "escalated" && props.curationSilence !== undefined ? (
                   <p className="text-xs text-muted-foreground">
-                    Curation rules by {fmt(dispute.deadline)}.{" "}
-                    {props.curationSilence === "split" && dispute.financed !== true ? "If it does not, the escrow is split in half between the owner and this service." : "If it does not, the owner is refunded."}
+                    Curation rules by {fmt(dispute.deadline)}. {escalatedWords(dispute, props.curationSilence, financedKnown)}
                   </p>
                 ) : null}
                 {dispute.status === "open" ? (
@@ -1061,7 +1075,7 @@ export function ServiceDetailScreen({ serviceId }: { serviceId: string }) {
     <ServiceDetailView
       financing={<ServiceFinancing serviceId={serviceId} show={financeable} />}
       coverClaims={<CoverClaimsPanel serviceId={serviceId} show={answers && detail.state === "ready" && detail.value.service.tier === "curated"} />}
-      curationSilence={app.versions.state !== "ready" ? undefined : app.features.splitOnSilence ? "split" : "refund"}
+      curationSilence={!app.features.bookKnown ? undefined : app.features.splitOnSilence ? "split" : "refund"}
       about={directory.entries.get(serviceId)}
       counterparty={counterparty}
       changes={changes}

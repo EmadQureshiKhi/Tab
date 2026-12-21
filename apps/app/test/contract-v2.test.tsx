@@ -20,7 +20,7 @@ import { ChargesView, silenceWords } from "../components/app/screens/charges";
 import { CoverClaimsView, CoverPoolView, coverPoolWords, coveredWords, loadCoverClaims, loadCoverPool, nodeDelinquentTabs, shareWords } from "../components/app/screens/cover";
 import { HomeView } from "../components/app/screens/home";
 import { FundingPanel, returnWords, RoundView } from "../components/app/screens/rounds";
-import { ServiceDetailView, type ServiceDetail } from "../components/app/screens/services";
+import { escalatedWords, ServiceDetailView, type ServiceDetail } from "../components/app/screens/services";
 import { SettleView, type SettlePlan } from "../components/app/screens/settle";
 import { CONTRACT_INFO_KEY, readContractVersion, readTabVersions, tabFeatures, NO_VERSIONS } from "../src/chain/versions";
 import { checkTreeForRound } from "../src/rounds/tree";
@@ -77,7 +77,8 @@ test("the four versions are read at once; a missing, unreadable or misnamed reco
     rounds: { contract: "tab-book", version: "9.9.9" },
   });
   const versions = await readTabVersions(config, { "tab-book": "book", "tab-bond": "bond", "tab-registry": "registry", "tab-rounds": "rounds" });
-  assert.deepEqual(versions, { book: "0.6.0", bond: "0.4.0", registry: undefined, rounds: undefined });
+  // The registry's read failed, so it is read again later; the rounds record names another contract, so it is unknown.
+  assert.deepEqual(versions, { book: "0.6.0", bond: "0.4.0", registry: undefined, rounds: undefined, unread: ["tab-registry"] });
   const none = await readTabVersions(config, {});
   assert.deepEqual(none, NO_VERSIONS);
 });
@@ -86,8 +87,10 @@ test("what each version does: 0.6.0 books, 0.4.0 bonds and rounds; the old code 
   const v2 = tabFeatures({ book: "0.6.0", bond: "0.4.0", registry: "0.3.0", rounds: "0.4.0" });
   assert.ok(v2.coverPool && v2.agentServices && v2.refundLowersSpent && v2.splitOnSilence && v2.lostDisputeCooldown && v2.bondCreditGrace && v2.roundsProRata);
   const v1 = tabFeatures({ book: "0.5.0", bond: "0.3.0", registry: "0.2.0", rounds: "0.3.0" });
-  assert.ok(Object.values(v1).every((on) => on === false));
+  assert.ok(Object.entries(v1).every(([name, on]) => name.endsWith("Known") || on === false));
   assert.ok(Object.values(tabFeatures(NO_VERSIONS)).every((on) => on === false));
+  // Known only where a version was read: an unread book's rules are neither version's.
+  assert.deepEqual([v1.bookKnown, v1.bondKnown, v1.roundsKnown], [true, true, true]);
   // A later version keeps what 0.6.0 brought; a mixed network gets each contract's own.
   const mixed = tabFeatures({ book: "0.7.1", bond: "0.3.0", registry: undefined, rounds: "1.0.0" });
   assert.deepEqual([mixed.coverPool, mixed.bondCreditGrace, mixed.roundsProRata], [true, false, true]);
@@ -250,6 +253,11 @@ test("the charges page says what curation's silence does on this book, and a los
   assert.equal(silenceWords({ financed: true }, "split"), "; if curation does not rule by then, you are refunded");
   assert.equal(silenceWords({ financed: false }, "refund"), "; if curation does not rule by then, you are refunded");
   assert.equal(silenceWords({ financed: false }, undefined), "");
+  // A service's inbox: from the indexer, which cannot tell whether a lender financed the delivery, both outcomes are said.
+  assert.equal(escalatedWords({ financed: false }, "split", true), "If it does not, the escrow is split in half between the owner and this service.");
+  assert.match(escalatedWords({ financed: false }, "split", false), /or refunded to the owner if a lender financed the delivery\.$/);
+  assert.equal(escalatedWords({ financed: true }, "split", true), "If it does not, the owner is refunded.");
+  assert.equal(escalatedWords({ financed: false }, "refund", false), "If it does not, the owner is refunded.");
 });
 
 test("a freeze and a revocation with their moments say what a call made before them can still do", () => {

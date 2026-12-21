@@ -226,8 +226,8 @@ export function CreateRoundView(props: {
   showErrors: boolean;
   deployed: boolean;
   connected: boolean;
-  /** The contract returns a new round's unpaid money to its funders pro rata (tab-rounds 0.4.0). */
-  proRata?: boolean;
+  /** The contract returns a new round's unpaid money to its funders pro rata (tab-rounds 0.4.0); unknown while its version is. */
+  proRata?: boolean | undefined;
   onChange: (form: RoundForm) => void;
   onSubmit: () => void;
 }) {
@@ -239,7 +239,9 @@ export function CreateRoundView(props: {
       <ScreenHeader eyebrow={props.networkName} title="Create a round">
         {props.proRata === true
           ? "The pool goes into the contract now. Anything not paid, a skipped payee or an unused share, goes back at close to whoever funded the round, in proportion to what each added; your part goes to the refund address."
-          : "The pool goes into the contract now. Anything not paid, a skipped payee or an unused share, goes back to the refund address at close."}
+          : props.proRata === false
+            ? "The pool goes into the contract now. Anything not paid, a skipped payee or an unused share, goes back to the refund address at close."
+            : "The pool goes into the contract now. Anything not paid, a skipped payee or an unused share, goes back at close."}
       </ScreenHeader>
       {!props.deployed ? <NotDeployed contract="the payout rounds contract" network={props.networkName} /> : null}
       <Panel title="What it is for">
@@ -309,7 +311,13 @@ export function CreateRoundView(props: {
           id="round-refund"
           label="Refund address"
           error={err("refundTo")}
-          hint={props.proRata === true ? "Your part of anything not paid goes back here at close. Yours by default." : "Unpaid and skipped shares go back here at close. Yours by default."}
+          hint={
+            props.proRata === true
+              ? "Your part of anything not paid goes back here at close. Yours by default."
+              : props.proRata === false
+                ? "Unpaid and skipped shares go back here at close. Yours by default."
+                : "Used at close for what the round does not pay. Yours by default."
+          }
         >
           <Input id="round-refund" variant="mono" value={form.refundTo} onChange={(e) => set({ refundTo: e.target.value })} />
         </Field>
@@ -372,7 +380,7 @@ export function CreateRoundScreen() {
       showErrors={showErrors}
       deployed={contract !== undefined}
       connected={app.wallet.status === "connected"}
-      proRata={app.features.roundsProRata}
+      proRata={app.features.roundsKnown ? app.features.roundsProRata : undefined}
       onChange={setForm}
       onSubmit={() => {
         setShowErrors(true);
@@ -524,7 +532,6 @@ export function RoundView(props: RoundViewProps) {
           {returnsProRata(round) ? "The pool went back to its funders, each exactly what it added; the creator's part went to the refund address." : "The pool went back to the refund address."}
         </Notice>
       ) : null}
-      <FundingPanel round={round} contributions={data.value.contributions} me={props.me} nowSeconds={now} onFund={props.onFund} />
 
       {canDraft ? (
         <Panel title="Draft the split">
@@ -726,6 +733,8 @@ export function RoundView(props: RoundViewProps) {
           ) : null}
         </div>
       </Panel>
+      {/* Who funded it sits beside the payout it is returned from; a creator drafting sees the draft first. */}
+      <FundingPanel round={round} contributions={data.value.contributions} me={props.me} nowSeconds={now} onFund={props.onFund} />
     </section>
   );
 }
@@ -800,7 +809,8 @@ export function FundingPanel({
                 const left = BigInt(round.pool) - BigInt(round.paid);
                 const shares = proRataShares(round, contributions, left);
                 const mine = shares.find((share) => share.funder === me);
-                return `If it closed now, ${amountText(left.toString(), round.denom)} would go back${mine === undefined ? "" : `, ${amountText(mine.amount.toString(), round.denom)} of it to you`}.`;
+                const yours = mine === undefined ? "" : mine.to === me ? `, ${amountText(mine.amount.toString(), round.denom)} of it to you` : `, ${amountText(mine.amount.toString(), round.denom)} of it as your share, to the refund address`;
+                return `If it closed now, ${amountText(left.toString(), round.denom)} would go back${yours}.`;
               })()}
             </p>
           ) : null}

@@ -46,12 +46,18 @@ export async function readContractVersion(config: MeChainConfig, address: string
   return err({ category: "CHAIN", code: CHAIN_ERROR.malformedResponse, message: `the cw2 record of ${address} could not be read`, retryable: false });
 }
 
-/** The version each Tab contract on this network reports; `undefined` where it is not deployed, stores none or names another contract. */
+/**
+ * The version each Tab contract on this network reports; `undefined` where it
+ * is not deployed, or its version is not known: the read failed, or the
+ * record is missing or names another contract.
+ */
 export interface TabVersions {
   readonly book: string | undefined;
   readonly bond: string | undefined;
   readonly registry: string | undefined;
   readonly rounds: string | undefined;
+  /** Deployed contracts whose version could not be read this time, so the app reads them again. */
+  readonly unread?: readonly string[];
 }
 
 export const NO_VERSIONS: TabVersions = { book: undefined, bond: undefined, registry: undefined, rounds: undefined };
@@ -62,9 +68,11 @@ export const NO_VERSIONS: TabVersions = { book: undefined, bond: undefined, regi
  * control for the new one never shows on a guess.
  */
 export async function readTabVersions(config: MeChainConfig, contracts: ContractAddresses): Promise<TabVersions> {
+  const unread: string[] = [];
   const one = async (address: string | undefined, name: string): Promise<string | undefined> => {
     if (address === undefined) return undefined;
     const read = await readContractVersion(config, address);
+    if (!read.ok) unread.push(name);
     return read.ok && read.value !== null && read.value.contract === name ? read.value.version : undefined;
   };
   const [book, bond, registry, rounds] = await Promise.all([
@@ -73,11 +81,19 @@ export async function readTabVersions(config: MeChainConfig, contracts: Contract
     one(contracts["tab-registry"], "tab-registry"),
     one(contracts["tab-rounds"], "tab-rounds"),
   ]);
-  return { book, bond, registry, rounds };
+  return { book, bond, registry, rounds, ...(unread.length === 0 ? {} : { unread }) };
 }
 
-/** What the contracts on this network do, by the versions they report. Every entry is false while a version is unknown. */
+/**
+ * What the contracts on this network do, by the versions they report. Every
+ * entry is false while a version is unknown, so a control for the new code
+ * never shows on a guess; the `...Known` entries say whether a version was
+ * read at all, so words that differ between versions are said only then.
+ */
 export interface TabFeatures {
+  readonly bookKnown: boolean;
+  readonly bondKnown: boolean;
+  readonly roundsKnown: boolean;
   /** tab-book 0.6.0: the cover pool (`cover_pool`, `fund_cover`, `claim_cover`). */
   readonly coverPool: boolean;
   /** tab-book 0.6.0: `add_agent` and `update_agent` take `services`. */
@@ -99,6 +115,9 @@ const at = (version: string | undefined, least: readonly [number, number, number
 export function tabFeatures(versions: TabVersions): TabFeatures {
   const book = at(versions.book, [0, 6, 0]);
   return {
+    bookKnown: versions.book !== undefined,
+    bondKnown: versions.bond !== undefined,
+    roundsKnown: versions.rounds !== undefined,
     coverPool: book,
     agentServices: book,
     refundLowersSpent: book,

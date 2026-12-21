@@ -143,6 +143,8 @@ export const PAUSE_AFTER_MS = 120_000;
 /** How long a stored wallet, or ME Pass, gets to reconnect before a page counts as having none. */
 const RECONNECT_GRACE_MS = 4_000;
 const HEARTBEAT_EVERY_MS = 15_000;
+/** How many times the contracts' versions are read before the page settles for what it has. */
+const VERSION_ATTEMPTS = 4;
 
 interface Stored {
   readonly kind: DetectedSigner["kind"];
@@ -235,12 +237,25 @@ export function AppProvider({
   const contractsKey = JSON.stringify(contracts);
   useEffect(() => {
     let stopped = false;
+    let timer: number | undefined;
     setVersions({ state: "loading" });
-    void readTabVersions(config, JSON.parse(contractsKey) as ContractAddresses).then((read) => {
-      if (!stopped) setVersions({ state: "ready", value: read });
-    });
+    // A version the node did not answer for is read again a few times, so one failed read does not hold the page on "unknown".
+    const read = (attempt: number) => {
+      void readTabVersions(config, JSON.parse(contractsKey) as ContractAddresses).then((value) => {
+        if (stopped) return;
+        // What an earlier read learnt stays known when a later one fails.
+        setVersions((previous) => {
+          if (previous.state !== "ready") return { state: "ready", value };
+          const known = previous.value;
+          return { state: "ready", value: { book: value.book ?? known.book, bond: value.bond ?? known.bond, registry: value.registry ?? known.registry, rounds: value.rounds ?? known.rounds, ...(value.unread === undefined ? {} : { unread: value.unread }) } };
+        });
+        if (value.unread !== undefined && attempt < VERSION_ATTEMPTS) timer = window.setTimeout(() => read(attempt + 1), HEARTBEAT_EVERY_MS);
+      });
+    };
+    read(1);
     return () => {
       stopped = true;
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [config, contractsKey]);
   const features = useMemo(() => tabFeatures(versions.state === "ready" ? versions.value : NO_VERSIONS), [versions]);

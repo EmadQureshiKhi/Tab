@@ -300,7 +300,8 @@ function ChargesLoaded({ did, book, query, example, owner }: { did: string; book
   const [config] = useRead(true, () => query<Partial<Book.ConfigResponse>>(book, { config: {} }), [book]);
   const now = app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000);
   const until = config.state === "ready" ? cooldownUntil(owner, config.value.lost_dispute_cooldown_secs, now) : undefined;
-  const curationSilence = app.versions.state !== "ready" ? undefined : app.features.splitOnSilence ? "split" : "refund";
+  // Said only once the book's version is known: an unread version is neither.
+  const curationSilence = !app.features.bookKnown ? undefined : app.features.splitOnSilence ? "split" : "refund";
   const [disputing, setDisputing] = useState<string | undefined>(undefined);
   const [reason, setReason] = useState("");
   return (
