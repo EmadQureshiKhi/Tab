@@ -1,13 +1,13 @@
 {
   "project": "tab-on-me",
   "region": "asia-southeast1",
-  "commit": "bc14db42da6e",
-  "updatedAt": "2026-12-21T03:21:08.757Z",
+  "commit": "c22c5a6d8329",
+  "updatedAt": "2026-12-21T04:25:08.626Z",
   "images": {
-    "gateway": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/gateway@sha256:4d4aed796bd983f886d4067fabd9f164c52d6fa78008221187981cbcff00fe0d",
-    "indexer": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/indexer@sha256:da7f4c6a4d76bc834175f0f552833ab28f67a21afb8c27aeebf1760f383fe926",
-    "keeper": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/keeper@sha256:cf3c4396884c5b09d750e7c772fed2b92d9e7acb451cc853813ade548a3b9f94",
-    "ai": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/ai@sha256:4437cf2a2489252a5d152f15939df25587893574537dda250b28604d12b03e71"
+    "gateway": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/gateway@sha256:f3010cd163044ce39c809c021ba9298f52810ba97029ab1dc32b3bf1fb6a9492",
+    "indexer": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/indexer@sha256:c84f20c0653b3c4a6cd3daffdd33aaedca6ec2eef051ea702c94d8e456745b04",
+    "keeper": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/keeper@sha256:4566cab07a791d5a48bc942d7c159674ff72b6db9e3061cfe31a625a7f548ad3",
+    "ai": "asia-southeast1-docker.pkg.dev/tab-on-me/tab/ai@sha256:d1b1204e8e8d9f55f2aae9f2f2d92d97b85a1ba8c904a4209d6279b8509ccf44"
   },
   "services": {
     "tab-gateway": {
