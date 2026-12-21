@@ -1,6 +1,6 @@
 {
   "name": "@trytabai/sdk",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Post-paid billing for AI agents on ME Network: MCP server, CLI and TypeScript SDK. Call a priced tool now, settle later, keyed to the owner's verified ME ID.",
   "keywords": [
     "me-network",
