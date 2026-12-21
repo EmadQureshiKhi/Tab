@@ -12,10 +12,11 @@ You sign every charge with your own key, which your owner capped and can revoke 
 ## Install in one line
 
 ```bash
-node packages/sdk/bin/tab.mjs mcp
+npx -y @trytabai/sdk mcp
 ```
 
-That starts the Tab MCP server over stdio, from a checkout of the repository after `pnpm install && pnpm build`; `tab` below means `node packages/sdk/bin/tab.mjs`.
+That starts the Tab MCP server over stdio from npm (`@trytabai/sdk`, whose command is `tab`; `npm install @trytabai/sdk` installs it).
+From a checkout of the repository, after `pnpm install && pnpm build`, `node packages/sdk/bin/tab.mjs mcp` starts the same server; `tab` below means either.
 
 Your MCP client launches it with these variables (`.env.example` lists every one):
 

@@ -344,7 +344,7 @@ The full interface is [contracts/INTERFACES.md](contracts/INTERFACES.md); every 
 | `apps/keeper` | Sends the permissionless calls that keep deadlines: `resolve_expired`, `mark_delinquent`, round `pay` and `close_round`, `refresh_limit`; pauses its delinquency marks after a chain halt | Each call is open to anyone and re-judged on chain |
 | `apps/ai` | Drafts a round's split from a task-record CSV with Claude, then checks in code that the amounts are whole and add up to the pool, that each address is in the records and listed once, and each payee's ME ID; the amounts themselves are for people to judge; a one-paragraph summary for the sign sheet, shown only after the explainer's own check accepts it | Its output is a proposal the creator reviews; approvers sign the exact hash; the contract re-reads every payee |
 | `apps/app` | The mobile-first web app and ME Pass mini program, with the explain-before-you-sign sheet before every signature | The person signs in their own wallet |
-| `packages/sdk` | The MCP server, the `tab` CLI, the 402 client and the server plugin | The agent's key is capped and revocable, and it is never the owner's key |
+| `packages/sdk` (`@trytabai/sdk` on npm) | The MCP server, the `tab` CLI, the 402 client and the server plugin | The agent's key is capped and revocable, and it is never the owner's key |
 | `packages/explain` | The deterministic explainer behind the sheet: every execute message of the contracts in plain words, with each recipient's ME ID | It renders; it signs nothing |
 
 </details>
@@ -416,6 +416,9 @@ pnpm verify        # keyless: build, typecheck, lint, every test, contract tests
 
 ### Give an agent a tab (MCP)
 
+The SDK is on npm as `@trytabai/sdk`, and its command is `tab`: `npm install @trytabai/sdk` installs it, and `npx -y @trytabai/sdk <command>` runs any command below without installing.
+From this checkout the same commands run as `node packages/sdk/bin/tab.mjs`:
+
 ```bash
 node packages/sdk/bin/tab.mjs agent new --owner-did <the owner's ME ID> --network testnet
 node packages/sdk/bin/tab.mjs connect --client claude-code     # or claude-desktop, cursor, windsurf
@@ -428,7 +431,7 @@ node packages/sdk/bin/tab.mjs mcp                              # the MCP server
 `authorise` lets one service bill the agent up to a maximum until an expiry (`--denom` picks the coin, `--dry-run` sends nothing, `--revoke <service>` ends it).
 On contract version 2 the owner can also limit the agent to a list of services, in the app or with `tab agent update <agent> --services <id,id>` signed with the owner's own key; `tab status --service <id>` says whether a call to a service would be served now and why not, and `tab cover` reads the cover pool.
 The four tools are `tab_discover`, `tab_status`, `tab_call` and `tab_settle`; [SKILL.md](SKILL.md) is the agent's guide to them, and [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt) describe Tab for models.
-The SDK runs from this checkout; pack it and `npx -y --package=./tabai-sdk-0.1.0.tgz tab mcp` runs the same server from the tarball.
+`npx -y @trytabai/sdk mcp` runs the same MCP server from npm.
 
 ### Bill your own API
 

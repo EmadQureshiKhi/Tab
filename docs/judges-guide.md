@@ -82,6 +82,7 @@ Already on chain from the team's keys ([run records](../RUN_RECORDS.md#testnet-m
 ## B. The agent through MCP
 
 Before you start: the owner is registered at KYC level 2 (credit starts there); Tab's paid services (`tab.explain`, `tab.watch`, `tab.demo.c`, `tab.grants`; see the README's [Paid services](../README.md#paid-services)) are already registered, curated and bonded on testnet, and the hosted gateway serves them, so set `TAB_SERVICE_DIRECTORY=https://tab-gateway-636748575515.asia-southeast1.run.app/services` (or run the gateway locally, see [C](#c-a-service)).
+The steps run the SDK from a checkout; `npx -y @trytabai/sdk` in place of `node packages/sdk/bin/tab.mjs` runs the same commands from npm.
 Already on chain: the end-to-end run ran this journey with `scripts/demo-agent.mjs` as agent a1 of owner-a; its calls were recorded by the gateway's operator key and its prepay was sent from [agent a1](https://www.explorer-testnet.me/en-US/accountDetails/me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n).
 
 1. Do: `pnpm build`, then `node packages/sdk/bin/tab.mjs agent new --owner-did <DID> --network testnet`; see: the key written to a mode 600 file and the address, public key and consent printed (the key itself never is).
@@ -229,7 +230,7 @@ On chain ([run records](../RUN_RECORDS.md#testnet-mechain_400-1)): `register_own
 | Read before you sign | The explain sheet (`packages/explain`, `apps/app/components/app/sign-sheet.tsx`), with an AI-written paragraph only when the explainer's check accepts it |
 | Each recipient's ME ID shown before paying | The settle and round sheets |
 | Transactions tracked to final | `apps/app/src/tx/tracker.ts` |
-| One-line agent start | `node packages/sdk/bin/tab.mjs mcp` (from a checkout) |
+| One-line agent start | `npx -y @trytabai/sdk mcp`, or `node packages/sdk/bin/tab.mjs mcp` from a checkout |
 | Mobile first | Every screen at 375 px; the same build detects the ME Pass container to run as a mini program |
 
 ## ME access methods
