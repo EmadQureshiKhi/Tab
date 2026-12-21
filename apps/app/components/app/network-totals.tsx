@@ -16,13 +16,13 @@ export function NetworkTotalsView({ networkName, totals }: { networkName: string
   const { refunded, released, split, open } = totals.disputes;
   const endings = [
     refunded === 0 ? "" : `${refunded} refunded`,
-    released === 0 ? "" : `${released} ruled for the service`,
+    released === 0 ? "" : `${released} paid to the service`,
     split === 0 ? "" : `${split} split`,
     open === 0 ? "" : `${open} open`,
   ].filter((part) => part !== "");
   const paid = totals.rounds.paid;
   return (
-    <Panel title={`Tab on ${networkName} so far`} aside={<a className="text-sm text-accent underline-offset-2 hover:underline" href="/records">Every transaction</a>}>
+    <Panel title={`Tab on ${networkName} so far`} aside={<a className="text-sm text-accent underline-offset-2 hover:underline" href="/records">Run records</a>}>
       <div data-testid="network-totals">
         <StatGrid>
           <Stat label="Calls billed" value={`${totals.partial ? "At least " : ""}${totals.calls.toLocaleString("en-US")}`} hint="Each one signed by an agent" />

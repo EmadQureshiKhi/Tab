@@ -323,7 +323,7 @@ export function MePassView(props: MePassViewProps) {
       </Panel>
 
       <Panel title="4. Log" aside={<span className="text-xs text-muted-foreground">{props.logLines.length} lines</span>}>
-        <p className="text-sm text-muted-foreground">Every call and every answer, word for word, with tokens masked and personal fields left out. Copy it and send it to the team.</p>
+        <p className="text-sm text-muted-foreground">Every call and every answer, word for word, with tokens masked and personal fields left out, ready to copy.</p>
         <textarea
           readOnly
           value={logText(props.logLines, props.logHeader)}
@@ -763,8 +763,8 @@ export function MePassScreen({ probes, timeoutS }: { probes: Readonly<Partial<Re
     const text = logText(appLog().lines, header);
     try {
       await navigator.clipboard.writeText(text);
-      setCopyStatus("Copied. Paste it into a message to the team.");
-      notify({ tone: "success", title: "Log copied", body: "Paste it into a message to the team." });
+      setCopyStatus("Copied.");
+      notify({ tone: "success", title: "Log copied", body: "The log is on your clipboard." });
       return;
     } catch {
       // Clipboard access is often off inside an app's WebView; select the text instead.
@@ -780,11 +780,11 @@ export function MePassScreen({ probes, timeoutS }: { probes: Readonly<Partial<Re
       } catch {
         copied = false;
       }
-      setCopyStatus(copied ? "Copied. Paste it into a message to the team." : "The log is selected: use your phone's Copy, then paste it into a message to the team.");
+      setCopyStatus(copied ? "Copied." : "The log is selected: use your phone's Copy.");
       notify(
         copied
-          ? { tone: "success", title: "Log copied", body: "Paste it into a message to the team." }
-          : { tone: "info", title: "The log is selected", body: "Use your phone's Copy, then paste it into a message to the team." },
+          ? { tone: "success", title: "Log copied", body: "The log is on your clipboard." }
+          : { tone: "info", title: "The log is selected", body: "Use your phone's Copy." },
       );
       return;
     }

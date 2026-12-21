@@ -34,8 +34,8 @@ export function RecordsView({
   return (
     <section className="flex flex-col gap-6">
       <ScreenHeader eyebrow="On-chain proof" title="Run records">
-        Every transaction Tab has made, read from {sourceWords(sources)} and grouped by the run that made it. Open a run to see its transactions; each one
-        opens in the ME Network explorer.
+        The transactions of Tab's deploys and recorded runs, read from {sourceWords(sources)} and grouped by the run that made them. Open a run to see
+        its transactions; each one opens in the ME Network explorer.
       </ScreenHeader>
       {indexerNotes.length === 0 ? null : (
         <ul className="flex flex-col gap-1" data-testid="indexer-notes">
@@ -137,6 +137,9 @@ export function recordRuns(records: readonly RunRecord[]): RecordRun[] {
   }));
 }
 
+/** Record files whose name reads backwards or too short as a title. */
+const RUN_NAMES: Readonly<Record<string, string>> = { "rehearsal-launch": "Launch rehearsal", judges: "Judge wallets", "did-check": "ME ID check" };
+
 /** `testnet-credit-growth.json` as `Credit growth`; any other source keeps its own words. */
 export function runTitle(source: string): string {
   if (source === "indexer") return "Seen on chain by Tab's indexer";
@@ -144,6 +147,8 @@ export function runTitle(source: string): string {
   if (file === undefined) return source;
   if (file.startsWith("tab-")) return file;
   if (file === "e2e") return "End-to-end run";
+  const named = RUN_NAMES[file];
+  if (named !== undefined) return named;
   return file.charAt(0).toUpperCase() + file.slice(1).replace(/-/g, " ");
 }
 

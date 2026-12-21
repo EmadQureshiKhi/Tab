@@ -13,6 +13,7 @@ import { sha256Hex } from "@tabai/explain";
 import { formatBaseUnits, isMeAddress, isServiceId, isToolName, ok, parseDisplayAmount, type MeAsset, type Result } from "@tabai/shared";
 
 import type { MeChainConfig } from "@tabai/chain";
+import type { NetworkKey } from "../../../src/config/contracts";
 
 import { searchTxs } from "../../../src/chain/reads";
 import { readWithFallback, type ReadSource } from "../../../src/indexer/client";
@@ -20,7 +21,7 @@ import { bondExit, changeWindow, checkWithdrawRequest, counterpartyBlocked, dura
 import { loadDirectory, type DirectoryEntry } from "../../../src/screens/service-directory";
 import { ServiceChangesPanel, type ServiceChangesProps } from "./service-changes";
 import { ServiceFinancing } from "./vault";
-import { disputeActive, foldResolved, type Query } from "../../../src/screens/owner";
+import { DISPUTE_LABEL, disputeActive, foldResolved, type Query } from "../../../src/screens/owner";
 import { assetUnitFor } from "../../custom-ui/format";
 import { TierBadge } from "../../custom-ui/tier-badge";
 import { Button } from "../../ui/button";
@@ -36,7 +37,7 @@ export function windowWords(seconds: number): string {
   if (seconds % 86_400 === 0) return `${seconds / 86_400} day${seconds === 86_400 ? "" : "s"}`;
   if (seconds % 3_600 === 0) return `${seconds / 3_600} hour${seconds === 3_600 ? "" : "s"}`;
   if (seconds % 60 === 0) return `${seconds / 60} minute${seconds === 60 ? "" : "s"}`;
-  return `${seconds} seconds`;
+  return `${seconds} second${seconds === 1 ? "" : "s"}`;
 }
 
 /* ------------------------------------------------------------------ browse */
@@ -131,7 +132,7 @@ export function ServicesView({
       )}
       {vault ? (
         <p className="text-sm text-muted-foreground" data-testid="vault-link">
-          Curated services can be paid now for approved, unsettled deliveries through{" "}
+          Curated services can be paid now for signed, undisputed and unsettled deliveries through{" "}
           <a href="/vault" className="text-accent underline-offset-2 hover:underline">
             Tab Vault
           </a>{" "}
@@ -400,13 +401,38 @@ export function RegisterServiceView(props: {
   );
 }
 
+/**
+ * The windows a new service starts with, in minutes, inside each network's
+ * bounds: on mainnet the windows Tab's own services register
+ * (`service_settlement_window_secs` and `service_dispute_window_secs` in
+ * deploy/lib/params.mjs, 48 hours each, between the book's 6-hour floor and the
+ * registry's 3-day ceiling); on testnet its longest settlement window (300 s)
+ * and shortest dispute window (240 s).
+ */
+const DEFAULT_WINDOW_MINUTES: Readonly<Record<NetworkKey, { settlement: number; dispute: number }>> = {
+  mainnet: { settlement: (48 * 3_600) / 60, dispute: (48 * 3_600) / 60 },
+  testnet: { settlement: 300 / 60, dispute: 240 / 60 },
+};
+
+/** An empty registration for `network`, operated and collected by `me`, with windows the network accepts. */
+export function newServiceForm(network: NetworkKey, me: string): ServiceForm {
+  const windows = DEFAULT_WINDOW_MINUTES[network];
+  return { serviceId: "", operator: me, collections: { umec: me }, prices: [{ tool: "", denom: "umec", price: "" }], settlementMinutes: String(windows.settlement), disputeMinutes: String(windows.dispute) };
+}
+
 export function RegisterServiceScreen() {
+  const app = useApp();
+  // A network switch starts the form again with that network's windows.
+  return <RegisterServiceForm key={app.network} />;
+}
+
+function RegisterServiceForm() {
   const app = useApp();
   const query = useQuery();
   const registry = app.contracts["tab-registry"];
   const assets = app.endpoints.network.assets;
   const me = app.wallet.address ?? "";
-  const [form, setForm] = useState<ServiceForm>({ serviceId: "", operator: me, collections: { umec: me }, prices: [{ tool: "", denom: "umec", price: "" }], settlementMinutes: "5", disputeMinutes: "4" });
+  const [form, setForm] = useState<ServiceForm>(() => newServiceForm(app.network, me));
   const [showErrors, setShowErrors] = useState(false);
   const [done, setDone] = useState(false);
   const [config] = useRead(registry !== undefined, () => query<Registry.ConfigResponse>(registry ?? "", { config: {} }), [registry]);
@@ -664,7 +690,7 @@ export function ServiceDetailView(props: {
           ))}
           <FactRow label="Settlement window">{windowWords(service.settlement_window_secs)}</FactRow>
           <FactRow label="Dispute window">{windowWords(service.dispute_window_secs)}</FactRow>
-          <FactRow label="Disputes lost">{stats === null ? "Not read" : `${stats.lost_disputes} lost, ${stats.upheld_disputes} upheld, ${stats.open_disputes} open`}</FactRow>
+          <FactRow label="Disputes">{stats === null ? "Not read" : `${stats.lost_disputes} refunded, ${stats.upheld_disputes} paid to the service, ${stats.open_disputes} open`}</FactRow>
         </dl>
       </Panel>
       <Panel title="Price list">
@@ -751,7 +777,7 @@ export function ServiceDetailView(props: {
           use. Anyone may add to it.
         </p>
         {ledger === null || ledger.positions.length === 0 ? (
-          <EmptyLine>No Bond yet, so this service gives no credit and every call is prepaid.</EmptyLine>
+          <EmptyLine>No Bond yet. This service adds nothing to the credit of the people who use it; someone whose services hold no Bond at all can only prepay.</EmptyLine>
         ) : (
           <ul className="flex flex-col divide-y divide-border/60">
             {ledger.positions.map((position) => (
@@ -794,7 +820,7 @@ export function ServiceDetailView(props: {
                     ME ID {dispute.did}, delivery {dispute.seq}: <Amount base={dispute.amount} denom={dispute.denom} />
                     {disputeActive(dispute) ? " in escrow" : ""}
                   </span>
-                  <StateBadge tone={dispute.status === "open" ? "pending" : "muted"}>{dispute.status.charAt(0).toUpperCase() + dispute.status.slice(1)}</StateBadge>
+                  <StateBadge tone={dispute.status === "open" ? "pending" : "muted"}>{DISPUTE_LABEL[dispute.status]}</StateBadge>
                 </div>
                 {dispute.status === "open" ? (
                   <>

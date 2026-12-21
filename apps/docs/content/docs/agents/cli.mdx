@@ -14,7 +14,7 @@ Human-readable lines go to stderr and machine-readable output to stdout, so `--j
 | `tab connect --client <id> \| --config <path> \| --dry-run` | Writes the `tab` entry into an MCP client's config, keeping every other key in the file and a timestamped copy beside it; it never writes a key |
 | `tab authorise <service_id> [--denom <d>] --max <baseUnits> [--expiry 30d\|<date>] [--dry-run] [--json]` | Lets one service bill this agent up to a maximum until an expiry, signed with the agent's key; shows the owner's cap and the person's limit first |
 | `tab authorise --revoke <service_id> [--denom <d>] [--json]` | Ends that authorisation |
-| `tab doctor [--client <id> \| --config <path>] [--json]` | Keyless checks: the key, the network, the contracts, the agent's registration and expiry, frozen state, its authorisations, and its balance or fee grant for gas |
+| `tab doctor [--client <id> \| --config <path>] [--json]` | Checks that sign nothing: the key, the network, the contracts, the agent's registration and expiry, frozen state, its authorisations, and its balance or fee grant for gas |
 | `tab status --agent <me1..> --did <id> --asset <chainId:denom>` | What the person owes, may still spend, and has settled |
 | `tab settle --service <id> [--amount <baseUnits>] [--mode auto\|agent\|link] --broadcast` | Pays down a tab; a dry run unless `--broadcast` is given |
 | `tab delegate grant <me1..> --budget <baseUnits> [--expiry 7d\|<date>] [--calls <n>] [--dry-run]` | [Delegated settlement](/concepts/delegated-settlement): lets an address settle your tabs from your balance, signed with your own key (`TAB_OWNER_MNEMONIC_FILE` or `--key-file`), never the agent key |
@@ -27,5 +27,5 @@ The MCP tool `tab_settle` has the same `dryRun` field, defaulted the other way, 
 ## Keys
 
 - An agent key is standard secp256k1 at `m/44'/118'/0'/0/0`, and never an owner's main key.
-- It is loaded only when something is signed, from `TAB_AGENT_MNEMONIC_FILE` (mode 600), `TAB_AGENT_MNEMONIC` or `TAB_AGENT_PRIVATE_KEY`; set exactly one.
+- It is loaded only when needed (to sign, to derive the agent's address when none is configured, and by `tab doctor` to check it), from `TAB_AGENT_MNEMONIC_FILE` (mode 600), `TAB_AGENT_MNEMONIC` or `TAB_AGENT_PRIVATE_KEY`; set exactly one.
 - Gas comes from the agent's own small balance or from a fee grant its owner made (`TAB_AGENT_FEE_GRANTER`).

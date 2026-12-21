@@ -67,7 +67,7 @@ import { askStructured, DRAFT_OUTPUT, MODEL_ID, type ClaudeClient, type ModelAns
 import { parseCsv } from "./csv.js";
 import { applyPlan, columnSummaries, MERKLE_PLAN_OUTPUT, readPlan, readTable, sampleCsv, type MerklePlan, type Table } from "./plan.js";
 
-/** `lines`: up to 200 lines appended on chain; `merkle`: a Merkle tree of up to 5,000 lines here (65,536 on chain). */
+/** `lines`: up to 200 lines appended on chain; `merkle`: a Merkle tree of up to 4,999 lines here (the CSV reader's 5,000 rows less the header; 65,536 on chain). */
 export type DraftMode = "lines" | "merkle";
 
 /** What a draft request carries, already validated at the HTTP edge. */

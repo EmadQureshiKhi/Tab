@@ -1,7 +1,8 @@
 /**
  * What the sign sheet shows, built before every signature.
  *
- * The four Tab contracts are explained by `@tabai/explain`, deterministically
+ * Tab's contracts (tab-book, tab-registry, tab-bond, tab-rounds, and tab-vault
+ * on testnet) are explained by `@tabai/explain`, deterministically
  * from the exact message and live chain reads. Two things the app signs are
  * not Tab contract calls, so they are explained here in the same shape:
  * - the probe's `whoami`, a harmless call that tests a wallet;

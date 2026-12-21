@@ -136,11 +136,11 @@ const STEPS: readonly Step[] = [
     call: "settle",
     rows: [
       { label: "Paid by", value: "the owner" },
-      { label: "To the service", value: "0.05 MEC" },
+      { label: "To the service", value: "0.04975 MEC (0.5% fee to Tab)" },
       { label: "On time", value: "yes" },
       { label: "Applied to tab", value: "0.05 MEC", lead: true },
     ],
-    note: "The money moves and the tab is updated in one transaction. Tab holds nothing.",
+    note: "The money moves and the tab is updated in one transaction. Tab holds nothing; its 0.5% fee goes to its treasury in the same message.",
   },
   {
     key: "restored",
@@ -186,8 +186,8 @@ export function SettlementWalkthrough({ className }: { readonly className?: stri
   const { scrollYProgress } = useScroll({ target: track, offset: ["start start", "end end"] });
   useMotionValueEvent(scrollYProgress, "change", (progress) => {
     if (!scrollDriven || reduced === true) return;
-    // The last band is widened a little so the final step is not a flash as the
-    // track runs out under the reader.
+    // Five equal bands; the clamp keeps the very end of the track (progress 1)
+    // on the last step.
     const index = Math.floor(progress * STEPS.length);
     setActive(Math.min(STEPS.length - 1, Math.max(0, index)));
   });
@@ -214,7 +214,7 @@ export function SettlementWalkthrough({ className }: { readonly className?: stri
   const step = STEPS[active] ?? STEPS[0];
   if (step === undefined) return null;
 
-  /** Left and right arrows move between tabs, which is what a tablist owes a keyboard. */
+  /** The arrow keys move between tabs (left and up go back, right and down go on), which is what a tablist owes a keyboard. */
   function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     const delta = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0;
     if (delta === 0) return;
@@ -228,9 +228,9 @@ export function SettlementWalkthrough({ className }: { readonly className?: stri
   return (
     /*
       The track is what the reader scrolls through. Its height is the budget the
-      section gets: five steps at roughly one screen each, plus a screen to
-      arrive and leave on. It only exists from `lg`; below that the section is its
-      own height and the timer drives it.
+      section gets: at 220vh the five steps share a little over one screen of
+      scrolling (the track's height less the pinned screen). It only exists from
+      `lg`; below that the section is its own height and the timer drives it.
     */
     <section ref={track} className={cn("relative lg:h-[220vh]", className)}>
       {/*

@@ -684,7 +684,7 @@ export async function signResult(
     throw new SignerError(
       "unknown_answer",
       `ME Pass answered, but Tab could not read a signed transaction or a hash from it (txnData was ${read.txnData.words}).`,
-      "Tab sent nothing. Check your recent activity in ME Pass before trying again. The raw answer is below; send it to the team.",
+      "Tab sent nothing. Check your recent activity in ME Pass before trying again. The raw answer is below.",
       { raw },
     );
   }
@@ -700,7 +700,7 @@ export async function signResult(
     throw new SignerError(
       "not_what_was_asked",
       `ME Pass signed something other than the call Tab asked for, so Tab did not send it: ${checked.error.details?.["problems"] ?? checked.error.message}.`,
-      "Nothing was sent and nothing changed on chain. Try again; if it happens again, open the ME Pass check (/mepass), copy the log and send it to the team.",
+      "Nothing was sent and nothing changed on chain. Try again; if it happens again, open the ME Pass check (/mepass) and copy its log.",
       { raw },
     );
   }

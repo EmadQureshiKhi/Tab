@@ -4,14 +4,15 @@
  * `POST /<serviceId>/meter/<tool>` is a metered call. The order is the product:
  *
  * 1. the tool's price is read from the registry (the agent signed that price);
- * 2. the agent's claim is read, checked fresh against the chain's clock, its
- *    nonce checked above every one seen, and its signature verified against
- *    the agent's key in the book;
- * 3. the person's state is read live: the owner not frozen, the agent's
- *    authorisation of this service and its owner's cap with room, and the
- *    credit headroom minus what this gateway already promised and has not yet
- *    recorded;
- * 4. no headroom is a `402` with the six `Tab-Charge-*` headers and an x402
+ * 2. the agent's claim is read, checked fresh against the chain's clock, and
+ *    its signature verified against the agent's key in the book;
+ * 3. the person's state is read live: the owner not frozen and not delinquent,
+ *    the agent's authorisation of this service and its owner's cap with room,
+ *    and the credit headroom minus what this gateway already promised and has
+ *    not yet recorded; the claim's nonce is then accepted only above every one
+ *    seen for this agent and service, and is used up whatever the answer;
+ * 4. no headroom is a `402` with the six charge headers (`Tab-Charge-Amount`,
+ *    `-Asset`, `-Service`, `-Tool`, `Tab-Open-Tab`, `Tab-Headroom`) and an x402
  *    `PAYMENT-REQUIRED` offer to prepay this one call to tab-book;
  * 5. otherwise the charge is reserved, the service does the work, and the
  *    delivery is queued for the next batched `record_deliveries` (or the
@@ -24,7 +25,8 @@
  * delivery. A claim without one is served as before.
  *
  * A request carrying `PAYMENT-SIGNATURE` is a prepaid call: the proof names a
- * ref this gateway offered, the `tab_prepaid` event is checked on chain, the
+ * ref this gateway offered, the request carries a fresh claim signed by the
+ * agent the offer was made to, the `tab_prepaid` event is checked on chain, the
  * durable ledger accepts the ref once, and the call is served without touching
  * the tab.
  *

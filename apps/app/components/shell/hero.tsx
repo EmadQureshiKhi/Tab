@@ -4,9 +4,9 @@
  * The hero, in two columns.
  *
  * Words and calls to action on the left, the turning mark on the right, and the
- * live figures pinned to the bottom of the left column so the two columns finish
+ * facts pinned to the bottom of the left column so the two columns finish
  * at the same line. On a narrow screen the order changes rather than the layout
- * squeezing: heading, mark, actions, figures.
+ * squeezing: heading, mark, actions, facts.
  *
  * The facts under the heading are only ones that are true without reading the
  * chain, such as the selected network and what it settles in. A figure that

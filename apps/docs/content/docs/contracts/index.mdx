@@ -12,7 +12,7 @@ Every message, response, event and reject code is defined once in `contracts/pac
 | `tab-bond` | Service Bonds: deposits, notice-period withdrawals, and takes by the vault to cover a loss on what it advanced |
 | `tab-book` | Owners, agents, caps, authorisations, delegates, deliveries, tabs, settlement, prepay, credit limits, delinquency and disputes |
 | `tab-rounds` | Community payout rounds: pools, splits, approvals, `multi_send` payouts, skips and refunds |
-| `tab-vault` | [Tab Vault](/concepts/vault) (phase two, testnet only): lenders' shares, advances to curated services on approved, unpaid deliveries, the redemption queue and realised losses |
+| `tab-vault` | [Tab Vault](/concepts/vault) (phase two, testnet only): lenders' shares, advances to curated services on signed, undisputed and unpaid deliveries, the redemption queue and realised losses |
 | `tab-probe` | Live ME ID reads and gas measurements; not part of the product |
 | curation | The stock `cw3-fixed-multisig` 1.1.2 (2 of 3), built from crates.io |
 
@@ -20,7 +20,7 @@ Shared crates: `me-id` reads ME ID on chain, `tab-limit` computes the credit lim
 
 ## Testnet deployment
 
-On ME Network testnet (`mechain_400-1`), each live code's hash equals its line in `deploy/checksums.txt`, `contracts/scripts/rebuild-code.sh <code id>` rebuilds every earlier code from its own source and compares it with the chain, and the registry is the wasm admin of every Tab contract and of itself.
+On ME Network testnet (`mechain_400-1`), each live Tab contract's code hash equals its line in today's `deploy/checksums.txt`, the probe's equals the line at the commit it was built from, `contracts/scripts/rebuild-code.sh <code id>` rebuilds every earlier code from its own source and compares it with the chain, and the registry is the wasm admin of itself, tab-book, tab-bond, tab-rounds and tab-vault.
 
 | Contract | Code id | Address |
 |---|---|---|
@@ -71,10 +71,11 @@ The probe, stored before the launch from the same reproducible artifact as testn
 - **Curation** (the 2 of 3 multisig) can queue a service's tier and pause, the registry's timelock and maximum settlement window, a curation handover, the list of Tab contracts and migrations; it rules escalated disputes and proposes the vault.
   Every curation change waits the same timelock as everyone else's.
   The wait is there so that nothing changes by surprise: each change is public on chain for 48 hours on mainnet before it applies, so people and services have time to react, and curation can tune the wait itself through the same queue.
-- **The registry is the wasm admin** of every Tab contract and of itself, so a migration is a `migrate` change in its queue, visible to everyone before it can apply.
+- **The registry is the wasm admin** of itself, tab-book, tab-bond, tab-rounds and, on testnet, tab-vault, so a migration is a `migrate` change in its queue, visible to everyone before it can apply.
+  Curation has no admin, and the probe's admin is the deployer key.
   A migration waits the registry's migrate delay, fixed at instantiation (35 days on mainnet, 1,800 s on testnet); lowering the timelock never shortens it.
   The bond refuses a withdrawal notice and the book dispute windows that do not fit under it, and a round holds its pool at most 28 days, under the mainnet delay, so whoever starts leaving when a migration is queued is out before it lands (on testnet a round can outlast the short delay).
-- **Upgrades can be renounced for good.** Curation's timelocked `renounce_upgrades` clears the wasm admin of every Tab contract and of the registry; from then on nothing can migrate them, and every exit keeps working.
+- **Upgrades can be renounced for good.** Curation's timelocked `renounce_upgrades` clears the wasm admin of every Tab contract the registry lists and of the registry itself; from then on nothing can migrate them, and every exit keeps working.
 - **Coins reach a Tab contract only as the funds of one of its messages.** A plain bank send to a Tab contract is not recoverable: no message returns it, and there is deliberately no sweep.
 - **Nobody** can move a Bond except the vault (phase two, to cover a realised loss on what it advanced), and nobody can pay a round line twice or charge an agent without its signed claim.
 

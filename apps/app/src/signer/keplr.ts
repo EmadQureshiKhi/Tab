@@ -116,7 +116,8 @@ export function signerErrorOf(error: TabError, walletName: string): SignerError 
     default: {
       const contract = error.details?.["contractMessage"];
       const reason = typeof contract === "string" ? contract : error.message;
-      return new SignerError("refused_by_chain", `The network refused it: ${reason}`, "Nothing changed on chain except the fee. Read the reason, fix it, then try again.", { raw, txHash: hash });
+      const cost = hash === undefined ? "Nothing was sent, so nothing changed on chain." : "Nothing changed on chain except the fee.";
+      return new SignerError("refused_by_chain", `The network refused it: ${reason}`, `${cost} Read the reason, fix it, then try again.`, { raw, txHash: hash });
     }
   }
 }

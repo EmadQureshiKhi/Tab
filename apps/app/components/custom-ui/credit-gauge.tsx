@@ -32,6 +32,8 @@
  * it exactly.
  */
 
+import { useId } from "react";
+
 import { cn } from "../ui/cn";
 import { AssetAmount } from "./asset-amount";
 import { formatAssetAmount, shareOf, toAriaValue, type AssetUnit } from "./format";
@@ -68,6 +70,8 @@ export function CreditGauge({
   const open = formatAssetAmount(openAmountBaseUnits, asset);
   const headroom = formatAssetAmount(headroomBaseUnits, asset);
   const utilisation = shareOf(openAmountBaseUnits, creditLimitBaseUnits);
+  // Home shows one gauge per denom, so each heading needs an id of its own.
+  const headingId = useId();
 
   const valueText =
     creditLimitBaseUnits <= 0n
@@ -76,11 +80,11 @@ export function CreditGauge({
 
   return (
     <section
-      aria-labelledby="credit-gauge-heading"
+      aria-labelledby={headingId}
       className={cn("raised-panel flex flex-col gap-4 rounded-[2px] p-6", className)}
     >
       <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id="credit-gauge-heading" className="font-mono text-sm uppercase tracking-wider text-foreground">
+        <h3 id={headingId} className="font-mono text-sm uppercase tracking-wider text-foreground">
           {/* The symbol keeps its own case, because a symbol is a name. */}
           Credit in <span className="normal-case">{asset.symbol}</span>
         </h3>
@@ -126,9 +130,9 @@ export function CreditGauge({
         <p className="inline-flex items-start gap-2 border-t border-border pt-3 text-sm font-medium text-foreground">
           <WarningIcon className="mt-0.5 size-4" />
           <span>
-            Overdue. A tab passed its settlement window and was marked, so credit is zero for
-            every agent this person runs, in {asset.symbol} and every other denom, until the
-            overdue charge is settled. Nothing is slashed.
+            Overdue. A tab passed its settlement window and was marked, so no agent this person
+            runs can be charged, in {asset.symbol} and every other denom, until the overdue charge
+            is settled. Nothing is slashed.
           </span>
         </p>
       ) : null}

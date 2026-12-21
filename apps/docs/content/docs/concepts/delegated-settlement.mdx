@@ -7,7 +7,8 @@ A person can let another address settle their tabs for them.
 The address never holds the person's key: it is given a narrow permission on chain, through ME Network's authz module, and pays only its own network fees.
 No Tab contract is involved in the permission itself.
 tab-book adds two messages for it, `settle_own` and `settle_batch_own`, which pay only the sender's own tabs.
-It runs on testnet.
+Both networks' tab-book has these messages (testnet code 167, mainnet code 13).
+Grant, delegated settle and revoke have run on testnet; the mainnet launch did not use them.
 
 ## What the grant allows
 

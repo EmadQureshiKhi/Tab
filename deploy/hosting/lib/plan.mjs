@@ -249,7 +249,7 @@ export function environments({ config, urls, contracts, mainnetContracts = {}, s
         ["tab-bond", "TAB_BOND_ADDRESS"],
       ]),
       plain("INDEXER_API_URL", urls["tab-indexer"]),
-      // Ticks come from Cloud Scheduler every minute; the in-process loop only runs once at start.
+      // Ticks come from Cloud Scheduler every minute; the in-process loop runs at start and then only once an hour.
       plain("KEEPER_TICK_MS", 3_600_000),
       secret("KEEPER_MNEMONIC", s.keeperMnemonic.name),
       secret("KEEPER_SHARED_SECRET", s.keeperSharedSecret.name),

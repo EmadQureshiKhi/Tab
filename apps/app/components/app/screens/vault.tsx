@@ -186,7 +186,8 @@ export function VaultView(props: VaultViewProps) {
   const { snapshot } = props;
   const header = (
     <ScreenHeader eyebrow={`${props.networkName} - phase two`} title="Tab Vault" actions={<PhaseTwoBadge />}>
-      Lenders fund instant payouts of deliveries people have approved and not yet paid. The service's Bond takes the first loss. Every figure here is realised:
+      Lenders pay services now for deliveries a person's agents signed for and nobody has disputed, before the person settles. The service's holdback, then
+      its Bond, take the first loss. Every figure here is realised:
       income counts when a settlement pays it, a loss when it happens, and nothing predicts a yield.
     </ScreenHeader>
   );
@@ -237,7 +238,7 @@ export function VaultView(props: VaultViewProps) {
               </ActionButton>
             }
           >
-            {groupDigits(pool.queued_shares)} shares are queued. Every cash arrival fills them first, and no advance is made while any wait.
+            {groupDigits(pool.queued_shares)} {pool.queued_shares === "1" ? "share is" : "shares are"} queued. Every cash arrival fills them first, and no advance is made while any wait.
           </Notice>
         ) : null}
       </Panel>

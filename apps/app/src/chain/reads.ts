@@ -1,9 +1,11 @@
 /**
- * The app's chain reads, all over REST and all through `@tabai/chain`.
+ * The app's chain reads.
  *
  * Reads never need a wallet: contract queries go to the REST smart-query route,
  * ME IDs through the chain layer's `readMeId` (which applies the same rules as
- * the contracts' `me-id` crate), and transaction lookups through REST. Every
+ * the contracts' `me-id` crate), balances, blocks and transaction lookups over
+ * REST, and contract-event searches (`searchTxs`) to CometBFT's `tx_search`
+ * over RPC, because REST refuses hyphenated event types. Every
  * read returns a `Result` and never throws, so a view can always say what
  * failed and offer a retry instead of a blank.
  *

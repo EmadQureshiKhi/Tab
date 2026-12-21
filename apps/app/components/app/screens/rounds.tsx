@@ -87,7 +87,7 @@ export function RoundsListView({ networkName, rounds, onRetry }: { networkName: 
         }
       >
         A community confirms a split of rewards: an AI drafts it from task records, a quorum of verified members approves that exact split, and the
-        contract pays only active ME IDs of the round's region, in one transaction.
+        contract pays only active ME IDs of the round's region at its KYC level or above.
       </ScreenHeader>
       {rounds === "not-deployed" ? (
         <NotDeployed contract="the payout rounds contract" network={networkName} />
@@ -644,7 +644,7 @@ export function RoundView(props: RoundViewProps) {
         )}
         {round.skipped === "0" || round.status === "closed" ? null : (
           <p className="text-xs text-muted-foreground">
-            A skipped payee can still be paid until the round closes, for example once their ME ID is active again. Whatever stays skipped goes back
+            A skipped payee can still be paid until the pay-by deadline, for example once their ME ID is active again. Whatever stays skipped goes back
             to the refund address at close.
           </p>
         )}
@@ -961,7 +961,7 @@ export function ApproveView({
         <p className="text-base font-semibold">{round.title}</p>
         <dl>
           <FactRow label="Pays">
-            {round.line_count.toLocaleString("en-US")} people in {regionName(round.region)}
+            {round.line_count.toLocaleString("en-US")} {round.line_count === 1 ? "person" : "people"} in {regionName(round.region)}
           </FactRow>
           <FactRow label="Total">
             <Amount base={round.total} denom={round.denom} strong />

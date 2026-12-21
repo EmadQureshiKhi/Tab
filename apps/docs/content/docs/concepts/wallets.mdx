@@ -25,7 +25,7 @@ Tab runs inside ME Pass as a mini program: the same web app, which finds the ME 
 Signing goes through ME Pass's JSBridge.
 Tab asks for `sendAuthSign` with one `MsgExecuteContract`, and ME Pass 4.6.9 answers with the signed transaction (`body_bytes`, `auth_info_bytes` and `signatures`) without broadcasting it, under three method names.
 Tab takes the first answer, checks with `checkSignedExecute` that the body is exactly the call it asked for (type, sender, contract, funds and `msg` as parsed JSON) and that it is signed by that sender's key, then broadcasts it once on mainnet and tracks it to final; anything else is refused and nothing is sent.
-On mainnet Tab's owner and service owner signed the launch this way from their phones: registering the owner, adding an agent, the payout round's create, propose, seal and both approvals, three service registrations, settling every tab at once, a dispute, a USDT Bond and settlement, and a Bond withdrawal request.
+On mainnet Tab's owner and service owner signed the launch this way from their phones: registering the owner, adding an agent, the payout round's create, propose, seal and both approvals, three service registrations, settling every MEC tab at once, a dispute, a USDT Bond and settlement, and a Bond withdrawal request.
 Before that, four `whoami` calls to the probe, three of them broadcast by the app itself, each read the signer's real ME ID inside the transaction ([Status](/status#on-chain)).
 
 ME Pass chooses its own fee and signs contract calls only, so it names no fee granter and makes no authz grant; for those, the app offers Keplr with the same address.

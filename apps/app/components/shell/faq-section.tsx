@@ -34,13 +34,14 @@ const QUESTIONS: readonly Question[] = [
     question: "Is Tab live?",
     answer: (
       <>
-        Yes, on ME Network mainnet and testnet. On mainnet, Tab&apos;s owner and a service owner
-        signed in ME Pass with real money: three paid services registered and bonded, an agent
-        billed on credit, every tab settled in one transaction, a charge disputed and refunded, a
-        USDT Bond and settlement, and a payout round paid and closed. Both networks run
-        Tab&apos;s gateway with its paid services, the indexer, the keeper and the AI service, and
-        every transaction Tab has made is listed on the records page. Where a page cannot read
-        the chain, it shows no figures at all rather than placeholders.
+        Yes, on ME Network mainnet and testnet. On mainnet, with real MEC and USDT, a service
+        owner registered three paid services in ME Pass and Tab bonded them; an agent was billed
+        on credit; Tab&apos;s owner, in ME Pass, settled every MEC tab in one transaction,
+        disputed a charge and was refunded, and bonded and settled in USDT; and a payout round
+        was paid and closed. Both networks run Tab&apos;s gateway with its paid services, the
+        indexer, the keeper and the AI service, and the records page lists the transactions of
+        Tab&apos;s deploys and recorded runs. Where a page cannot read the chain, it shows no
+        figures at all rather than placeholders.
       </>
     ),
   },
@@ -57,11 +58,12 @@ const QUESTIONS: readonly Question[] = [
           </div>
           <div>
             <strong>An agent that uses paid tools.</strong> It is served first and its person
-            pays later, so it never needs a balance of its own.
+            pays later, so it never holds money for its calls. It needs only a little MEC for the
+            network fee when it authorises a service, unless its person sponsors that fee.
           </div>
           <div>
             <strong>A service that charges for them.</strong> It bills each call after it
-            delivers, at a price fixed on chain, on one tab per service per person.
+            delivers, at a price fixed on chain, on one tab per person and currency.
           </div>
         </div>
       </>
@@ -73,8 +75,9 @@ const QUESTIONS: readonly Question[] = [
       <>
         Because credit follows a person, not a key. The contracts read the owner&apos;s ME ID on
         chain at registration and at every charge. KYC level 1 can use prepaid calls and receive
-        payouts; credit starts at level 2. A missed settlement window blocks credit for every
-        agent that person runs, and a fresh wallet without an ME ID cannot register at all.
+        payouts; credit starts at level 2. Once a tab passes its settlement window and is
+        marked overdue, no agent that person runs can be charged until it is paid, and a fresh
+        wallet without an ME ID cannot register at all.
       </>
     ),
   },
@@ -83,12 +86,12 @@ const QUESTIONS: readonly Question[] = [
     answer: (
       <>
         Tab never holds your keys. An agent signs its charges with its own capped, revocable key
-        and never touches the owner&apos;s main key or money. Tab&apos;s contracts hold only what
+        and never holds the owner&apos;s main key. Tab&apos;s contracts hold only what
         their rules say, a disputed amount in escrow, a service&apos;s Bond or a round&apos;s pool,
         and release it only by those rules: an escalated dispute is ruled by the curation multisig
         within its window, and any contract upgrade waits 35 days on mainnet, longer than every
         exit. Settling a tab is a payment anyone may send, and the service is paid in the same
-        message. Before a person signs anything, the app explains
+        message, less Tab&apos;s 0.5% protocol fee. Before a person signs anything, the app explains
         it in plain words, including who receives the money.
       </>
     ),
@@ -97,9 +100,11 @@ const QUESTIONS: readonly Question[] = [
     question: "What if a charge is wrong?",
     answer: (
       <>
-        Inside the dispute window the owner can flag one specific charge. The disputed amount
-        waits in escrow until the service accepts, contests, or a deadline passes, and the rest
-        of the tab settles as normal.
+        Inside the dispute window the owner can flag one specific charge and pay its amount
+        into escrow. If the service accepts, the owner is refunded; if it contests, the owner may
+        escalate to curation, which rules. A missed deadline favours the payer, except that a
+        contested charge the owner does not escalate goes to the service. The rest of the tab
+        settles as normal.
       </>
     ),
   },
@@ -107,9 +112,9 @@ const QUESTIONS: readonly Question[] = [
     question: "What happens if a tab is not settled in time?",
     answer: (
       <>
-        Once the settlement window closes, anyone may mark the tab overdue. That sets the
-        person&apos;s credit to zero for every agent they run until the overdue charge is paid.
-        Nothing is slashed, and settling clears the mark at once.
+        Once the settlement window closes, anyone may mark the tab overdue. From then on no
+        agent that person runs can be charged until every overdue charge is paid. Nothing is
+        slashed, and settling a marked tab clears its mark at once.
       </>
     ),
   },
@@ -117,8 +122,9 @@ const QUESTIONS: readonly Question[] = [
     question: "What does it cost to use?",
     answer: (
       <>
-        Each service sets its own price per tool, in MEC or USDT base units. Every transaction
-        on ME Network also pays gas in MEC, about 0.0001 MEC for a typical call.
+        Each service sets its own price per tool, in MEC or USDT base units, and Tab keeps a
+        0.5% protocol fee from what each settlement pays the service. Every transaction on ME
+        Network also pays gas in MEC, about 0.0001 MEC for a typical call.
       </>
     ),
   },

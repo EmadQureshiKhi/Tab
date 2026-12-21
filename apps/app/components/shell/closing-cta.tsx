@@ -36,9 +36,9 @@ export function ClosingCta({ docsUrl }: ClosingCtaProps) {
             Let your agents pay for what they use.
           </h2>
           <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Agents are served first and their person pays later, on the one chain where every
-            payer is a verified human. Tab is live on ME Network mainnet; the documentation
-            shows how to use it.
+            Agents are served first and their person pays later, and every tab belongs to a
+            person whose ME ID the contracts read on chain. Tab is live on ME Network mainnet; the
+            documentation shows how to use it.
           </p>
           <div className="flex w-full flex-col gap-3 pt-2 sm:w-auto sm:flex-row">
             <Button

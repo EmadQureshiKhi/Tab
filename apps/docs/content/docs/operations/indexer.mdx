@@ -59,7 +59,7 @@ pnpm --filter @tabai/indexer db:apply            # migrations in apps/indexer/sq
 pnpm --filter @tabai/indexer start               # the API on 44020
 ```
 
-It needs `DATABASE_URL`, the contract addresses and `INDEXER_START_HEIGHT` (the lowest instantiate height of those contracts).
+It needs `DATABASE_URL`, the contract addresses and `INDEXER_START_HEIGHT` (at or below the lowest instantiate height of those contracts).
 Its database tests run only with `TAB_TEST_DATABASE_URL` set, and skip with a message otherwise.
 
 ## Reading again on the hosted indexer

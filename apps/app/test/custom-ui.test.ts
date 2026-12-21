@@ -228,7 +228,7 @@ test("a tier gates credit weight rather than recognition, and says so", () => {
 
   const permissionless = tierDescriptor("permissionless");
   assert.equal(permissionless.carriesCreditWeight, false);
-  assert.match(permissionless.meaning, /paid in full/);
+  assert.match(permissionless.meaning, /less the protocol fee/);
   assert.match(permissionless.meaning, /weight of zero/);
 
   assert.ok(tierAccessibleName("permissionless", "Service").startsWith("Service curation tier:"));
@@ -338,6 +338,20 @@ test("the credit gauge names what is owed and says an overdue mark blocks every 
   const gauge = readFileSync(join(DIRECTORY, "credit-gauge.tsx"), "utf8");
   assert.match(gauge, /openAmountBaseUnits/);
   assert.match(gauge, /every other denom/);
+});
+
+test("two credit gauges on one page each name their own heading", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createElement, Fragment } = await import("react");
+  const { CreditGauge } = await import("../components/custom-ui/credit-gauge");
+  const gauge = (asset: { symbol: string; decimals: number }) =>
+    createElement(CreditGauge, { asset, creditLimitBaseUnits: 5_000_000n, openAmountBaseUnits: 1_000_000n, headroomBaseUnits: 4_000_000n });
+  const page = renderToStaticMarkup(createElement(Fragment, null, gauge(MEC), gauge(USDT)));
+  const labelled = [...page.matchAll(/aria-labelledby="([^"]+)"/g)].map((m) => m[1]);
+  const headings = [...page.matchAll(/<h3 id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(labelled.length, 2);
+  assert.notEqual(labelled[0], labelled[1]);
+  assert.deepEqual(headings, labelled);
 });
 
 /* ------------------------------------------------------- the credit curve */

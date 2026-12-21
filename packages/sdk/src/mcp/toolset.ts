@@ -229,7 +229,7 @@ export interface TabToolsetOptions {
   readonly directoryFetch?: DirectoryFetch;
   /** Where `tab_settle` resolves a named strategy. Filled from `tab.config` on first use when absent. */
   readonly strategies?: StrategyRegistry;
-  /** Where the deferred `tab.config` load walks from. Defaults to the working directory. */
+  /** The directory a relative `TAB_CONFIG` path resolves against when the deferred `tab.config` load runs. Defaults to the working directory. */
   readonly cwd?: string;
   readonly logger?: Logger;
   readonly now?: () => number;
@@ -1013,17 +1013,15 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
 // ---------------------------------------------------------------- mapping
 
 /**
- * The one setting no tool that touches a tab can proceed without.
- *
- * An Agent address, never a key. Deriving the address from a signing key would
- * mean this process holds one, and the whole point of the split is that
- * discovery, calling and status hold none.
+ * The one setting no tool that touches a tab can proceed without: the Agent's
+ * address, from `agent` in tab.config or `TAB_AGENT_ADDRESS`, or derived from
+ * the Agent's own key when only the key is configured (`ChainContext.agent`).
  */
 const agentUnconfigured = (): TabError =>
   tabError(
     "VALIDATION",
     "AGENT_UNCONFIGURED",
-    "no Agent address is configured, so there is no tab to meter against; set `agent` in tab.config or TAB_AGENT_ADDRESS, or pass it to this tool where the schema allows it",
+    "no Agent address is configured, so there is no tab to meter against; set `agent` in tab.config, TAB_AGENT_ADDRESS or TAB_AGENT_MNEMONIC_FILE, or pass it to this tool where the schema allows it",
   );
 
 const SERVICE_CATEGORIES: readonly TabError["category"][] = [

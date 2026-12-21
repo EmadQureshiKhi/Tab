@@ -11,7 +11,7 @@ import type { TabBookContractTypes as Book } from "@tabai/chain";
 import { sha256Hex } from "@tabai/explain";
 import { ok, type Result } from "@tabai/shared";
 
-import { deliveryStanding, deliveryWords, disputeActive, disputeEligibility, disputeEscrow, foldResolved, foldSettled, listAgents, listTabs, loadDeliveries, settleHref, tabOwes, type DeliveryStanding, type Query } from "../../../src/screens/owner";
+import { DISPUTE_LABEL, deliveryStanding, deliveryWords, disputeActive, disputeEligibility, disputeEscrow, foldResolved, foldSettled, listAgents, listTabs, loadDeliveries, settleHref, tabOwes, type DeliveryStanding, type Query } from "../../../src/screens/owner";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { useApp, type Loadable } from "../app-state";
@@ -38,7 +38,7 @@ const STANDING: Record<DeliveryStanding, { text: string; tone: Tone }> = {
   contested: { text: "Contested", tone: "notice" },
   escalated: { text: "Escalated", tone: "notice" },
   refunded: { text: "Refunded", tone: "muted" },
-  upheld: { text: "Upheld", tone: "muted" },
+  upheld: { text: "Paid to the service", tone: "muted" },
   split: { text: "Split", tone: "muted" },
 };
 
@@ -47,20 +47,25 @@ const DISPUTE_WORDS: Record<Book.DisputeStatus, string> = {
   contested: "The service contested it; you may escalate",
   escalated: "Escalated; curation rules",
   refunded: "Refunded to you",
-  upheld: "Released to the service",
+  upheld: "Paid to the service",
   split: "Split: half back to you, half to the service",
 };
 
-const DISPUTE_LABEL: Record<Book.DisputeStatus, string> = { open: "Open", contested: "Contested", escalated: "Escalated", refunded: "Refunded", upheld: "Upheld", split: "Split" };
-
-/** Who resolved a dispute. At the deadline, silence counts against whoever had to act next: the service on an open dispute, the owner on a contested one. */
-function resolvedWords(dispute: Book.DisputeInfo): string {
+/**
+ * Who resolved a dispute. At the deadline, silence counts against whoever had
+ * to act next: the service on an open dispute (refunds the owner), the owner on
+ * a contested one (paid to the service), and curation on an escalated one,
+ * which refunds the owner on tab-book 0.5.0 and splits the escrow from 0.6.0.
+ * Only a contested dispute can be escalated, so a deadline refund that carries
+ * a `contest_hash` was curation's silence, and one without was the service's.
+ */
+export function resolvedWords(dispute: Book.DisputeInfo): string {
   if (dispute.resolved_by === "service") return "by the service";
   if (dispute.resolved_by === "curation") return "by curation";
   if (dispute.status === "split") return "at the deadline: curation did not rule in time";
-  return dispute.status === "refunded" ? "at the deadline: the service did not answer in time" : "at the deadline: it was not escalated in time";
+  if (dispute.status !== "refunded") return "at the deadline: it was not escalated in time";
+  return dispute.contest_hash === null || dispute.contest_hash === undefined ? "at the deadline: the service did not answer in time" : "at the deadline: curation did not rule in time";
 }
-
 
 export interface ChargesViewProps {
   readonly networkName: string;
@@ -84,8 +89,8 @@ export function ChargesView(props: ChargesViewProps) {
   return (
     <section className="flex flex-col gap-6">
       <ScreenHeader eyebrow={props.networkName} title="Charges">
-        Every call your agents were billed for, in plain words. Inside a charge's dispute window you can flag it; its amount waits in escrow until the
-        service answers or the deadline passes.
+        Every call your agents were billed for, in plain words. Inside a charge's dispute window you can flag it and pay its amount into escrow: if the
+        service accepts or does not answer in time you are refunded, and if it contests you may escalate to curation, which rules.
       </ScreenHeader>
       {data.state === "idle" || data.state === "loading" ? (
         <Loading what="your charges" />
@@ -238,7 +243,7 @@ export async function loadCharges(query: Query, book: string, did: string): Prom
   if (!disputes.ok) return disputes;
   const out: TabCharges[] = [];
   for (const tab of tabs.value) {
-    const deliveries = await loadDeliveries(query, book, did, tab.service_id, tab.denom);
+    const deliveries = await loadDeliveries(query, book, tab);
     if (!deliveries.ok) return deliveries;
     out.push({ tab, deliveries: deliveries.value });
   }

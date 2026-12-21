@@ -107,7 +107,7 @@ One more is marked `#[ignore]`: R-4 in `tests-integration/tests/vault_review.rs`
 
 | Tool | Command (from `contracts/`) | Result |
 | --- | --- | --- |
-| cargo-audit 0.22.2, RustSec database of 1,641 advisories | `cargo audit -D warnings` and `cargo audit -D warnings --file curation/Cargo.lock` | Pass for both lockfiles (133 and 82 crates), with the 4 documented exceptions below |
+| cargo-audit 0.22.2, RustSec database of 1,663 advisories (checked 2026-12-20) | `cargo audit -D warnings` and `cargo audit -D warnings --file curation/Cargo.lock` | Pass for both lockfiles (136 and 82 crates), with the 4 documented exceptions below |
 | cargo-deny 0.20.2 | `cargo deny --locked check` and `cargo deny --locked --manifest-path curation/Cargo.toml check` | advisories, bans, licenses and sources all ok for both; 7 and 5 duplicate-version warnings |
 
 The policy is in `contracts/deny.toml` (allowed licences, crates.io as the only source, no wildcard versions) and `contracts/.cargo/audit.toml`.

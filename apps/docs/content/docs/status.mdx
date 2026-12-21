@@ -99,9 +99,9 @@ The cosmjs path is checked by the chain layer's live testnet tests, and Keplr us
 | A sub-account address | Read as "not found"; the app asks for the main ME Pass address |
 | Owner key lost | Agents keep working within caps until they expire, the guardian can freeze, anyone can settle |
 | Agent key compromised | Revoke or freeze; loss is bounded by the cap and the authorisations; bogus charges can be disputed |
-| Revoked mid-call | Deliveries still in the gateway's queue are refused at record; the service carries at most one flush |
+| Revoked mid-call | Deliveries still in the gateway's queue are refused at record; the service carries what was queued for the next flush |
 | Price change mid-tab | The item is refused (`price_changed_mid_call`); changes land only after the timelock |
-| A missed settlement window | Credit is zero for every agent of that person until that delivery is settled |
+| A tab marked overdue after its settlement window (anyone may mark it) | No agent of that person can be charged until every marked tab is settled through its marked delivery |
 | Payee inactive at payout | Skipped with its reason; the amount returns to the refund address at close |
 | A `multi_send` output refused | The whole chunk reverts and the cursor stays; the keeper pays around the line with `pay_lines` |
 | The fee grant used up | The transaction fails on its fee; the person pays their own fee or the grant is topped up |

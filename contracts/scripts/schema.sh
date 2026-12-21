@@ -8,7 +8,7 @@
 # tools/schema/src/lib.rs). The output is deterministic.
 #
 # Usage: contracts/scripts/schema.sh            regenerate the tracked files
-#        contracts/scripts/schema.sh --check    fail if they are out of date (CI)
+#        contracts/scripts/schema.sh --check    fail if they are out of date
 set -euo pipefail
 
 CONTRACTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"

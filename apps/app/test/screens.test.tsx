@@ -19,16 +19,16 @@ import { ConnectView } from "../components/app/screens/connect";
 import { IdentityView } from "../components/app/screens/identity";
 import { HomeView } from "../components/app/screens/home";
 import { AgentDetailView, AgentFormView, AgentsListView, refundedCharges, restoredCaps, type AgentDetail } from "../components/app/screens/agents";
-import { ChargesView } from "../components/app/screens/charges";
+import { ChargesView, resolvedWords } from "../components/app/screens/charges";
 import { SettleView } from "../components/app/screens/settle";
-import { ServiceDetailView, type ServiceDetail, ServicesView, RegisterServiceView, changeWords, checkServiceForm, serviceFormFromPaste, windowWords } from "../components/app/screens/services";
+import { ServiceDetailView, type ServiceDetail, ServicesView, RegisterServiceView, changeWords, checkServiceForm, newServiceForm, serviceFormFromPaste, windowWords } from "../components/app/screens/services";
 import { directoryUrl, parseDirectory } from "../src/screens/service-directory";
 import { ApproveView, CreateRoundView, DraftReview, ReceiptsView, RoundView, RoundsListView, checkRoundForm, lineStateWords } from "../components/app/screens/rounds";
 import { recordRuns, RecordsView, runTitle, sourceWords } from "../components/app/screens/records";
 import { recordsFromJson, recordsFromMarkdown, mergeRecords } from "../src/records/parse";
 import { recordsNaming } from "../src/rounds/draft";
 import { checkAgentForm, parsePastedKey, pubkeyBytes } from "../src/screens/agent-input";
-import { deliveryWords, disputeEligibility, disputeEscrow, foldResolved, foldSettled, loadSettlePlan, openTabsOf, settleHref, type Query } from "../src/screens/owner";
+import { DELIVERIES_SHOWN, deliveryWords, disputeEligibility, disputeEscrow, foldResolved, foldSettled, loadDeliveries, loadSettlePlan, openTabsOf, settleHref, type Query } from "../src/screens/owner";
 import { sheetFromExplanation } from "../src/sheet/model";
 import { amountText } from "../components/app/kit";
 import { isMeAddress, MEC, ok, USDT } from "@tabai/shared";
@@ -192,7 +192,7 @@ test("home: credit per denom, open tabs, agents, the delinquency fix and the fro
   };
   const props = { networkName: "T", identity: { state: "idle" as const }, nowSeconds: NOW, did: "7", onFix: noop, onSettleAll: noop, onUnfreeze: noop, onRetry: noop };
   const out = html(<HomeView {...props} frozen home={{ state: "ready", value: home }} />);
-  assert.match(out, /Credit is blocked for every agent you run/);
+  assert.match(out, /No agent you run can be charged until this is paid/);
   assert.match(out, /Settle 0.003 MEC/);
   assert.match(out, /2 tabs have something due: 0\.007 MEC in all/);
   assert.match(out, /Settle everything due/);
@@ -213,6 +213,11 @@ test("agents: list, empty, form errors, sponsorship shown only where supported, 
   const check = checkAgentForm(form, [MEC], NOW);
   const props = { mode: "add" as const, networkName: "T", assets: [MEC], form, errors: check.errors, showErrors: true, consent: "missing" as const, ownerDid: "7", sponsor: false, sponsorLimit: "0.05", busy: false, done: undefined, onChange: noop, onPaste: noop, onSponsor: noop, onSponsorLimit: noop, onSubmit: noop };
   const shown = html(<AgentFormView {...props} sponsorSupported />);
+  // An empty cap is no spending at all in that coin, as the book reads it, never no limit.
+  const quiet = html(<AgentFormView {...props} showErrors={false} sponsorSupported />);
+  assert.match(quiet, /Leave it empty and the agent cannot spend MEC at all\./);
+  assert.match(quiet, /placeholder="Cannot spend"/);
+  assert.doesNotMatch(quiet, /Leave empty for none/);
   assert.match(shown, /Paste the agent&#x27;s me1 address/);
   assert.match(shown, /Gas sponsorship/);
   assert.match(shown, /Paste the agent&#x27;s consent: tab agent new/);
@@ -255,6 +260,20 @@ test("charges: plain words, the dispute button while its window is open, dispute
   assert.match(open, /Say what went wrong first/);
 });
 
+test("charges: a deadline refund names whoever stayed silent, the service or curation", () => {
+  const base: Book.DisputeInfo = { did: "7", service_id: "tab.demo.a", denom: "umec", seq: 3, amount: "300000", reason_hash: "", status: "refunded", opened_at: NOW, deadline: NOW + 10, financed: false, credit: "0", resolved_by: "deadline", resolved_at: NOW + 11 };
+  assert.equal(resolvedWords(base), "at the deadline: the service did not answer in time");
+  assert.equal(resolvedWords({ ...base, contest_hash: null }), "at the deadline: the service did not answer in time");
+  assert.equal(resolvedWords({ ...base, contest_hash: "ab".repeat(32) }), "at the deadline: curation did not rule in time");
+  assert.equal(resolvedWords({ ...base, status: "upheld", contest_hash: "ab".repeat(32) }), "at the deadline: it was not escalated in time");
+  assert.equal(resolvedWords({ ...base, resolved_by: "curation" }), "by curation");
+  const props = { networkName: "T", nowSeconds: NOW, disputing: undefined, reason: "", onStartDispute: noop, onReason: noop, onDispute: noop, onEscalate: noop, onRetry: noop };
+  const out = html(<ChargesView {...props} data={{ state: "ready", value: { tabs: [], disputes: [{ ...base, contest_hash: "ab".repeat(32) }, { ...base, seq: 2, status: "upheld", contest_hash: "cd".repeat(32) }], labels: {} } }} />);
+  assert.match(out, /Refunded to you, at the deadline: curation did not rule in time/);
+  assert.match(out, /Paid to the service, at the deadline: it was not escalated in time/);
+  assert.doesNotMatch(out, /Upheld|Released to the service/);
+});
+
 test("settle: what is paid, the fee, where the money goes, and nothing due", () => {
   const plan = {
     did: "7",
@@ -273,6 +292,11 @@ test("settle: what is paid, the fee, where the money goes, and nothing due", () 
   assert.match(out, /0\.00597 MEC to the service&#x27;s collection address/);
   assert.match(out, /0\.5%/);
   assert.match(out, /Settle 0\.006 MEC/);
+  // A financed part goes to the vault at face value; the fee is taken only from the service's share, and with no collection address the owner is paid.
+  const financed = html(<SettleView networkName="T" plan={{ state: "ready", value: { ...plan, collection: null, due: { ...plan.due, financed: "200000" } } }} explorerUrl="x" done={false} onSettle={noop} onRetry={noop} />);
+  assert.match(financed, /0\.00398 MEC to the service&#x27;s owner/);
+  assert.match(financed, /About 0\.00002 MEC protocol fee/);
+  assert.match(financed.replace(/<[^>]+>/g, ""), /0\.002 MEC a lender already advanced goes back to the vault in full/);
   const nothing = html(<SettleView networkName="T" plan={{ state: "ready", value: { ...plan, tab: { ...tab, settled_seq: 4 }, due: { ...plan.due, due: "0" } } }} explorerUrl="x" done={false} onSettle={noop} onRetry={noop} />);
   assert.match(nothing, /Nothing is due on this tab/);
   assert.doesNotMatch(nothing, /Where the money goes|settle-submit/);
@@ -321,6 +345,19 @@ test("services: browse, not deployed, register errors, and a service with a queu
   const tooLong = checkServiceForm({ serviceId: "my.svc", operator: ADDR, collections: { umec: OTHER }, prices: [{ tool: "verify", denom: "umec", price: "0.001" }], settlementMinutes: "10", disputeMinutes: "4" }, [MEC], { maxSettlement: 300 });
   assert.equal(tooLong.msg, undefined);
   assert.equal(tooLong.errors["settlement"], "At most 5 minutes.");
+  // A new mainnet service starts inside the mainnet bounds (book floor 6 hours, registry ceiling 3 days), so it passes as it opens.
+  const mainnetFloors = { settlement: 21_600, dispute: 21_600, maxSettlement: 259_200 };
+  const fresh = newServiceForm("mainnet", ADDR);
+  assert.equal(fresh.settlementMinutes, "2880");
+  assert.equal(fresh.disputeMinutes, "2880");
+  const filled = { ...fresh, serviceId: "my.svc", prices: [{ tool: "verify", denom: "umec", price: "0.001" }] };
+  assert.deepEqual(checkServiceForm(filled, [MEC], mainnetFloors).errors, {});
+  assert.equal(checkServiceForm(filled, [MEC], mainnetFloors).msg?.register_service.settlement_window_secs, 172_800);
+  assert.equal(checkServiceForm({ ...filled, settlementMinutes: "5", disputeMinutes: "4" }, [MEC], mainnetFloors).errors["settlement"], "At least 6 hours.");
+  assert.equal(checkServiceForm({ ...filled, settlementMinutes: "4400" }, [MEC], mainnetFloors).errors["settlement"], "At most 3 days.");
+  const testnetForm = newServiceForm("testnet", ADDR);
+  assert.equal(testnetForm.settlementMinutes, "5");
+  assert.equal(testnetForm.disputeMinutes, "4");
   const detail = {
     service,
     prices: [{ tool: "verify", denom: "umec", unit_price: "100000" }],
@@ -339,10 +376,11 @@ test("services: browse, not deployed, register errors, and a service with a queu
   assert.match(later, /agents cannot authorise it or prepay it/);
   assert.match(later, /Remove from my counterparties/);
   assert.match(later, /A dispute with this service is still open/);
-  assert.match(page, /2 lost, 0 upheld, 1 open/);
+  assert.match(page, /2 refunded, 0 paid to the service, 1 open/);
   assert.match(page, /Accept and refund/);
   assert.match(page, /Free.*5 .*MEC/s);
   assert.equal(windowWords(86400), "1 day");
+  assert.deepEqual([windowWords(1), windowWords(45), windowWords(60), windowWords(7_200)], ["1 second", "45 seconds", "1 minute", "2 hours"]);
   assert.equal(changeWords({ set_operator: { operator: ADDR } }, amountText), `New operator ${ADDR}`);
 });
 
@@ -404,6 +442,8 @@ test("rounds: list, create form, a sealed round to approve, payout with a skip, 
   const off = html(<RoundView {...props} aiConfigured={false} me={ADDR} data={{ state: "ready", value: { round: round({ status: "open", line_count: 0, split_hash: null }), lines: [], approvals: [] } }} />);
   assert.match(off, /Drafting is off on this deployment/);
   const phone = html(<ApproveView data={{ state: "ready", value: { round: round(), lines, approvals: [] } }} me={OTHER} onApprove={noop} onRetry={noop} />);
+  assert.match(phone, /2 people in/);
+  assert.match(html(<ApproveView data={{ state: "ready", value: { round: round({ line_count: 1 }), lines: lines.slice(0, 1), approvals: [] } }} me={OTHER} onApprove={noop} onRetry={noop} />), /1 person in/);
   assert.match(phone, /You approve exactly this split/);
   assert.match(html(<ApproveView data={{ state: "ready", value: { round: round(), lines, approvals: [] } }} me="me1x" onApprove={noop} onRetry={noop} />), /not an approver of this round/);
   const receipt = { roundId: 1, title: "R", mode: "lines" as const, roundStatus: "approved" as const, denom: "umec", payBy: NOW + 60, index: 0, amount: "100000000", state: "paid" as const, txHash: "AB".repeat(32) };
@@ -503,6 +543,33 @@ test("charges: every charge in play shows, the latest three finished ones too, a
   assert.deepEqual(disputes.shown.map((d) => d.seq), [6, 5, 4, 3, 2]);
   assert.deepEqual(disputes.folded.map((d) => d.seq), [1]);
   assert.deepEqual(foldSettled([]), { shown: [], folded: [] });
+});
+
+test("charges: a tab longer than the screen reads shows its newest deliveries, not its oldest", async () => {
+  // The book lists a tab's deliveries oldest first, 30 at a time, numbered from 1 with none removed.
+  const bookOf = (lastSeq: number): { query: Query; asked: unknown[] } => {
+    const asked: unknown[] = [];
+    const query = (async (_contract: string, msg: unknown) => {
+      const ask = (msg as { deliveries: { start_after?: number; limit: number } }).deliveries;
+      asked.push(ask.start_after);
+      const first = (ask.start_after ?? 0) + 1;
+      const seqs = Array.from({ length: Math.max(0, Math.min(ask.limit, lastSeq - first + 1)) }, (_, i) => first + i);
+      return ok({ deliveries: seqs.map((seq) => delivery(seq)) });
+    }) as Query;
+    return { query, asked };
+  };
+  const long = bookOf(350);
+  const read = await loadDeliveries(long.query, "book", { did: "7", service_id: "tab.demo.a", denom: "umec", last_seq: 350 });
+  assert.ok(read.ok);
+  assert.equal(read.value.length, DELIVERIES_SHOWN);
+  assert.equal(read.value[0]?.seq, 350);
+  assert.equal(read.value.at(-1)?.seq, 51);
+  assert.equal(long.asked[0], 50);
+  const short = bookOf(4);
+  const few = await loadDeliveries(short.query, "book", { did: "7", service_id: "tab.demo.a", denom: "umec", last_seq: 4 });
+  assert.ok(few.ok);
+  assert.deepEqual(few.value.map((d) => d.seq), [4, 3, 2, 1]);
+  assert.equal(short.asked[0], undefined);
 });
 
 test("settle: a tab already paid through its last charge owes nothing, without asking the book what is due", async () => {
@@ -722,5 +789,5 @@ test("a network's totals are added up from public lists, page by page, and carry
   const page = html(<NetworkTotalsView networkName="ME Network Mainnet" totals={totals!} />).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   assert.match(page, /Tab on ME Network Mainnet so far/);
   assert.match(page, /0\.025 MEC/);
-  assert.match(page, /1 refunded, 1 ruled for the service, 1 open/);
+  assert.match(page, /1 refunded, 1 paid to the service, 1 open/);
 });

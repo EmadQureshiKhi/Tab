@@ -337,8 +337,8 @@ function applyToRoundTwo(state: RoundTwo, msg: Record<string, Record<string, unk
   }
 }
 
-/** Round 3: approved and part paid, one line skipped (KYC) and one still pending. */
 const didOf = (address: string): string => ((meIdAnswer(address).body as { info?: { did?: string } }).info?.did ?? "0");
+/** Round 3: approved and part paid, one line skipped (KYC) and one still pending. */
 const ROUND_THREE_LINES = [
   { index: 0, address: PAYEE_A, did: didOf(PAYEE_A), amount: "100000000", note_hash: "11".repeat(32), state: "paid" },
   { index: 1, address: PAYEE_B, did: didOf(PAYEE_B), amount: "100000000", note_hash: "22".repeat(32), state: { skipped: { reason: "kyc" } } },
@@ -667,7 +667,7 @@ export interface WorldOptions {
   readonly address?: string;
   /** Leave the wallet out, as in a browser with none. */
   readonly noWallet?: boolean;
-  /** Answer the latest block as two minutes old and never moving. */
+  /** Answer the latest block as three minutes old and never moving (past the app's two-minute pause). */
   readonly halted?: boolean;
   /** The fake indexer: healthy and 2 blocks behind (the default), far behind, or absent. */
   readonly indexer?: "healthy" | "behind" | "unset";

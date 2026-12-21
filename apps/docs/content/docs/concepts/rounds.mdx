@@ -32,7 +32,7 @@ The AI never decides who is paid, and the contract never judges whether the work
 ## The money always adds up
 
 Once a round is closed or cancelled, `paid + skipped + refunded = pool`, and each line is paid at most once.
-A skipped line may still be paid by `pay_lines` until the round closes, if its payee becomes eligible.
+A skipped line may still be paid by `pay_lines` before `pay_by`, if its payee becomes eligible.
 
 ## The split hash
 
