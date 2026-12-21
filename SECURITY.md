@@ -27,12 +27,12 @@ The check below ties those bytes to this source, the same way the [cosmwasm-veri
    `contracts/scripts/build.sh` builds every contract with Rust 1.81.0, a pinned wasm-opt and fixed path remaps, so the bytes do not depend on the machine.
    `contracts/scripts/build-in-docker.sh --check` runs the same build in a pinned Linux image and fails unless every artifact matches `deploy/checksums.txt` byte for byte.
    CI rebuilds and checks them on every push to `main` and every pull request (the `contracts-reproducible` job).
-   On 2026-12-14 `build-in-docker.sh --check` reproduced every hash in `deploy/checksums.txt` from this source in both `linux/arm64` and `linux/amd64` ("every artifact matches deploy/checksums.txt").
+   On 2026-12-14 `build-in-docker.sh --check` reproduced every hash `deploy/checksums.txt` listed that day from that day's source in both `linux/arm64` and `linux/amd64` ("every artifact matches deploy/checksums.txt").
 2. **On-chain hash, by recorded sum.**
    wasmd stores the SHA-256 of every uploaded code as `data_hash`, readable at `/cosmwasm/wasm/v1/code/{code_id}` on any REST endpoint.
    Every code that `deploy/records/` names (the live codes, the codes a migration superseded and every probe code) records `built_from`, the commit whose `deploy/checksums.txt` lists its hash.
    `scripts/verify-onchain-code.mjs` reads each code back and checks that its `data_hash` equals the hash its record keeps, that `deploy/checksums.txt` at its `built_from` commit lists that hash for its artifact, and that the commit is in the clone and an ancestor of `HEAD`.
-   A live code of a Tab contract or of curation (`codes` in `deploy/records/<network>-contracts.json`) must also equal today's `deploy/checksums.txt`, so the deployment runs the code of this commit.
+   A live code of a Tab contract or of curation (`codes` in `deploy/records/<network>-contracts.json`) must also equal today's `deploy/checksums.txt`, so the deployment runs the code of this commit, unless curation has queued its migration to today's code (`queued_upgrades`, while the migrate delay runs), in which case the queued code is checked against its own commit too.
 3. **Deployed contracts.**
    `pnpm verify:chain` runs step 2 and also reads every deployed contract back: its code id, admin, creator and configuration against `deploy/records/`, and every recorded transaction.
 
@@ -51,9 +51,11 @@ The verifier reads old commits with `git show`, so it needs the full history: a 
 
 The build is reproducible: the same source gives the same bytes on every host.
 The contracts share crates (`tab-types`, `me-id`, `tab-limit` and others), so a change to a shared crate changes the bytes of every contract built with it, even one whose own source did not change.
-The contracts that run today are built from this checkout, and the codes they replaced, with the probe, from earlier source: the probe on testnet (code 136) and on mainnet (code 8) holds `1cd9535f...`, while today's `deploy/checksums.txt` lists `ce63d8f5...` for `tab_probe.wasm`.
+The contracts testnet runs today are contract version 2, built from this checkout.
+Mainnet's run contract version 1, each built from the commit its record names (`built_from`), and the codes a migration replaced, with the probe, come from earlier source too: the probe on testnet (code 136) and on mainnet (code 8) holds `1cd9535f...`, while today's `deploy/checksums.txt` lists `03d2a3bc...` for `tab_probe.wasm`.
 
-To rebuild what runs today, use this checkout (`contracts/scripts/build.sh`, or `contracts/scripts/build-in-docker.sh --check` as above).
+To rebuild what testnet runs today, use this checkout (`contracts/scripts/build.sh`, or `contracts/scripts/build-in-docker.sh --check` as above).
+To rebuild a code from its `built_from` commit, check that commit out and run the same build there: each commit's `deploy/checksums.txt` lists the bytes its own source gives.
 To rebuild an earlier code, name its code id:
 
 ```sh
@@ -78,11 +80,11 @@ How the records name a build:
 | Code | Contract | SHA-256 (first 16) | Rebuild it from |
 | ---: | --- | --- | --- |
 | 137 (testnet), 9 (mainnet) | curation (cw3-fixed-multisig 1.1.2) | `1d6ca40f2918cb1e` | this checkout |
-| 170 (testnet), 10 (mainnet) | tab-rounds 0.3.0 | `a866a256b133867c` | this checkout |
-| 162 (testnet), 11 (mainnet) | tab-registry | `53db594d63f81e98` | this checkout |
-| 168 (testnet), 12 (mainnet) | tab-bond | `378f41d72bc7ea90` | this checkout |
-| 167 (testnet), 13 (mainnet) | tab-book | `964d413c362a9a71` | this checkout |
-| 169 | tab-vault | `b2b106554983d1d3` | this checkout |
+| 170 (testnet), 10 (mainnet) | tab-rounds 0.3.0 | `a866a256b133867c` | its `built_from` commit |
+| 162 (testnet), 11 (mainnet) | tab-registry 0.2.0 | `53db594d63f81e98` | its `built_from` commit |
+| 168 (testnet), 12 (mainnet) | tab-bond 0.3.0 | `378f41d72bc7ea90` | its `built_from` commit |
+| 167 (testnet), 13 (mainnet) | tab-book 0.5.0 | `964d413c362a9a71` | its `built_from` commit |
+| 169 | tab-vault | `b2b106554983d1d3` | its `built_from` commit |
 | 136 (testnet), 8 (mainnet) | tab-probe | `1cd9535f8f8e9bbf` | `rebuild-code.sh 136` or `8` |
 | 139, 142, 143 | tab-registry, superseded | `1a5d5fde...`, `29c1f6d7...`, `f67d8ddc...` | `rebuild-code.sh` with the code id |
 | 141, 144, 156, 164 | tab-book, superseded | `1a9907f7...`, `042e5e80...`, `057034f1...`, `a37a2b50...` | `rebuild-code.sh` with the code id |
@@ -92,6 +94,23 @@ How the records name a build:
 | 134, 135 | tab-probe, superseded | `fbd46514...`, `b81af09f...` | stored before the reproducible build: checked against the hash each record kept |
 
 `pnpm verify:chain` passed every check on 2026-12-20, including all 427 recorded transactions (367 on testnet, 60 on mainnet) and every mainnet contract's code, admin and configuration.
+Those were the contract version 1 codes on both networks.
+
+### Contract version 2 codes
+
+Today's `deploy/checksums.txt` lists contract version 2, which testnet runs, each rebuilt from this checkout:
+
+| Code (testnet) | Contract | SHA-256 (first 16) |
+| ---: | --- | --- |
+| {{V2_FACT:testnet tab-book code id}} | tab-book 0.6.0 | `956ff6731604b7a3` |
+| {{V2_FACT:testnet tab-registry code id}} | tab-registry 0.3.0 | `53b6cb4aabff038c` |
+| {{V2_FACT:testnet tab-bond code id}} | tab-bond 0.4.0 | `8a7109dc973c7c95` |
+| {{V2_FACT:testnet tab-rounds code id}} | tab-rounds 0.4.0 | `56e70f907533a0e6` |
+| {{V2_FACT:testnet tab-vault code id}} | tab-vault | `fdcb456e9204d7bd` |
+
+Testnet's codes 162 and 167 to 170 are superseded by these and keep their `built_from` commits.
+Mainnet's codes 10 to 13 move to the same hashes when its migration applies, after the registry's 35-day migrate delay.
+{{V2_MAINNET_QUEUE}}
 
 ## Automated analysis of the contracts
 
@@ -100,7 +119,7 @@ CI runs the tests, cargo-audit, cargo-deny, coverage, Kani and the reproducible 
 
 ### Tests
 
-On 2026-12-20 `cargo +1.81.0 test --workspace` ran 712 tests (doc-tests included), all passing: unit tests, multi-contract tests on `tab_testing::me_app` (which refuses any event wasmd 0.43 would refuse), the funds-exit matrix, the vault and Merkle review tests, randomised invariant runs, property tests and golden vectors shared with the TypeScript packages.
+On 2026-12-21 `cargo +1.81.0 test --workspace` on the contract version 2 source ran 847 tests (doc-tests included), all passing: unit tests, multi-contract tests on `tab_testing::me_app` (which refuses any event wasmd 0.43 would refuse), the funds-exit matrix, the vault, Merkle and contract version 2 review tests, the cover pool, dispute endings and terms changes, upgrades from the version 1 layouts on chain, randomised invariant runs, property tests and golden vectors shared with the TypeScript packages.
 One more is marked `#[ignore]`: R-4 in `tests-integration/tests/vault_review.rs`, a residual risk accepted with its argument (see [Reviews and findings](#reviews-and-findings)).
 
 ### Supply chain
@@ -111,6 +130,7 @@ One more is marked `#[ignore]`: R-4 in `tests-integration/tests/vault_review.rs`
 | cargo-deny 0.20.2 | `cargo deny --locked check` and `cargo deny --locked --manifest-path curation/Cargo.toml check` | advisories, bans, licenses and sources all ok for both; 7 and 5 duplicate-version warnings |
 
 The policy is in `contracts/deny.toml` (allowed licences, crates.io as the only source, no wildcard versions) and `contracts/.cargo/audit.toml`.
+Contract version 2 adds no crate to either lockfile; only the versions of Tab's own crates moved.
 None of the four advisories in the lockfile reaches a contract: three crates are absent from every contract's wasm32 dependency tree (`cargo tree --target wasm32-unknown-unknown`), and the fourth appears there only as a compile-time proc-macro.
 
 | Advisory | Crate | Why it does not reach a contract |
@@ -130,23 +150,25 @@ Apart from those attributes, `grep -rnw unsafe --include='*.rs' contracts` finds
 
 ### Coverage
 
-Measured on 2026-12-14 with cargo-llvm-cov 0.9.1 over the whole workspace, so code exercised by the multi-contract tests counts; the table gives the eight crates measured.
+Measured on 2026-12-21 on the contract version 2 source with cargo-llvm-cov 0.9.1 over the whole workspace, so code exercised by the multi-contract tests counts; the table gives the nine crates of the four Tab contracts both networks run and the probe.
 Line, region and function coverage use Rust 1.81.0 with `llvm-tools-preview`.
 Branch coverage needs a nightly compiler (`--branch`), so it was measured with nightly-2026-08-21, the toolchain Kani 0.68.0 installs; the contracts themselves are only ever built with 1.81.0.
 
 | Crate | Lines (1.81.0) | Regions (1.81.0) | Functions (1.81.0) | Branches (nightly) |
 | --- | ---: | ---: | ---: | ---: |
-| tab-book | 98.55% (3402/3452) | 84.72% | 95.77% | 95.63% (438/458) |
-| tab-registry | 97.92% (1364/1393) | 87.95% | 91.00% | 95.00% (171/180) |
-| tab-rounds | 98.92% (1010/1021) | 87.79% | 93.75% | 97.97% (145/148) |
-| tab-bond | 98.76% (636/644) | 83.80% | 88.89% | 93.75% (60/64) |
-| tab-probe | 97.34% (329/338) | 88.46% | 100.00% | 100.00% (12/12) |
-| tab-limit | 99.39% (162/163) | 99.10% | 100.00% | 97.83% (45/46) |
-| tab-types | 98.85% (1035/1047) | 96.25% | 99.21% | 69.83% (81/116) |
-| me-id | 95.87% (742/774) | 90.31% | 93.00% | 77.27% (34/44) |
-| **All of the above** | **98.28% (8680/8832)** | **87.51%** | **94.93%** | **92.32% (986/1068)** |
+| tab-book | 98.55% (4356/4420) | 85.26% | 94.03% | 96.21% (558/580) |
+| tab-registry | 98.42% (1741/1769) | 88.61% | 92.31% | 93.69% (193/206) |
+| tab-rounds | 99.09% (1530/1544) | 87.91% | 93.10% | 98.11% (208/212) |
+| tab-bond | 97.89% (1113/1137) | 83.19% | 90.67% | 88.19% (127/144) |
+| tab-probe | 97.35% (331/340) | 88.46% | 100.00% | 100.00% (12/12) |
+| tab-limit | 99.51% (203/204) | 99.26% | 96.15% | 100.00% (44/44) |
+| tab-types | 98.59% (1673/1697) | 95.55% | 95.88% | 80.41% (156/194) |
+| me-id | 96.27% (851/884) | 91.20% | 93.52% | 87.50% (70/80) |
+| tab-merkle | 100.00% (584/584) | 97.47% | 100.00% | 100.00% (38/38) |
+| **All of the above** | **98.43% (12382/12579)** | **88.11%** | **94.33%** | **93.11% (1406/1510)** |
 
-The test harness (`tab-testing`, `tests-integration`) and the schema tool are left out of the totals.
+The test harness (`tab-testing`, `tests-integration`) and the schema tool are left out of the totals; over the whole workspace, which is what CI measures against its 95% floor, line coverage is 96.20% (16968/17639).
+tab-vault, phase two on testnet, measures 93.30% of lines (2466/2643) and 83.10% of branches (241/290).
 
 ```sh
 cd contracts
@@ -156,7 +178,7 @@ cargo +nightly llvm-cov --workspace --locked --branch --summary-only
 
 ### Mutation testing
 
-cargo-mutants 27.1.0 changes the code one operator at a time and runs the tests against each change; these runs are local, on 2026-12-14.
+cargo-mutants 27.1.0 changes the code one operator at a time and runs the tests against each change; these runs are local, on 2026-12-14, on tab-book 0.3.0 and 0.4.0 and tab-registry 0.2.0, and the code contract version 2 adds is held by the tests named on this page and the version 2 review's probes.
 The first run, on the contracts before the 2026-12-14 fixes (tab-book 0.3.0), covered the money logic: `tab-limit` (the credit limit), tab-book's `settlement.rs`, `disputes.rs`, `credit.rs` and `metering.rs`, all of `tab-bond`, and the payout functions of `tab-rounds` (`pay`, `pay_lines`, `process_line`, the skip rules, `close_round`, `cancel_round`, `fund` and the remainder).
 
 | Result | Mutants |
@@ -198,6 +220,8 @@ This run took all 77 mutants of `disputes.rs` and the first 16 of `settlement.rs
 [Kani](https://github.com/model-checking/kani) 0.68.0 (CBMC 6.11.0) checks the harnesses in `contracts/packages/tab-limit/src/proofs.rs` for every value of their symbolic inputs: no panic, no arithmetic overflow, and each stated property.
 The harnesses compile only under `cfg(kani)`, so no contract build sees them (the artifacts still match `deploy/checksums.txt`).
 `cargo kani -p tab-limit` verified all ten in 175 to 242 seconds, build included, depending on load ("10 successfully verified harnesses, 0 failures").
+CI runs the same harnesses on every push to `main` and every pull request, and last passed them on 2026-12-20, on the contract version 1 source.
+Contract version 2 leaves every function they prove as it was, byte for byte: `age_weight_bps`, `ramp_step_secs`, `default_min_contribution`, `terms_for_tier` and `bond_cap`; it changes how `tab-limit` groups counterparties, which the unit, property and golden tests hold.
 
 Proved:
 
@@ -231,6 +255,7 @@ cargo kani -p tab-limit
 ## Reviews and findings
 
 Each finding below is pinned by a test in `contracts/` that failed before its fix; F6 and R-4 keep tests that record the accepted behaviour.
+These are internal reviews; an audit by an outside firm is the next step on the roadmap, before any limit is raised.
 
 ### Internal audit (2026-12-14)
 
@@ -266,7 +291,7 @@ MR-3 (the TypeScript tree builder accepted lone surrogate characters) is fixed: 
 
 ### Hardening round
 
-Before the codes that run today (tab-book 167 on testnet and 13 on mainnet, tab-bond 168 and 12, tab-vault 169 on testnet), a last round capped each counterparty's growth at its own free Bond and added a minimum Bond, made settlement grants pay only the granter's own tabs (`settle_own`, `settle_batch_own`), simplified the concentration cap to the minimum of its candidates (proven equal to the earlier search), and made tab-bond check its slowest exit against the registry's migrate delay; [Credit: Bonds and collusion](#credit-bonds-and-collusion) gives the detail and the tests.
+Before contract version 1's last codes (tab-book 13 on mainnet and 167 on testnet, tab-bond 12 and 168, tab-vault 169 on testnet), a last round capped each counterparty's growth at its own free Bond and added a minimum Bond, made settlement grants pay only the granter's own tabs (`settle_own`, `settle_batch_own`), simplified the concentration cap to the minimum of its candidates (proven equal to the earlier search), and made tab-bond check its slowest exit against the registry's migrate delay; [Credit: Bonds and collusion](#credit-bonds-and-collusion) gives the detail and the tests.
 
 ### Contract version 2 review
 
@@ -286,8 +311,9 @@ The points below are enforced in the contracts; `contracts/INTERFACES.md` gives 
 - Curation is a stock cw3-fixed-multisig 1.1.2 with three steward keys and a threshold of two (`deploy/records/testnet-curation.json` and `deploy/records/mainnet-curation.json`; `pnpm verify:chain` reads the voters and threshold back from chain).
 - Every curation action on the registry (tiers, pausing a service, the timelock itself, the maximum settlement window, handing curation over, the list of Tab contracts, every migration and renouncing upgrades) is queued and waits the timelock in force when it was queued: 48 hours in production, 120 seconds on testnet.
   On mainnet the registry started at a 1-hour timelock for the launch, and a queued change raised it to 48 hours on 2026-12-16 (the `harden` batch in `deploy/records/mainnet-launch.json`); migrations wait the longer migrate delay below in any case.
+  From tab-registry 0.3.0 (contract version 2) the timelock never goes below a floor fixed by its migration, which no change can lower: one day on mainnet, 60 seconds on testnet (`tab-registry/tests/curation.rs`, `the_timelock_never_goes_below_its_floor`).
   There is no emergency path that skips it.
-  The point is that nothing changes by surprise: every change is public on chain for the whole wait, so anyone who relies on Tab can react before it applies, and curation can tune the wait itself only through the same public queue.
+  The point is that nothing changes by surprise: every change is public on chain for the whole wait, so anyone who relies on Tab can react before it applies, and curation can tune the wait itself only through the same public queue, from version 2 never below its floor.
 - A queued change applies only within 7 days of its due time and then expires, so no change can be held armed and fired at will.
 - A handover to new curation retires everything the old curation queued, and curation can only be handed to a contract (`tab-registry/tests/curation.rs`).
 - Curation rules escalated disputes, and only within the ruling window; a silent curation means a refund to the payer, and from tab-book 0.6.0 half the escrow back to the payer and half to the service (a financed delivery is still refunded in full).
@@ -330,7 +356,7 @@ The bar it tests is that every holding of a person or service has an exit that n
 
 ### Credit: Bonds and collusion
 
-Two fixes in tab-book 0.5.0 (testnet code 167, mainnet code 13) and `tab-limit`, each proven by tests that fail when the fix is reverted:
+Two fixes in tab-book 0.5.0 (mainnet code 13, and testnet code 167 before version 2) and `tab-limit`, kept in 0.6.0, each proven by tests that fail when the fix is reverted:
 
 - **A ring of services bonded with dust no longer grows a limit on an honest service's Bond.**
   Before, the Bond cap summed every counterparty's free Bond and a record counted as bonded when its service's free Bond was above zero, so four curated services bonded with one base unit each grew a person's limit past twice the baseline, all of it spendable at an honest service whose Bond it borrowed.
@@ -339,10 +365,11 @@ Two fixes in tab-book 0.5.0 (testnet code 167, mainnet code 13) and `tab-limit`,
   Tests: `tests-integration/tests/collusion.rs` (`a_ring_with_dust_bonds_never_grows_on_an_honest_services_bond`, `a_ring_grows_at_most_by_its_own_bonds_and_loses_it_when_they_leave`), `tab-book/tests/settlement.rs` (`a_settlement_is_bonded_only_at_the_minimum_bond`), and `tab-limit` unit and property tests (`each_counterparty_adds_at_most_its_own_bond`, `the_bonds_used_keep_the_limit`).
   The bound: a ring that posts real Bonds takes, per ID, at most its own Bonds plus the baseline, and curation, which decides whose Bonds count, is the defence against rings with many IDs.
 - **What curation still has to stop.**
-  The contract does not compare the person who settles with the people who own the services they settle with.
+  On contract version 1, which mainnet runs, the contract does not compare the person who settles with the people who own the services they settle with.
   So a person who owns, or agrees with the owners of, several curated and bonded services can raise their own limit by buying from them and paying on time, at the cost of the 0.5% protocol fee and the Bonds locked, up to the tier's ceiling (1 MEC or 10 USDT on mainnet).
-  What they then leave unpaid is the loss of whichever service served them last: a Bond caps credit, and on mainnet it pays nobody back.
-  Today the gate is curation, which lists every service that counts; the next contract version counts different owners and leaves out services the person owns ([roadmap](README.md#the-next-contract-version)), and `apps/sim` measures what rings take under each Bond size ([Parameters](https://tab-on-me-docs.vercel.app/operations/parameters)).
+  What they then leave unpaid is the loss of whichever service served them last: a Bond caps credit and pays nobody back.
+  Contract version 2 counts each service owner once, by ME ID, and never a service the person owns (`tests-integration/tests/collusion.rs`, `four_services_of_one_owner_grow_nothing_and_three_owners_do`, `the_persons_own_services_never_grow_their_credit`; `tab-limit`'s `the_persons_own_services_never_count`), so such a ring needs three different verified owners, each with curated and bonded services.
+  Agreeing with them is what curation, which lists every service that counts, is there to stop ([Contract version 2](README.md#contract-version-2)), and `apps/sim` measures what rings take under each Bond size ([Parameters](https://tab-on-me-docs.vercel.app/operations/parameters)).
 - **The cover pool pays at most what a person was allowed to owe** (tab-book 0.6.0).
   A person who colludes with a service can make the pool pay that service for deliveries the person never pays: at most the tier-two baseline per tab, never more than the person's open total, which the limit bounded, and only for overdue deliveries past their dispute window and not financed.
   `claim_cover` pays only a service whose registry tier is curated when it claims (paused or not), so a service a person registers for themselves never draws on the pool; with a curated service in on it and no history, the person's limit is the baseline (0.05 MEC or 0.5 USDT on mainnet), which is then what one level-2 ME ID can take from the pool.
