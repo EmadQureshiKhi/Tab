@@ -1,13 +1,13 @@
 {
-  "updatedAt": "2026-12-21T08:53:31.543Z",
+  "updatedAt": "2026-12-21T08:58:15.624Z",
   "app": {
     "project": "tab-on-me-app",
     "id": "prj_bp8iB3UarAN6asnGwV6Nt7nJXW1M",
     "rootDirectory": "apps/app",
     "url": "https://tabai.tech",
     "vercelUrl": "https://tab-on-me-app.vercel.app",
-    "deployment": "https://tab-on-me-7htzmhpep-emadqureshikhis-projects.vercel.app",
-    "commit": "f4006c21d594",
+    "deployment": "https://tab-on-me-mpm7cbt48-emadqureshikhis-projects.vercel.app",
+    "commit": "35014e356c5a",
     "protection": "all_except_custom_domains"
   },
   "docs": {
@@ -16,8 +16,8 @@
     "rootDirectory": "apps/docs",
     "url": "https://docs.tabai.tech",
     "vercelUrl": "https://tab-on-me-docs.vercel.app",
-    "deployment": "https://tab-on-me-docs-gkmwccz58-emadqureshikhis-projects.vercel.app",
-    "commit": "f4006c21d594",
+    "deployment": "https://tab-on-me-docs-d76v24efa-emadqureshikhis-projects.vercel.app",
+    "commit": "35014e356c5a",
     "protection": "all_except_custom_domains"
   }
 }
