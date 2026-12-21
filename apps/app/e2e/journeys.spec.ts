@@ -384,10 +384,15 @@ test("no wallet on Mainnet: no one's account is shown, and one press opens the l
     await expect(page.getByTestId("identity-card")).toHaveCount(0);
   }
   await page.goto("/home", READY);
-  // The switch works once the page has hydrated, which the gate's own words show; a click before that does nothing.
+  // The switch works once the page has hydrated. The gate's words are in the server's HTML, so
+  // they do not show that it has, and a press before then does nothing: under load the first
+  // press was lost. It is pressed until the banner shows, and never again once it does.
   await expect(page.getByTestId("example-elsewhere")).toContainText("The owners on Mainnet are real people");
-  await page.getByTestId("example-switch").click();
-  await expect(page.getByTestId("example-banner")).toBeVisible();
+  await expect(async () => {
+    if (await page.getByTestId("example-banner").isVisible()) return;
+    await page.getByTestId("example-switch").click({ timeout: 2_000 }).catch(() => undefined);
+    await expect(page.getByTestId("example-banner")).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 30_000 });
 });
 
 test("connecting a wallet replaces the example with the person's own account", async ({ page }) => {

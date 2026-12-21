@@ -99,3 +99,99 @@ test("the mainnet proxy refuses a path outside its allowlist", async ({ request 
   const rpc = await request.post("/api/chain/mainnet/rpc", { data: { jsonrpc: "2.0", id: 1, method: "net_info" } });
   expect(rpc.status()).toBe(403);
 });
+
+/* ---------------------------------------------------------------- the theme outside ME Pass */
+
+/** Records every theme state `<html>` takes, from before the first paint. */
+const RECORD_THEMES = `(() => {
+  const seen = [];
+  window.__themes = seen;
+  const record = () => seen.push(document.documentElement.getAttribute("data-tab-theme") || "unset");
+  new MutationObserver(record).observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-tab-theme"] });
+})();`;
+
+const themesSeen = (page: import("@playwright/test").Page) => page.evaluate(() => (window as unknown as { __themes: string[] }).__themes);
+
+test.describe("the theme outside ME Pass", () => {
+  test("a first visit opens dark on a light system, from the first frame, and stores nothing", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.addInitScript(RECORD_THEMES);
+    await page.goto("/", READY);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    await expect(page.locator("html")).toHaveAttribute("data-tab-theme", "dark");
+    expect(await themesSeen(page)).not.toContain("light");
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(0, 0, 0)");
+    expect(await page.evaluate(() => localStorage.getItem("tab-theme"))).toBeNull();
+    // The next page opens dark as well.
+    await page.goto("/services", READY);
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  });
+
+  test("a saved light choice stays light, from the first frame", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.addInitScript(`try { localStorage.setItem("tab-theme", "light"); } catch (e) {}`);
+    await page.addInitScript(RECORD_THEMES);
+    await page.goto("/", READY);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    await expect(page.locator("html")).toHaveAttribute("data-tab-theme", "light");
+    expect(await themesSeen(page)).not.toContain("dark");
+  });
+
+  test("?theme=light gives light for the session, and the reader's own choice is stored", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/?theme=light", READY);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    expect(await page.evaluate(() => localStorage.getItem("tab-theme"))).toBeNull();
+    await page.goto("/services", READY);
+    await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+    // The masthead's switch stores a choice, which then outlives the session's query.
+    // A press before the page has hydrated does nothing, so it is pressed until it takes;
+    // one that took is never pressed again, since the check passes at once.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Switch to the dark theme" }).first().click();
+      await expect(page.locator("html")).toHaveClass(/\bdark\b/, { timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+    expect(await page.evaluate(() => localStorage.getItem("tab-theme"))).toBe("dark");
+    await page.goto("/services", READY);
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  });
+
+  test("inside ME Pass the light default still holds, on a light phone as on a dark one", async ({ browser }) => {
+    for (const colorScheme of ["light", "dark"] as const) {
+      const context = await browser.newContext({ colorScheme });
+      await context.addCookies([{ name: "tab-host", value: "mepass", url: "http://127.0.0.1" }]);
+      const page = await context.newPage();
+      await installWorld(page, { noWallet: true });
+      await page.goto("/services", READY);
+      await expect(page.locator("html")).toHaveAttribute("data-host", "mepass");
+      await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+      await expect(page.locator("html")).toHaveAttribute("data-tab-theme", "light");
+      await context.close();
+    }
+  });
+});
+
+/* ---------------------------------------------------------------- the landing page's developer section */
+
+test("the developer section switches between agents and services, and copies the code it shows", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/", READY);
+  const section = page.locator('[data-shot="build"]');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
+  await expect(section.getByText("npx -y @trytabai/sdk mcp")).toBeVisible();
+  await expect(section.getByRole("link", { name: /Add an agent/i })).toHaveAttribute("href", "/agents");
+  await section.getByRole("button", { name: /Copy/ }).click();
+  await expect(section.getByRole("button", { name: /Copied/ })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("tab connect --client claude-code");
+  await section.getByRole("tab", { name: "Services" }).click();
+  await expect(section.getByRole("tab", { name: "Services" })).toHaveAttribute("aria-selected", "true");
+  await expect(section.getByRole("link", { name: /Register a service/i })).toHaveAttribute("href", "/services/new");
+  await expect(section.getByText("honoTabPostPaid(tabPostPaid({")).toBeVisible();
+  // Arrow keys move between the two tabs.
+  await section.getByRole("tab", { name: "Services" }).press("ArrowLeft");
+  await expect(section.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
+});

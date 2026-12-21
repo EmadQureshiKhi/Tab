@@ -17,7 +17,7 @@ export interface ClosingCtaProps {
 export function ClosingCta({ docsUrl }: ClosingCtaProps) {
   return (
     <Reveal as="section">
-      <div className="relative overflow-hidden rounded-lg border border-border/60 bg-muted/30 px-6 py-14 text-center sm:px-10 sm:py-20">
+      <div className="relative isolate overflow-hidden rounded-2xl border border-border/60 bg-muted/30 px-6 py-16 text-center sm:px-10 sm:py-24">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
@@ -32,10 +32,10 @@ export function ClosingCta({ docsUrl }: ClosingCtaProps) {
         </div>
 
         <div className="mx-auto flex max-w-2xl flex-col items-center gap-6">
-          <h2 className="font-host text-2xl leading-tight font-semibold text-foreground sm:text-3xl lg:text-4xl">
+          <h2 className="font-host text-[1.75rem] leading-[1.15] font-semibold tracking-tight text-balance text-foreground sm:text-4xl lg:text-5xl">
             Let your agents pay for what they use.
           </h2>
-          <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+          <p className="max-w-xl text-[15px] leading-relaxed text-pretty text-muted-foreground sm:text-base">
             Agents are served first and their person pays later, and every tab belongs to a
             person whose ME ID the contracts read on chain. Tab is live on ME Network mainnet; the
             documentation shows how to use it.

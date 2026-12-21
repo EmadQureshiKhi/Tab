@@ -3,8 +3,9 @@
  *
  * - The real boot script, run against stub windows: each way of finding ME
  *   Pass (a channel, the query it opens Tab with, the session cookie of an
- *   earlier page, a user agent naming it), none at all, the person's saved
- *   choice, the phone's dark mode, and storage that throws.
+ *   earlier page, a user agent naming it), none at all (dark, whatever the
+ *   phone's mode), the person's saved choice, the `?theme=` query, and storage
+ *   that throws.
  * - The network a page is for: the person's choice, then ME Pass's Mainnet
  *   default once Tab is live there, then the deployment's default.
  * - The ME Pass on Testnet views: the gate, the identity panel, the banner,
@@ -132,18 +133,45 @@ test("boot: every way of finding ME Pass paints light on a dark phone and keeps 
   }
 });
 
-test("boot: outside ME Pass the phone's own mode decides, and nothing marks the host", () => {
-  for (const search of ["", "?version=2", "?env=production", "?theme=", "?isPreAppX=1"]) {
-    const result = boot({ search, systemDark: true });
-    assert.equal(result.host, null, search);
-    assert.equal(result.theme, "dark", search);
-    assert.equal(result.dark, true, search);
-    assert.doesNotMatch(result.cookie, /tab-host/, search);
+test("boot: outside ME Pass a first visit opens dark whatever the phone's mode, and nothing marks the host", () => {
+  for (const systemDark of [true, false]) {
+    for (const search of ["", "?version=2", "?env=production", "?theme=", "?isPreAppX=1"]) {
+      const result = boot({ search, systemDark });
+      assert.equal(result.host, null, search);
+      assert.equal(result.theme, "dark", `${search} on a ${systemDark ? "dark" : "light"} system`);
+      assert.equal(result.dark, true, search);
+      assert.equal(result.js, true, search);
+      assert.doesNotMatch(result.cookie, /tab-host/, search);
+    }
   }
   for (const userAgent of ["Mozilla/5.0 (iPhone) Mobile/15E148 Telegram", "Mozilla/5.0 Chrome/141 Safari/537.36 timepassword"]) {
     assert.equal(boot({ userAgent, systemDark: true }).host, null, userAgent);
   }
-  assert.equal(boot({ systemDark: false }).theme, "light");
+});
+
+test("boot: outside ME Pass a saved choice and the ?theme= query still win over the dark default", () => {
+  for (const systemDark of [true, false]) {
+    assert.equal(boot({ saved: "light", systemDark }).theme, "light", "a saved light choice stays light");
+    assert.equal(boot({ saved: "light", systemDark }).dark, false);
+    assert.equal(boot({ saved: "dark", systemDark }).theme, "dark");
+    assert.equal(boot({ search: "?theme=light", systemDark }).theme, "light", "?theme=light gives light");
+    assert.equal(boot({ search: "?theme=light", systemDark }).dark, false);
+    assert.equal(boot({ search: "?a=1&theme=light", systemDark }).theme, "light");
+    assert.equal(boot({ search: "?theme=dark", systemDark }).theme, "dark");
+    // The reader's own stored choice beats the query the page was opened with.
+    assert.equal(boot({ search: "?theme=light", saved: "dark", systemDark }).theme, "dark");
+  }
+});
+
+test("boot: ME Pass keeps its light default on a light phone and a dark one", () => {
+  for (const systemDark of [true, false]) {
+    for (const options of [{ channel: true }, { search: "?isPreApp=1" }, { cookie: "tab-host=mepass" }, { userAgent: "Mozilla/5.0 (iPhone) MEPass/4.6.9" }]) {
+      const result = boot({ ...options, systemDark });
+      assert.equal(result.host, "mepass", JSON.stringify(options));
+      assert.equal(result.theme, "light", JSON.stringify(options));
+      assert.equal(result.dark, false, JSON.stringify(options));
+    }
+  }
 });
 
 test("boot: the person's own choice wins inside ME Pass, and storage that throws still sets the theme", () => {
@@ -155,8 +183,7 @@ test("boot: the person's own choice wins inside ME Pass, and storage that throws
   const off = boot({ channel: true, storageThrows: true, systemDark: true });
   assert.equal(off.theme, "light");
   assert.equal(off.js, true);
-  const plain = boot({ storageThrows: true, systemDark: true });
-  assert.equal(plain.theme, "dark");
+  for (const systemDark of [true, false]) assert.equal(boot({ storageThrows: true, systemDark }).theme, "dark");
 });
 
 test("the host cookie is a session cookie holding one word", () => {

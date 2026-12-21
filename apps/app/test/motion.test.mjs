@@ -85,9 +85,22 @@ test("no component branches its markup on the reduced-motion preference", () => 
   );
 });
 
-test("the call picture draws neutral client marks, not other products' logos", () => {
+test("the call picture draws real client marks from Simple Icons, each named, and claims no more than any MCP client", () => {
   const flow = readFileSync(join(PACKAGE, "components", "motion", "client-flow.tsx"), "utf8");
+  const marks = readFileSync(join(PACKAGE, "components", "motion", "client-marks.ts"), "utf8");
+  // The marks are copied from one CC0 source, never drawn here or loaded as files.
+  assert.match(marks, /Simple Icons 16\.41\.0/, "the source and its version are named");
+  assert.match(marks, /CC0-1\.0/, "the licence is named");
   assert.doesNotMatch(flow, /\/logos\/clients\//, "no client logo files");
-  assert.doesNotMatch(flow, /OpenAI|Gemini|\bZed\b/, "no product Tab does not set up");
-  assert.match(flow, /aria-label="An MCP client"/, "each mark is named for what it is");
+  assert.match(flow, /from "\.\/client-marks"/, "the marks come from the copied set");
+  // OpenAI asked Simple Icons to remove its mark, so it is not drawn.
+  assert.doesNotMatch(marks, /slug: "openai"/i);
+  // Every mark is an image with its client's name.
+  assert.match(flow, /role="img"\s+aria-label=\{mark\.name\}/, "each mark is named for a screen reader");
+  assert.match(flow, /<title>\{mark\.name\}<\/title>/, "each mark carries a title");
+  // The caption says what is true of every one of them; which clients `tab connect`
+  // configures is the CLI's to say, so the picture does not.
+  const code = withoutComments(flow);
+  assert.match(code, /Works with any MCP client/);
+  assert.doesNotMatch(code, /tab connect|--client/);
 });
