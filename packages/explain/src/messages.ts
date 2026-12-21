@@ -5,9 +5,10 @@
  * from `tab-types`), joined with the older release still live, so a sheet
  * can say which release refuses what: tab-book 0.5.0's `return_credit` is
  * here, and the fields version 2 added are optional. Every object refuses
- * unknown fields, as the contracts do, an `Option` field may be absent or `null`, a `Uint128` is a canonical
- * decimal string, a `u64` a whole JSON number at or below 2^53 - 1, a
- * `HexBinary` an even-length hex string and a `Binary` padded base64.
+ * unknown fields, as the contracts do, an `Option` field may be absent or
+ * `null`, a `Uint128` is a canonical decimal string, a `u64` a whole JSON
+ * number at or below 2^53 - 1, a `HexBinary` an even-length hex string and a
+ * `Binary` padded base64.
  * Meaning (a valid address, a 32-byte hash, a known service) is judged by the
  * explainer, which says what the contract will refuse; only a message these
  * shapes refuse is one Tab cannot explain at all.
