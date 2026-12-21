@@ -529,3 +529,7 @@ Every copy or derived work must keep the licence and its notice line, which cred
 Commercial use, such as a paid product or service built on Tab's code or running it in production with real funds for a business, needs our written permission: open an issue on this repository or message [@TryTabAI](https://x.com/TryTabAI) on X.
 We are glad when builders learn from Tab; if its code helps your project, a "Built with Tab" link is appreciated.
 Fonts and third-party packages keep their own licences.
+
+---
+
+All work in this repository was done during the hackathon period, 17 November 2026 to 21 December 2026.
