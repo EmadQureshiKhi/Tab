@@ -27,7 +27,7 @@
       "type": "string"
     },
     "claim_max_age_secs": {
-      "description": "Oldest a claim may be when recorded: 300.",
+      "description": "Oldest a claim may be when recorded, 1 to `book_terms::MAX_CLAIM_MAX_AGE_SECS` (3600): 300.",
       "type": "integer",
       "format": "uint64",
       "minimum": 0.0

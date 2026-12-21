@@ -5,14 +5,18 @@
 
 use cosmwasm_std::testing::{mock_env, MockApi, MockQuerier, MockStorage};
 use cosmwasm_std::{
-    from_json, Binary, ContractResult, Empty, OwnedDeps, Storage, SystemResult, WasmQuery,
+    from_json, Addr, Binary, ContractResult, Empty, OwnedDeps, Storage, SystemResult, WasmQuery,
 };
 use std::marker::PhantomData;
-use tab_types::book::{MigrateMsg, DEFAULT_COVER_SHARE_BPS, DEFAULT_LOST_DISPUTE_COOLDOWN_SECS};
+use tab_types::book::{
+    InstantiateMsg, MigrateMsg, PendingVault, DEFAULT_COVER_SHARE_BPS,
+    DEFAULT_LOST_DISPUTE_COOLDOWN_SECS,
+};
+use tab_types::book_terms::MAX_CLAIM_MAX_AGE_SECS;
 use tab_types::events::{key, kind};
 
-use crate::contract::{migrate, CONTRACT_NAME, CONTRACT_VERSION};
-use crate::state::{Config, CONFIG};
+use crate::contract::{migrate, validate_config, CONTRACT_NAME, CONTRACT_VERSION};
+use crate::state::{Config, CONFIG, PENDING_VAULT};
 
 struct Network {
     /// The book's stored config at 0.5.0: its `config` answer without the
@@ -164,5 +168,87 @@ fn each_networks_book_migrates_from_0_5_0_with_its_whole_message() {
             },
             before
         );
+    }
+}
+
+/// A vault proposal waiting from 0.5.0, whose wait was shorter than the
+/// registry's migrate delay, is dropped by the migration to 0.6.0, as
+/// tab-bond 0.4.0 drops its own; nothing else changes, and the vault in force
+/// stays. A migration at the same version keeps a waiting proposal, which
+/// 0.6.0 made under the longer wait.
+#[test]
+fn each_networks_book_drops_a_vault_proposal_waiting_from_0_5_0() {
+    let waiting = |net: &Network| PendingVault {
+        vault: Addr::unchecked("me1newvault"),
+        eta: 1,
+        proposed_by: Addr::unchecked(net.curation),
+    };
+    for net in [TESTNET, MAINNET] {
+        let mut deps = stored(&net);
+        PENDING_VAULT
+            .save(&mut deps.storage, &waiting(&net))
+            .unwrap();
+        let before: Config = from_json(net.stored).unwrap();
+        let res = migrate(deps.as_mut(), mock_env(), MigrateMsg::default()).unwrap();
+        assert!(res.events.is_empty());
+        assert_eq!(res.attributes.len(), 1);
+        assert_eq!(res.attributes[0].key, "dropped_vault_proposal");
+        assert_eq!(res.attributes[0].value, "me1newvault");
+        assert_eq!(PENDING_VAULT.may_load(&deps.storage).unwrap(), None);
+        let after = CONFIG.load(&deps.storage).unwrap();
+        assert_eq!(after.vault, before.vault.clone());
+        assert_eq!(after, upgraded(before));
+
+        // Nothing waiting: nothing dropped, no attribute.
+        let mut deps = stored(&net);
+        let res = migrate(deps.as_mut(), mock_env(), MigrateMsg::default()).unwrap();
+        assert!(res.attributes.is_empty());
+
+        // At 0.6.0 a waiting proposal stays.
+        PENDING_VAULT
+            .save(&mut deps.storage, &waiting(&net))
+            .unwrap();
+        let res = migrate(deps.as_mut(), mock_env(), MigrateMsg::default()).unwrap();
+        assert!(res.attributes.is_empty());
+        assert_eq!(
+            PENDING_VAULT.may_load(&deps.storage).unwrap(),
+            Some(waiting(&net))
+        );
+    }
+}
+
+/// Each network's terms, as its book stores them after the migration, pass
+/// the rules a later terms change is held to (`validate_config`, which
+/// `set_terms` applies), the claim age cap included: no change that keeps
+/// today's terms is refused.
+#[test]
+fn each_networks_terms_after_the_migration_pass_a_terms_change() {
+    for net in [TESTNET, MAINNET] {
+        let mut deps = stored(&net);
+        migrate(deps.as_mut(), mock_env(), MigrateMsg::default()).unwrap();
+        let c = CONFIG.load(&deps.storage).unwrap();
+        assert!(c.claim_max_age_secs <= MAX_CLAIM_MAX_AGE_SECS);
+        let whole = InstantiateMsg {
+            registry: c.registry.to_string(),
+            bond: c.bond.to_string(),
+            curation: net.curation.to_string(),
+            treasury: c.treasury.to_string(),
+            protocol_fee_bps: c.protocol_fee_bps,
+            cover_share_bps: c.cover_share_bps,
+            claim_max_age_secs: c.claim_max_age_secs,
+            response_window_secs: c.response_window_secs,
+            escalation_window_secs: c.escalation_window_secs,
+            ruling_window_secs: c.ruling_window_secs,
+            dispute_cap_bps: c.dispute_cap_bps,
+            max_open_disputes: c.max_open_disputes,
+            lost_dispute_cooldown_secs: c.lost_dispute_cooldown_secs,
+            credit: c.credit.clone(),
+            growth_factor_bps: c.growth_factor_bps,
+            ramp_secs: c.ramp_secs,
+            min_settlement_window_secs: c.min_settlement_window_secs,
+            min_dispute_window_secs: c.min_dispute_window_secs,
+        };
+        let checked = validate_config(&deps.api, whole, &c.credit).unwrap();
+        assert_eq!(checked, Config { vault: None, ..c });
     }
 }

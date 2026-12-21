@@ -246,6 +246,9 @@ pub enum ContractError {
     #[error("service {service_id} is not curated: only a curated service may claim cover")]
     CoverNotCurated { service_id: String },
 
+    #[error("service {service_id} is owned by the person whose tab it is: a person's own service never draws cover for their tab")]
+    CoverOwnService { service_id: String },
+
     #[error("the cover pool paid the service for this tab; it is paid back before the tab can be financed")]
     CoveredTab {},
 

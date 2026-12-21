@@ -9,7 +9,7 @@ use tab_types::book::{
     DenomCredit, ExecuteMsg, InstantiateMsg, MigrateMsg, QueryMsg, DEFAULT_COVER_SHARE_BPS,
     DEFAULT_LOST_DISPUTE_COOLDOWN_SECS, MAX_LOST_DISPUTE_COOLDOWN_SECS,
 };
-use tab_types::book_terms::{MAX_CREDIT_DENOMS, MAX_PROTOCOL_FEE_BPS};
+use tab_types::book_terms::{MAX_CLAIM_MAX_AGE_SECS, MAX_CREDIT_DENOMS, MAX_PROTOCOL_FEE_BPS};
 use tab_types::common::is_valid_denom;
 use tab_types::MeMsg;
 
@@ -21,7 +21,7 @@ use crate::metering;
 use crate::owners;
 use crate::queries;
 use crate::settlement;
-use crate::state::{Config, CONFIG, DISPUTES, NEXT_TAB_ID, TABS};
+use crate::state::{Config, CONFIG, DISPUTES, NEXT_TAB_ID, PENDING_VAULT, TABS};
 use crate::terms;
 use crate::vault;
 
@@ -71,6 +71,9 @@ pub(crate) fn validate_config(
         return Err(invalid(
             "claim_max_age_secs and the dispute windows must be above zero",
         ));
+    }
+    if msg.claim_max_age_secs > MAX_CLAIM_MAX_AGE_SECS {
+        return Err(invalid("claim_max_age_secs must be at most 3600"));
     }
     if msg.min_dispute_window_secs == 0 {
         return Err(invalid("min_dispute_window_secs must be above zero"));
@@ -222,14 +225,16 @@ pub const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 5, 0);
 /// each open dispute), never a delivery. 0.6.0 also adds the time the credit
 /// terms last changed (absent, meaning never), the service owner on each
 /// settlement record (absent before: read from the registry when a limit is
-/// computed), a mark on each cache (absent: recomputed), the moments of
+/// computed, and stored by an execute that computes one), a mark on each cache (absent: recomputed), the moments of
 /// revocations and freezes (absent: such a stop refuses every claim, as
 /// before), an agent's service list (absent: any service) and a delivery's
 /// request hash (absent: none); none of them is backfilled. The new
 /// settings take the message's values, or their defaults when it leaves
 /// them out (see `MigrateMsg`); at the same version a value given replaces
-/// the stored one. Any migration may set the treasury (`msg.treasury`),
-/// checked as a terms change checks it.
+/// the stored one. A vault proposal still waiting is dropped
+/// (`dropped_vault_proposal`): 0.5.0 made it wait less than the migrate
+/// delay, and curation proposes it again. Any migration may set the treasury
+/// (`msg.treasury`), checked as a terms change checks it.
 #[cfg_attr(not(feature = "library"), entry_point)]
 pub fn migrate(
     mut deps: DepsMut,
@@ -286,6 +291,16 @@ pub fn migrate(
     }
     CONFIG.save(deps.storage, &config)?;
     let mut response = Response::new();
+    // A vault proposal 0.5.0 made waited only the longer of twice the bond's
+    // notice plus one second and the timelock, so it could be accepted before
+    // the registry's migrate delay has passed; curation proposes it again
+    // under the longer wait, as tab-bond 0.4.0's migration does.
+    if upgrade {
+        if let Some(dropped) = PENDING_VAULT.may_load(deps.storage)? {
+            PENDING_VAULT.remove(deps.storage);
+            response = response.add_attribute("dropped_vault_proposal", dropped.vault.as_str());
+        }
+    }
     if let Some(treasury) = msg.treasury {
         response = response.add_event(terms::set_treasury(deps.branch(), &env, &treasury)?);
     }

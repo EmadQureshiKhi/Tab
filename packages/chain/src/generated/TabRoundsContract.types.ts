@@ -166,8 +166,8 @@ export interface ClaimStatus {
 }
 export interface ConfigResponse {
   max_chunk: number;
-  max_funders: number;
-  tree_versions: number[];
+  max_funders?: number | null;
+  tree_versions?: number[];
 }
 export interface LinesResponse {
   lines: Line[];

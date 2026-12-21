@@ -78,7 +78,8 @@ pub struct InstantiateMsg {
     /// instead of going to the treasury, 0 to 10000: 5000. Taken only in a
     /// denom with credit terms (no cover is ever paid in another one).
     pub cover_share_bps: u16,
-    /// Oldest a claim may be when recorded: 300.
+    /// Oldest a claim may be when recorded, 1 to
+    /// `book_terms::MAX_CLAIM_MAX_AGE_SECS` (3600): 300.
     pub claim_max_age_secs: u64,
     /// How long a service has to accept or contest a dispute: 24 h (120 s on testnet).
     pub response_window_secs: u64,

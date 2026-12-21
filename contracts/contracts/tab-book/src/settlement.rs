@@ -557,7 +557,7 @@ impl Settling {
             let free = self.free_bonds(deps, &did, &denom)?;
             // A refused computation, or a registry read for a record from
             // before 0.6.0 that fails, keeps the old cache: settling never fails on it.
-            let Ok(detail @ Ok(_)) = credit::compute(
+            let Ok(detail @ Ok(_)) = credit::compute_and_store_owners(
                 deps.storage,
                 &deps.querier,
                 &self.config,
@@ -888,7 +888,7 @@ pub fn refresh_limit(
     let free = counterparty_bonds(deps.as_ref(), &config, &did, &denom)?;
     let cache = credit::cache_of(
         tier,
-        credit::compute(
+        credit::compute_and_store_owners(
             deps.storage,
             &deps.querier,
             &config,

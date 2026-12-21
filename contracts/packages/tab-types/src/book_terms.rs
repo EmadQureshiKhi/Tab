@@ -18,11 +18,12 @@
 //! migrate delay, a treasury that is not a Tab contract) need the book's
 //! stored config, so only the book applies them, when the change applies.
 //!
-//! Adding a term: a field here, a line in [`BookTerms::check`], a line in
-//! the registry's `whole_terms` (which the compiler asks for once the term is
-//! in `book::InstantiateMsg` and `book::ConfigResponse`), and in tab-book's
-//! `terms::save` a `changed` line, and the term in the set that makes cached
-//! limits recompute if it is a credit term.
+//! Adding a term: a field here, a line in [`BookTerms::check`], the field in
+//! the registry's lenient `BookConfig` (its read of the book's `config`) and
+//! a line in its `whole_terms` (which the compiler asks for once the term is
+//! in `book::InstantiateMsg`), and in tab-book's `terms::save` a `changed`
+//! line, and the term in the set that makes cached limits recompute if it is
+//! a credit term.
 
 use cosmwasm_schema::cw_serde;
 use cosmwasm_std::Api;
@@ -40,6 +41,14 @@ use crate::common::is_valid_denom;
 /// change is announced a timelock ahead (24 h at least on mainnet). Going
 /// higher takes a code upgrade, which waits the registry's migrate delay.
 pub const MAX_PROTOCOL_FEE_BPS: u16 = 500;
+/// Highest `claim_max_age_secs` tab-book accepts, at instantiation and in a
+/// terms change: one hour, twelve times the 300 s every network runs. The
+/// claim age is how long after its agent's revocation, or its owner's
+/// freeze, a claim issued before it may still be recorded, and how long
+/// `remove_counterparty` waits after a revocation, so it must stay short;
+/// going higher takes a code upgrade, which waits the registry's migrate
+/// delay.
+pub const MAX_CLAIM_MAX_AGE_SECS: u64 = 3_600;
 /// Highest `dispute_cap_bps`: the whole unsettled value.
 pub const MAX_DISPUTE_CAP_BPS: u16 = 10_000;
 /// Largest `max_open_disputes`: each tab keeps its open disputes in one list.
@@ -62,7 +71,7 @@ pub struct BookTerms {
     /// At most 10000: the share of each protocol fee that fills the cover
     /// pool, from the next payment on.
     pub cover_share_bps: Option<u16>,
-    /// Above zero.
+    /// From 1 to [`MAX_CLAIM_MAX_AGE_SECS`].
     pub claim_max_age_secs: Option<u64>,
     /// Above zero; applies to each dispute stage that starts from then on.
     pub response_window_secs: Option<u64>,
@@ -174,7 +183,14 @@ impl BookTerms {
                 "lost_dispute_cooldown_secs must be 1 s to 365 days",
             ));
         }
-        above_zero("claim_max_age_secs", self.claim_max_age_secs)?;
+        if self
+            .claim_max_age_secs
+            .is_some_and(|s| s == 0 || s > MAX_CLAIM_MAX_AGE_SECS)
+        {
+            return Err(invalid(format!(
+                "claim_max_age_secs must be 1 s to {MAX_CLAIM_MAX_AGE_SECS} s"
+            )));
+        }
         above_zero("response_window_secs", self.response_window_secs)?;
         above_zero("escalation_window_secs", self.escalation_window_secs)?;
         above_zero("ruling_window_secs", self.ruling_window_secs)?;
@@ -306,7 +322,7 @@ mod tests {
             treasury: Some(api.addr_make("treasury").into_string()),
             protocol_fee_bps: Some(MAX_PROTOCOL_FEE_BPS),
             cover_share_bps: Some(10_000),
-            claim_max_age_secs: Some(1),
+            claim_max_age_secs: Some(MAX_CLAIM_MAX_AGE_SECS),
             response_window_secs: Some(1),
             escalation_window_secs: Some(1),
             ruling_window_secs: Some(1),
@@ -343,6 +359,10 @@ mod tests {
             },
             BookTerms {
                 claim_max_age_secs: Some(0),
+                ..Default::default()
+            },
+            BookTerms {
+                claim_max_age_secs: Some(MAX_CLAIM_MAX_AGE_SECS + 1),
                 ..Default::default()
             },
             BookTerms {

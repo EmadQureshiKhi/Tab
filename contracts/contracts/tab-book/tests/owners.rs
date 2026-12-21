@@ -13,6 +13,7 @@ use tab_testing::{DidRecord, HOME_REGION, INVALID_ADDRESS_ERROR, MEC, UMEC};
 use tab_types::book::{
     AgentCap, AuthorisationsResponse, DelegatesResponse, ExecuteMsg, InstantiateMsg, QueryMsg,
 };
+use tab_types::book_terms::MAX_CLAIM_MAX_AGE_SECS;
 use tab_types::codes::RejectCode;
 use tab_types::events::{key as k, kind};
 use tab_types::registry::ServiceTier;
@@ -92,6 +93,7 @@ fn instantiate_refuses_bad_configuration() {
         Box::new(|m| m.protocol_fee_bps = 10_001),
         Box::new(|m| m.dispute_cap_bps = 10_001),
         Box::new(|m| m.claim_max_age_secs = 0),
+        Box::new(|m| m.claim_max_age_secs = MAX_CLAIM_MAX_AGE_SECS + 1),
         Box::new(|m| m.response_window_secs = 0),
         Box::new(|m| m.escalation_window_secs = 0),
         Box::new(|m| m.ruling_window_secs = 0),

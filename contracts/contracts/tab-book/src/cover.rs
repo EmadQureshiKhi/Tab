@@ -14,7 +14,13 @@
 //! Only a service whose registry tier is curated when it claims may claim:
 //! curation vouched for it, so a service anyone can register (one a person
 //! registers to pay themselves from the pool) never draws on it. A paused
-//! curated service may claim, since it may still be owed.
+//! curated service may claim, since it may still be owed. A service whose
+//! registry owner is the person whose tab it is never claims for that tab,
+//! curated or not, as a settlement with a service the person owns never
+//! counts toward their credit.
+//!
+//! A claim reads at most `MAX_COVER_READS` unsettled deliveries, oldest
+//! first, and stops once it has found enough to pay the most it can.
 //!
 //! No step reads ME ID. The book's bank balance in each denom equals the
 //! dispute escrow plus money held for the vault plus the pool.
@@ -32,6 +38,13 @@ use crate::settlement::{add_to_pool, load_tab, pay, payee, payout};
 use crate::state::{CONFIG, COVER_POOL, DELIVERIES, TABS};
 
 type Res = Result<Response<MeMsg>, ContractError>;
+
+/// Most unsettled deliveries one `claim_cover` reads, oldest first. A claim
+/// stops sooner once it has found enough to pay the most it can; on a tab
+/// with more unsettled deliveries than this whose oldest ones do not reach
+/// that, cover counts only the overdue part of these, until settling moves
+/// the window on. So the cost of a claim never grows with the tab.
+pub const MAX_COVER_READS: usize = 1_000;
 
 /// `fund_cover`: adds the attached coin to the pool of its denom.
 pub fn fund_cover(deps: DepsMut, info: MessageInfo) -> Res {
@@ -81,26 +94,13 @@ pub fn claim_cover(
     if !service.curated() {
         return Err(ContractError::CoverNotCurated { service_id });
     }
-
-    // The open deliveries the vault did not finance that are overdue, and
-    // so past their dispute window: what the person owes, is late with and
-    // can no longer dispute. A disputed one is settled through its dispute,
-    // and one not yet due is covered by a later claim.
-    let now = env.block.time.seconds();
-    let mut unpaid = Uint128::zero();
-    for entry in DELIVERIES.prefix(tab.id).range(
-        deps.storage,
-        Some(Bound::exclusive(tab.settled_seq.max(tab.financed_seq))),
-        None,
-        Order::Ascending,
-    ) {
-        let delivery = entry?.1;
-        if delivery.state == DeliveryState::Open
-            && now > delivery.settle_by.max(delivery.dispute_by)
-        {
-            unpaid = unpaid.checked_add(delivery.amount)?;
-        }
+    // A person paying themselves vouches for nothing, as for credit growth:
+    // the pool, which other people's fees fill, never pays a service the
+    // person owns for their own unpaid tab. An unknown owner is not refused.
+    if service.owner().as_deref() == Some(did.as_str()) {
+        return Err(ContractError::CoverOwnService { service_id });
     }
+
     let baseline = config
         .credit
         .iter()
@@ -109,6 +109,43 @@ pub fn claim_cover(
     let pool = COVER_POOL
         .may_load(deps.storage, &denom)?
         .unwrap_or_default();
+
+    // The open deliveries the vault did not finance that are overdue, and
+    // so past their dispute window: what the person owes, is late with and
+    // can no longer dispute. A disputed one is settled through its dispute,
+    // and one not yet due is covered by a later claim. The claim pays
+    // `min(unpaid, baseline) - covered`, at most the pool, so reading stops
+    // once `unpaid` reaches the most that can pay (the result is then the
+    // same as reading every delivery), and it never reads more than
+    // `MAX_COVER_READS` deliveries, oldest first, so a tab with very many
+    // never pushes a claim past the block gas limit.
+    // Nothing can be paid when the tab is covered up to the baseline or the
+    // pool is empty, so such a claim reads no delivery.
+    let enough = baseline.min(tab.covered.saturating_add(pool));
+    let now = env.block.time.seconds();
+    let mut unpaid = Uint128::zero();
+    if enough > tab.covered {
+        for entry in DELIVERIES
+            .prefix(tab.id)
+            .range(
+                deps.storage,
+                Some(Bound::exclusive(tab.settled_seq.max(tab.financed_seq))),
+                None,
+                Order::Ascending,
+            )
+            .take(MAX_COVER_READS)
+        {
+            let delivery = entry?.1;
+            if delivery.state == DeliveryState::Open
+                && now > delivery.settle_by.max(delivery.dispute_by)
+            {
+                unpaid = unpaid.checked_add(delivery.amount)?;
+                if unpaid >= enough {
+                    break;
+                }
+            }
+        }
+    }
     let amount = unpaid.min(baseline).saturating_sub(tab.covered).min(pool);
     if amount.is_zero() {
         return Err(ContractError::NothingToCover {});

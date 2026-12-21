@@ -19,7 +19,7 @@ pub fn query(deps: Deps, _env: Env, msg: QueryMsg) -> Result<Binary, ContractErr
         QueryMsg::Config {} => to_json_binary(&ConfigResponse {
             max_chunk: CONFIG.load(deps.storage)?.max_chunk,
             tree_versions: TREE_VERSIONS.to_vec(),
-            max_funders: MAX_FUNDERS,
+            max_funders: Some(MAX_FUNDERS),
         })?,
         QueryMsg::Round { round_id } => {
             let round = load_round(deps.storage, round_id)?;

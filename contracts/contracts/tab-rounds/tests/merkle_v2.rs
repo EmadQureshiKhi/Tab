@@ -39,7 +39,7 @@ fn the_config_names_the_tree_versions_and_the_funder_cap() {
         .query_wasm_smart(&r.addr, &QueryMsg::Config {})
         .unwrap();
     assert_eq!(config.tree_versions, vec![1, 2]);
-    assert_eq!(config.max_funders, 50);
+    assert_eq!(config.max_funders, Some(50));
 }
 
 #[test]

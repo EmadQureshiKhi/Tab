@@ -415,6 +415,74 @@ fn records_from_before_0_6_0_count_under_the_owner_the_registry_names() {
     assert_eq!(ring.t.credit_limit(DID_TWO).computed.u128(), BASELINE);
 }
 
+/// A recomputation inside an execute stores the owner it reads from the
+/// registry on each record from before 0.6.0, so it reads it only once: after
+/// a refresh, a settlement or a delivery that recomputes the limit, each such
+/// record names its owner again, exactly as 0.6.0 writes it, and the full
+/// computation then works with the registry's `billing` failing for every
+/// service. A query stores nothing.
+#[test]
+fn a_recomputation_in_an_execute_stores_the_owners_of_records_from_before_0_6_0() {
+    for path in ["refresh_limit", "settle", "record_deliveries", "query"] {
+        let mut ring = Ring::new(CURATED, 5 * MEC);
+        ring.build([100, 100, 100], 3, 5);
+        ring.t.advance(RAMP_SECS);
+        let grown = ring.refreshed();
+        let written = ring.history();
+        strip_owners(&mut ring.t);
+        match path {
+            "refresh_limit" => {
+                let keeper = ring.t.chain.account("keeper");
+                ring.t.ok(
+                    &keeper,
+                    ExecuteMsg::RefreshLimit {
+                        did: DID_TWO.into(),
+                        denom: UMEC.into(),
+                    },
+                );
+                let cache = ring.t.credit_limit(DID_TWO).cached.unwrap();
+                assert_eq!(cache.value.u128(), grown);
+            }
+            "settle" => ring.round(RING[1], 10, 5),
+            "record_deliveries" => {
+                // A cache computed by the earlier rule never holds, so the
+                // next delivery recomputes the limit.
+                let book = ring.t.book.clone();
+                let mut storage = ring.t.chain.app.contract_storage_mut(&book);
+                let mut cache = tab_book::state::LIMIT_CACHE
+                    .load(&*storage, (DID_TWO, UMEC))
+                    .unwrap();
+                cache.by_owner = false;
+                tab_book::state::LIMIT_CACHE
+                    .save(&mut *storage, (DID_TWO, UMEC), &cache)
+                    .unwrap();
+                drop(storage);
+                ring.t.deliver_ok(&ring.a, RING[1], 1);
+                let cache = ring.t.credit_limit(DID_TWO).cached.unwrap();
+                assert!(cache.by_owner, "the delivery recomputed the limit");
+            }
+            _ => assert_eq!(ring.t.credit_limit(DID_TWO).computed.u128(), grown),
+        }
+        let now = ring.history();
+        if path == "query" {
+            assert!(now.iter().all(|r| r.owner_did.is_none()), "a query stored");
+            continue;
+        }
+        assert_eq!(now[..written.len()], written[..], "{path}");
+        for service in RING {
+            ring.t.control_registry(RegistryControl::FailBilling {
+                service_id: service.into(),
+                fail: true,
+            });
+        }
+        assert_eq!(
+            ring.t.credit_limit(DID_TWO).computed.u128(),
+            ring.expected(),
+            "{path}"
+        );
+    }
+}
+
 /// A cache written before 0.6.0 counted services, so it never holds: the
 /// next delivery or headroom read recomputes it by owner.
 #[test]

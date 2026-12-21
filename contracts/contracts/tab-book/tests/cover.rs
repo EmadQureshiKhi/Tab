@@ -671,3 +671,40 @@ fn only_a_curated_service_may_claim_and_a_paused_one_may() {
     assert!(t.tab(DID_TWO, SERVICE_B).covered.is_zero());
     t.check_invariants();
 }
+
+/// A service the delinquent person owns never draws cover for their tab,
+/// curated or not, whether its operator or its owner claims; the same
+/// person's tab with a service someone else owns is covered as before, and
+/// another person's tab with the person's own service is covered too.
+#[test]
+fn a_service_the_person_owns_never_draws_cover_for_their_tab() {
+    let (mut t, a) = Book::ready();
+    fund(&mut t, MEC);
+    let (operator_b, _) = t.add_service(SERVICE_B, ServiceTier::Curated, BOND);
+    t.set_service_owner_did(SERVICE_B, ServiceTier::Curated, DID_TWO);
+    t.authorise(&a, SERVICE_B, 10 * MEC);
+    let seq_a = t.deliver_ok(&a, SERVICE, 1);
+    let seq_b = t.deliver_ok(&a, SERVICE_B, 2);
+    t.advance(SETTLEMENT_WINDOW + 1);
+    let keeper = t.chain.account("keeper");
+    t.ok(&keeper, mark_msg(SERVICE, seq_a));
+    t.ok(&keeper, mark_msg(SERVICE_B, seq_b));
+    let own = ContractError::CoverOwnService {
+        service_id: SERVICE_B.into(),
+    };
+    assert_eq!(t.err(&operator_b, claim_msg(SERVICE_B)), own);
+    let owner_b = t.chain.account(&format!("owner {SERVICE_B}"));
+    assert_eq!(t.err(&owner_b, claim_msg(SERVICE_B)), own);
+    assert_eq!(t.cover_pool(UMEC), MEC);
+    assert!(t.tab(DID_TWO, SERVICE_B).covered.is_zero());
+    // The same person's tab with a service someone else owns: covered.
+    let operator_a = t.operator.clone();
+    t.ok(&operator_a, claim_msg(SERVICE));
+    assert_eq!(t.tab(DID_TWO, SERVICE).covered.u128(), PRICE);
+    // Once someone else owns it in the registry, it may claim.
+    t.set_service_owner_did(SERVICE_B, ServiceTier::Curated, DID_TWO_B);
+    t.ok(&operator_b, claim_msg(SERVICE_B));
+    assert_eq!(t.tab(DID_TWO, SERVICE_B).covered.u128(), 2 * PRICE);
+    assert_eq!(t.cover_pool(UMEC), MEC - 3 * PRICE);
+    t.check_invariants();
+}
