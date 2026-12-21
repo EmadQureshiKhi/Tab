@@ -78,6 +78,10 @@ Each later code arrived the way the design allows: curation (2 of 3) queued the 
 - The audit's fixes moved all four contracts in one proposal, registry last (book 156, bond 158, rounds 161, registry 162); from then on every migration waits the registry's fixed migrate delay.
 - Tab Vault moved book and bond to 164 and 165 and then, with the vault, to the hardening codes 167, 168 and 169.
 - tab-rounds moved to 0.3.0 with Merkle mode (code 170), and a Merkle round ran on it.
+- [Contract version 2](../README.md#contract-version-2) moved tab-book to 0.6.0, tab-registry to 0.3.0, tab-bond to 0.4.0, tab-rounds to 0.4.0 and the vault to new bytes, in one proposal applied in one transaction, the registry last; `scripts/v2-testnet.mjs` then proved each change with real transactions (`deploy/records/testnet-v2.json`).
+
+Mainnet runs contract version 1 (tab-book 0.5.0, tab-registry 0.2.0, tab-bond 0.3.0 and tab-rounds 0.3.0) until its own migration, which waits the registry's 35-day migrate delay.
+{{V2_MAINNET_QUEUE}}
 
 Tab's paid services are registered, curated and bonded (0.05 MEC each for `tab.explain`, `tab.watch` and `tab.grants`, of which Tab Vault took 0.003925 MEC of `tab.watch`'s to cover a financed dispute; 0.15 MEC for `tab.demo.c`).
 A full Bond exit ran in the app: the services key took the whole 0.15 MEC Bond of `tab.demo.b` back with a withdrawal request, the 840-second testnet notice counting down on the service page, and the withdrawal (`deploy/records/testnet-bond-exit.json`).

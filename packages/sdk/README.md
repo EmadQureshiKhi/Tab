@@ -1,23 +1,31 @@
-# @tabai/sdk
+# @trytabai/sdk
 
 Post-paid billing for AI agents on ME Network, as an MCP server, a CLI and a TypeScript library.
 
 An agent calls a priced tool and gets the result first.
 The charge lands on its person's tab, keyed to that person's verified ME ID, and the tab is settled later in MEC or USDT.
 
-Status: running on ME Network testnet and mainnet; installs from this repository.
-The seams below are filled for ME Network in `me/`, over the chain layer `@tabai/chain`, which is inlined into the package when it is packed.
+## Install
+
+```bash
+npm install @trytabai/sdk
+```
+
+The package's command is `tab`: `npx -y @trytabai/sdk mcp` runs the MCP server without installing, and from a checkout of the repository `node packages/sdk/bin/tab.mjs` runs the same commands.
+It runs on ME Network testnet and mainnet.
 
 ## What is here
 
-- `me/`: `createMeClaimSigner` and `createMeClaimVerifier`, `createMeTabBookClient`, `createMeStrategy`, `createMePrepayPayer` and `createMePrepayVerifier`, plus the key loaders and clients a `tab.config` needs.
+The seams below are filled for ME Network in `me/`, over the chain layer `@tabai/chain`, which is inlined into the package when it is packed.
+
+- `me/`: `createMeClaimSigner` and `createMeClaimVerifier`, `createMeTabBookClient`, `createMeStrategy`, `createMePrepayPayer` and `createMePrepayVerifier`, plus the key loaders and clients a `tab.config` needs; the signer binds a claim to its request only when the book's cw2 version takes it (tab-book 0.6.0 on), read and cached by `createBookVersionReader`.
 - `http/`: the `Tab-*` header contract (`headers.ts`, the only parser and formatter for it), the post-paid 402 client (`client-402.ts`), and the claim-signer seam (`claim.ts`).
 - `server/`: `tabPostPaid`, which meters a delivery after the response exists and never withholds it, with Hono, Express and Next.js adapters over the `TabBookClient` seam.
 - `proxy/`: `createTabProxy`, which forwards a request upstream under the metering plugin and runs hooks around it.
 - `x402/`: the offer a credit refusal can carry and the prepay proof that pays it, with the `PrepayPayer` and `PrepayVerifier` seams.
 - `payments/`: the `PaymentStrategy` seam, the strategy registry, the `tab.config` loader and the auto-settle policy.
 - `mcp/`: the four MCP tools `tab_discover`, `tab_status`, `tab_call` and `tab_settle`, which never throw and answer `{ ok: false, error: { category, code, message } }` on failure.
-- `cli/`: the `tab` executable with `mcp`, `agent new`, `connect`, `authorise`, `doctor`, `status`, `settle`, `delegate` and `key`.
+- `cli/`: the `tab` executable with `mcp`, `agent new`, `agent update`, `connect`, `authorise`, `doctor`, `status`, `settle`, `cover`, `delegate` and `key`.
 
 ## The wire format
 
@@ -31,22 +39,26 @@ The seams below are filled for ME Network in `me/`, over the chain layer `@tabai
 | `Tab-Headroom` | response | credit headroom left in the denom |
 | `Tab-Agent` | request | the agent's `me1...` address |
 | `Tab-Claim-Issued-At`, `Tab-Claim-Nonce`, `Tab-Claim-Signature`, `Tab-Claim-Delegate` | request | the agent's signed metering claim |
+| `Tab-Claim-Request-Hash` | request | optional, tab-book 0.6.0 on: the hash of the request the claim is bound to, 64 lowercase hex digits |
 
 `Tab-Claim-Issued-At` is Unix seconds, `Tab-Claim-Nonce` a decimal that strictly rises per agent and service, and `Tab-Claim-Signature` and `Tab-Claim-Delegate` are base64 of the 64-byte signature and the delegate's 33-byte key, the encodings `record_deliveries` takes.
+`Tab-Claim-Request-Hash` is SHA-256 over `tab-on-me/request/v1`, the method, the path with its query and the body, and its claim is signed over the twelve lines of `tab-on-me/claim/v2` (`contracts/INTERFACES.md`, Claims bound to the request); a claim without it keeps the version 1 bytes, which every book takes.
 The six response headers are one block: all or none.
 A `402` means the person's credit has no headroom for the call, and it may carry a `PAYMENT-REQUIRED` offer to prepay that one call.
 
 ## The MCP server for an agent
 
-One line runs it over stdio from a checkout after `pnpm install && pnpm build` (or from a packed tarball with `npx -y --package=./tabai-sdk-0.1.0.tgz tab mcp`):
+One line runs it over stdio from npm, or from a checkout after `pnpm install && pnpm build`:
 
 ```bash
-node packages/sdk/bin/tab.mjs mcp
+npx -y @trytabai/sdk mcp
+node packages/sdk/bin/tab.mjs mcp   # the same, from a checkout
 ```
 
 `tab mcp --http` serves the same four tools over streamable HTTP on 127.0.0.1:44014, for testing; with an agent key configured it refuses any non-loopback address.
 
-The tools read the chain directly: `tab_discover` reads tab-registry and tab-bond, `tab_status` reads tab-book and the owner's ME ID (status, KYC level, region, tier, disputes, delinquency), `tab_call` signs each claim with the agent's key at the registry price, and `tab_settle` pays from the agent's key when it holds enough, or returns a link to the owner's settle screen in the web app.
+The tools read the chain directly: `tab_discover` reads tab-registry and tab-bond, `tab_status` reads tab-book and the owner's ME ID (status, KYC level, region, tier, disputes, delinquency, the book's version as `bookVersion`, the agent's services list as `agentInfo.services`, and with `serviceId` a `check` of whether a call would be served), `tab_call` signs each claim with the agent's key at the registry price, and `tab_settle` pays from the agent's key when it holds enough, or returns a link to the owner's settle screen in the web app.
+On tab-book 0.6.0, `tab_call` binds each claim to its request, calls once more with a plain claim when a service refuses the bound one, and answers `SERVICE_NOT_ALLOWED` with the owner's `tab agent update` line when the owner's services list leaves the service out.
 There is no fifth tool: an agent cannot dispute, approve a round, or act with the owner's key, and a key that is a registered owner's main address is refused.
 
 Setup for one agent:
@@ -77,8 +89,8 @@ The environment carries everything; every name is in the repository's `.env.exam
 ## Development
 
 ```bash
-pnpm --filter @tabai/sdk build
-pnpm --filter @tabai/sdk test
+pnpm --filter @trytabai/sdk build
+pnpm --filter @trytabai/sdk test
 ```
 
 ## Licence

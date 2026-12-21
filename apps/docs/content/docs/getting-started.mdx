@@ -66,10 +66,11 @@ pnpm --filter @tabai/docs dev               # this site on 44002
 ## Give an agent Tab
 
 ```bash
-node packages/sdk/bin/tab.mjs mcp
+npx -y @trytabai/sdk mcp
+node packages/sdk/bin/tab.mjs mcp   # the same, from this checkout
 ```
 
-Run it from this checkout after `pnpm install && pnpm build`.
+The first line runs the SDK from npm (`@trytabai/sdk`, whose command is `tab`); the second runs it from this checkout after `pnpm install && pnpm build`.
 See [the MCP server](/agents/mcp) for the setup, and [the CLI](/agents/cli) for `agent new`, `connect` and `doctor`.
 
 ## Ports

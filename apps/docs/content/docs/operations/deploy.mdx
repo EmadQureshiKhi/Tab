@@ -15,7 +15,7 @@ Use only this script: a plain `cargo build` or a native `wasm-opt` gives other b
 - **Curation is a contract**, the 2 of 3 multisig, set at the registry's instantiation; the book checks that the curation it is given equals the registry's.
 - **Tab contracts listed from genesis.** Bond and book read the registry when they are instantiated, so they come after it; instantiate2 with fixed salts gives their addresses in advance, and the registry (testnet code 142 and later, and mainnet code 11) lists rounds, bond and book in its genesis `tab_contracts` by those predicted addresses, so no service can ever name a Tab contract as its collection address.
   The testnet deployment predates this: its registry (code 139) listed rounds at genesis and bond and book through a curation `set_tab_contracts` change, before any service was registered.
-- **The vault comes last.** Tab Vault (phase two, testnet only) is instantiated with the registry as its admin, never listed at genesis: curation sets it in the book and proposes it in the bond in one proposal, anyone accepts both after twice the Bond notice plus one second, and only then does curation list it in `tab_contracts` through the timelock.
+- **The vault comes last.** Tab Vault (phase two, testnet only) is instantiated with the registry as its admin, never listed at genesis: curation sets it in the book and proposes it in the bond in one proposal, anyone accepts both after twice the Bond notice plus one second (on contract version 2, after at least the registry's migrate delay), and only then does curation list it in `tab_contracts` through the timelock.
 - **The registry as admin.** Each Tab contract's wasm admin is the registry, and the registry is its own admin, so every migration goes through its `migrate` change, which waits the migrate delay (`migrate_delay_secs`, 1,800 s on testnet, 35 days on mainnet).
   The Bond notice and the dispute windows must fit under that delay, or bond and book refuse to instantiate.
 - **Hashes.** Each stored code's hash must match `deploy/checksums.txt`, and its record names the commit that lists it (`built_from`), so the rebuilt checksums are committed before a code is stored.
@@ -45,8 +45,20 @@ The mainnet column is the set in `deploy/lib/params.mjs` (`MAINNET`) that `deplo
 | Growth factor, Bond cap, concentration | 50%, 95%, 25% | same |
 | Protocol fee on settled and prepaid volume | 0.5%, paid by the service | same |
 | Claim max age | 300 s | 300 s |
+| Treasury | A team address; the curation multisig after its version 2 migration | The curation multisig |
 
 Testnet runs on these demonstration values, so a tab's whole life fits in minutes.
+
+[Contract version 2](/contracts/version-2) adds these terms, set by the migrate messages in `V2_MIGRATE` (`deploy/lib/params.mjs`); testnet holds them now, and mainnet takes them at its migration:
+
+| Version 2 term | Mainnet, after its migration | Testnet |
+|---|---|---|
+| Cover pool's share of each protocol fee | 50% | 50% |
+| Lost-dispute cooldown | 30 days | 600 s |
+| Bond credit grace | 72 h, the longest settlement window | 300 s |
+| Registry timelock floor | 24 h | 60 s |
+| Highest protocol fee a terms change may set | 5% (500 bps) | 5% (500 bps) |
+| Highest claim age a terms change may set | 3,600 s | 3,600 s |
 
 ## Deploying to testnet
 
@@ -66,7 +78,7 @@ pnpm verify:chain                               # read everything back and check
 ```
 
 `deploy.mjs` checks every artifact against `deploy/checksums.txt` and the deployer's balance, creates the three steward keys if missing (mode 600, never printed), stores every artifact and checks each on-chain code hash, instantiates with instantiate2 and fixed salts so every address is known before anything is sent (the registry listing every Tab contract at genesis), and reads every config, admin and code back.
-`upgrade.mjs` moves every contract whose artifact differs from its live code (or those `--contract` names) as [Upgrading the contracts](#upgrading-the-contracts) describes: it stores the new code (its hash checked), simulates every migration, has curation queue them in one proposal, applies them in one transaction after the migrate delay and reads every contract back; the testnet registry moved from code 139 to 142, 143 and 162 this way.
+`upgrade.mjs` moves every contract whose artifact differs from its live code (or those `--contract` names) as [Upgrading the contracts](#upgrading-the-contracts) describes: it stores the new code (its hash checked), simulates every migration, has curation queue them in one proposal, applies them in one transaction after the migrate delay and reads every contract back; the testnet registry moved from code 139 to 142, 143, 162 and, for contract version 2, `{{V2_FACT:testnet tab-registry code id}}` this way.
 Each step is skipped when its record already holds it, so a run that stops resumes where it stopped.
 `--services` needs an active ME ID on the `services` roster key, and stops and says so without one.
 `services.mjs` does the same for services added later and pauses retired ones, each tier and pause through one curation proposal and the timelock; on testnet it registered, bonded and curated `tab.explain`, `tab.watch` and `tab.grants` and paused `tab.demo.a` and `tab.demo.b` (`deploy/records/testnet-services.json`).
@@ -150,6 +162,17 @@ The main set (`deploy/records/testnet-contracts.json`) includes the vault when i
 The rehearsal set (`deploy/records/testnet-rehearsal-launch.json`) mirrors mainnet: no vault and a 35-day migrate delay, so a run there queues the migrations and stops, saying when they may apply; run it again inside that window.
 `node mainnet.mjs run --rehearse --batch upgrade` queues on the same rehearsal registry through the mainnet batches; each refuses a contract that already has a migrate queued, so only one queues at a time, and after the batches' `upgrade-cancel` `upgrade.mjs` may queue again.
 
+The testnet main set moved to contract version 2 this way, in one proposal and one apply, and the run below then proved each change on it:
+
+```bash
+node scripts/v2-testnet.mjs --dry      # the plan: every message built and checked against contracts/schema, offline, no keys
+node scripts/v2-testnet.mjs --check    # read only: the set runs version 2, the windows, the roster's ME IDs and balances
+node scripts/v2-testnet.mjs            # the run: after pnpm build, and pnpm install --ignore-workspace in deploy/
+```
+
+The run refuses to start unless every contract of the set runs the code `deploy/checksums.txt` pins, at its crate's version, with the configuration the migration set.
+Each step is checked against its events and the state it should change, every transaction goes to `deploy/records/testnet-v2.json` and is never sent twice (a rerun continues from the record), and what the run leaves open is settled at the end.
+
 ### On mainnet
 
 ```bash
@@ -195,7 +218,7 @@ Every transaction goes to `deploy/records/testnet-e2e.json`, and nothing recorde
 
 ## Measured gas
 
-From the end-to-end run's own transactions (`gas` in `deploy/records/testnet-e2e.json`):
+From the end-to-end run's own transactions on contract version 1 (`gas` in `deploy/records/testnet-e2e.json`):
 
 | Message | Gas used on testnet |
 |---|---|

@@ -24,12 +24,13 @@ Owners on mainnet are real people, so mainnet shows no one's account: its Home s
 3. Run `node scripts/verify.mjs --chain` on a full clone: it reads every deployed contract's code hash, admin and config back from chain and checks every recorded transaction, and needs only Node 22, git and the full history (each code is checked against its recorded line of `deploy/checksums.txt`), no key and nothing installed.
    The mainnet node is one plain-HTTP address and each read is retried for about a minute; if a check still fails with HTTP 0, the node did not answer, so run the command again.
 4. In the run records, open "register_owner owner-a" and the refused "register_owner refused without an ME ID": the contract read ME ID inside each transaction, and accepted one and refused the other.
-   The whole end-to-end run is there, among 367 testnet transactions: owners, agents, metered calls, a 402 and prepay, settlement, both dispute endings, delinquency and its clearing, a payout round, credit growth and the registry's timelocked upgrade.
+   The whole end-to-end run is there, among {{V2_FACT:testnet recorded transaction count}} testnet transactions: owners, agents, metered calls, a 402 and prepay, settlement, both dispute endings, delinquency and its clearing, a payout round, credit growth and the registry's timelocked upgrade.
 5. Read `contracts/packages/me-id/src` for the on-chain `Did` query, and `contracts/INTERFACES.md` for who may send what.
-6. Open the README's [Mainnet](../README.md#mainnet-me-chain) section: Tab's five contracts live on mainnet, the owner's steps signed in ME Pass on a phone (register, add an agent, open a payout round, propose, seal and approve its split), and the service owner's (register three services, give the round its second approval), each reading a real KYC level 2 ME ID inside the transaction.
+6. Open the README's [Mainnet](../README.md#mainnet-me-chain) section: Tab's five contracts live on mainnet at contract version 1, the owner's steps signed in ME Pass on a phone (register, add an agent, open a payout round, propose, seal and approve its split), and the service owner's (register three services, give the round its second approval), each reading a real KYC level 2 ME ID inside the transaction.
    Round 1 then paid both of its lines in MEC and closed.
    The owner then settled three services' tabs in one transaction, had a disputed charge refunded, and settled in USDT, and the service owner asked for one service's Bond back under its notice, all on mainnet.
-7. Skim the docs' [Status](https://tab-on-me-docs.vercel.app/status) page for where each part runs.
+7. Read the README's [Contract version 2](../README.md#contract-version-2): what version 2 changes, from the cover pool to split disputes, which testnet runs and mainnet runs after its migration; section [G](#g-contract-version-2-on-testnet) below checks it on chain.
+8. Skim the docs' [Status](https://tab-on-me-docs.vercel.app/status) page for where each part runs.
 
 ## Where to try it
 
@@ -81,6 +82,7 @@ Already on chain from the team's keys ([run records](../RUN_RECORDS.md#testnet-m
 ## B. The agent through MCP
 
 Before you start: the owner is registered at KYC level 2 (credit starts there); Tab's paid services (`tab.explain`, `tab.watch`, `tab.demo.c`, `tab.grants`; see the README's [Paid services](../README.md#paid-services)) are already registered, curated and bonded on testnet, and the hosted gateway serves them, so set `TAB_SERVICE_DIRECTORY=https://tab-gateway-636748575515.asia-southeast1.run.app/services` (or run the gateway locally, see [C](#c-a-service)).
+The steps run the SDK from a checkout; `npx -y @trytabai/sdk` in place of `node packages/sdk/bin/tab.mjs` runs the same commands from npm.
 Already on chain: the end-to-end run ran this journey with `scripts/demo-agent.mjs` as agent a1 of owner-a; its calls were recorded by the gateway's operator key and its prepay was sent from [agent a1](https://www.explorer-testnet.me/en-US/accountDetails/me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n).
 
 1. Do: `pnpm build`, then `node packages/sdk/bin/tab.mjs agent new --owner-did <DID> --network testnet`; see: the key written to a mode 600 file and the address, public key and consent printed (the key itself never is).
@@ -136,7 +138,8 @@ Escalation and curation rulings also ran on testnet once each way (refund and re
 2. Do: as the service, accept it on the service's page; see: the escrow refunded to the owner (`tab_dispute_accepted`).
 3. Do: on another charge, contest it as the service; see: it contested, and the owner offered "Escalate to curation".
 4. Do: escalate; see: it waiting for curation, which rules through its 2 of 3 multisig (`rule_dispute`).
-5. Do: let a deadline pass and let the keeper run; see: `resolve_expired` applying the default: a silent service or curation refunds the owner, a silent owner releases to the service.
+5. Do: let a deadline pass and let the keeper run; see: `resolve_expired` applying the default: a silent service refunds the owner, a silent owner releases to the service, and a silent curation splits the escrow in half on testnet's contract version 2 (it refunds the owner on mainnet's version 1).
+   On version 2 the sheet says what curation's silence does before you escalate, and a refund gives the agent its spending back.
 6. Do: try to dispute a charge past its window, or a seventeenth on one tab; see: the button disabled with its reason, or the sheet warning that the contract will refuse it.
    A dispute above 20% of the person's unsettled charges (testnet; 30% on mainnet) is refused by the contract itself.
 
@@ -145,13 +148,26 @@ Escalation and curation rulings also ran on testnet once each way (refund and re
 - A contract query: `GET <REST>/cosmwasm/wasm/v1/contract/<address>/smart/<base64 of the query JSON>`, for example `{"config":{}}` on any Tab contract.
   On the testnet probe, base64 of `{"whois":{"address":"me1..."}}` returns the parsed ME ID and tier exactly as a contract sees it.
   The mainnet probe `me1tqwwyth34550lg2437m05mjnjp8w7h5ka7m70jtzpxn4uh2ktsmquphkcj` answers the same query.
-- A code hash: `GET <REST>/cosmwasm/wasm/v1/code/<code id>` and compare `data_hash` (upper case) with `deploy/checksums.txt` (lower case): the registry's current code 162 matches `tab_registry.wasm`.
-  For the probe or a superseded code, `bash contracts/scripts/rebuild-code.sh 8` (any earlier code id) rebuilds it from its source and compares it with the chain.
+- A code hash: `GET <REST>/cosmwasm/wasm/v1/code/<code id>` and compare `data_hash` (upper case) with `deploy/checksums.txt` (lower case): the testnet registry's current code {{V2_FACT:testnet tab-registry code id}} matches `tab_registry.wasm`, and mainnet's code 11 matches the line at the commit its record names (`built_from`).
+  For the probe or an earlier code it lists, `bash contracts/scripts/rebuild-code.sh 8` (or that code's id) rebuilds it from its source and compares it with the chain.
 - A contract's history: `GET <REST>/cosmwasm/wasm/v1/contract/<address>/history` shows the registry's init at code 139 and its migrations, each made by the registry itself.
 - Owner-a's credit limit: query tab-book with `{"credit_limit":{"did":"2612138641529","denom":"umec"}}`; it read 0.1425 MEC before the growth run and 0.4125 MEC after (`deploy/records/testnet-credit-growth.json`); later settlements move the live answer.
 - An ME ID: `GET <REST>/metaearth/did/did?address=<address>`.
 - Rebuild the wasm yourself: `contracts/scripts/build-in-docker.sh --check` gives the same bytes on any host.
 - Testnet REST is https://beta-hub-1317.explorer-testnet.me; mainnet REST is http://118.175.0.247:11317.
+
+## G. Contract version 2 on testnet
+
+Testnet runs contract version 2 (tab-book 0.6.0, tab-registry 0.3.0, tab-bond 0.4.0 and tab-rounds 0.4.0), and mainnet runs version 1 until its migration ([Contract version 2](../README.md#contract-version-2)).
+Already on chain: the upgrade, one curation proposal applied in one transaction after the 1,800-second migrate delay (`deploy/records/testnet-contracts.json`), and `scripts/v2-testnet.mjs`, which proved each change with real transactions (`deploy/records/testnet-v2.json`, rows marked (testnet-v2) in the [run records](../RUN_RECORDS.md#testnet-mechain_400-1)).
+
+1. Do: read a contract's version with `GET <REST>/cosmwasm/wasm/v1/contract/<address>/raw/Y29udHJhY3RfaW5mbw%3D%3D` (base64 of `contract_info`, URL-encoded); see: in `data`, base64 of `{"contract":"tab-book","version":"0.6.0"}` for testnet's tab-book and of version `0.5.0` for mainnet's.
+2. Do: query testnet's tab-book with `{"cover_pool":{"denom":"umec"}}` and `{"config":{}}`; see: what the cover pool holds, `cover_share_bps` 5000 (half of each fee) and the curation multisig as the `treasury`.
+3. Do: query the testnet registry with `{"config":{}}`; see: `min_timelock_secs` 60, the floor no `set_timelock` can go below; the run's `set_timelock` under it is in the run records, refused on chain.
+4. Do: in the app, add or edit an agent and choose "Only the services I list"; see: `add_agent` or `update_agent` explained with the services; then `tab authorise` of another service is refused with the owner's `tab agent update` line.
+5. Do: `node packages/sdk/bin/tab.mjs status --agent <me1..> --did <DID> --asset mechain_400-1:umec --service tab.explain`; see: the book's version, the agent's services and whether a call to `tab.explain` would be served now, with every reason it would not and the fix for each.
+6. Do: open Services on testnet, then a curated service's page; see: the cover pool on Services, and on the service's page, for its operator or owner, the tabs left unpaid with a claim for each.
+7. Do: in the run records, open the run's "claim_cover owner-b", then "settle owner-b covered tab", "resolve_expired split" and "open_dispute refused in the cooldown"; see: the pool paying a curated service for a delinquent tab, the settlement paying the pool back first (`tab_cover_refilled`), an escalated dispute split 50/50 (`tab_dispute_refunded` for half), and a dispute refused while the person's lost-dispute cooldown runs.
 
 ## Criteria and evidence
 
@@ -167,10 +183,10 @@ Escalation and curation rulings also ran on testnet once each way (refund and re
 | One transaction pipeline for both ME key styles | `packages/chain/src/tx` (`MeSigningClient`), live testnet checks in `packages/chain/test/live` |
 | Nothing off chain is trusted for money | Gateway, indexer, keeper and AI service each re-checked by the contract (see the README's architecture tables) |
 | Quality gates | `pnpm verify` (keyless): build, typecheck, lint, every test, the contract tests, the chain read-back and the run records |
-| The deployment is what the repository builds | `pnpm verify:chain`: the live codes (testnet 137, 162, 167, 168, 169 and 170; mainnet 9 to 13) match today's `deploy/checksums.txt`, `contracts/scripts/rebuild-code.sh <code id>` rebuilds the probe (testnet 136, mainnet 8) and every superseded reproducible code from its source, and admins and configs match `deploy/records/`; the upgrade history is below the table |
+| The deployment is what the repository builds | `pnpm verify:chain`: testnet's live codes (137 and the version 2 codes {{V2_FACT:testnet tab-registry code id}}, {{V2_FACT:testnet tab-bond code id}}, {{V2_FACT:testnet tab-book code id}}, {{V2_FACT:testnet tab-rounds code id}} and {{V2_FACT:testnet tab-vault code id}}) match today's `deploy/checksums.txt`, mainnet's codes 9 to 13 match the line at the commit each was built from, `contracts/scripts/rebuild-code.sh <code id>` rebuilds the probe (testnet 136, mainnet 8) and the earlier codes it lists from their source, and admins and configs match `deploy/records/`; the upgrade history is below the table |
 | Gas measured on chain | `record_deliveries` 1 / 20 / 50 items: 413,587 / 2,319,461 / 5,355,577; `settle` 553,311; `settle_batch` of 5: 1,095,324; `append_lines` of 5: 405,149; `pay` of 5: 335,227 (`gas` in `deploy/records/testnet-e2e.json`) |
 
-Every testnet upgrade went through curation and the registry's timelock, all in the [run records](../RUN_RECORDS.md#testnet-mechain_400-1): the registry migrated itself and tab-book in place ("migrate check"), then moved to codes 142 and 143 with tab-book to 144 ("upgrade tab-registry"); the audit's fixes moved all four contracts to codes 156, 158, 161 and 162; the hardening round moved tab-book, tab-bond and the vault to 167, 168 and 169; and tab-rounds moved to 0.3.0 with Merkle mode (code 170).
+Every testnet upgrade went through curation and the registry's timelock, all in the [run records](../RUN_RECORDS.md#testnet-mechain_400-1): the registry migrated itself and tab-book in place ("migrate check"), then moved to codes 142 and 143 with tab-book to 144 ("upgrade tab-registry"); the audit's fixes moved all four contracts to codes 156, 158, 161 and 162; the hardening round moved tab-book, tab-bond and the vault to 167, 168 and 169; tab-rounds moved to 0.3.0 with Merkle mode (code 170); and contract version 2 moved all five in one proposal and one apply, the registry last.
 
 ### Use of ME Network (25)
 
@@ -194,7 +210,7 @@ On chain ([run records](../RUN_RECORDS.md#testnet-mechain_400-1)): `register_own
 | Credit tied to a person, not a key | Delinquency follows the DID; on chain "mark_delinquent owner-b", then "record b1 while delinquent" and "record b2 while delinquent" both refused, then "settle clears delinquency" and "record b2 after clearing" |
 | A verified person below credit level can still buy | On chain "record c1 on credit" refused for a level-1 person, then "prepay c1" |
 | Community rewards stop being sent by hand | Rounds: AI draft, quorum approval, identity-gated `multi_send` |
-| A business model | A protocol fee on settled and prepaid volume paid by services; rounds free for communities |
+| A business model | A protocol fee on settled and prepaid volume paid by services, half of it kept in the cover pool on contract version 2; rounds free for communities |
 
 ### Innovation (15)
 
@@ -202,7 +218,8 @@ On chain ([run records](../RUN_RECORDS.md#testnet-mechain_400-1)): `register_own
 |---|---|
 | Agent-signed claims verified on chain with rising nonces | `tab_types::claim`, reject codes 11 to 15 |
 | A recomputable credit limit with anti-collusion bounds | `tab-limit`: three counterparties, 25% concentration, 95% Bond cap, age ramp, on-time only; on chain owner-a's limit rose from 0.1425 to 0.4125 MEC over the 30-minute ramp, first held by 95% of the Bonds and then by baseline plus growth, each snapshot recomputed in TypeScript and matching the book (`deploy/records/testnet-credit-growth.json`) |
-| Disputes with escrow where a silent service or curation refunds the payer | tab-book disputes, [Disputes](../apps/docs/content/docs/concepts/disputes.mdx) |
+| Disputes with escrow where a silent service refunds the payer, and a silent curation refunds (version 1) or splits the escrow (version 2) | tab-book disputes, [Disputes](../apps/docs/content/docs/concepts/disputes.mdx) |
+| A cover pool, filled from fees and never from Bonds, that pays a curated service for a tab its person left unpaid, which the person still owes | tab-book's `claim_cover` (contract version 2), `tab-book/tests/cover.rs`, the version 2 run on testnet |
 | Payouts that reach only verified people of one region | tab-rounds' re-read of every payee at `pay` |
 | An AI that drafts but never decides | `apps/ai` checks every address, ME ID and the total in code, and the amounts themselves when the rule is equal shares; the creator compares each amount with that person's records beside it; approvers sign the split hash |
 
@@ -213,7 +230,7 @@ On chain ([run records](../RUN_RECORDS.md#testnet-mechain_400-1)): `register_own
 | Read before you sign | The explain sheet (`packages/explain`, `apps/app/components/app/sign-sheet.tsx`), with an AI-written paragraph only when the explainer's check accepts it |
 | Each recipient's ME ID shown before paying | The settle and round sheets |
 | Transactions tracked to final | `apps/app/src/tx/tracker.ts` |
-| One-line agent start | `node packages/sdk/bin/tab.mjs mcp` (from a checkout) |
+| One-line agent start | `npx -y @trytabai/sdk mcp`, or `node packages/sdk/bin/tab.mjs mcp` from a checkout |
 | Mobile first | Every screen at 375 px; the same build detects the ME Pass container to run as a mini program |
 
 ## ME access methods
@@ -222,7 +239,7 @@ The full list is in the README's [Built on Meta Earth](../README.md#built-on-met
 
 ## Run records
 
-[RUN_RECORDS.md](../RUN_RECORDS.md) is generated from `deploy/records/*.json` and lists all 427 transactions, 367 on testnet and 60 on mainnet (store, instantiate, upgrade and every product step), with explorer links; `pnpm verify:chain` checks each one on chain.
+[RUN_RECORDS.md](../RUN_RECORDS.md) is generated from `deploy/records/*.json` and lists all {{V2_FACT:recorded transaction total}} transactions, {{V2_FACT:testnet recorded transaction count}} on testnet and {{V2_FACT:mainnet recorded transaction count}} on mainnet (store, instantiate, upgrade and every product step), with explorer links; `pnpm verify:chain` checks each one on chain.
 The mainnet rows are the probe's store, instantiate and `whoami`, the four `whoami` transactions signed in ME Pass on a phone, the launch's deploy batch (the stewards' gas money, five stores and five instantiations), the owner's registration and agent, round 1 from creation to its claim and close, the three services registered, bonded and curated, the agent's authorisations, metered calls, `settle_batch` and refunded dispute, the USDT Bond and settlement, the Bond exit request, and the registry's timelock raised to 48 hours.
 The app shows the same list at `/records`.
 

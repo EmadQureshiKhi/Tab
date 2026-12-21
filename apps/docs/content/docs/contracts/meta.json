@@ -1,4 +1,4 @@
 {
   "title": "Contracts",
-  "pages": ["index", "interfaces", "events"]
+  "pages": ["index", "version-2", "interfaces", "events"]
 }

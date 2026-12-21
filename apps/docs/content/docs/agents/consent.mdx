@@ -40,9 +40,29 @@ nonce
 ```
 
 - The signer is the agent's key or an unexpired delegate it registered with `set_delegate`.
-- A claim is refused when `issued_at` is more than 300 seconds behind block time or more than 60 seconds ahead of it.
+- A claim is refused when `issued_at` is more than 300 seconds behind block time or more than 60 seconds ahead of it; from tab-book 0.6.0 that claim age can never be set above one hour.
+- On tab-book 0.6.0 a claim issued strictly before its agent was revoked, or before its owner froze, is still recorded while it is within the claim age, so a call already served is billed; one issued at or after that moment is refused.
 - Its nonce must be above the last nonce of that agent with that service, so nothing can be replayed and no claim set grows forever.
 - Because the unit price is signed, a price change between the call and the record is refused (`price_changed_mid_call`).
 - A service therefore cannot charge an agent without a claim the agent signed.
 
 The golden vectors in `contracts/packages/tab-types/golden/claims.json` hold bytes, digests and signatures from fixed test keys; the TypeScript signer in `packages/chain` matches them in its tests.
+
+## Claims bound to their request
+
+From tab-book 0.6.0 ([contract version 2](/contracts/version-2#agents-and-claims)) a claim may also carry the hash of the exact HTTP request it pays for, so a claim taken from one request cannot be spent on another.
+The request hash is SHA-256 of these bytes, the first three lines each followed by a newline and the body last, raw and possibly empty:
+
+```text
+tab-on-me/request/v1
+METHOD
+path, with any ?query
+body
+```
+
+The claim is then twelve lines: `tab-on-me/claim/v2` instead of `tab-on-me/claim/v1`, the same ten lines as above, and the request hash as 64 lowercase hex digits.
+The agent sends the hash in the `Tab-Claim-Request-Hash` header; the gateway serves the call only when the hash is that of the request it received (otherwise `CLAIM_REQUEST_MISMATCH`), and `record_deliveries` checks the signature over the twelve lines and stores the hash with the delivery.
+
+- A claim without the hash keeps the eleven version 1 lines and works on every tab-book version.
+- A tab-book before 0.6.0 refuses an item that carries a hash, so clients choose the claim version from the version the book reports in its cw2 record: Tab's SDK binds claims only to a book at 0.6.0 or later, and calls once more with a plain claim when a service refuses a bound one.
+- A gateway answers `REQUEST_HASH_UNSUPPORTED` when its book takes no bound claims, and `BOOK_VERSION_UNREADABLE` (retryable) while it cannot read the book's version.

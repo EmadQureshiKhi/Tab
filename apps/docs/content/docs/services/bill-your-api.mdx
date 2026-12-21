@@ -67,5 +67,6 @@ It records calls in batches every 10 seconds, and keeps unbilled ones on disk in
 
 - **An agent finds you** through your gateway's `/services` list and calls you with `tab_call` ([MCP server](/agents/mcp)).
 - **You are paid** when the person settles, straight to your collection address, less the 0.5% protocol fee.
+- **If a person never pays**, on [contract version 2](/contracts/version-2#the-cover-pool) a curated service claims the overdue deliveries from the cover pool, up to the tier-two baseline per tab, with `tab cover claim` or from its page in the app.
 - **A disputed call** shows on your service's page: accept it to refund, or contest it ([Disputes](/concepts/disputes)).
-- **Credit growth.** Paying a service on time raises a person's limit once curation has listed that service and it holds at least the minimum Bond; growth starts once a person has three such services.
+- **Credit growth.** Paying a service on time raises a person's limit once curation has listed that service and it holds at least the minimum Bond; growth starts once a person has three such services, and on version 2 three such service owners, never counting a service the person owns.

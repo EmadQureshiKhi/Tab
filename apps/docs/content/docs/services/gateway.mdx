@@ -18,21 +18,34 @@ The agent sends `POST /<serviceId>/meter/<tool>` with these request headers:
 | `Tab-Claim-Nonce` | A decimal that strictly rises per agent and service, at most 2^53 - 1 |
 | `Tab-Claim-Signature` | Base64 of the 64-byte signature over the claim |
 | `Tab-Claim-Delegate` | Optional: base64 of the delegate's 33-byte key |
+| `Tab-Claim-Request-Hash` | Optional, tab-book 0.6.0 on: the 64 hex digits of the request hash the claim is bound to ([consent and claims](/agents/consent#claims-bound-to-their-request)) |
 
 A request whose body cannot be read is a 400 (`BODY_UNREADABLE`) with nothing reserved, and a service whose registry record names another operator than the gateway's key is a 503 (`SERVICE_OPERATOR_MISMATCH`), because tab-book would refuse the whole batch.
+
+Contract version 2 adds these refusals, each with nothing served or charged:
+
+| Code | Status | When |
+|---|---|---|
+| `SERVICE_NOT_ALLOWED` | 403 | The agent's owner listed the services it may use and left this one out; only the owner can add it |
+| `CLAIM_REQUEST_MISMATCH` | 403 | The claim is bound to another request than this one |
+| `REQUEST_HASH_UNSUPPORTED` | 400 | The claim carries a request hash and the gateway's tab-book is older than 0.6.0, which takes none; sign it plain |
+| `BOOK_VERSION_UNREADABLE` | 503, retryable | The claim carries a request hash and the gateway cannot read its tab-book's version just now; call again, or sign it plain |
+
+The gateway reads the book's version from its cw2 record and reads it again before refusing a bound claim, since the book may have just migrated.
 
 Before serving, the gateway:
 
 1. verifies the claim signature locally against the agent's key from tab-book, at the registry's price;
 2. judges the claim's age against the chain's block time and accepts it only if it will still be fresh when the call is recorded, after the service's 20 seconds to answer and the longest wait in the queue;
-3. checks live that the agent is not revoked, expired or frozen, that it authorised the service, and that its cap, its authorisation and the person's headroom, minus the gateway's own pending queue, cover the call.
+3. for a claim bound to its request, checks that the book takes bound claims and that the hash is that of this request's method, path with query and body;
+4. checks live that the agent is not revoked, expired or frozen, that it authorised the service and, on tab-book 0.6.0, that the service is on the agent's services list when its owner set one, and that its cap, its authorisation and the person's headroom, minus the gateway's own pending queue, cover the call.
 
 Then it reserves the charge, proxies the call to the service and answers with the result and six charge headers: `Tab-Charge-Amount`, `Tab-Charge-Asset`, `Tab-Charge-Service`, `Tab-Charge-Tool`, `Tab-Open-Tab` and `Tab-Headroom`.
 If the service fails, the reservation is dropped: nothing delivered, nothing charged.
 
 ## Recording
 
-The queue is flushed with `record_deliveries` every 10 seconds or 20 items (`GATEWAY_FLUSH_INTERVAL_MS`, `GATEWAY_FLUSH_MAX_ITEMS`, at most 50), after a simulation.
+The queue is flushed with `record_deliveries` every 10 seconds or 20 items (`GATEWAY_FLUSH_INTERVAL_MS`, `GATEWAY_FLUSH_MAX_ITEMS`, at most 50), after a simulation; a bound claim's request hash goes with its item, and the book stores it with the delivery.
 Items the contract rejects are logged with their reject code; the service carries those deliveries, bounded by what was queued for the next flush.
 On shutdown the gateway stops taking calls and records what is queued.
 When the operator key has a daily fee budget and a quarter of it is gone, a small batch waits up to a minute so that more calls share its fee.
@@ -70,4 +83,4 @@ pnpm --filter @tabai/gateway start    # the gateway on 44010
 It needs `ME_CHAIN_ID`, `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS` and the operator key (`GATEWAY_OPERATOR_MNEMONIC_FILE`); on mainnet it also needs `GATEWAY_FEE_BUDGET_UMEC_PER_DAY`, the most the operator key may pay in fees per UTC day, and refuses to sign past it.
 `GATEWAY_SERVICES_FILE` defaults to `apps/services/services.json` (testnet; mainnet uses `apps/services/services.mainnet.json`), and `DEMO_SERVICES_TOKEN`, when set, makes the services refuse calls that do not come through the gateway.
 The hosted gateways are https://tab-gateway-636748575515.asia-southeast1.run.app (testnet) and https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app (mainnet).
-The SDK's server plugin (`tabPostPaid`, with Hono, Express and Next.js adapters) meters a service inside its own process instead.
+The SDK's server plugin (`tabPostPaid` in `@trytabai/sdk`, with Hono, Express and Next.js adapters) meters a service inside its own process instead.

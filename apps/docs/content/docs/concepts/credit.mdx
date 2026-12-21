@@ -16,12 +16,14 @@ limit = min(ceiling, baseline + growth, concentration-capped value, 95% of count
 - **Growth** comes only from settlements that were on time, with curated and bonded services, in that denom, with a delivery strictly before the settlement.
   A settlement counts as bonded only if the service held at least the denom's minimum Bond when it was paid (on mainnet a quarter of the ceiling, 0.25 MEC or 2.5 USDT; the live testnet book counts any Bond above zero), so a service bonded with dust vouches for no one.
   Each settlement's weight ramps from 0.25x on the day it settles to 1.00x after 30 steps of the ramp (30 days in production, 30 minutes on testnet).
-- **Three counterparties.** Growth starts only once at least three services each reach a minimum weighted volume (by default 10% of the baseline), so a two-party ring plus a dust third cannot grow a limit.
+- **Three counterparties.** Growth starts only once at least three counterparties each reach a minimum weighted volume (by default 10% of the baseline), so a two-party ring plus a dust third cannot grow a limit.
+  On [contract version 2](/contracts/version-2#credit) a counterparty is a service owner, named by their ME ID: every service one person owns counts once, and a settlement with a service the person owns never counts.
+  On version 1, which mainnet runs until its migration, each service counts on its own.
 - **Own Bond.** Each counterparty adds at most its own free Bond to growth, so growth earned with a thinly bonded service is worth at most that Bond, whatever the person's other services hold.
 - **Concentration.** No single counterparty may contribute more than 25% of the limit.
   With exactly three qualifying counterparties this caps the limit at four times the baseline; growth past that needs a fourth.
-- **Bond cap.** The limit never passes 95% of the free Bonds of the person's counterparties.
-  It is counted for each person alone, and it is a cap, not cover: on mainnet a Bond pays nobody back when a tab is left unpaid (see [below](#if-someone-never-pays)).
+- **Bond cap.** The limit never passes 95% of the free Bonds of the person's counterparties; on version 2 a requested withdrawal still counts during the Bond's credit grace.
+  It is counted for each person alone, and it is a cap, not cover: a Bond pays nobody back when a tab is left unpaid (see [below](#if-someone-never-pays)).
 
 Every division rounds down, and the result never exceeds the exact rational answer.
 The Rust crate and its TypeScript port share golden vectors, so the indexer can show the same figure the contract computes.
@@ -30,7 +32,8 @@ The Rust crate and its TypeScript port share golden vectors, so the indexer can 
 
 The book does not recompute the full history on every call.
 It uses `min(cached limit, the tier ceiling from the live KYC level, 95% of the counterparties' free Bond now)`, and zero while the person is delinquent.
-The cache remembers the free Bond each counterparty's growth relied on, and is recomputed at delivery when any of those Bonds has fallen below it, so a service that asks for its Bond back takes the growth it backed with it at once.
+The cache remembers the free Bond each counterparty's growth relied on, and is recomputed at delivery when any of those Bonds has fallen below it, so a service that asks for its Bond back takes the growth it backed with it.
+On version 1 that happens at once; on version 2 the request keeps counting for the Bond's credit grace (72 hours on mainnet's terms, 300 seconds on testnet), so one request never cuts the credit of everyone who uses the service at the same moment.
 `refresh_limit` lets anyone recompute the cache, because age only raises a limit, and every settlement refreshes it.
 
 ## Cold start
@@ -44,13 +47,14 @@ That is why every service that bills on credit posts a Bond (see [Bond](/service
 
 - The charge stays on the tab as a debt of that person, and their credit drops to zero with every service until it is settled.
   Anyone may settle it at any time, and a new key does not help: the debt follows the ME ID.
-- Until then the service carries it.
-  The most one person can leave unpaid is their limit across all services, which starts at 0.05 MEC or 0.5 USDT on mainnet, and a service that wants no credit risk can sell prepaid calls.
-- The next contract version adds a cover pool, filled from part of the protocol fee, that repays the service automatically; until it ships the team covers the first outside services by hand ([Roadmap](/roadmap)).
+- On contract version 2 the cover pool pays the service: half of every protocol fee fills it, and the operator or owner of a curated service claims from it for a tab marked delinquent, for the overdue deliveries no one can dispute any more, up to the tier-two baseline per tab.
+  The person still owes the whole tab, and their settlements pay the pool back first ([Contract version 2](/contracts/version-2#the-cover-pool)).
+- On version 1, which mainnet runs until its migration, the service carries it, and the team makes good an unpaid tab for the first outside services from the protocol fees it collects, up to one person's starting limit per tab ([Roadmap](/roadmap)).
+- The most one person can leave unpaid is their limit across all services, which starts at 0.05 MEC or 0.5 USDT on mainnet, and a service that wants no credit risk can sell prepaid calls.
 
 ## What credit is not
 
 - Settlement never fails because of the limit; if a recomputation cannot run, the old cached value stays.
 - Paying never reads ME ID.
 - The limit is per denom: there is no conversion and no price oracle.
-- Credit is not a loan of money: no one advances funds to the agent, and the service carries the charge until the tab settles.
+- Credit is not a loan of money: no one advances funds to the agent, and the service carries the charge until the tab settles or, on version 2, the cover pool pays it.

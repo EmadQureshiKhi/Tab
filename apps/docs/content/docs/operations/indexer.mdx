@@ -5,7 +5,8 @@ description: "The read API: every Tab event folded into Postgres, with a credit 
 
 `apps/indexer` keeps a raw log of every `wasm-tab_*` event from the trusted `TAB_*_ADDRESS` contracts and folds it, in order, into projection tables.
 Nothing in Tab trusts it for money, and the keeper re-judges every candidate it offers against the chain.
-Its one public write stores the published tree of a Merkle-mode payout round, and only a tree that rebuilds to the root, line count, total and split version the round sealed on chain (see below).
+Its one public write stores the published tree of a Merkle-mode payout round, and only a tree that rebuilds, in the tree version the round sealed, to the root, line count, total and split version the round sealed on chain (see below).
+It reads both contract versions: tab-book 0.5.0 and 0.6.0, and tab-rounds 0.3.0 and 0.4.0, each by the events that version emits.
 
 ## How it ingests
 
@@ -21,12 +22,14 @@ Its one public write stores the published tree of a Merkle-mode payout round, an
 
 The indexer serves a person's credit limit only when its TypeScript port of `tab-limit` agrees with the contract's `credit_limit` query at the same height.
 Both implementations are held to the same golden vectors.
+It computes by the rule of the book's version at that height: by service owner from tab-book 0.6.0, taking a record's owner from the indexed services when the record predates it, and by service before.
 
 ## Merkle-mode trees
 
 A Merkle-mode round holds only its root on chain, so its leaves travel as a tree document that anyone may post to `POST /rounds/:roundId/tree` (at most 25 MB).
 The indexer refuses it by its declared size, then unless the round is a Merkle round sealed in the index, before it reads the body.
-It then rebuilds the tree from the lines and stores it only when the rebuilt root, line count, total and split version are the round's: `201` when stored, `200` when that tree is already stored, `400` for a document that does not rebuild, `404` for an unknown round, `409` for a round not sealed in Merkle mode or a tree that does not match, `413` past the size.
+The document must name the tree version the round sealed (`tab-on-me/merkle-tree/v1`, or `tab-on-me/merkle-tree/v2` for a version 2 tree from tab-rounds 0.4.0).
+It then rebuilds the tree from the lines in that version and stores it only when the rebuilt root, line count, total and split version are the round's: `201` when stored, `200` when that tree is already stored, `400` for a document that does not rebuild, `404` for an unknown round, `409` for a round not sealed in Merkle mode or a tree that does not match, `413` past the size.
 The root commits to every leaf, so the only tree that can be stored for a sealed split is the one the round pays.
 Stored trees are not projections: a refold keeps them, and a tree is served only while the round's current split version and root name it.
 Readers check it against the chain round again before trusting it.
@@ -37,12 +40,14 @@ Readers check it against the chain round again before trusting it.
 |---|---|
 | `/health` (or `/healthz`), `/readyz` | Health, and whether the database answers and the first pass is done; hosted checks use `/health`, since Cloud Run answers `/healthz` itself |
 | `/config` | The registry's applied config, vault links and proposals, and the index position |
-| `/services`, `/services/:serviceId`, `/changes` | Services, prices and queued changes |
-| `/owners/:did`, `/owners/by-address/:address`, `/owners/:did/agents`, `/agents/:address` | Owners and agents |
-| `/owners/:did/tabs`, `/tabs/:did/:serviceId/:denom`, `/deliveries`, `/rejections` | Tabs, deliveries and rejected items |
+| `/services`, `/services/:serviceId`, `/changes` | Services, prices and queued changes; each service also counts how its disputes ended (`open`, `refunded`, `upheld`, and `split` from tab-book 0.6.0) |
+| `/owners/:did`, `/owners/by-address/:address`, `/owners/:did/agents`, `/agents/:address` | Owners and agents; an agent's `services` is the list its owner lets it use (tab-book 0.6.0), or `null` for any service |
+| `/owners/:did/tabs`, `/tabs/:did/:serviceId/:denom`, `/deliveries`, `/rejections` | Tabs, deliveries and rejected items; each tab carries `covered`, what the cover pool paid on it and has not had back |
+| `/tabs?serviceId=&did=&delinquent=true` | A service's tabs or a person's (name at least one), optionally only those marked delinquent or not: what a service may claim cover for (tab-book 0.6.0) |
+| `/cover` | The cover pool per denom as its last event left it (`atLastEvent`), with the tabs it covered and what they still owe it back (`coveredTabs`, `owedBack`); the pool's share of each fee has no event, so the book's `cover_pool` query holds the live amount |
 | `/owners/:did/credit/:denom`, `/owners/:did/history/:denom` | Credit (when it matches the chain) and settlement history |
 | `/settlements`, `/payments`, `/prepayments`, `/disputes`, `/delinquency` | Money movements, disputes and delinquency |
-| `/rounds`, `/rounds/:roundId`, `/rounds/:roundId/lines`, `/rounds/:roundId/payouts` | Rounds in both modes, with `mode` and the sealed `root`; a Merkle round's lines are the leaves already paid or skipped |
+| `/rounds`, `/rounds/:roundId`, `/rounds/:roundId/lines`, `/rounds/:roundId/payouts` | Rounds in both modes, with `mode`, the sealed `root`, and from tab-rounds 0.4.0 `treeVersion`, `returnRule`, `funders` and, on `/rounds/:roundId`, each contribution with what it got back; a Merkle round's lines are the leaves already paid or skipped |
 | `POST /rounds/:roundId/tree`, `GET /rounds/:roundId/tree` | A Merkle round's published tree: stored once when it matches the sealed round, then served as stored |
 | `/rounds/:roundId/claims/:address` | An address's leaf of the stored tree: the `claim` input with its proof, and whether it is pending, paid or skipped |
 | `/payees/:address/receipts` | Every line and Merkle leaf that names an address, across rounds, newest round first: paid or skipped with the transaction, or waiting (a Merkle leaf shows as waiting once its round's tree is stored) |

@@ -64,7 +64,8 @@ The shares a deposit mints can be queued only some time after that deposit (300 
 
 - **Default.** A person who never pays leaves a financed tab open; after `write_down_windows` settlement windows (three on testnet) anyone may `write_down` it, naming that delivery, and the same order applies: holdback, then Bond, then the share price.
 - **A bad service.** Caught by its Bond first; curation can also pause it, after the registry's timelock, which stops new deliveries and advances.
-- **A bad vault.** Curation can replace a vault (after twice the Bond notice) and propose its removal from tab-bond, so a broken or hostile vault can never hold services' Bonds for good; a replaced vault is still repaid what it financed, so its lenders leave whole.
+- **A bad vault.** Curation can replace a vault and propose its removal from tab-bond, so a broken or hostile vault can never hold services' Bonds for good; a replaced vault is still repaid what it financed, so its lenders leave whole.
+  A new or replacing vault is accepted only after the registry's migrate delay on [contract version 2](/contracts/version-2#governance) (or twice the Bond notice plus one second, if longer), and after twice the Bond notice plus one second on version 1.
 - **Concentration.** At most 5% of the vault's assets per person, and at most 95% of each service's free Bond.
 - **Liquidity.** Cash that is advanced is not idle; a lender may wait up to one settlement window, longer if a person pays late.
 - **Rules changing.** The vault's rates and caps change only through curation, after the registry's timelock, and its code only through the registry's migrate delay, which is longer than every exit.
@@ -74,7 +75,7 @@ Nothing on this page is a promise of income.
 
 ## What ran on testnet
 
-The vault was instantiated from code 166 at `me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd` (it runs code 169 since a later timelocked migration), with the registry as its admin; curation set it in the book and the bond, which accepted it after twice the Bond notice, and only then listed it in the registry.
+The vault was instantiated from code 166 at `me1q0vu4nz5jd3p5gahhtn7mjr20awwy26utz9qt22fgnv9na8ec5nseyfpzd` (it ran code 169 after a later timelocked migration, and runs code `{{V2_FACT:testnet tab-vault code id}}` since contract version 2), with the registry as its admin; curation set it in the book and the bond, which accepted it after twice the Bond notice, and only then listed it in the registry.
 One run (`deploy/records/testnet-vault.json`, every transaction in `RUN_RECORDS.md`) went through each path once:
 
 - A lender deposited 0.25 MEC.
@@ -85,4 +86,4 @@ One run (`deploy/records/testnet-vault.json`, every transaction in `RUN_RECORDS.
 
 ## Where it runs
 
-Tab Vault runs on testnet (code 169); on mainnet services are paid at settlement.
+Tab Vault runs on testnet (code `{{V2_FACT:testnet tab-vault code id}}`, the contract version 2 bytes at the same vault version); on mainnet services are paid at settlement.

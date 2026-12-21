@@ -1,0 +1,114 @@
+---
+title: "Contract version 2"
+description: "What contract version 2 changes in each Tab contract, the rule each change follows, and where it runs: testnet now, mainnet after its migration."
+---
+
+Contract version 2 is tab-book 0.6.0, tab-registry 0.3.0, tab-bond 0.4.0 and tab-rounds 0.4.0, with new bytes for tab-vault at the same version.
+Testnet runs it: the registry migrated the whole testnet set in one curation proposal, which waited the 1,800-second migrate delay and applied in one transaction, the registry last.
+Mainnet runs contract version 1 (tab-book 0.5.0, tab-registry 0.2.0, tab-bond 0.3.0 and tab-rounds 0.3.0) until its own migration, which waits the registry's 35-day migrate delay.
+
+`{{V2_MAINNET_QUEUE}}`
+
+Every client reads each contract's version from its cw2 record and follows that version's rules, never the network's name: the SDK and MCP server, the CLI, the gateway, the app, the explain sheets, the keeper, the indexer and the AI drafter.
+
+## The cover pool
+
+A cover pool in tab-book pays a service for a tab its person left unpaid.
+
+- **How it fills.** Half of every protocol fee stays in the pool (`cover_share_bps`, 5000 on both networks, rounded down, so the treasury takes an odd base unit), in each denom that has credit terms, and anyone may add to it with `fund_cover`.
+- **Who claims.** `claim_cover` is sent by the operator or owner of a service whose registry tier is curated when it claims (paused or not), for a tab marked delinquent.
+  A service the person owns never claims for that person's tab (`cover_own_service`), so the pool, which other people's fees fill, never pays a person's own service.
+- **What it pays.** The open deliveries the vault did not finance that are past their `settle_by`, and so past their `dispute_by`: what the person owes, is late with and can no longer dispute.
+  It pays at most the denom's tier-two baseline per tab (0.05 MEC or 0.5 USDT on mainnet's terms, 0.2 MEC on testnet), never more than the pool holds, to the service's collection address.
+- **Its cost is bounded.** One claim reads at most 1,000 unsettled deliveries of the tab, oldest first, and stops as soon as it has found the most it can pay.
+- **The person still owes it.** They stay delinquent, every agent blocked, until they settle, and their settlements pay the pool back first, with no protocol fee on that part.
+- **Nothing else moves.** No Bond is taken, no ME ID is read, and nothing but `claim_cover` takes money out of the pool.
+
+`tab cover` reads the pool, `tab cover fund` adds to it and `tab cover claim` claims for a tab ([CLI](/agents/cli)); in the app a curated service's page shows its operator or owner the tabs left unpaid and claims for them.
+
+## The fee and the treasury
+
+- The protocol fee stays 0.5% of the service's share, on settlements, dispute releases and prepaid calls; version 2 keeps half of it in the cover pool and pays the other half to the treasury.
+- The migration to version 2 makes the curation multisig the treasury, on both networks.
+  On version 1 the fee goes to a team address set at instantiation, because that is where the team's promise to the first outside services is paid from: a tab still unpaid after its settlement window is made good from the fees first, up to one person's starting limit.
+  Version 2 does the same job on chain, through the cover pool.
+- After the migration the treasury, like every other term of tab-book, changes through the registry's timelock (`set_book_terms`, below), not by an upgrade.
+
+## Prepaid credit is gone
+
+- Since tab-book 0.4.0 `settle` takes exactly the due, so no settlement leaves credit behind.
+- tab-book 0.6.0 keeps no prepaid credit at all: every delivery is owed in full, a dispute escrows the whole delivery, and `return_credit` is gone.
+- Its migration is refused while any tab holds prepaid credit; none does on either network.
+
+## Disputes
+
+- **A refund gives the agent its spending back.** When the service accepts, curation rules for the owner or the service stays silent, the spending of the agent that made the delivery goes down by the refunded amount (never below zero) in the same transaction, so the agent may spend it again; the authorisation's spending stays as it was.
+- **Curation's silence splits the escrow.** An escalated dispute that curation lets expire is split 50/50: the payer gets half and any odd base unit, and the service gets the other half as a normal release, with the protocol fee on that half only.
+  The dispute ends with the status `split`.
+  An escalated dispute on a financed delivery is still refunded in full, because the vault can book a whole refunded delivery as its loss but not half of one.
+- **A lost dispute has a cooldown.** A person who loses a dispute (upheld for the service by curation's ruling, or by their own silence after a contest; a refund or a split is no loss) loses the rule that lets a tab with no open dispute always open one, for 30 days on mainnet's terms and 600 seconds on testnet.
+  The cap on the person's disputed share of unsettled charges (30% on mainnet, 20% on testnet) applies as always.
+
+## Credit
+
+- **Counted per service owner.** A counterparty for credit growth is a service owner, named by their ME ID, not a service: every service one person owns counts once, and a settlement with a service the person owns never counts.
+  Growth still needs three such counterparties, each reaching the minimum weighted volume, so a ring needs three different verified owners, each curated and bonded.
+- **A Bond credit grace.** A requested Bond withdrawal keeps counting toward its users' credit for `credit_grace_secs` after the request (72 hours on mainnet's terms, the longest settlement window; 300 seconds on testnet), so one request never cuts the credit of everyone who uses the service at once.
+  The grace is shorter than the notice, so the amount stops counting before it can be withdrawn, and the vault's cover reads only the Bond that is not leaving.
+
+## Agents and claims
+
+- **A services list per agent.** An owner may name the services an agent may use: 1 to 32 distinct service ids on `add_agent` or `update_agent`, or `*` for any service.
+  The agent cannot authorise a service outside the list (`service_not_allowed`), and nothing is recorded through an authorisation the list leaves out (reject code 17), so narrowing the list stops that billing at once and a stolen agent key can bill only the listed services, up to its caps.
+  Agents added before version 2 may use any service.
+- **Calls served before a stop are still billed.** tab-book stores the moment an agent is revoked and the moment an owner freezes, and still records a claim issued strictly before that moment while it is within the claim age (300 seconds); a claim issued at or after it is refused as before.
+  The claim age is capped at one hour (3,600 seconds) at instantiation and at every terms change, so a revoked or stolen key can never add claims for longer than that after its revocation.
+- **Claims bound to their request.** A claim may carry the SHA-256 hash of the exact HTTP request it pays for (method, path with query, and body), as a twelfth line of claim bytes that start `tab-on-me/claim/v2`; the gateway refuses a claim bound to another request, and the book stores the hash with the delivery.
+  A claim without the hash keeps the version 1 bytes and works on every version.
+  Clients choose the claim version from the version the book reports: the SDK binds claims only to a tab-book at 0.6.0 or later, and `tab_call` calls once more with a plain claim when a service refuses a bound one.
+- **One unreadable ME ID refuses only its person's items.** In `record_deliveries`, an owner's ME ID read that fails other than "not found" refuses only that person's items (reject code 24), and the rest of the batch applies.
+
+## Governance
+
+- **A timelock floor.** The registry's timelock never goes below `min_timelock_secs`, fixed by the migration to tab-registry 0.3.0 and lowered by no change: one day on mainnet after its migration, 60 seconds on testnet.
+  `set_timelock` below it is refused when it is queued and when it would apply.
+- **Book terms through the timelock.** Curation's `set_book_terms` changes tab-book's terms without a code upgrade, after the registry's timelock: the treasury, the fee and the pool's share, the claim age, the dispute windows and cap, the cooldown and the credit terms.
+  The protocol fee is capped at 500 basis points (5%), and the claim age at one hour; a higher value needs a code upgrade, which waits the migrate delay.
+- **A vault waits as long as an upgrade.** A vault proposed to tab-bond or tab-book can be accepted only after the registry's migrate delay (35 days on mainnet, 1,800 seconds on testnet), or later still where twice the Bond notice plus one second (or, for tab-book, the timelock) is longer, because a vault can take from Bonds and must never arrive sooner than new code could.
+  The migration drops a proposal still waiting under the old, shorter wait (none was pending on either network).
+
+## Payout rounds
+
+- **Contributions are returned pro rata.** A round created on tab-rounds 0.4.0 records each contribution, the creator's pool included, for up to 50 contributors.
+  When it closes, each funder gets back `floor(contribution * returned / pool)` at its own address, and the creator's share and every rounding remainder go to `refund_to`; on cancel everyone gets back exactly what they added.
+  A round created on an earlier version keeps its rule and returns everything to `refund_to`.
+- **Version 2 Merkle trees commit to their sums.** Every node of a version 2 tree commits to the sum of the amounts below it and the root to the total, so `seal_tree` refuses a root that does not commit to the stated total, and the leaves that can be claimed never add up to more than it.
+  The app seals a version 2 tree wherever the rounds contract lists it in `config.tree_versions`, and reads each round's tree in that round's own version ([Payout rounds](/concepts/rounds#merkle-mode-thousands-of-payees)).
+
+## Explain sheets
+
+Each sheet whose rules differ between the two versions reads the contract's version from chain and explains the message by that version's rules.
+When the version cannot be read, the sheet says so, marks itself incomplete and states both rules where they differ.
+
+## The terms on each network
+
+| Term | Testnet (version 2) | Mainnet (after its migration) |
+|---|---|---|
+| Cover pool's share of each protocol fee | 50% | 50% |
+| Most cover per tab | The tier-two baseline: 0.2 MEC | The tier-two baseline: 0.05 MEC, 0.5 USDT |
+| Treasury | The curation multisig | The curation multisig (until then, the team address) |
+| Lost-dispute cooldown | 600 s | 30 days |
+| Bond credit grace | 300 s | 72 hours |
+| Registry timelock floor | 60 s | 24 hours |
+| Claim age, and its cap | 300 s, at most 3,600 s | 300 s, at most 3,600 s |
+| Protocol fee, and its cap | 0.5%, at most 5% | 0.5%, at most 5% |
+
+The migrate messages that set these are `V2_MIGRATE` in `deploy/lib/params.mjs`, and [Deploy](/operations/deploy#upgrading-the-contracts) describes how an upgrade is checked, queued and applied.
+
+## Proven on testnet
+
+`node scripts/v2-testnet.mjs` proves every change above with real transactions on the testnet set, each checked against its events and the state it changes.
+It refuses a timelock below the floor on chain and a fee above the cap when simulated, applies a `set_book_terms` through the timelock, narrows an agent's services list, records a claim bound to its request through the gateway's own code, refunds, splits and loses disputes, funds the cover pool, claims cover for a delinquent tab and settles it with the pool paid back first, counts credit growth by service owner while leaving out the person's own service, keeps a Bond request counting during its grace, records calls served before a revocation and a freeze, and runs a Merkle round with a second funder, a version 2 tree and a pro rata return.
+Its `{{V2_FACT:version 2 run transaction count}}` transactions are in `deploy/records/testnet-v2.json` and the repository's `RUN_RECORDS.md`, and `pnpm verify:chain` checks each one on chain.
+
+The full rules of each message are in [Interfaces](/contracts/interfaces), and every event in [Events](/contracts/events).

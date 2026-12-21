@@ -36,7 +36,7 @@ In the app, open Services and press "Register a service"; the explain sheet show
 
 - A service starts `Permissionless`.
   Curation can queue `set_tier` to `Curated`, naming the owner DID it is meant for, behind the timelock.
-  Only settlements with curated services count toward a person's credit growth.
+  Only settlements with curated services count toward a person's credit growth, and on [contract version 2](/contracts/version-2#the-cover-pool) only a curated service may claim from the cover pool.
 - Curation can queue `set_paused`; a paused service records no new deliveries, while settlement, disputes and Bond withdrawals keep working.
 - There is no owner rotation: a lost owner key leaves the service as it is.
 
