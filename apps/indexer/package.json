@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Indexed read API over Tab's contracts on ME Network, with a credit limit served only where the chain agrees at the same height.",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "build": "tsc -b tsconfig.json tsconfig.test.json",
     "typecheck": "tsc -b tsconfig.json tsconfig.test.json",

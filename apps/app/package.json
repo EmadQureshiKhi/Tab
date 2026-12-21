@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "The Tab web app: mobile-first screens for owners, agents and services on ME Network.",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "build": "tsc -b tsconfig.json tsconfig.ui.json tsconfig.custom-ui.json && tsc -p tsconfig.next.json && next build",
     "dev": "next dev --port 44000",

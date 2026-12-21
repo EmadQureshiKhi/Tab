@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Post-paid billing and a credit facility for AI agents, keyed to verified ME ID on ME Network.",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "packageManager": "pnpm@9.15.3",
   "engines": {
     "node": ">=22.11.0",

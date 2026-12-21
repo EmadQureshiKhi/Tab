@@ -20,7 +20,7 @@
   <a href="SECURITY.md"><img alt="Kani: 10 proofs" src="https://img.shields.io/badge/Kani-10%20proofs-2E7D32?style=flat-square"></a>
   <a href="SECURITY.md#verifying-the-deployed-code"><img alt="Reproducible wasm" src="https://img.shields.io/badge/wasm-reproducible-2E7D32?style=flat-square"></a>
   <a href="docs/on-chain.md"><img alt="68 mainnet transactions" src="https://img.shields.io/badge/mainnet-68%20transactions-0B6B62?style=flat-square"></a>
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-43434E?style=flat-square"></a>
+  <a href="LICENSE"><img alt="Licence: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial-43434E?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -521,4 +521,8 @@ Follow Tab on X: [@TryTabAI](https://x.com/TryTabAI).
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE).
+Tab's code is free to read, study and use for any non-commercial purpose under the [PolyForm Noncommercial License 1.0.0](LICENSE): learning, research, personal projects, hackathon entries, teaching and work by non-profits.
+Every copy or derived work must keep the licence and its notice line, which credits Tab: `Required Notice: Copyright 2026 Emad Qureshi and Arham Khan (https://github.com/EmadQureshiKhi/Tab)`.
+Commercial use, such as a paid product or service built on Tab's code or running it in production with real funds for a business, needs our written permission: open an issue on this repository or message [@TryTabAI](https://x.com/TryTabAI) on X.
+We are glad when builders learn from Tab; if its code helps your project, a "Built with Tab" link is appreciated.
+Fonts and third-party packages keep their own licences.

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "A deterministic, seeded simulation of Tab's credit, Bonds, disputes, fees and vault, used to choose the deployed parameters.",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "build": "tsc -b tsconfig.json tsconfig.test.json",
     "typecheck": "tsc -b tsconfig.json tsconfig.test.json",

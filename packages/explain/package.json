@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Deterministic explain-before-you-sign for Tab: decodes the exact execute message about to be signed, reads chain facts through injected readers and renders a plain-language explanation with its message hash. Browser-safe, no network code of its own.",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

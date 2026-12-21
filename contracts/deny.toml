@@ -59,7 +59,7 @@ allow = [
 confidence-threshold = 0.93
 
 [licenses.private]
-# Our own crates are publish = false and MIT (see Cargo.toml).
+# Our own crates are publish = false and PolyForm Noncommercial 1.0.0 (see Cargo.toml).
 ignore = true
 
 [bans]

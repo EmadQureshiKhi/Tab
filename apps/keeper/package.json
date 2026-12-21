@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "The permissionless keeper for Tab: marks overdue tabs, resolves expired disputes, pays approved rounds, closes rounds, refreshes limits and runs the Tab Vault's open tasks, simulating everything before it sends.",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "build": "tsc -b tsconfig.json tsconfig.test.json",
     "typecheck": "tsc -b tsconfig.json tsconfig.test.json",

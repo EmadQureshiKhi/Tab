@@ -35,7 +35,7 @@ test("the manifest publishes @trytabai/sdk publicly", () => {
   assert.equal(manifest.name, "@trytabai/sdk");
   assert.equal(manifest.private, undefined, "a private package cannot be published");
   assert.deepEqual(manifest.publishConfig, { access: "public" });
-  assert.equal(manifest.license, "MIT");
+  assert.equal(manifest.license, "PolyForm-Noncommercial-1.0.0");
   assert.equal(manifest.homepage, "https://tab-on-me-docs.vercel.app");
   assert.equal(manifest.type, "module");
   assert.equal(manifest.engines.node, readManifest(join(PACKAGES, "..")).engines.node);

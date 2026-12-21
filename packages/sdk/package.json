@@ -1,6 +1,6 @@
 {
   "name": "@trytabai/sdk",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Post-paid billing for AI agents on ME Network: MCP server, CLI and TypeScript SDK. Call a priced tool now, settle later, keyed to the owner's verified ME ID.",
   "keywords": [
     "me-network",
@@ -18,7 +18,7 @@
     "sdk",
     "cli"
   ],
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "author": "Emad Qureshi and Arham Khan",
   "homepage": "https://tab-on-me-docs.vercel.app",
   "repository": {

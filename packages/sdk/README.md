@@ -102,4 +102,4 @@ node packages/sdk/bin/tab.mjs mcp   # the same server, from the checkout
 
 ## Licence
 
-MIT.
+PolyForm Noncommercial 1.0.0: free for non-commercial use with the notice kept; commercial use needs our permission ([details](https://github.com/EmadQureshiKhi/Tab#licence)).

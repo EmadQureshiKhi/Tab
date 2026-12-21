@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Deploy, probe and launch scripts for Tab's CosmWasm contracts on ME Network (mainnet only through approved batches)",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "engines": {
     "node": ">=22.11.0"
