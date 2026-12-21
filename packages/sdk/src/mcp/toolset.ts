@@ -32,13 +32,14 @@
 
 import type { Result, TabError } from "@tabai/shared";
 import { ok } from "@tabai/shared";
-import { bookTakesRequestHashes, createMeClaimSigner, registryClaimTerms, timeNonces } from "../me/claims.js";
+import { bookTakesRequestHashes, createMeClaimSigner, registryClaimTerms, timeNonces, type RequestHashCheck } from "../me/claims.js";
 import { createMePrepayPayer } from "../me/prepay.js";
 import { createMeStrategy } from "../me/strategy.js";
 import { isNotFound, readMeId, TabBook, tierOf, type MeChainClient, type MeSigningClient, type TabBookContractTypes, type TabRegistryContractTypes, type TabBondContractTypes } from "@tabai/chain";
 
 import { fail, notFoundError, tabError } from "../errors.js";
 import { createTab402Client, type Tab402Fetch, type Tab402Response } from "../http/client-402.js";
+import { TAB_HEADER } from "../http/headers.js";
 import type { MeteringClaimSigner } from "../http/claim.js";
 import { defaultLogger, type Logger } from "../logger.js";
 import type { ServiceHeaderRequest } from "../payments/config.js";
@@ -49,7 +50,7 @@ import type { PaymentRequirements, PrepayPayer } from "../x402/wire.js";
 import { assetStringOf, formatAsset, parseAsset } from "./assets.js";
 import { createChainContext, type ChainContext, type McpChain, type McpSigning } from "./chain-context.js";
 import { createServiceDirectory, type DirectoryEntry, type DirectoryFetch } from "./directory.js";
-import { authoriseFix } from "./authorise.js";
+import { agentServicesFix, authoriseFix, serviceAllowed, serviceNotAllowedMessage } from "./authorise.js";
 import { applyJsonDefaults, validateJsonValue } from "./json-schema.js";
 import { asBoolean, asRecord, asDigitsOrNull, asString, field, isRecord } from "./json.js";
 import { tabToolByName } from "./schemas.js";
@@ -311,6 +312,8 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
   // ------------------------------------------------------------- signing, built once
 
   let claimSigner: Promise<Result<MeteringClaimSigner | undefined>> | undefined;
+  /** Whether the book takes bound claims, once the Agent's own signer is built. */
+  let bindCheck: RequestHashCheck | undefined;
   /** The configured claim signer, or one over the Agent's key, built once so its nonces keep rising. */
   const claimSignerOf = (): Promise<Result<MeteringClaimSigner | undefined>> => {
     claimSigner ??= (async (): Promise<Result<MeteringClaimSigner | undefined>> => {
@@ -330,6 +333,8 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
       if (!book.ok) return book;
       const registry = context.contract("registry");
       if (!registry.ok) return registry;
+      // Bound to the request only while the book's version takes it (0.6.0 on), read from the chain.
+      bindCheck = bookTakesRequestHashes(chain.value as MeChainClient, book.value, { now });
       return ok(
         createMeClaimSigner({
           key: key.value,
@@ -337,8 +342,7 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
           book: book.value,
           terms: registryClaimTerms({ chain: chain.value, registry: registry.value, defaultDenom, ttlMs: 15_000 }),
           nonces: timeNonces({ book: new TabBook(chain.value as MeChainClient, book.value), now }),
-          // Bound to the request only once the book's version takes it (0.6.0 on).
-          bindRequests: bookTakesRequestHashes(chain.value as MeChainClient, book.value),
+          bindRequests: bindCheck,
           now,
         }),
       );
@@ -483,8 +487,8 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     return run;
   };
 
-  /** The refusals a `tab authorise` line fixes. */
-  const AUTHORISATION_CODES = new Set(["AUTHORISATION_MISSING", "AUTHORISATION_EXPIRED", "AUTHORISATION_EXCEEDED"]);
+  /** The refusals a `tab authorise` line fixes, unless the owner's services list leaves the service out. */
+  const AUTHORISATION_CODES = new Set(["AUTHORISATION_MISSING", "AUTHORISATION_EXPIRED", "AUTHORISATION_EXCEEDED", "SERVICE_NOT_ALLOWED"]);
 
   /**
    * Adds to an authorisation refusal the exact `tab authorise` line that fixes
@@ -499,6 +503,13 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     const book = await context.book();
     if (book.ok) {
       const info = await book.value.agent(agent);
+      // The owner listed this agent's services and left this one out: no agent command helps.
+      if (info.ok && info.value !== null && !serviceAllowed(info.value, serviceId)) {
+        const listed = info.value.services ?? [];
+        const fix = agentServicesFix(agent, listed, serviceId);
+        return { ...output, error: { ...error, code: "SERVICE_NOT_ALLOWED", message: serviceNotAllowedMessage(agent, listed, serviceId), fix } };
+      }
+      if (error.code === "SERVICE_NOT_ALLOWED") return output;
       const entry = info.ok && info.value !== null ? info.value.caps.find((c) => c.denom === denom) : undefined;
       if (entry !== undefined) cap = BigInt(entry.max_spend);
       const chain = error.code === "AUTHORISATION_EXCEEDED" && cap !== undefined ? await context.chain() : undefined;
@@ -519,8 +530,42 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     return { ...output, error: { ...error, message: `${error.message}. Fix: run \`${fix}\` with this agent's key, then call again`, fix } };
   };
 
+  /**
+   * Services that refused a claim bound to its request, until when (ms): their
+   * claims go out plain meanwhile. A service on code from before bound claims
+   * answers a bad signature, and one recording on tab-book 0.5.0 answers
+   * `REQUEST_HASH_UNSUPPORTED`; a plain claim is what both take, and tab-book
+   * 0.6.0 takes it too.
+   */
+  const plainUntil = new Map<string, number>();
+  /** How long a service that refused a bound claim gets plain ones. */
+  const PLAIN_FOR_MS = 600_000;
+  const BINDING_REFUSALS = new Set(["REQUEST_HASH_UNSUPPORTED", "CLAIM_SIGNATURE_INVALID"]);
+
+  /**
+   * `tab_call` once, and once more with a plain claim when the service refused
+   * the bound one: a service may run code or a book client that cannot take
+   * bound claims even while the book does, and a plain claim is what every
+   * version takes, so a call never fails for binding alone. On
+   * `REQUEST_HASH_UNSUPPORTED` the book's version is also read again (at most
+   * once every 10 s), so the agent's own cached read follows the chain.
+   */
+  const callBound = async (raw: unknown): Promise<TabCallOutput> => {
+    const serviceId = typeof (raw as { serviceId?: unknown } | null)?.serviceId === "string" ? (raw as { serviceId: string }).serviceId : "";
+    const plain = (plainUntil.get(serviceId) ?? 0) > now();
+    const first = await callAndMeter(raw, plain ? false : undefined);
+    const code = first.output.error?.code;
+    if (!first.bound || first.output.ok || code === undefined || !BINDING_REFUSALS.has(code)) return first.output;
+    if (code === "REQUEST_HASH_UNSUPPORTED") await bindCheck?.reread();
+    logger.warn("the service refused a claim bound to its request; calling it again with a plain claim", { serviceId, code });
+    const second = (await callAndMeter(raw, false)).output;
+    // Remembered only when the plain claim fared better: a wrong key fails both ways.
+    if (second.ok || second.error?.code !== code) plainUntil.set(serviceId, now() + PLAIN_FOR_MS);
+    return second;
+  };
+
   const callUnordered = async (raw: unknown): Promise<TabCallOutput> => {
-    const output = await callAndMeter(raw);
+    const output = await callBound(raw);
     if (output.ok || output.error === undefined || !AUTHORISATION_CODES.has(output.error.code)) return output;
     const input = raw as { serviceId?: unknown; asset?: unknown };
     const agent = await context.agent();
@@ -548,7 +593,20 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
       return ok(undefined);
     };
 
-  const callAndMeter = async (raw: unknown): Promise<TabCallOutput> => {
+  /** One call; `bound` says whether its claim was bound to the request. `bindRequest: false` asks for a plain claim. */
+  const callAndMeter = async (raw: unknown, bindRequest?: false): Promise<{ readonly output: TabCallOutput; readonly bound: boolean }> => {
+    let bound = false;
+    const output = await callAndMeterOnce(raw, bindRequest, (headers) => {
+      bound = headers[TAB_HEADER.claimRequestHash] !== undefined;
+    });
+    return { output, bound };
+  };
+
+  const callAndMeterOnce = async (
+    raw: unknown,
+    bindRequest: false | undefined,
+    onClaim: (headers: Readonly<Record<string, string>>) => void,
+  ): Promise<TabCallOutput> => {
     const input = readInput<{ serviceId: string; tool: string; asset?: string; arguments?: Record<string, unknown>; timeoutMs: number }>("tab_call", raw);
     if (!input.ok) return { ok: false, error: errorOf(input.error) };
     const agentResult = await context.agent();
@@ -594,6 +652,7 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
         method: "POST",
         url,
         body: requestBody,
+        ...(bindRequest === false ? { bindRequest } : {}),
       });
     const client = createTab402Client({
       baseUrl: entry.endpoint,
@@ -615,6 +674,7 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     if (!supplied.ok) return { ok: false, error: errorOf(supplied.error) };
     const claim = await signClaim();
     if (!claim.ok) return { ok: false, error: errorOf(claim.error) };
+    onClaim(claim.value);
 
     const response = await client.fetch(url, {
       method: "POST",
