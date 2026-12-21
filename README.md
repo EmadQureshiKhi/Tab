@@ -55,7 +55,8 @@ The rest of the 538 recorded transactions on both networks came from Tab's own t
 
 It is a beta, and these are its limits today:
 
-- **The people are us.** The launch was a live test by the two founders: one owner, one service owner, a round that paid the two of us 0.001 MEC each, and six calls billed by the launch script.
+- **Few people so far.** The launch was a live test by the two founders: one owner, one service owner, a round that paid the two of us 0.001 MEC each, and six calls billed by the launch script.
+  Since then seven testers from outside the team have used Tab, one of them on mainnet, and outreach to more people starts on 21 December 2026 ([Outreach](OUTREACH.md)).
 - **The limits are small.** A person can owe at most 0.05 MEC or 0.5 USDT at the start.
   Growth by paying on time has been shown on testnet (0.1425 to 0.4125 MEC); on mainnet no limit has grown yet.
 - **A Bond caps credit, it does not insure it.** On mainnet today, if a person never pays, the service carries that tab and the team covers the first outside services; [contract version 2](#contract-version-2), which testnet runs, adds a cover pool that pays the service on chain, and mainnet takes it at its migration.
