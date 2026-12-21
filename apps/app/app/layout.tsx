@@ -84,14 +84,14 @@ export const metadata = {
     description: DESCRIPTION,
     type: "website",
     siteName: "Tab",
-    images: [
-      {
-        url: "/logo.png",
-        width: 1024,
-        height: 1024,
-        alt: "The Tab mark",
-      },
-    ],
+    // The link card shown wherever the address is shared (X, Discord, chats).
+    images: [{ url: "/og.png", width: 1200, height: 675, alt: "Post paid billing and credit facility for agents, with the Tab mark" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SHARE_TITLE,
+    description: DESCRIPTION,
+    images: [{ url: "/og.png", alt: "Post paid billing and credit facility for agents, with the Tab mark" }],
   },
   icons: {
     icon: [
