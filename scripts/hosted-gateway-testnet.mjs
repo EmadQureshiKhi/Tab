@@ -113,7 +113,7 @@ if (!record.data.batch) {
     TAB_BOND_ADDRESS: deployment.contracts["tab-bond"].address,
     TAB_SERVICE_DIRECTORY: `${GATEWAY}/services`,
     TAB_AGENT_MNEMONIC_FILE: agentFile,
-    NEXT_PUBLIC_APP_URL: "https://tab-on-me-app.vercel.app",
+    NEXT_PUBLIC_APP_URL: "https://tabai.tech",
   });
   const transport = new StdioClientTransport({ command: process.execPath, args: [join(REPO, "packages/sdk/bin/tab.mjs"), "mcp"], env, stderr: "inherit" });
   const client = new Client({ name: "tab-hosted-check", version: "0.1.0" }, { capabilities: {} });

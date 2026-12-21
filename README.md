@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="https://tab-on-me-app.vercel.app"><img alt="Website" src="https://img.shields.io/badge/website-tab--on--me--app-0B6B62?style=flat-square"></a>
-  <a href="https://tab-on-me-docs.vercel.app"><img alt="Docs" src="https://img.shields.io/badge/docs-tab--on--me--docs-0B6B62?style=flat-square"></a>
+  <a href="https://tabai.tech"><img alt="Website" src="https://img.shields.io/badge/website-tabai.tech-0B6B62?style=flat-square"></a>
+  <a href="https://docs.tabai.tech"><img alt="Docs" src="https://img.shields.io/badge/docs-docs.tabai.tech-0B6B62?style=flat-square"></a>
   <a href="https://youtu.be/REPLACE_WITH_DEMO_VIDEO"><img alt="Demo video" src="https://img.shields.io/badge/demo-video-FF0000?style=flat-square&logo=youtube&logoColor=white"></a>
   <a href="https://x.com/TryTabAI"><img alt="X: @TryTabAI" src="https://img.shields.io/badge/@TryTabAI-000000?style=flat-square&logo=x&logoColor=white"></a>
 </p>
@@ -24,8 +24,8 @@
 </p>
 
 <p align="center">
-  <a href="https://tab-on-me-app.vercel.app"><b>Open the app</b></a> ·
-  <a href="https://tab-on-me-docs.vercel.app"><b>Read the docs</b></a> ·
+  <a href="https://tabai.tech"><b>Open the app</b></a> ·
+  <a href="https://docs.tabai.tech"><b>Read the docs</b></a> ·
   <a href="https://youtu.be/REPLACE_WITH_DEMO_VIDEO"><b>Watch the demo</b></a> ·
   <a href="docs/judges-guide.md"><b>Judges' guide</b></a> ·
   <a href="RUN_RECORDS.md"><b>Run records</b></a>
@@ -64,7 +64,7 @@ It is a beta, and these are its limits today:
 
 ### Try it in two minutes
 
-1. Open https://tab-on-me-app.vercel.app/home with no wallet: Home, Charges, Agents and Identity show Tab's own testnet account, read live from the chain, and *Try paying a bill* and *Try a dispute* open the sheet a person reads before they sign.
+1. Open https://tabai.tech/home with no wallet: Home, Charges, Agents and Identity show Tab's own testnet account, read live from the chain, and *Try paying a bill* and *Try a dispute* open the sheet a person reads before they sign.
    Inside ME Pass Tab runs as a mini program (ask the team for experience access).
 2. Want to sign, with no ME ID of your own?
    Two testnet judge wallets with verified test ME IDs and test MEC ship in the submission folder ([how to use them](docs/judges-guide.md#judge-wallets-sign-without-your-own-me-id)).
@@ -123,7 +123,7 @@ It cannot say who is behind the agent, carry what they owe to their next key, or
 | A community on ME Network | Pays its helpers each month: an AI drafts the split, organisers approve it, the contract pays verified members of the region |
 | Infrastructure on ME Network | Charges per request for node access, indexing or data, and reuses Tab's ME ID, signing and explaining libraries |
 
-[More use cases](https://tab-on-me-docs.vercel.app/use-cases), group by group, are in the docs, and every word Tab uses is in the [glossary](https://tab-on-me-docs.vercel.app/glossary).
+[More use cases](https://docs.tabai.tech/use-cases), group by group, are in the docs, and every word Tab uses is in the [glossary](https://docs.tabai.tech/glossary).
 
 ## How it works
 
@@ -147,7 +147,7 @@ It cannot say who is behind the agent, carry what they owe to their next key, or
   Merkle mode lets a round pay thousands of payees, each claiming with a proof.
   The AI never decides who is paid, and the contract never judges whether the work was real.
 
-A person can also let a spare key or a keeper pay their tabs from their balance, within a budget ([Delegated settlement](https://tab-on-me-docs.vercel.app/concepts/delegated-settlement)).
+A person can also let a spare key or a keeper pay their tabs from their balance, within a budget ([Delegated settlement](https://docs.tabai.tech/concepts/delegated-settlement)).
 
 ## Where Tab runs
 
@@ -221,14 +221,14 @@ The registry is the wasm admin of itself, tab-book, tab-bond, tab-rounds and tab
 Every address, code id, parameter and transaction is in `deploy/records/testnet-contracts.json`, and every transaction is listed in [RUN_RECORDS.md](RUN_RECORDS.md).
 
 Gas was measured on the end-to-end run's own transactions, on contract version 1: `record_deliveries` of 1, 20 and 50 items at 413,587, 2,319,461 and 5,355,577 gas, `settle` 553,311, `settle_batch` of 5 tabs 1,095,324, and a `whoami` that finds an ME ID 179,329.
-A batch of 50 deliveries costs about 107,000 gas per item against about 414,000 for one alone, which is why the gateway records in batches; the full table is on the docs' [Deploy](https://tab-on-me-docs.vercel.app/operations/deploy#measured-gas) page.
+A batch of 50 deliveries costs about 107,000 gas per item against about 414,000 for one alone, which is why the gateway records in batches; the full table is on the docs' [Deploy](https://docs.tabai.tech/operations/deploy#measured-gas) page.
 
 ### Hosted
 
 | Part | Testnet | Mainnet |
 |---|---|---|
-| Web app and ME Pass mini program | https://tab-on-me-app.vercel.app | the same, by its network switch |
-| Docs | https://tab-on-me-docs.vercel.app | the same |
+| Web app and ME Pass mini program | https://tabai.tech | the same, by its network switch |
+| Docs | https://docs.tabai.tech | the same |
 | Gateway with Tab's paid services | [tab-gateway](https://tab-gateway-636748575515.asia-southeast1.run.app/services) | [tab-gateway-mainnet](https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app/services) |
 | Indexer read API | [tab-indexer](https://tab-indexer-636748575515.asia-southeast1.run.app/health) | [tab-indexer-mainnet](https://tab-indexer-mainnet-636748575515.asia-southeast1.run.app/health) |
 | Keeper | [tab-keeper](https://tab-keeper-636748575515.asia-southeast1.run.app/health) | [tab-keeper-mainnet](https://tab-keeper-mainnet-636748575515.asia-southeast1.run.app/health) |
@@ -236,7 +236,7 @@ A batch of 50 deliveries costs about 107,000 gas per item against about 414,000 
 
 The back end runs on Google Cloud Run in asia-southeast1, one set against the testnet contracts and one against the mainnet contracts; `deploy/hosting/gcp.json` and `deploy/hosting/vercel-projects.json` hold every URL.
 The mainnet gateway and keeper each sign with their own key under a hard daily fee budget of 0.01 MEC, read back from the chain: past it they refuse to sign.
-Inside ME Pass, Tab opens as a mini program with its own Exit control, menu and network marker ([Wallets and ME Pass](https://tab-on-me-docs.vercel.app/concepts/wallets)).
+Inside ME Pass, Tab opens as a mini program with its own Exit control, menu and network marker ([Wallets and ME Pass](https://docs.tabai.tech/concepts/wallets)).
 
 ## Contract version 2
 
@@ -266,7 +266,7 @@ Mainnet runs version 1 until its own migration, which waits the registry's 35-da
 | Explain sheets | Each sheet reads the contract's version on chain and explains by that version's rules |
 
 Every client (the SDK and MCP server, the CLI, the gateway, the app, the keeper, the indexer and the explain sheets) reads each contract's version from its cw2 record and follows that version's rules, so one build serves both networks.
-The docs' [Contract version 2](https://tab-on-me-docs.vercel.app/contracts/version-2) page has every rule and the terms on each network.
+The docs' [Contract version 2](https://docs.tabai.tech/contracts/version-2) page has every rule and the terms on each network.
 What version 2 leaves out, and why, with the plan for version 3, is in [docs/contract-version-2.md](docs/contract-version-2.md).
 
 These are the beta's known points, and what version 2 changes for each:
@@ -306,8 +306,8 @@ The full record, with every finding and its fix, is [SECURITY.md](SECURITY.md).
 - **Proofs and tests.** 847 contract tests on contract version 2 with randomised runs on tab-book, 98.4% line coverage of the four Tab contracts, the probe and their crates (the nine crates in SECURITY.md; CI measures the whole workspace and fails under 95%), 10 Kani proofs on the arithmetic under the credit formula, and mutation testing run by hand with the commands in [SECURITY.md](SECURITY.md#mutation-testing).
 - **Reproducible bytes.** `contracts/scripts/build.sh` gives the same wasm on macOS and Linux, `scripts/verify-onchain-code.mjs` checks every stored code against its recorded hash, and `contracts/scripts/rebuild-code.sh <code id>` rebuilds the earlier codes it lists from their source.
 - **Slow, visible upgrades.** Upgrades pass curation (2 of 3) and the registry's timelock, then wait a fixed migrate delay of 35 days, longer than every exit; `renounce_upgrades` ends upgrades for good.
-  On version 1 one change is quicker: curation can give the Bonds a vault after 23 days, twice the withdrawal notice, so an owner who sees the proposal has time to take their Bond out first ([Bond](https://tab-on-me-docs.vercel.app/services/bond)); version 2 makes a vault wait at least the migrate delay, so nothing that can take from a Bond arrives sooner than new code could.
-- **Private by default.** Tab reads only whether an ME ID is active, its KYC level and its region, never a name or a document, and the app carries no analytics or trackers ([Privacy](https://tab-on-me-docs.vercel.app/privacy)).
+  On version 1 one change is quicker: curation can give the Bonds a vault after 23 days, twice the withdrawal notice, so an owner who sees the proposal has time to take their Bond out first ([Bond](https://docs.tabai.tech/services/bond)); version 2 makes a vault wait at least the migrate delay, so nothing that can take from a Bond arrives sooner than new code could.
+- **Private by default.** Tab reads only whether an ME ID is active, its KYC level and its region, never a name or a document, and the app carries no analytics or trackers ([Privacy](https://docs.tabai.tech/privacy)).
 - **Supply chain.** cargo-audit and cargo-deny, `forbid(unsafe_code)` in every Tab crate, and CI rebuilds and checks the contracts on every push to main and every pull request.
 
 ## Architecture
@@ -436,7 +436,7 @@ The four tools are `tab_discover`, `tab_status`, `tab_call` and `tab_settle`; [S
 
 ### Bill your own API
 
-Four steps put an existing HTTP API on Tab; the [full guide](https://tab-on-me-docs.vercel.app/services/bill-your-api) has every field.
+Four steps put an existing HTTP API on Tab; the [full guide](https://docs.tabai.tech/services/bill-your-api) has every field.
 
 1. **Register it** in the app under Services: an id, a price per call, and the address that gets paid.
 2. **Post a Bond**, so your callers can buy on credit: a person's limit is capped at 95% of the free Bonds of the services they use, and on mainnet only a Bond of at least 0.25 MEC (or 2.5 USDT) lets their on-time payments grow it; you can take it back.
@@ -464,11 +464,11 @@ cargo +1.81.0 clippy --workspace --all-targets -- -D warnings
 
 Copy `.env.example` to `.env`, fill the contract addresses from the [testnet table](#testnet-mechain_400-1), and export it into the shell (`set -a; . ./.env; set +a`).
 Each service reads only its own variables; every name is declared in `.env.example`, and signing keys are always named by a prefix and a mode 600 file (`<PREFIX>_MNEMONIC_FILE`).
-The docs' [Getting started](https://tab-on-me-docs.vercel.app/getting-started#run-every-part) page gives the start command of every part (Postgres, indexer, services, gateway, keeper, AI service, app and docs) and the [port table](https://tab-on-me-docs.vercel.app/getting-started#ports): the app on 44000, the docs on 44002, the gateway on 44010, the indexer on 44020 and Postgres on 44050.
+The docs' [Getting started](https://docs.tabai.tech/getting-started#run-every-part) page gives the start command of every part (Postgres, indexer, services, gateway, keeper, AI service, app and docs) and the [port table](https://docs.tabai.tech/getting-started#ports): the app on 44000, the docs on 44002, the gateway on 44010, the indexer on 44020 and Postgres on 44050.
 
 </details>
 
-Deploying to testnet, the end-to-end run and the upgrade path are on the docs' [Deploy](https://tab-on-me-docs.vercel.app/operations/deploy) page.
+Deploying to testnet, the end-to-end run and the upgrade path are on the docs' [Deploy](https://docs.tabai.tech/operations/deploy) page.
 
 ## Judges' guide
 

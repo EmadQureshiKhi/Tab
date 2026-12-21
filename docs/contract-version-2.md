@@ -2,7 +2,7 @@
 
 Contract version 2 is tab-book 0.6.0, tab-registry 0.3.0, tab-bond 0.4.0 and tab-rounds 0.4.0, with new bytes for tab-vault at its same version.
 This page says what it changes, where it runs, how it was proven, what it leaves out and what comes next.
-Every rule, with the terms on each network, is on the docs' [Contract version 2](https://tab-on-me-docs.vercel.app/contracts/version-2) page.
+Every rule, with the terms on each network, is on the docs' [Contract version 2](https://docs.tabai.tech/contracts/version-2) page.
 
 ## Where it runs
 

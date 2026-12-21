@@ -93,7 +93,7 @@ The cosmjs path is checked by the chain layer's live testnet tests, and Keplr us
 
 ## Hosted
 
-- The app (https://tab-on-me-app.vercel.app) and these docs (https://tab-on-me-docs.vercel.app) run on Vercel; the gateway with Tab's paid services, the indexer, the keeper and the AI service run on Google Cloud Run, one set against testnet and one against mainnet (`tab-gateway-mainnet`, `tab-indexer-mainnet`, `tab-keeper-mainnet`, `tab-ai-mainnet`).
+- The app (https://tabai.tech) and these docs (https://docs.tabai.tech) run on Vercel; the gateway with Tab's paid services, the indexer, the keeper and the AI service run on Google Cloud Run, one set against testnet and one against mainnet (`tab-gateway-mainnet`, `tab-indexer-mainnet`, `tab-keeper-mainnet`, `tab-ai-mainnet`).
 - The mainnet gateway and keeper each sign with their own key under a daily fee budget of 0.01 MEC.
 - The hosted AI service runs live on Claude: round drafts propose a split with a reason per line, and the AI-written summary on the sign sheet is checked against the computed facts before it is shown; code, not the model, decides who can be paid.
 

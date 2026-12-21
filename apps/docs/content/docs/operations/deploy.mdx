@@ -239,7 +239,7 @@ Its recorded run, with the demo services `tab.demo.a` to `c` then curated, raise
 
 ## Hosting
 
-The web app and these docs run on Vercel (https://tab-on-me-app.vercel.app and https://tab-on-me-docs.vercel.app); the gateway with Tab's paid services, the indexer with its Postgres, the keeper and the AI service run on Google Cloud Run in asia-southeast1.
+The web app and these docs run on Vercel (https://tabai.tech and https://docs.tabai.tech); the gateway with Tab's paid services, the indexer with its Postgres, the keeper and the AI service run on Google Cloud Run in asia-southeast1.
 Each back-end service runs once per network: `tab-gateway`, `tab-indexer`, `tab-keeper` and `tab-ai` against testnet, and `tab-gateway-mainnet`, `tab-indexer-mainnet`, `tab-keeper-mainnet` and `tab-ai-mainnet` against mainnet, the mainnet gateway and keeper each with its own key and a daily fee budget of 0.01 MEC.
 `deploy/hosting/` holds the scripts, and `deploy/hosting/gcp.json` and `deploy/hosting/vercel-projects.json` every URL.
 After adding a contract whose events lie below the hosted indexer's cursor, `node deploy/hosting/rescan.mjs <height> [--network mainnet]` makes it read from that height again (see [Indexer](/operations/indexer#reading-again-on-the-hosted-indexer)).

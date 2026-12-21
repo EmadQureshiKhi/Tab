@@ -76,7 +76,9 @@ function ensureProjects() {
 
 // ------------------------------------------------------------------ env
 
-const productionUrl = (app) => readJson(RECORD)?.[app]?.url ?? `https://${config.vercel[app].project}.vercel.app`;
+/** The public address: the project's own domain when config.json names one, else its .vercel.app alias. */
+const productionUrl = (app) =>
+  config.vercel[app].domain !== undefined ? `https://${config.vercel[app].domain}` : readJson(RECORD)?.[app]?.url ?? `https://${config.vercel[app].project}.vercel.app`;
 
 const CONTRACT_ENV = { probe: "TAB_PROBE", "tab-book": "TAB_BOOK", "tab-registry": "TAB_REGISTRY", "tab-bond": "TAB_BOND", "tab-rounds": "TAB_ROUNDS", "tab-vault": "TAB_VAULT" };
 
@@ -175,12 +177,16 @@ function record(projects, deployed) {
     const fresh = api("GET", `/v9/projects/${projects[app].id}`);
     const aliases = fresh.targets?.production?.alias ?? [];
     const preferred = `${config.vercel[app].project}.vercel.app`;
-    const host = aliases.includes(preferred) ? preferred : aliases.find((alias) => alias.endsWith(".vercel.app")) ?? previous[app]?.url?.replace(/^https:\/\//, "");
+    const vercelHost = aliases.includes(preferred) ? preferred : aliases.find((alias) => alias.endsWith(".vercel.app")) ?? previous[app]?.vercelUrl?.replace(/^https:\/\//, "");
+    // The project's own domain, once it serves production, is its public address.
+    const domain = config.vercel[app].domain;
+    const host = domain !== undefined && aliases.includes(domain) ? domain : vercelHost;
     out[app] = {
       project: config.vercel[app].project,
       id: projects[app].id,
       rootDirectory: config.vercel[app].rootDirectory,
       url: host === undefined ? null : `https://${host}`,
+      vercelUrl: vercelHost === undefined ? null : `https://${vercelHost}`,
       deployment: deployed?.[app]?.deployment ?? previous[app]?.deployment ?? null,
       commit: deployed?.[app]?.commit ?? previous[app]?.commit ?? null,
       protection: fresh.ssoProtection?.deploymentType ?? "none",

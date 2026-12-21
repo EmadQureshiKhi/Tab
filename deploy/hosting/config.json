@@ -52,8 +52,8 @@
     }
   },
   "vercel": {
-    "app": { "project": "tab-on-me-app", "rootDirectory": "apps/app" },
-    "docs": { "project": "tab-on-me-docs", "rootDirectory": "apps/docs" },
+    "app": { "project": "tab-on-me-app", "domain": "tabai.tech", "rootDirectory": "apps/app" },
+    "docs": { "project": "tab-on-me-docs", "domain": "docs.tabai.tech", "rootDirectory": "apps/docs" },
     "nodeVersion": "22.x"
   }
 }

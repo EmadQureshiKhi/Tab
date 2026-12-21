@@ -6,7 +6,7 @@ An agent calls a priced tool and gets the result first.
 The charge lands on its person's tab, keyed to that person's verified ME ID, and the tab is settled later in MEC or USDT.
 It runs on ME Network testnet and mainnet.
 
-[Website](https://tab-on-me-app.vercel.app) · [Docs](https://tab-on-me-docs.vercel.app) · [Source](https://github.com/EmadQureshiKhi/Tab) · [X: @TryTabAI](https://x.com/TryTabAI)
+[Website](https://tabai.tech) · [Docs](https://docs.tabai.tech) · [Source](https://github.com/EmadQureshiKhi/Tab) · [X: @TryTabAI](https://x.com/TryTabAI)
 
 ## Install
 
@@ -40,8 +40,8 @@ tab authorise tab.explain --max <base units> --expiry 30d   # lets one service b
 tab doctor                         # checks the key, the network, the contracts and the agent's registration
 ```
 
-The owner adds the agent by pasting what `tab agent new` prints into the Agents page of the [Tab app](https://tab-on-me-app.vercel.app/agents), with the caps and expiry they choose; the app explains what they sign before they sign it ([consent and claims](https://tab-on-me-docs.vercel.app/agents/consent)).
-Every command is in the [CLI reference](https://tab-on-me-docs.vercel.app/agents/cli).
+The owner adds the agent by pasting what `tab agent new` prints into the Agents page of the [Tab app](https://tabai.tech/agents), with the caps and expiry they choose; the app explains what they sign before they sign it ([consent and claims](https://docs.tabai.tech/agents/consent)).
+Every command is in the [CLI reference](https://docs.tabai.tech/agents/cli).
 
 ## What the package exports
 
@@ -77,7 +77,7 @@ A `402` means the person's credit has no headroom for the call, and it may carry
 
 ## Configuration
 
-The environment carries everything; every name is in the repository's [`.env.example`](https://github.com/EmadQureshiKhi/Tab/blob/main/.env.example), and Tab's contract addresses on each network are on the docs' [contracts page](https://tab-on-me-docs.vercel.app/contracts#testnet-deployment):
+The environment carries everything; every name is in the repository's [`.env.example`](https://github.com/EmadQureshiKhi/Tab/blob/main/.env.example), and Tab's contract addresses on each network are on the docs' [contracts page](https://docs.tabai.tech/contracts#testnet-deployment):
 
 - `ME_CHAIN_ID`, `ME_RPC_URL`, `ME_REST_URL`: the network and its endpoints.
 - `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BOND_ADDRESS`: Tab's contracts.

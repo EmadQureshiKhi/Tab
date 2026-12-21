@@ -5,9 +5,9 @@ The README's short version is in [README.md](../README.md#judges-guide).
 
 ## Look around first, no wallet needed
 
-Open https://tab-on-me-app.vercel.app/home.
+Open https://tabai.tech/home.
 With no wallet connected, Home, Charges, Agents and Identity show Tab's own testnet account, read from the chain as you watch, and a banner says so.
-Owners on mainnet are real people, so mainnet shows no one's account: its Home shows what Tab has done there so far in totals (calls billed, MEC and USDT settled, disputes, rounds), and points to this example and to the [run records](https://tab-on-me-app.vercel.app/records).
+Owners on mainnet are real people, so mainnet shows no one's account: its Home shows what Tab has done there so far in totals (calls billed, MEC and USDT settled, disputes, rounds), and points to this example and to the [run records](https://tabai.tech/records).
 
 1. **Home**: the credit limit, what is owed and the agents, for a verified test ME ID.
    Press *Try paying a bill*: the sheet shows a real bill this account has already paid, as it stood before, with its amount in words and the verified person who receives it; with no wallet nothing can be sent.
@@ -30,15 +30,15 @@ Owners on mainnet are real people, so mainnet shows no one's account: its Home s
    Round 1 then paid both of its lines in MEC and closed.
    The owner then settled three services' tabs in one transaction, had a disputed charge refunded, and settled in USDT, and the service owner asked for one service's Bond back under its notice, all on mainnet.
 7. Read the README's [Contract version 2](../README.md#contract-version-2): what version 2 changes, from the cover pool to split disputes, which testnet runs and mainnet runs after its migration; section [G](#g-contract-version-2-on-testnet) below checks it on chain.
-8. Skim the docs' [Status](https://tab-on-me-docs.vercel.app/status) page for where each part runs.
+8. Skim the docs' [Status](https://docs.tabai.tech/status) page for where each part runs.
 
 ## Where to try it
 
-- Hosted app (testnet and mainnet; the network switch is at the top on a desktop and in the footer on a phone): https://tab-on-me-app.vercel.app
-- Hosted docs: https://tab-on-me-docs.vercel.app
+- Hosted app (testnet and mainnet; the network switch is at the top on a desktop and in the footer on a phone): https://tabai.tech
+- Hosted docs: https://docs.tabai.tech
 - Hosted gateways with Tab's paid services: testnet https://tab-gateway-636748575515.asia-southeast1.run.app and mainnet https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app (each `/services` is the directory an agent uses)
 - Every hosted URL, the indexer, keeper and AI service included, is in the README's [Hosted](../README.md#hosted) table.
-- Locally: follow [Quick start](../README.md#quick-start) and the docs' [Getting started](https://tab-on-me-docs.vercel.app/getting-started); the app runs on http://localhost:44000 and the docs on http://localhost:44002.
+- Locally: follow [Quick start](../README.md#quick-start) and the docs' [Getting started](https://docs.tabai.tech/getting-started); the app runs on http://localhost:44000 and the docs on http://localhost:44002.
 - Contract addresses for `.env` are in the README's [testnet](../README.md#testnet-mechain_400-1) table and `deploy/records/testnet-contracts.json`; the app already knows them.
 
 A wallet on ME Network testnet (`mechain_400-1`) is needed to sign: the Meta Earth Wallet extension, or Keplr (the app suggests the chain).
@@ -51,12 +51,12 @@ Each has already signed a `whoami` on Tab's probe that read its ME ID inside the
 Their recovery phrases are in the submission folder (`judge-wallets.txt`), never in this repository; they hold only testnet MEC, which has no value.
 
 1. Install Keplr or the Meta Earth Wallet extension in a desktop browser, and import one phrase as a new wallet.
-2. Open https://tab-on-me-app.vercel.app, choose **Testnet** in the footer, and connect.
+2. Open https://tabai.tech, choose **Testnet** in the footer, and connect.
    In Keplr, keep the address style Tab suggests (EVM-style), which is the address that holds the ME ID: judge 1 is `me1rxtnxuz4lcg6cgksv9j9nta6fvv6yphmdh654n`, judge 2 is `me1esx8dqyznysgru6rc5as9hcgvyd6dc2yyqpa2q`.
 3. Follow section A below from the identity card: the card reads the wallet's ME ID on chain, and every step is explained before you sign.
 
 If two judges use the same wallet, the second sees the first one's owner record and agents; use the other wallet for a fresh start.
-Inside ME Pass the app runs as a mini program and signs on mainnet; ask the team for experience access ([Wallets and ME Pass](https://tab-on-me-docs.vercel.app/concepts/wallets)).
+Inside ME Pass the app runs as a mini program and signs on mainnet; ask the team for experience access ([Wallets and ME Pass](https://docs.tabai.tech/concepts/wallets)).
 Owner and service steps need an ME ID on that address; without one you still see the identity card refuse it, which is itself a step below.
 
 ## A. The owner in the web app
@@ -245,4 +245,4 @@ The app shows the same list at `/records`.
 
 ## Status
 
-The docs' [Status](https://tab-on-me-docs.vercel.app/status) page shows where each part runs: the contracts on testnet and on mainnet, the signers (ME Pass in-app signing, Keplr, and fee sponsorship per signer), the testnet settings (minutes instead of days), the parameters, and the phase-two vault on testnet.
+The docs' [Status](https://docs.tabai.tech/status) page shows where each part runs: the contracts on testnet and on mainnet, the signers (ME Pass in-app signing, Keplr, and fee sponsorship per signer), the testnet settings (minutes instead of days), the parameters, and the phase-two vault on testnet.

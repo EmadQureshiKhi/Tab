@@ -13,14 +13,14 @@ On mainnet Tab's owner registered, added an agent, and created and approved a pa
 ## Start here
 
 - [README](README.md): what Tab is, where it runs on testnet and mainnet, how it uses ME Network, quick start, judges' guide and run records
-- [Docs site](https://tab-on-me-docs.vercel.app): concepts, services, agents, contracts, operations and status
+- [Docs site](https://docs.tabai.tech): concepts, services, agents, contracts, operations and status
 - [Source code](https://github.com/EmadQureshiKhi/Tab): the contracts, the SDK, the apps and the deploy and run records
 - [Agent skill](SKILL.md): how an AI agent installs the MCP server and uses the four tools safely
 - [Agent guide](AGENTS.md): where an agent that buys through Tab starts, and the rules it keeps
 
 ## Reference
 
-- [Contract version 2](https://tab-on-me-docs.vercel.app/contracts/version-2): every change contract version 2 makes, the rule it follows, and the terms on each network
+- [Contract version 2](https://docs.tabai.tech/contracts/version-2): every change contract version 2 makes, the rule it follows, and the terms on each network
 - [Contract version 2 in brief](docs/contract-version-2.md): what version 2 changes, where it runs, how it was proven, what it leaves out and why, and the plan for version 3
 - [Contract interfaces](contracts/INTERFACES.md): every message, who may send it, whether it reads ME ID, the claim format and reject codes
 - [Contract events](contracts/EVENTS.md): every `wasm-tab_*` event and attribute (generated)

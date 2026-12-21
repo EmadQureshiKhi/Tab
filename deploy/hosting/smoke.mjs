@@ -129,6 +129,14 @@ if (vercel?.app?.url) {
     if (answer.status !== 200) throw new Error(`answered ${answer.status}`);
     return "200";
   });
+  if (vercel.app.vercelUrl && vercel.app.vercelUrl !== vercel.app.url) {
+    // ME Pass opens the app at its .vercel.app address, so that one must keep serving too.
+    await check("web app loads at its Vercel address", async () => {
+      const answer = await get(vercel.app.vercelUrl);
+      if (answer.status !== 200) throw new Error(`answered ${answer.status}`);
+      return "200";
+    });
+  }
   await check("web app /api/health", async () => {
     const answer = await get(`${vercel.app.url}/api/health`);
     if (answer.status !== 200 || answer.body?.status !== "ok") throw new Error(`answered ${answer.status}: ${answer.text.slice(0, 200)}`);
