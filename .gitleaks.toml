@@ -18,3 +18,10 @@ paths = [
   '''deploy/records/.*\.json''',
   '''scripts/delegate-testnet\.mjs''',
 ]
+
+[[allowlists]]
+description = "The base64 of the cw2 storage key contract_info, a public constant every contract stores its name and version under"
+regexTarget = "secret"
+regexes = [
+  '''^Y29udHJhY3RfaW5mbw==$''',
+]
