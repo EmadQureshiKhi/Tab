@@ -225,7 +225,7 @@ pub const OLDEST_MIGRATABLE: (u64, u64, u64) = (0, 5, 0);
 /// each open dispute), never a delivery. 0.6.0 also adds the time the credit
 /// terms last changed (absent, meaning never), the service owner on each
 /// settlement record (absent before: read from the registry when a limit is
-/// computed), a mark on each cache (absent: recomputed), the moments of
+/// computed, and stored by an execute that computes one), a mark on each cache (absent: recomputed), the moments of
 /// revocations and freezes (absent: such a stop refuses every claim, as
 /// before), an agent's service list (absent: any service) and a delivery's
 /// request hash (absent: none); none of them is backfilled. The new

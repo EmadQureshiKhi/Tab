@@ -82,15 +82,6 @@ pub fn params(config: &Config, did: &str, denom: &str, tier: Tier, now: u64) -> 
     }
 }
 
-/// Every stored settlement record of a person in a denom (at most 512).
-pub fn history(storage: &dyn Storage, did: &str, denom: &str) -> StdResult<Vec<SettlementRecord>> {
-    HISTORY
-        .prefix((did, denom))
-        .range(storage, None, None, Order::Ascending)
-        .map(|item| item.map(|(_, record)| record))
-        .collect()
-}
-
 /// Writes a settlement record into the ring, overwriting the oldest once 512 are held.
 pub fn append_history(
     storage: &mut dyn Storage,
@@ -169,7 +160,8 @@ pub fn bond_cap(free: &BTreeMap<String, Uint128>) -> Uint128 {
 
 /// Fills in the service owner of each record written before 0.6.0 (which
 /// stored none) that can count, from the registry's `billing`, once per
-/// service. Bounded: such records' services are among the person's
+/// service, and returns where each record it named an owner for sits in
+/// `records`. Bounded: such records' services are among the person's
 /// counterparties (at most 32), and no more than 32 are read; a record whose
 /// owner stays unknown never counts. A service's owner never changes in the
 /// registry, so this is the owner the record would have stored.
@@ -177,12 +169,13 @@ fn fill_owners(
     querier: &QuerierWrapper,
     registry: &cosmwasm_std::Addr,
     records: &mut [SettlementRecord],
-) -> StdResult<()> {
+) -> StdResult<Vec<usize>> {
     let mut known: Vec<(String, Option<String>)> = Vec::new();
-    for record in records
-        .iter_mut()
-        .filter(|r| r.owner_did.is_none() && contributes(r))
-    {
+    let mut filled = Vec::new();
+    for (at, record) in records.iter_mut().enumerate() {
+        if record.owner_did.is_some() || !contributes(record) {
+            continue;
+        }
         let owner = match known.iter().find(|(id, _)| *id == record.service_id) {
             Some((_, owner)) => owner.clone(),
             None if known.len() < MAX_COUNTERPARTIES => {
@@ -195,13 +188,62 @@ fn fill_owners(
             }
             None => None,
         };
+        if owner.is_some() {
+            filled.push(at);
+        }
         record.owner_did = owner;
     }
-    Ok(())
+    Ok(filled)
+}
+
+/// A computed limit, and each record from before 0.6.0 whose owner the
+/// computation read from the registry, by ring index, with that owner.
+type Computed = (
+    Result<LimitDetail, LimitError>,
+    Vec<(u32, SettlementRecord)>,
+);
+
+/// The computation, and each record from before 0.6.0 whose owner it read
+/// from the registry.
+#[allow(clippy::too_many_arguments)]
+fn compute_with_history(
+    storage: &dyn Storage,
+    querier: &QuerierWrapper,
+    config: &Config,
+    did: &str,
+    denom: &str,
+    tier: Tier,
+    free: &BTreeMap<String, Uint128>,
+    now: u64,
+) -> StdResult<Computed> {
+    let params = params(config, did, denom, tier, now);
+    // Tiers 0 and 1, and denoms without credit terms, get nothing: skip the history read.
+    if params.terms.ceiling.is_zero() {
+        let none = LimitDetail {
+            limit: Uint128::zero(),
+            bonds_used: vec![],
+        };
+        return Ok((Ok(none), vec![]));
+    }
+    // Every stored settlement record of the person in the denom (at most
+    // 512), with its ring index.
+    let (indices, mut records): (Vec<u32>, Vec<SettlementRecord>) = HISTORY
+        .prefix((did, denom))
+        .range(storage, None, None, Order::Ascending)
+        .collect::<StdResult<Vec<_>>>()?
+        .into_iter()
+        .unzip();
+    let filled = fill_owners(querier, &config.registry, &mut records)?;
+    let detail = credit_limit_detail(&records, &bond_entries(free, denom), &params);
+    let named = filled
+        .into_iter()
+        .map(|at| (indices[at], records[at].clone()))
+        .collect();
+    Ok((detail, named))
 }
 
 /// The full computation from stored history and the given free Bonds, with
-/// the Bonds the limit relies on.
+/// the Bonds the limit relies on. For queries: it stores nothing.
 #[allow(clippy::too_many_arguments)]
 pub fn compute(
     storage: &dyn Storage,
@@ -213,21 +255,31 @@ pub fn compute(
     free: &BTreeMap<String, Uint128>,
     now: u64,
 ) -> StdResult<Result<LimitDetail, LimitError>> {
-    let params = params(config, did, denom, tier, now);
-    // Tiers 0 and 1, and denoms without credit terms, get nothing: skip the history read.
-    if params.terms.ceiling.is_zero() {
-        return Ok(Ok(LimitDetail {
-            limit: Uint128::zero(),
-            bonds_used: vec![],
-        }));
+    let (detail, _) = compute_with_history(storage, querier, config, did, denom, tier, free, now)?;
+    Ok(detail)
+}
+
+/// [`compute`] for an execute: it also stores the owner it read from the
+/// registry on each record from before 0.6.0 (into the same ring slot, the
+/// owner the record would have stored), so later computations make no
+/// registry read for that record. A failed registry read stores nothing.
+#[allow(clippy::too_many_arguments)]
+pub fn compute_and_store_owners(
+    storage: &mut dyn Storage,
+    querier: &QuerierWrapper,
+    config: &Config,
+    did: &str,
+    denom: &str,
+    tier: Tier,
+    free: &BTreeMap<String, Uint128>,
+    now: u64,
+) -> StdResult<Result<LimitDetail, LimitError>> {
+    let (detail, named) =
+        compute_with_history(storage, querier, config, did, denom, tier, free, now)?;
+    for (index, record) in named {
+        HISTORY.save(storage, (did, denom, index), &record)?;
     }
-    let mut records = history(storage, did, denom)?;
-    fill_owners(querier, &config.registry, &mut records)?;
-    Ok(credit_limit_detail(
-        &records,
-        &bond_entries(free, denom),
-        &params,
-    ))
+    Ok(detail)
 }
 
 /// The tier as the `tab_limit_refreshed` event writes it.

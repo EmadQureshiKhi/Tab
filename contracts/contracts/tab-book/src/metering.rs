@@ -537,7 +537,7 @@ fn delivery_limit(
             _ => {
                 let cache = credit::cache_of(
                     tier,
-                    credit::compute(
+                    credit::compute_and_store_owners(
                         deps.storage,
                         &deps.querier,
                         &m.config,
