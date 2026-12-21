@@ -80,14 +80,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      TAB_TEST_DATABASE_URL: postgres://tab:tab@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/tab_test
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: ./.github/actions/setup-workspace
         with:
           node-version: ${{ env.NODE_VERSION }}
+      # The job context, with the port Docker picked, exists only inside steps.
       - run: pnpm test
+        env:
+          TAB_TEST_DATABASE_URL: postgres://tab:tab@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/tab_test
 
   # The CosmWasm workspace. The toolchain comes from contracts/rust-toolchain.toml.
   contracts:
