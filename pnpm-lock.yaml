@@ -440,6 +440,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
+      '@noble/hashes':
+        specifier: 2.5.0
+        version: 2.5.0
       cosmjs-types:
         specifier: 0.11.0
         version: 0.11.0

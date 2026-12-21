@@ -64,6 +64,7 @@
     "@cosmjs/stargate": "0.38.1",
     "@cosmjs/tendermint-rpc": "0.38.1",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@noble/hashes": "2.5.0",
     "cosmjs-types": "0.11.0"
   },
   "devDependencies": {

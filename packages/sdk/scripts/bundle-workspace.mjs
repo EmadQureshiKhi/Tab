@@ -12,9 +12,9 @@
  * constant or a contract type moves, and version skew a consumer can hit without
  * doing anything wrong: `@trytabai/sdk@1.2` against `@tabai/chain@1.1` is a
  * combination nobody tested. Inlining means the SDK ships exactly the code it was
- * built and tested against. The chain layer's own runtime dependencies (cosmjs at
- * exactly 0.38.1, `cosmjs-types`) are listed in the SDK's `dependencies`, so they
- * install with it.
+ * built and tested against. The inlined packages' own runtime dependencies (cosmjs
+ * at exactly 0.38.1 and `cosmjs-types` for the chain layer, `@noble/hashes` for
+ * shared) are listed in the SDK's `dependencies`, so they install with it.
  *
  * ## What it does
  *
@@ -26,17 +26,23 @@
  * and rewritten the same way, so a consumer's editor resolves the types to real
  * files rather than to a package that is not there.
  *
+ * The chain build's `testing/` directory (a stand-in for the contracts that only
+ * tests import) is left out: nothing in the SDK reaches it.
+ *
  * ## It fails loudly
  *
- * A missing build, or a specifier this does not know how to rewrite, exits
- * non-zero. The failure mode being prevented is a package that publishes fine and
- * breaks on the consumer's install, so silence here is the one thing that must
- * not happen.
+ * A missing build, a specifier this does not know how to rewrite, or an import of
+ * a package the SDK's own `dependencies` do not list (for example a dependency
+ * only `@tabai/shared` declares) exits non-zero. The failure mode being prevented
+ * is a package that publishes fine and breaks on the consumer's install, so
+ * silence here is the one thing that must not happen.
  */
 
 import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { undeclaredImports } from "./external-imports.mjs";
 
 const PACKAGE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(PACKAGE, "dist");
@@ -67,7 +73,12 @@ if (!existsSync(DIST)) fail("dist/ is missing. Run the build before bundling.");
 for (const { source, entry, specifier } of INLINED) {
   if (!existsSync(join(source, entry))) fail(`${relative(PACKAGE, join(source, entry))} is missing. Build ${specifier} first.`);
 }
-for (const { source, dest } of INLINED) cpSync(source, dest, { recursive: true });
+/** Leaves out the chain build's test stand-in and any incremental-build state. */
+const shipped = (source) => (path) => {
+  const inside = relative(source, path);
+  return inside.split(sep)[0] !== "testing" && !inside.endsWith(".tsbuildinfo");
+};
+for (const { source, dest } of INLINED) cpSync(source, dest, { recursive: true, filter: shipped(source) });
 
 let rewritten = 0;
 for (const path of walk(DIST)) {
@@ -107,4 +118,19 @@ if (rewritten === 0) {
   );
 }
 
-console.log(`bundle-workspace: inlined @tabai/chain and @tabai/shared into ${rewritten} emitted files`);
+// Every package the shipped code imports must install with the SDK. The inlined
+// builds bring their own imports along, and the workspace resolves them from
+// beside the package that declares them, so only this check sees one go missing.
+const manifest = JSON.parse(readFileSync(join(PACKAGE, "package.json"), "utf8"));
+const declared = new Set(
+  ["dependencies", "peerDependencies", "optionalDependencies"].flatMap((field) => Object.keys(manifest[field] ?? {})),
+);
+const undeclared = undeclaredImports([DIST, join(PACKAGE, "bin")], declared);
+if (undeclared.length > 0) {
+  fail(
+    "these imports name a package the SDK's dependencies do not list, so they would not install with it:\n" +
+      undeclared.map(({ path, specifier }) => `  ${relative(PACKAGE, path)}: ${specifier}`).join("\n"),
+  );
+}
+
+console.log(`bundle-workspace: inlined @tabai/chain and @tabai/shared into ${rewritten} emitted files; every import is a declared dependency`);
