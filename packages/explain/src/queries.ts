@@ -180,6 +180,8 @@ const agentInfo = z.object({
   revoked: z.boolean(),
   /** The services the agent may authorise; `null` or absent is any (tab-book 0.6.0 on). */
   services: nullable(z.array(z.string())).optional(),
+  /** When the agent was revoked (tab-book 0.6.0 on; absent before and for a revocation before 0.6.0). */
+  revoked_at: nullable(u64).optional(),
 });
 export type AgentInfo = z.infer<typeof agentInfo>;
 

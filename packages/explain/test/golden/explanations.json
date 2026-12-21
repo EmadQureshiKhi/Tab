@@ -25705,6 +25705,94 @@
         "message_hash": "db09febb37e08a6465f7beae452adfe81c8533a19e82eeb280861cdf815e2b4a"
       }
     },
+    "book remove_counterparty soon after revoking an agent, on tab-book 0.6.0": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "remove_counterparty",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You remove old.service from your counterparties in MEC, freeing one of your 32 slots.",
+      "amounts": [],
+      "recipients": [],
+      "parties": [],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "RECENT_REVOCATION",
+          "message": "You revoked an agent at 2026-11-12T23:59:00Z; until 2026-11-13T00:04:00Z the calls it signed before then can still be recorded, so no counterparty can be removed yet. The contract will refuse it."
+        },
+        {
+          "level": "info",
+          "code": "RE_ADDED",
+          "message": "Afterwards, deliveries from old.service in MEC are rejected as authorisation_missing (code 17) until an agent authorises it again, which adds it back."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"remove_counterparty\":{\"denom\":\"umec\",\"service_id\":\"old.service\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"remove_counterparty\":{\"denom\":\"umec\",\"service_id\":\"old.service\"}}",
+        "message_hash": "fa7798979e7151129482dac64599ea1b23226e1a90b446853697db3432b128e2"
+      }
+    },
+    "book remove_counterparty of a tab holding prepaid credit, on tab-book 0.5.0": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "remove_counterparty",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You remove tab.demo.a from your counterparties in MEC, freeing one of your 32 slots.",
+      "amounts": [],
+      "recipients": [],
+      "parties": [],
+      "facts": [],
+      "warnings": [
+        {
+          "level": "refused",
+          "code": "HOLDS_CREDIT",
+          "message": "Your tab with tab.demo.a still holds 0.0025 MEC of prepaid credit, which the service must pay back first. The contract will refuse it."
+        },
+        {
+          "level": "refused",
+          "code": "OPEN_DISPUTES",
+          "message": "Your tab with tab.demo.a has 1 open dispute. The contract will refuse it."
+        },
+        {
+          "level": "refused",
+          "code": "STILL_AUTHORISED",
+          "message": "\"research-bot\" (me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9) still holds an unexpired authorisation for tab.demo.a in MEC; revoke it first. The contract will refuse it."
+        },
+        {
+          "level": "info",
+          "code": "RE_ADDED",
+          "message": "Afterwards, deliveries from tab.demo.a in MEC are rejected as authorisation_missing (code 17) until an agent authorises it again, which adds it back."
+        }
+      ],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"remove_counterparty\":{\"denom\":\"umec\",\"service_id\":\"tab.demo.a\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"remove_counterparty\":{\"denom\":\"umec\",\"service_id\":\"tab.demo.a\"}}",
+        "message_hash": "af2749efe63a27b6946775321534c69d59dd8d52f3825e5f26791458115da79e"
+      }
+    },
     "rounds create_round on tab-rounds 0.4.0": {
       "status": "explained",
       "contract": "tab-rounds",

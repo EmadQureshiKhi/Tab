@@ -2034,6 +2034,22 @@ const BASE_CASES: readonly Case[] = [
     }),
   },
   {
+    name: "book remove_counterparty soon after revoking an agent, on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: { remove_counterparty: { denom: "umec", service_id: "old.service" } },
+    world: all(bookV060, (w) => {
+      w.agents.push({ address: addr("old agent"), did: DID_ALICE, pubkey: OTHER_PUBKEY, label: "old-bot", caps: [], expiry: NOW + 86_400, revoked: true, revoked_at: NOW - 60, added_at: NOW - 7_000, services: null });
+    }),
+  },
+  {
+    name: "book remove_counterparty of a tab holding prepaid credit, on tab-book 0.5.0",
+    kind: "tab-book",
+    msg: { remove_counterparty: { denom: "umec", service_id: "tab.demo.a" } },
+    world: (w) => {
+      Object.assign(w.tabs[0] ?? {}, { settled_seq: 6, prepaid: "250000" });
+    },
+  },
+  {
     name: "rounds create_round on tab-rounds 0.4.0",
     kind: "tab-rounds",
     funds: umec("200000000"),

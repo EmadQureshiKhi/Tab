@@ -1414,6 +1414,10 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     if (tab !== undefined && tab.settled_seq < tab.last_seq) {
       d.warn("refused", "UNSETTLED", `Your tab with ${m.service_id} has unsettled deliveries ${tab.settled_seq + 1} to ${tab.last_seq}. The contract will refuse it.`);
     }
+    // tab-book 0.5.0 only: legacy prepaid credit on the tab, which the service pays back with return_credit.
+    if (tab !== undefined && big(tab.prepaid) > 0n) {
+      d.warn("refused", "HOLDS_CREDIT", `Your tab with ${m.service_id} still holds ${amountOf(m.denom, big(tab.prepaid)).display} of prepaid credit, which the service must pay back first. The contract will refuse it.`);
+    }
     const open = disputes?.disputes.filter(
       (item) => item.service_id === m.service_id && item.denom === m.denom && ["open", "contested", "escalated"].includes(item.status),
     );
@@ -1422,6 +1426,20 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     }
     // A live agent (not revoked, not expired) holding an unexpired authorisation can still bill it.
     const now = d.now();
+    // tab-book 0.6.0 still records claims signed before a revocation for up to the claim age,
+    // so it refuses a removal until that long after the latest revocation (read from the agents' own records).
+    const revokedAt = Math.max(0, ...(agents?.agents.map((agent) => (agent.revoked ? (agent.revoked_at ?? 0) : 0)) ?? []));
+    if (revokedAt > 0) {
+      const config = await d.read("tab-book's settings", d.queries.bookConfig());
+      const age = config?.claim_max_age_secs;
+      if (age !== undefined && (now === undefined || now <= revokedAt + age)) {
+        d.warn(
+          "refused",
+          "RECENT_REVOCATION",
+          `You revoked an agent at ${timeText(revokedAt)}; until ${timeText(revokedAt + age)} the calls it signed before then can still be recorded, so no counterparty can be removed yet. The contract will refuse it.`,
+        );
+      }
+    }
     const live = now === undefined ? (agents?.agents.filter((agent) => !agent.revoked) ?? []) : (agents?.agents.filter((agent) => !agent.revoked && now < agent.expiry) ?? []);
     const authorisations = await Promise.all(live.map((agent) => d.read(`the authorisations of agent ${agent.address}`, d.queries.authorisations(agent.address))));
     const holders = live.filter((agent, index) =>
