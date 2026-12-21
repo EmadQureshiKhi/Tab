@@ -564,13 +564,13 @@ async function dueOf(role, serviceId) {
   return { did: roles[role].did, service_id: serviceId, through_seq: tab.last_seq, amount: BigInt(answer.due), tab };
 }
 /** Settles `role`'s tab on `serviceId` through plan step `id` (into `c.settles[key]`); events, or null when nothing was due. */
-async function settleTab(id, key, role, serviceId) {
-  if (!run.done(id)) {
+async function settleTab(id, key, role, serviceId, { label = id } = {}) {
+  if (!run.done(label)) {
     c.settles[key] = await dueOf(role, serviceId);
     if (c.settles[key].amount === 0n) return null;
   } else c.settles[key] = { did: roles[role].did, service_id: serviceId, through_seq: 0, amount: 0n };
-  const events = await send(id);
-  check(ev(events, "tab_settled").length === 1, `${id}: settled`);
+  const events = await send(id, { label });
+  check(ev(events, "tab_settled").length === 1, `${label}: settled`);
   return events;
 }
 /** Every open tab of `role` without an open dispute, settled in one settle_batch under `label`; skipped when none. */
@@ -809,11 +809,19 @@ async function ensureDisputeDeliveries() {
     const entries = data.dispute_attempt === 1 ? [{ agent: "v2-a", serviceId: X.id, units: 1 }, ...watch, { agent: "v2-a", serviceId: W.id, units: 1, carry: plan.sha256Hex("a request this claim was not signed over") }] : watch;
     const expected = data.dispute_attempt === 1 ? [17, "recorded", "recorded", "recorded", 15] : ["recorded", "recorded", "recorded"];
     const seqs = await recordItems("record v2-a allow-list batch", "allowList", entries, expected, { label });
-    const [refund, split, loss] = seqs.filter((s) => s.service_id === W.id);
-    Object.assign(data.seqs, { refund: refund.seq, split: split.seq, loss: loss.seq });
-    data.amounts = { ...data.amounts, refund: refund.amount, split: split.amount, loss: loss.amount };
+    // The third is settled while the split dispute is open; the loss goes on a tab of its own (see the plan).
+    const [refund, split, spare] = seqs.filter((s) => s.service_id === W.id);
+    Object.assign(data.seqs, { refund: refund.seq, split: split.seq, spare: spare.seq });
+    data.amounts = { ...data.amounts, refund: refund.amount, split: split.amount };
     record.save();
   }
+}
+// A record from before the loss moved to its own tab names the third tab.watch delivery `loss`.
+if (data.seqs.loss !== undefined && data.loss_service === undefined && data.seqs.spare === undefined) {
+  data.seqs.spare = data.seqs.loss;
+  delete data.seqs.loss;
+  if (data.amounts) delete data.amounts.loss;
+  record.save();
 }
 await ensureDisputeDeliveries();
 const disputeLabel = (id) => (data.dispute_attempt > 1 ? `${id} attempt ${data.dispute_attempt}` : id);
@@ -828,7 +836,7 @@ const disputeLabel = (id) => (data.dispute_attempt > 1 ? `${id} attempt ${data.d
   }
 }
 // Each dispute escrows exactly its delivery's amount, as the book recorded it.
-for (const name of ["refund", "split", "loss"]) c.amounts[name] = BigInt(data.amounts[name]);
+for (const name of ["refund", "split"]) c.amounts[name] = BigInt(data.amounts[name]);
 
 // ================================================================ 7. refund, split, loss
 
@@ -853,9 +861,33 @@ step("a refund lowers the agent's spent");
   }
 }
 step("an escalated dispute starts its ruling window; a contested one its escalation window");
-for (const id of ["open_dispute split", "contest_dispute split", "escalate_dispute split", "open_dispute loss", "contest_dispute loss"]) {
+for (const id of ["open_dispute split", "contest_dispute split", "escalate_dispute split"]) {
   const events = await send(id, { label: disputeLabel(id) });
   if (id === "escalate_dispute split") data.split_deadline = Number(ev(events, "tab_dispute_escalated")[0].deadline);
+  record.save();
+}
+// The dispute cap: a tab with an open dispute opens another only within 20 percent of what the
+// person has unsettled, so the third tab.watch delivery is settled now, past the escalated dispute.
+{
+  const events = await settleTab("settle owner-a past the escalated dispute", "spare", "owner-a", W.id, { label: disputeLabel("settle owner-a past the escalated dispute") });
+  if (events) {
+    const [settled] = ev(events, "tab_settled");
+    check(settled.due === String(data.amounts.spare ?? W.price) || BigInt(settled.due) === BigInt(c.settles.spare.amount), `only the undisputed delivery was due (${settled.due} umec, through seq ${settled.through_seq})`);
+  }
+  const split = await disputeOf("owner-a", W.id, data.seqs.split);
+  check(LIVE.has(split.status) || split.status === "split", `the split dispute is still ${split.status} after the settlement`);
+}
+step("a dispute owner-a will lose, on a tab with no open dispute");
+if (data.seqs.loss === undefined) {
+  const [d] = await recordItems("record v2-a for the loss", "loss", [{ agent: "v2-a", serviceId: G.id, units: 1 }], ["recorded"], { label: disputeLabel("record v2-a for the loss") });
+  data.seqs.loss = d.seq;
+  data.loss_service = G.id;
+  data.amounts = { ...data.amounts, loss: d.amount };
+  record.save();
+}
+c.amounts.loss = BigInt(data.amounts.loss);
+for (const id of ["open_dispute loss", "contest_dispute loss"]) {
+  const events = await send(id, { label: disputeLabel(id) });
   if (id === "contest_dispute loss") data.loss_deadline = Number(ev(events, "tab_dispute_contested")[0].deadline);
   record.save();
 }
@@ -1003,8 +1035,8 @@ await untilChainTime(network, data.loss_deadline + 1, "the loss dispute's escala
   const seq = data.seqs.loss;
   const events = await anyone("resolve_expired loss", {
     label: disputeLabel("resolve_expired loss"),
-    isDone: async () => !LIVE.has((await disputeOf("owner-a", W.id, seq))?.status),
-    query: `wasm-tab_dispute_expired._contract_address='${A.book}' AND wasm-tab_dispute_expired.did='${roles["owner-a"].did}' AND wasm-tab_dispute_expired.service_id='${W.id}' AND wasm-tab_dispute_expired.seq='${seq}'`,
+    isDone: async () => !LIVE.has((await disputeOf("owner-a", G.id, seq))?.status),
+    query: `wasm-tab_dispute_expired._contract_address='${A.book}' AND wasm-tab_dispute_expired.did='${roles["owner-a"].did}' AND wasm-tab_dispute_expired.service_id='${G.id}' AND wasm-tab_dispute_expired.seq='${seq}'`,
   });
   const [expired] = ev(events, "tab_dispute_expired");
   check(expired?.outcome === "upheld", `the owner stayed silent after a contest: outcome ${expired?.outcome}, released to ${expired?.to}`);
