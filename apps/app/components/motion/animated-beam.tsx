@@ -16,6 +16,20 @@
  * When motion is reduced the gradient simply does not travel. Reading the
  * preference to decide markup would be a hydration mismatch, because the server
  * has no preference to read, and `test/motion.test.mjs` refuses it.
+ *
+ * ## The pulse crosses its own wire
+ *
+ * The travelling window is sized to the wire and sweeps from just before its
+ * start to just past its end, so a short wire and a long one both show the
+ * pulse for the whole of `duration`. Swept across the whole container instead,
+ * a wire in one corner would be lit for a fraction of the time and the timing a
+ * caller sets would not be the timing a reader sees.
+ *
+ * ## Looping, or driven from outside
+ *
+ * Left alone the pulse loops. A caller that tells a story in order (this call,
+ * then that one) passes `pass` instead: the pulse travels once each time it
+ * changes to a new number of 0 or more, and rests until it changes again.
  */
 
 import { type RefObject, useCallback, useEffect, useId, useState } from "react";
@@ -47,6 +61,22 @@ export interface AnimatedBeamProps {
   readonly head?: boolean;
   readonly startYOffset?: number;
   readonly endYOffset?: number;
+  /**
+   * Drives the pulse from outside: it travels once each time this changes to a
+   * new value of 0 or more. Below 0 it rests. Left out, the pulse loops.
+   */
+  readonly pass?: number;
+  /**
+   * Draws the pulse alone, with no resting wire, for a second pulse along a wire
+   * another beam already draws (a result coming back on the call's own wire).
+   */
+  readonly bare?: boolean;
+}
+
+/** The left and right ends of a wire, which the travelling window sweeps between. */
+interface Span {
+  readonly left: number;
+  readonly right: number;
 }
 
 /** Where a beam ends: the centre of a mark, nudged by an offset. */
@@ -81,11 +111,14 @@ export function AnimatedBeam({
   head = true,
   startYOffset = 0,
   endYOffset = 0,
+  pass,
+  bare = false,
 }: AnimatedBeamProps) {
   const id = useId();
   const reduced = useReducedMotion();
   const [path, setPath] = useState("");
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const [span, setSpan] = useState<Span>({ left: 0, right: 0 });
 
   const measure = useCallback(() => {
     const container = containerRef.current;
@@ -121,6 +154,7 @@ export function AnimatedBeam({
     setPath(
       `M ${start.x},${start.y} Q ${(start.x + end.x) / 2},${start.y - curvature} ${end.x},${end.y}`,
     );
+    setSpan({ left: Math.min(start.x, end.x), right: Math.max(start.x, end.x) });
   }, [containerRef, fromRef, toRef, curvature, head, startYOffset, endYOffset]);
 
   useEffect(() => {
@@ -138,14 +172,20 @@ export function AnimatedBeam({
     return () => observer.disconnect();
   }, [measure, containerRef, fromRef, toRef]);
 
-  // The gradient is a window that slides across the path in user space. It is
-  // sized to the container so the same numbers work at any width.
-  const span = size.width === 0 ? 1 : size.width;
+  // The gradient is a window that slides along the wire in user space, from
+  // just before one end to just past the other. It is sized to the wire, so a
+  // short wire shows its pulse for as long as a long one.
+  const length = Math.max(1, span.right - span.left);
+  const reach = Math.max(24, length * 0.45);
   // Written out rather than indexed from a pair, so the resting frame and the
   // travelling one are both named and neither can be `undefined`.
-  const from = reverse ? { x1: span, x2: span * 1.35 } : { x1: -span * 0.35, x2: 0 };
-  const to = reverse ? { x1: -span * 0.35, x2: 0 } : { x1: span, x2: span * 1.35 };
+  const before = { x1: span.left - reach, x2: span.left };
+  const after = { x1: span.right, x2: span.right + reach };
+  const from = reverse ? after : before;
+  const to = reverse ? before : after;
   const rest = { x1: from.x1, x2: from.x2, y1: 0, y2: 0 } as const;
+  const driven = pass !== undefined;
+  const travels = reduced !== true && (!driven || pass >= 0);
   const travelling = {
     x1: [from.x1, to.x1],
     y1: [0, 0],
@@ -165,10 +205,10 @@ export function AnimatedBeam({
       <path
         d={path}
         stroke="currentColor"
-        strokeOpacity={0.3}
+        strokeOpacity={bare ? 0 : 0.3}
         strokeWidth={pathWidth}
         strokeLinecap="round"
-        markerEnd={head ? `url(#${id}-head)` : undefined}
+        markerEnd={head && !bare ? `url(#${id}-head)` : undefined}
         className="text-muted-foreground"
       />
       <path d={path} stroke={`url(#${id})`} strokeWidth={pathWidth + 0.5} strokeLinecap="round" />
@@ -189,16 +229,21 @@ export function AnimatedBeam({
         >
           <path d="M0.5 0.5 L7.5 4 L0.5 7.5 z" fill={color} fillOpacity="0.9" />
         </marker>
+        {/*
+          Keyed on the pass when driven, so a new pass starts the window from
+          its resting frame again; a looping beam keeps one element for good.
+        */}
         <motion.linearGradient
+          key={driven ? `pass-${pass}` : "loop"}
           id={id}
           gradientUnits="userSpaceOnUse"
           initial={rest}
-          animate={reduced === true ? rest : travelling}
+          animate={travels ? travelling : rest}
           transition={{
             delay,
             duration,
-            ease: [0.16, 1, 0.3, 1],
-            repeat: reduced === true ? 0 : Infinity,
+            ease: driven ? [0.45, 0, 0.25, 1] : [0.16, 1, 0.3, 1],
+            repeat: driven || reduced === true ? 0 : Infinity,
             repeatDelay,
           }}
         >

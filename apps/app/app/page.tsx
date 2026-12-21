@@ -3,14 +3,21 @@
  *
  * The landing route explains the design and where Tab runs. It shows no
  * figure that would need a chain read: the app's screens read the chain, and
- * a number this page did not read would be invented.
+ * a number this page did not read would be invented. The one kind of figure it
+ * does show is the price per call of Tab's own services, in the call picture and
+ * the walkthrough, as an illustration; `test/landing.test.tsx` holds the
+ * picture's prices to the gateway's services files.
  */
+
+import { ArrowUpRight, BadgeCheck, HandCoins, KeyRound } from "lucide-react";
 
 import { Hero } from "../components/shell/hero";
 import { ClientFlow } from "../components/motion/client-flow";
 import { Parallax } from "../components/motion/parallax";
 import { ClosingCta } from "../components/shell/closing-cta";
+import { DeveloperSection } from "../components/shell/developer-section";
 import { FaqSection } from "../components/shell/faq-section";
+import { SectionHeading } from "../components/shell/section-heading";
 import { SettlementWalkthrough } from "../components/motion/settlement-walkthrough";
 import { Reveal, RevealGroup, RevealItem } from "../components/motion/reveal";
 import { docsUrl, routeContext } from "./_lib/context";
@@ -19,14 +26,17 @@ export const dynamic = "force-dynamic";
 
 const PILLARS = [
   {
+    icon: BadgeCheck,
     heading: "Credit follows a verified person",
     body: "Each owner registers from the main address that holds their ME ID, read on chain. A tab marked overdue after its settlement window stops every agent that person runs until it is paid.",
   },
   {
+    icon: KeyRound,
     heading: "Agents never hold the money",
     body: "An agent signs its charges with a capped, revocable key and buys on credit, so it holds no spending money, only a little MEC for network fees unless its person sponsors them. In the app, every payment is explained in plain words before anyone signs it.",
   },
   {
+    icon: HandCoins,
     heading: "Services are paid when the tab settles",
     body: "Anyone may settle a person's tab at any time, and the service is paid in the same message. Credit grows only with on-time settlement.",
   },
@@ -43,8 +53,9 @@ export default async function OverviewPage() {
   const context = await routeContext();
 
   return (
-    <div className="flex flex-col gap-20 sm:gap-28 lg:gap-32">
+    <div className="flex flex-col gap-24 sm:gap-32 lg:gap-36">
       <Hero
+        eyebrow="Live on ME Network mainnet"
         heading="Post-paid billing for AI agents, keyed to a verified ME ID"
         body="Agents are served first and their person pays later, in MEC or USDT on ME Network. Each person registers once with their ME ID, gives every agent a spending cap, and settles each service's tab in one transaction."
         docsUrl={docsUrl()}
@@ -55,20 +66,27 @@ export default async function OverviewPage() {
         ]}
       />
 
-      <section aria-labelledby="tour" className="flex flex-col gap-4" data-testid="tour">
-        <h2 id="tour" className="font-host text-2xl font-semibold text-foreground sm:text-3xl">
-          Look around in one minute
-        </h2>
-        <ul className="grid gap-4 md:grid-cols-3">
+      <section aria-labelledby="tour" className="flex flex-col gap-8" data-testid="tour">
+        <SectionHeading id="tour" kicker="Try it" title="Look around in one minute" />
+        <RevealGroup as="ol" className="grid gap-4 md:grid-cols-3">
           {TOUR.map((step) => (
-            <li key={step.href}>
-              <a href={step.href} className="raised-panel flex h-full flex-col gap-2 rounded-lg p-5 no-underline hover:border-accent/60">
-                <span className="font-host text-base font-semibold text-foreground">{step.heading}</span>
+            <RevealItem key={step.href} as="li">
+              <a
+                href={step.href}
+                className="group raised-panel flex h-full flex-col gap-3 rounded-xl p-6 no-underline transition-[border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-teal-600/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring dark:hover:border-teal-400/40"
+              >
+                <span className="flex items-start justify-between gap-3">
+                  <span className="font-host text-lg leading-snug font-semibold text-foreground">{step.heading}</span>
+                  <ArrowUpRight
+                    aria-hidden="true"
+                    className="mt-0.5 size-5 shrink-0 text-muted-foreground transition-[color,transform] duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-teal-700 dark:group-hover:text-teal-300"
+                  />
+                </span>
                 <span className="text-sm leading-relaxed text-muted-foreground">{step.body}</span>
               </a>
-            </li>
+            </RevealItem>
           ))}
-        </ul>
+        </RevealGroup>
       </section>
 
       {/*
@@ -78,15 +96,14 @@ export default async function OverviewPage() {
       */}
       <SettlementWalkthrough />
 
-      <section className="flex flex-col gap-8">
-        <Reveal from="left" className="flex flex-col gap-1">
-          <p className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
-            What a call looks like
-          </p>
-          <h2 className="font-host text-2xl font-semibold text-foreground sm:text-3xl">
-            The result comes back before the charge does
-          </h2>
-        </Reveal>
+      <section aria-labelledby="call" className="flex flex-col gap-8 sm:gap-10" data-shot="flow">
+        <SectionHeading
+          id="call"
+          kicker="What a call looks like"
+          title="The result comes back before the charge does"
+          lede="An agent in any MCP client calls a paid service through Tab. It gets the answer first; the charge is recorded on its person's tab afterwards, and nothing is paid until that tab is settled."
+          from="left"
+        />
         <Reveal delay={0.08}>
           <Parallax distance={22}>
             <ClientFlow />
@@ -94,23 +111,21 @@ export default async function OverviewPage() {
         </Reveal>
       </section>
 
-      <section aria-labelledby="pillars" className="flex flex-col gap-4">
-        <Reveal>
-          <p className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
-            Why it holds
-          </p>
-          <h2
-            id="pillars"
-            className="mt-1 font-host text-2xl font-semibold text-foreground sm:text-3xl"
-          >
-            Every tab belongs to a verified human
-          </h2>
-          <p className="mt-4 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-            Anyone on ME Network can hold an on-chain ME ID. Tab&apos;s contracts read it
-            directly, so credit, caps and delinquency attach to a person rather than to a key that
-            can be thrown away.
-          </p>
-        </Reveal>
+      <DeveloperSection docsUrl={docsUrl()} />
+
+      <section aria-labelledby="pillars" className="flex flex-col gap-8 sm:gap-10">
+        <SectionHeading
+          id="pillars"
+          kicker="Why it holds"
+          title="Every tab belongs to a verified human"
+          lede={
+            <>
+              Anyone on ME Network can hold an on-chain ME ID. Tab&apos;s contracts read it
+              directly, so credit, caps and delinquency attach to a person rather than to a key that
+              can be thrown away.
+            </>
+          }
+        />
 
         {/*
           Three cards of one argument, so they fan in towards the middle rather
@@ -118,26 +133,34 @@ export default async function OverviewPage() {
           on and the middle one rises.
         */}
         <RevealGroup className="grid gap-4 md:grid-cols-3">
-          {PILLARS.map((step, index) => (
-            <RevealItem
-              key={step.heading}
-              as="div"
-              from={index === 0 ? "left" : index === 2 ? "right" : "up"}
-              className="group relative overflow-hidden rounded-lg border border-border bg-card p-5 transition-colors duration-300 hover:border-border"
-            >
-              <span className="font-mono text-xs text-teal-700 dark:text-teal-300">
-                {String(index + 1).padStart(2, "0")}
-              </span>
-              <h3 className="mt-2 font-host text-sm font-semibold text-foreground">
-                {step.heading}
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{step.body}</p>
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100 group-hover:animate-[glare_1.1s_ease-out] dark:via-white/10"
-              />
-            </RevealItem>
-          ))}
+          {PILLARS.map((step, index) => {
+            const Icon = step.icon;
+            return (
+              <RevealItem
+                key={step.heading}
+                as="div"
+                from={index === 0 ? "left" : index === 2 ? "right" : "up"}
+                className="group relative overflow-hidden rounded-xl border border-border bg-card p-6 transition-colors duration-300"
+              >
+                <span className="flex items-center justify-between">
+                  <span className="flex size-10 items-center justify-center rounded-lg border border-teal-700/20 bg-teal-500/10 text-teal-700 dark:border-teal-400/20 dark:bg-teal-400/10 dark:text-teal-300">
+                    <Icon aria-hidden="true" className="size-5" strokeWidth={1.7} />
+                  </span>
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                </span>
+                <h3 className="mt-5 font-host text-lg leading-snug font-semibold text-foreground">
+                  {step.heading}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100 group-hover:animate-[glare_1.1s_ease-out] dark:via-white/10"
+                />
+              </RevealItem>
+            );
+          })}
         </RevealGroup>
       </section>
 

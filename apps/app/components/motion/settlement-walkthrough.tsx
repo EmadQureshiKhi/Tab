@@ -57,7 +57,7 @@ import {
   useTransform,
 } from "motion/react";
 
-import { Reveal } from "./reveal";
+import { SectionHeading } from "../shell/section-heading";
 import { cn } from "../ui/cn";
 
 /** Milliseconds a step holds before emphasis moves on. */
@@ -240,14 +240,7 @@ export function SettlementWalkthrough({ className }: { readonly className?: stri
         page having stopped rather than as the section having taken the screen.
       */}
       <div className="flex flex-col justify-center gap-8 lg:sticky lg:top-20 lg:min-h-[calc(100dvh-5rem)]">
-        <Reveal className="flex flex-col gap-1">
-          <p className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
-            How it works
-          </p>
-          <h2 className="font-host text-2xl font-semibold text-foreground sm:text-3xl">
-            One settlement, end to end
-          </h2>
-        </Reveal>
+        <SectionHeading kicker="How it works" title="One settlement, end to end" />
 
         <div
           ref={container}

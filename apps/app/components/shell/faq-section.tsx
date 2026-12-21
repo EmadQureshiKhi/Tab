@@ -23,6 +23,7 @@ import { ChevronDown } from "lucide-react";
 
 import { Reveal, RevealGroup, RevealItem } from "../motion/reveal";
 import { Link } from "../ui/link";
+import { Kicker, SECTION_TITLE_CLASS } from "./section-heading";
 
 interface Question {
   readonly question: string;
@@ -138,11 +139,9 @@ export interface FaqSectionProps {
 export function FaqSection({ docsUrl }: FaqSectionProps) {
   return (
     <section className="grid items-start gap-8 md:grid-cols-2 md:gap-12">
-      <Reveal from="left" className="flex flex-col gap-1">
-        <p className="font-mono text-xs tracking-widest text-muted-foreground uppercase">
-          Questions
-        </p>
-        <h2 className="font-host text-2xl leading-tight font-bold text-foreground sm:text-3xl">
+      <Reveal from="left" className="flex flex-col gap-3">
+        <Kicker>Questions</Kicker>
+        <h2 className={SECTION_TITLE_CLASS}>
           Frequently asked
           <br />
           questions
@@ -154,7 +153,7 @@ export function FaqSection({ docsUrl }: FaqSectionProps) {
           longer version, which is what a reader who did not find their question
           in the list actually needs.
         */}
-        <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
+        <p className="mt-2 max-w-sm text-[15px] leading-relaxed text-muted-foreground">
           Tab is live on ME Network mainnet and testnet. These answers are the short version;
           the documentation has the rest.
         </p>

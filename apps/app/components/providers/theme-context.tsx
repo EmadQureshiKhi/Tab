@@ -57,8 +57,10 @@ const ThemeContext = createContext<ThemeState>({
  * `?theme=light` or `?theme=dark` (an app that embeds Tab, such as ME Pass, can
  * put it in the address it opens; kept for the session so later pages follow),
  * then light inside ME Pass (its own capsule at the top right is drawn for a
- * light page and cannot be seen on a dark one), then the system preference.
- * The ME Pass default is never stored, so the reader's own later choice wins.
+ * light page and cannot be seen on a dark one), then dark. A first visit opens
+ * dark whatever the system preference says, because dark is how Tab is meant to
+ * be seen; the toggle in the masthead stores a light choice for a reader who
+ * wants one. Neither default is stored, so the reader's own later choice wins.
  *
  * ME Pass is found before the first paint by, in order: one of its bridge
  * channels already present, the query it opens Tab with (`isPreApp`,
@@ -71,7 +73,8 @@ const ThemeContext = createContext<ThemeState>({
  * a wider corner), and writes the session cookie for the next page.
  *
  * Each storage read has its own guard: a WebView with storage off must still
- * get `data-tab-theme`, or the dark tokens follow the phone's dark mode.
+ * get `data-tab-theme`, or the generated tokens follow the phone's own mode
+ * (they key off `prefers-color-scheme` where no theme is pinned on the root).
  */
 export const THEME_BOOT_SCRIPT = `(function(){var d = document.documentElement, how = "";
 try { var w = window; if (w.flutter_inappwebview || (w.webkit && w.webkit.messageHandlers && w.webkit.messageHandlers.jsToApp) || w.jsToApp || w.JSBright || w.MyKotlinObject) how = "channel"; } catch (e) {}
@@ -80,12 +83,11 @@ try { if (!how && /(?:^|;\\s*)${HOST_COOKIE}=${HOST_COOKIE_VALUE}(?:;|$)/.test(d
 try { if (!how && new RegExp(${JSON.stringify(HOST_USER_AGENT_PATTERN.source)}, "i").test(navigator.userAgent)) how = "user agent"; } catch (e) {}
 var host = how !== "";
 if (host) { d.setAttribute("data-host", "mepass"); d.setAttribute(${JSON.stringify(HOST_FOUND_ATTRIBUTE)}, how); try { if (/Android/i.test(navigator.userAgent)) d.setAttribute("data-host-os", "android"); } catch (e) {} try { document.cookie = ${JSON.stringify(hostCookieAssignment())}; } catch (e) {} }
-var saved = null, asked, system = false;
+var saved = null, asked;
 try { saved = localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)}); } catch (e) {}
 try { asked = (/[?&]theme=(light|dark)(?:&|$)/.exec(location.search) || [])[1]; } catch (e) {}
 try { if (asked) sessionStorage.setItem(${JSON.stringify(HOST_THEME_KEY)}, asked); else asked = sessionStorage.getItem(${JSON.stringify(HOST_THEME_KEY)}); } catch (e) {}
-try { system = window.matchMedia("(prefers-color-scheme: dark)").matches; } catch (e) {}
-var dark = saved === "dark" || (saved !== "light" && (asked === "dark" || (asked !== "light" && !host && system)));
+var dark = saved === "dark" || (saved !== "light" && (asked === "dark" || (asked !== "light" && !host)));
 d.classList.toggle("dark", dark);
 d.setAttribute("data-tab-theme", dark ? "dark" : "light");
 d.classList.add("js");})();`;

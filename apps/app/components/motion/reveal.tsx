@@ -89,14 +89,18 @@ export function RevealGroup({
   children,
   className,
   step = 0.06,
+  as = "div",
 }: {
   readonly children: ReactNode;
   readonly className?: string;
   readonly step?: number;
+  /** The element to render, such as `ol` for a list whose items are `li`. */
+  readonly as?: ElementType;
 }) {
   const reduced = useReducedMotion() === true;
+  const Component = motion[as as "div"] ?? motion.div;
   return (
-    <motion.div
+    <Component
       className={className}
       initial="hidden"
       whileInView="visible"
@@ -107,7 +111,7 @@ export function RevealGroup({
       }}
     >
       {children}
-    </motion.div>
+    </Component>
   );
 }
 

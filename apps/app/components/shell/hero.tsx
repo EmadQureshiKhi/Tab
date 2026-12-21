@@ -27,13 +27,15 @@ export interface HeroStat {
 }
 
 export interface HeroProps {
+  /** A short line above the heading, such as where Tab is live. */
+  readonly eyebrow?: string;
   readonly heading: string;
   readonly body: string;
   readonly stats: readonly HeroStat[];
   readonly docsUrl: string;
 }
 
-export function Hero({ heading, body, stats, docsUrl }: HeroProps) {
+export function Hero({ eyebrow, heading, body, stats, docsUrl }: HeroProps) {
   const reduced = useReducedMotion() === true;
   const fade = {
     initial: { opacity: 0, y: 10 },
@@ -74,9 +76,21 @@ export function Hero({ heading, body, stats, docsUrl }: HeroProps) {
         the facts at the foot of their column.
       */}
       <div className="grid gap-8 lg:min-h-[460px] lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr] lg:gap-x-12 lg:gap-y-0">
-        <div className="flex max-w-xl flex-col gap-1 lg:col-start-1 lg:gap-3">
-          <SplitHeading className="font-host text-3xl leading-tight font-semibold text-foreground lg:text-4xl xl:text-5xl">{heading}</SplitHeading>
-          <motion.p {...fade} transition={{ ...fade.transition, delay: reduced ? 0 : 0.15 }} className="text-sm leading-relaxed text-foreground/80 lg:text-base">
+        <div className="flex max-w-xl flex-col gap-4 lg:col-start-1 lg:gap-5">
+          {eyebrow === undefined ? null : (
+            <motion.p
+              {...fade}
+              className="inline-flex w-fit items-center gap-2.5 rounded-full border border-teal-700/25 bg-teal-500/5 px-3 py-1 font-mono text-[11px] tracking-[0.14em] text-teal-800 uppercase dark:border-teal-400/25 dark:bg-teal-400/10 dark:text-teal-200"
+            >
+              <span aria-hidden="true" className="relative flex size-2">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-teal-500 opacity-60" />
+                <span className="relative inline-flex size-2 rounded-full bg-teal-500" />
+              </span>
+              {eyebrow}
+            </motion.p>
+          )}
+          <SplitHeading className="font-host text-[2.125rem] leading-[1.08] font-semibold tracking-tight text-balance text-foreground sm:text-5xl xl:text-[3.375rem]">{heading}</SplitHeading>
+          <motion.p {...fade} transition={{ ...fade.transition, delay: reduced ? 0 : 0.15 }} className="max-w-lg text-base leading-relaxed text-pretty text-foreground/80 lg:text-lg">
             {body}
           </motion.p>
         </div>

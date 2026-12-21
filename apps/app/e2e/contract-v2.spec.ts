@@ -338,7 +338,8 @@ for (const size of [
         // A browser of its own for each: the fake wallet is installed once per page.
         const context = await browser.newContext({ viewport: size.viewport, colorScheme: theme });
         const page = await context.newPage();
-        if (theme === "dark") await page.addInitScript(`try { localStorage.setItem("tab-theme", "dark"); } catch (e) {}`);
+        // Pinned both ways: with no saved choice the site opens dark, so light must be asked for.
+        await page.addInitScript(`try { localStorage.setItem("tab-theme", "${theme}"); } catch (e) {}`);
         await installWorld(page, { ...(view.as === undefined ? {} : { address: view.as }), ...("world" in view ? view.world : {}) });
         await connect(page);
         await page.goto(view.path, READY);
