@@ -101,11 +101,11 @@ Today's `deploy/checksums.txt` lists contract version 2, which testnet runs, eac
 
 | Code (testnet) | Contract | SHA-256 (first 16) |
 | ---: | --- | --- |
-| {{V2_FACT:testnet tab-book code id}} | tab-book 0.6.0 | `956ff6731604b7a3` |
-| {{V2_FACT:testnet tab-registry code id}} | tab-registry 0.3.0 | `53b6cb4aabff038c` |
-| {{V2_FACT:testnet tab-bond code id}} | tab-bond 0.4.0 | `8a7109dc973c7c95` |
-| {{V2_FACT:testnet tab-rounds code id}} | tab-rounds 0.4.0 | `56e70f907533a0e6` |
-| {{V2_FACT:testnet tab-vault code id}} | tab-vault | `fdcb456e9204d7bd` |
+| 233 | tab-book 0.6.0 | `956ff6731604b7a3` |
+| 237 | tab-registry 0.3.0 | `53b6cb4aabff038c` |
+| 234 | tab-bond 0.4.0 | `8a7109dc973c7c95` |
+| 235 | tab-rounds 0.4.0 | `56e70f907533a0e6` |
+| 236 | tab-vault | `fdcb456e9204d7bd` |
 
 Testnet's codes 162 and 167 to 170 are superseded by these, keep their `built_from` commits, and build from commit `990d6b9` like mainnet's.
 Mainnet's codes 10 to 13 move to the same hashes when its migration applies, after the registry's 35-day migrate delay.
