@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { claimBytes, REJECT_CODES, TAB_EVENTS, tabEventType, verifyClaim } from "@tabai/chain";
+import { bookCapabilities, claimBytes, REJECT_CODES, TAB_EVENTS, tabEventType, verifyClaim } from "@tabai/chain";
 
 import {
   classifyDeliveryRejection,
@@ -31,6 +31,7 @@ import {
   requestHashOf,
   rejectionNameOf,
   REJECT_CODE_NUMBERS,
+  tabPostPaid,
   timeNonces,
   validatePaymentStrategy,
 } from "../dist/index.js";
@@ -326,10 +327,21 @@ const delivery = (agent) => ({
   claim: { issuedAt: 1_797_120_000n, nonce: 5n, signature: Buffer.alloc(64, 1).toString("base64") },
 });
 
-function tabBook({ outcome, agent = { did: "7" }, open = "300000", headroom = "1250000" }) {
+/** A book stand-in; `version` is what its cw2 record says (absent: it cannot say). */
+function tabBook({ outcome, agent = { did: "7" }, open = "300000", headroom = "1250000", version }) {
   const sent = [];
+  const versionReads = { count: 0 };
   return {
     sent,
+    versionReads,
+    ...(version === undefined
+      ? {}
+      : {
+          capabilities: async () => {
+            versionReads.count += 1;
+            return typeof version === "string" ? { ok: true, value: bookCapabilities(version) } : version;
+          },
+        }),
     recordDeliveries: async (_signing, items) => {
       sent.push(items);
       return outcome;
@@ -342,7 +354,7 @@ function tabBook({ outcome, agent = { did: "7" }, open = "300000", headroom = "1
 
 test("a recorded delivery becomes a receipt with the open amount and headroom after", async () => {
   const recorded = { did: "7", serviceId: SERVICE, denom: "umec", amount: 300_000n, fromPrepaid: 0n };
-  const book = tabBook({ outcome: { ok: true, value: { tx: { hash: txHash(1) }, recorded: [recorded], rejected: [] } } });
+  const book = tabBook({ outcome: { ok: true, value: { tx: { hash: txHash(1) }, recorded: [recorded], rejected: [] } }, version: "0.6.0" });
   const client = createMeTabBookClient({ signing: {}, book, now: () => 42 });
   const receipt = value(await client.recordDelivery(delivery(meAddress(1))));
   assert.deepEqual(receipt, { charged: 300_000n, openAfter: 300_000n, headroomAfter: 1_250_000n, txHash: txHash(1), recordedAt: 42 });
@@ -353,6 +365,55 @@ test("a recorded delivery becomes a receipt with the open amount and headroom af
   const hash = "ab".repeat(32);
   value(await client.recordDelivery({ ...delivery(meAddress(1)), claim: { ...delivery(meAddress(1)).claim, requestHash: hash } }));
   assert.equal(Buffer.from(book.sent[1][0].requestHash).toString("hex"), hash);
+});
+
+test("a bound claim is sent only to a book whose version takes it; an older one refuses it to the agent", async () => {
+  const recorded = { did: "7", serviceId: SERVICE, denom: "umec", amount: 300_000n, fromPrepaid: 0n };
+  const outcome = { ok: true, value: { tx: { hash: txHash(1) }, recorded: [recorded], rejected: [] } };
+  const bound = { ...delivery(meAddress(1)), claim: { ...delivery(meAddress(1)).claim, requestHash: "cd".repeat(32) } };
+
+  // tab-book 0.5.0 fails the whole message on the unknown field: refused before anything is sent, never delivered free.
+  const old = tabBook({ outcome, version: "0.5.0" });
+  const client = createMeTabBookClient({ signing: {}, book: old, now: () => 42 });
+  const refused = await client.recordDelivery(bound);
+  assert.equal(refused.error.code, "REQUEST_HASH_UNSUPPORTED");
+  assert.equal(refused.error.details.bookVersion, "0.5.0");
+  assert.equal(dispositionOf(refused.error), "refuse-request");
+  assert.equal(old.sent.length, 0, "nothing was sent to the book");
+  // A plain claim goes through on the same book, and the version read is reused.
+  value(await client.recordDelivery(delivery(meAddress(1))));
+  assert.equal(old.sent.length, 1);
+  assert.equal(old.versionReads.count, 1, "a plain claim needs no version read");
+  value(await client.recordDelivery(delivery(meAddress(1))));
+  assert.equal((await client.recordDelivery(bound)).error.code, "REQUEST_HASH_UNSUPPORTED");
+  assert.equal(old.versionReads.count, 1, "the version read is cached");
+
+  // A stand-in that cannot say its version is taken as one before 0.6.0.
+  const silent = tabBook({ outcome });
+  assert.equal((await createMeTabBookClient({ signing: {}, book: silent }).recordDelivery(bound)).error.code, "REQUEST_HASH_UNSUPPORTED");
+  assert.equal(silent.sent.length, 0);
+
+  // A version that cannot be read right now: refused retryably, never sent on a guess; a plain claim still goes.
+  const unreadable = tabBook({ outcome, version: { ok: false, error: { category: "UPSTREAM", code: "QUERY_FAILED", message: "down", retryable: true } } });
+  const unsure = createMeTabBookClient({ signing: {}, book: unreadable });
+  const held = await unsure.recordDelivery(bound);
+  assert.equal(held.error.code, "BOOK_VERSION_UNREADABLE");
+  assert.equal(held.error.retryable, true);
+  assert.equal(dispositionOf(held.error), "refuse-request");
+  assert.equal(unreadable.sent.length, 0);
+  value(await unsure.recordDelivery(delivery(meAddress(1))));
+  assert.equal(unreadable.sent.length, 1);
+  assert.equal("requestHash" in unreadable.sent[0][0], false);
+
+  // The plugin serves the refusal to the agent, which signs a plain claim next.
+  const plugin = tabPostPaid({ serviceId: SERVICE, asset: MEC, priceOf: () => ({ tool: "verify", units: 3, unitPrice: 100_000n }), tabBook: client });
+  const outcomeOf = await plugin.meter(
+    { method: "POST", url: "https://svc.example/verify", headers: new Headers({ "Tab-Agent": meAddress(1), "Tab-Claim-Issued-At": "1797120000", "Tab-Claim-Nonce": "6", "Tab-Claim-Signature": Buffer.alloc(64, 1).toString("base64"), "Tab-Claim-Request-Hash": "cd".repeat(32) }) },
+    { status: 200 },
+  );
+  assert.equal(outcomeOf.kind, "refused");
+  assert.equal(outcomeOf.body.error.code, "REQUEST_HASH_UNSUPPORTED");
+  assert.equal(outcomeOf.status, 400);
 });
 
 test("a recorded delivery whose figures cannot be read back invents none: deliver-anyway with the hash", async () => {

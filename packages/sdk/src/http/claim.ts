@@ -33,6 +33,12 @@ export interface MeteringClaimRequest {
    * the URL's path and query (`Tab-Claim-Request-Hash`).
    */
   readonly body?: Uint8Array | string;
+  /**
+   * `false` asks for a plain claim, never bound to the request, whatever the
+   * book takes: a retry after a service refused a bound one (one that records
+   * on an older book, or runs code that cannot check the binding).
+   */
+  readonly bindRequest?: boolean;
 }
 
 /**

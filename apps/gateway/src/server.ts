@@ -333,8 +333,21 @@ export function createGatewayApp(options: GatewayOptions): Hono {
    */
   const checkBinding = async (c: Context, claim: MeteringClaim): Promise<Result<void>> => {
     if (claim.requestHash === undefined) return { ok: true, value: undefined };
-    const caps = await reads.capabilities();
-    if (!caps.ok) return { ok: false, error: { ...caps.error, retryable: true } };
+    let caps = await reads.capabilities();
+    // A signed bound claim where the cached version takes none: the book may
+    // have just migrated, so it is read again before the claim is refused.
+    if (caps.ok && !caps.value.requestHashes) caps = await reads.recheckCapabilities();
+    if (!caps.ok) {
+      return {
+        ok: false,
+        error: tabError(
+          "UNAVAILABLE",
+          "BOOK_VERSION_UNREADABLE",
+          `this gateway could not read its tab-book's version just now, so it cannot check a claim bound to a request: call again, or sign the claim without ${TAB_HEADER.claimRequestHash}`,
+          { retryable: true, cause: { code: caps.error.code, message: caps.error.message } },
+        ),
+      };
+    }
     if (!caps.value.requestHashes) {
       return {
         ok: false,
@@ -435,9 +448,19 @@ export function createGatewayApp(options: GatewayOptions): Hono {
     const agentInfo = await reads.agent(agent);
     if (!agentInfo.ok) return fail({ ...agentInfo.error, retryable: true });
     if (agentInfo.value === null) return fail(rejection("agent_unknown"));
-    // tab-book 0.6.0 records nothing for a service outside the agent's list.
+    // tab-book 0.6.0 records nothing for a service outside the agent's list (reject code 17),
+    // and no authorisation by the agent can change that: only its owner can.
     const allowed = agentInfo.value.services;
-    if (allowed !== undefined && allowed !== null && !allowed.includes(service.serviceId)) return fail(rejection("authorisation_missing"));
+    if (allowed !== undefined && allowed !== null && !allowed.includes(service.serviceId)) {
+      return fail(
+        tabError(
+          "AUTHORISATION",
+          "SERVICE_NOT_ALLOWED",
+          `this agent's owner listed the services it may use (${allowed.join(", ")}), and ${service.serviceId} is not one of them; only the owner can add it, so nothing was served or charged`,
+          { details: { rejection: "authorisation_missing", services: allowed.join(",") } },
+        ),
+      );
+    }
     const did = agentInfo.value.did;
     const personDenied = options.deny.check(agent, did);
     if (personDenied !== undefined) return fail(rejection(personDenied));

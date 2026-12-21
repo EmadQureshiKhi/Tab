@@ -8,16 +8,8 @@
  * anyway (`price_changed_mid_call`), which also drops the cached entry.
  */
 
-import {
-  bookCapabilities,
-  isNotFound,
-  readBookCapabilities,
-  TabBook,
-  type BookCapabilities,
-  type MeChainClient,
-  type TabBookContractTypes,
-  type TabRegistryContractTypes,
-} from "@tabai/chain";
+import { bookCapabilities, isNotFound, TabBook, type BookCapabilities, type MeChainClient, type TabBookContractTypes, type TabRegistryContractTypes } from "@tabai/chain";
+import { BOOK_VERSION_TTL_MS, createBookVersionReader } from "@tabai/sdk";
 import { ok, type Result } from "@tabai/shared";
 
 type AgentInfo = TabBookContractTypes.AgentInfo;
@@ -34,7 +26,7 @@ type BillingResponse = TabRegistryContractTypes.BillingResponse;
 export type GatewayChain = Pick<MeChainClient, "smartQuery"> & Partial<Pick<MeChainClient, "rawQuery">>;
 
 /** How long the book's version is reused: it changes only at a migration, which waits a timelock. */
-export const CAPABILITIES_TTL_MS = 300_000;
+export const CAPABILITIES_TTL_MS = BOOK_VERSION_TTL_MS;
 
 /** What the book says about a person, for the pre-serve check. */
 export interface OwnerState {
@@ -72,6 +64,12 @@ export interface GatewayReads {
   billing(serviceId: string, denom: string, tools: readonly string[]): Promise<Result<BillingResponse>>;
   /** What the book does at its version, read from its cw2 record and reused for {@link CAPABILITIES_TTL_MS}. */
   capabilities(): Promise<Result<BookCapabilities>>;
+  /**
+   * The book's version read again (at most once every 10 s): for when a
+   * caller sent what the cached version does not take, which is what a
+   * migration that just applied looks like from here.
+   */
+  recheckCapabilities(): Promise<Result<BookCapabilities>>;
 }
 
 export interface GatewayReadsOptions {
@@ -91,7 +89,11 @@ export function createGatewayReads(options: GatewayReadsOptions): GatewayReads {
   const prices = new Map<string, { readonly price: bigint | null; readonly at: number }>();
   const paused = new Map<string, boolean>();
   const operators = new Map<string, string>();
-  let capabilities: { readonly value: BookCapabilities; readonly at: number } | undefined;
+  // Without `rawQuery` the version cannot be read: taken as a book before 0.6.0, which takes no bound claims.
+  const versions =
+    typeof chain.rawQuery === "function"
+      ? createBookVersionReader({ chain, book: options.book, now })
+      : { capabilities: async () => ok(bookCapabilities("0.0.0")), reread: async () => ok(bookCapabilities("0.0.0")) };
 
   const billing = (serviceId: string, denom: string, tools: readonly string[]) =>
     chain.smartQuery<BillingResponse>(options.registry, { billing: { service_id: serviceId, denom, tools: [...tools] } });
@@ -144,15 +146,7 @@ export function createGatewayReads(options: GatewayReadsOptions): GatewayReads {
       operators.delete(serviceId);
     },
     billing,
-    async capabilities() {
-      if (capabilities !== undefined && now() - capabilities.at < CAPABILITIES_TTL_MS) return ok(capabilities.value);
-      const read =
-        typeof chain.rawQuery === "function"
-          ? await readBookCapabilities(chain as Pick<MeChainClient, "rawQuery">, options.book)
-          : ok(bookCapabilities("0.0.0"));
-      if (!read.ok) return read;
-      capabilities = { value: read.value, at: now() };
-      return ok(read.value);
-    },
+    capabilities: () => versions.capabilities(),
+    recheckCapabilities: () => versions.reread(),
   };
 }

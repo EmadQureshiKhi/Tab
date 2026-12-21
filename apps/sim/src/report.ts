@@ -117,7 +117,10 @@ export function report(o: ReportOptions): string {
         ["Honest people whose 512-record history wrapped", pct(m(chosen, (x) => x.wrappedPct), 1)],
         ["Unpaid per defaulter", amount(mb(chosen, (x) => x.lossPerDefaulter), D)],
         ["Peak open charges at one honest service against its own Bond (a person's cap sums all their services' Bonds, so one service's charges can exceed its own)", pct(m(chosen, (x) => x.peakBondUtilisationPct), 0)],
-        ["Protocol fee plus vault treasury share, in basis points of settled volume", m(chosen, (x) => x.feeOfVolumeBps).toFixed(1)],
+        ["Treasury revenue (its share of the protocol fee plus the vault's treasury share), in basis points of settled volume", m(chosen, (x) => x.feeOfVolumeBps).toFixed(1)],
+        ["Cover pool: kept from fees / paid to curated services / paid back by settlements", `${amount(mb(chosen, (x) => x.coverFunded), D)} / ${amount(mb(chosen, (x) => x.coverPaid), D)} / ${amount(mb(chosen, (x) => x.coverRefilled), D)}`],
+        ["Cover pool at the end: left / paid and never paid back / still claimable that it cannot pay", `${amount(mb(chosen, (x) => x.coverLeft), D)} / ${amount(mb(chosen, (x) => x.coverLost), D)} / ${amount(mb(chosen, (x) => x.coverShortfall), D)}`],
+        ["Escalated disputes curation let expire, split in half", pct(m(chosen, (x) => x.splitPct), 1)],
         ["Disputes decided against the fair side because a party ran out of time", pct(m(chosen, (x) => x.wrongOutcomePct), 1)],
         ["Vault lenders' loss, basis points of cash advanced", m(chosen, (x) => x.vaultLenderLossBps).toFixed(2)],
         ["Vault lenders' realised income over the run, basis points of deposits", m(chosen, (x) => x.vaultYieldBps).toFixed(0)],
@@ -250,7 +253,7 @@ export function report(o: ReportOptions): string {
   out.push("");
   out.push(
     table(
-      ["Fee (bps)", "Fee revenue (this population, 90 d)", "Of settled volume (bps, vault volume pays none)", "Ring of 4: fees per ID to reach the ceiling"],
+      ["Fee (bps)", "Treasury revenue (this population, 90 d; the cover pool keeps its share)", "Of settled volume (bps, vault volume pays none)", "Ring of 4: fees per ID to reach the ceiling"],
       [25, 50, 100].map((f) => {
         const x = runner.usdt(withValues(main, { protocol_fee_bps: f }));
         return [String(f), amount(mb(x, (y) => y.feeRevenue), D), m(x, (y) => y.feeOfVolumeBps).toFixed(1), amount(ring(x, 0).fees, D)];

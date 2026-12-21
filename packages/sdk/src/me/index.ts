@@ -4,6 +4,8 @@
  * - `createMeClaimSigner` is the Agent's `MeteringClaimSigner`, and
  *   `createMeClaimVerifier` the Service's check of the same claim;
  * - `createMeTabBookClient` is the `TabBookClient` a Service records through;
+ * - `createBookVersionReader` reads what the tab-book does at its version,
+ *   which every one of them follows rather than the network's name;
  * - `createMeStrategy` is the one `PaymentStrategy` that settles on ME;
  * - `createMePrepayPayer` and `createMePrepayVerifier` are the two halves of the
  *   prepaid fallback, and `newPrepayRef` mints the single-use reference.
@@ -12,6 +14,7 @@
  * pieces are re-exported here so a `tab.config` needs one import.
  */
 
+export * from "./book-version.js";
 export * from "./claims.js";
 export * from "./tab-book-client.js";
 export * from "./strategy.js";

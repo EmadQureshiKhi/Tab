@@ -11,13 +11,20 @@
  * Agent's, so it is reported `deliver-anyway`.
  *
  * A claim bound to its request (tab-book 0.6.0 on) is recorded with its hash,
- * so the book verifies the signature the agent made. This seam does not see
- * the request, so it cannot check that the hash is this request's: a Service
- * that wants that check compares `requestHashOf(method, url, body)` with the
- * claim's hash before serving (Tab's gateway does).
+ * so the book verifies the signature the agent made. Only a book whose cw2
+ * version takes bound claims is sent one (read through `capabilities`, cached
+ * by `createBookVersionReader`): an older book refuses the whole message for
+ * the unknown field, so a bound claim there is refused to the Agent
+ * (`REQUEST_HASH_UNSUPPORTED`, sign a plain claim), never recorded and never
+ * delivered free. While the version cannot be read a bound claim is refused
+ * the same way, retryably (`BOOK_VERSION_UNREADABLE`), rather than sent on a
+ * guess. This seam does not see the request, so it cannot check that
+ * the hash is this request's: a Service that wants that check compares
+ * `requestHashOf(method, url, body)` with the claim's hash before serving
+ * (Tab's gateway does).
  */
 
-import type { MeSigningClient, TabBook } from "@tabai/chain";
+import { bookCapabilities, type MeSigningClient, type TabBook } from "@tabai/chain";
 import { ok, type Result } from "@tabai/shared";
 
 import { tabError } from "../errors.js";
@@ -27,15 +34,43 @@ import {
   type MeteredDelivery,
   type TabBookClient,
 } from "../server/metering.js";
+import { createBookVersionReader, type BookVersionReader } from "./book-version.js";
 import { claimWireBytes } from "./claims.js";
 
 export interface MeTabBookClientOptions {
   /** Signs as the service's operator. */
   readonly signing: MeSigningClient;
-  readonly book: Pick<TabBook, "recordDeliveries" | "agent" | "tab" | "headroom">;
+  readonly book: Pick<TabBook, "recordDeliveries" | "agent" | "tab" | "headroom"> & Partial<Pick<TabBook, "capabilities">>;
+  /**
+   * What the book takes at its version. Defaults to one over `book.capabilities`
+   * (a book without it, a stand-in, is taken to take no bound claims).
+   */
+  readonly versions?: Pick<BookVersionReader, "capabilities">;
   /** Milliseconds since the epoch; injected in tests. */
   readonly now?: () => number;
 }
+
+/** The refusal for a bound claim on a book before 0.6.0: the Agent signs a plain claim instead. */
+export const requestHashUnsupported = (version: string) =>
+  tabError(
+    "VALIDATION",
+    "REQUEST_HASH_UNSUPPORTED",
+    `this service records on tab-book ${version}, which takes no claims bound to a request: sign the claim without Tab-Claim-Request-Hash`,
+    { details: { disposition: "refuse-request", bookVersion: version } },
+  );
+
+/**
+ * The refusal for a bound claim while the book's version cannot be read: a
+ * book before 0.6.0 would fail the whole message on it, so it is not sent on
+ * a guess. Retryable, and a plain claim goes through meanwhile.
+ */
+export const bookVersionUnreadable = (why: string) =>
+  tabError(
+    "UNAVAILABLE",
+    "BOOK_VERSION_UNREADABLE",
+    `this service could not read its tab-book's version just now, so it cannot record a claim bound to a request: call again, or sign the claim without Tab-Claim-Request-Hash (${why})`,
+    { retryable: true, details: { disposition: "refuse-request" } },
+  );
 
 /** The person (DID) behind an agent, or a typed refusal. */
 async function didOf(book: MeTabBookClientOptions["book"], agent: string): Promise<Result<string>> {
@@ -48,6 +83,11 @@ async function didOf(book: MeTabBookClientOptions["book"], agent: string): Promi
 export function createMeTabBookClient(options: MeTabBookClientOptions): TabBookClient {
   const { book, signing } = options;
   const now = options.now ?? Date.now;
+  const versions =
+    options.versions ??
+    (typeof book.capabilities === "function"
+      ? createBookVersionReader({ read: () => (book.capabilities as () => ReturnType<TabBook["capabilities"]>).call(book), now })
+      : { capabilities: async () => ok(bookCapabilities("0.0.0")) });
 
   const openAmountOf = async (delivery: MeteredDelivery): Promise<Result<bigint>> => {
     const did = await didOf(book, delivery.agent);
@@ -60,6 +100,11 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): TabBookC
   const recordDelivery = async (delivery: MeteredDelivery): Promise<Result<DeliveryReceipt>> => {
     const wire = claimWireBytes(delivery.claim);
     if (!wire.ok) return { ok: false, error: classifyDeliveryRejection({ rejection: { name: "signature_invalid" } }) };
+    if (wire.value.requestHash !== undefined) {
+      const caps = await versions.capabilities();
+      if (!caps.ok) return { ok: false, error: bookVersionUnreadable(caps.error.message) };
+      if (!caps.value.requestHashes) return { ok: false, error: requestHashUnsupported(caps.value.version) };
+    }
     const outcome = await book.recordDeliveries(signing, [
       {
         agent: delivery.agent,

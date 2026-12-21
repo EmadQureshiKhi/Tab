@@ -12,6 +12,13 @@
  * above it could never be used, so it is refused here), the person's credit
  * limit and headroom, the service's registration, and any authorisation in
  * force. {@link authoriseFix} is the exact command line a refusal points to.
+ *
+ * Since tab-book 0.6.0 an owner may list the services an agent may use
+ * (`services` on `add_agent` and `update_agent`); the book then refuses to
+ * authorise any other (`ServiceNotAllowed`) and records nothing for it
+ * (reject code 17, `authorisation_missing`). The plan refuses such a service
+ * before anything is signed, naming the owner's fix instead of one the agent
+ * cannot make.
  */
 
 import { isNotFound, type MeChainClient, type TabBook, type TabBookContractTypes, type TabRegistryContractTypes } from "@tabai/chain";
@@ -46,6 +53,30 @@ export function parseExpiry(text: string, nowSeconds: number): Result<number> {
   }
   if (at <= nowSeconds) return fail("VALIDATION", "EXPIRY_PAST", "the expiry must be in the future");
   return ok(at);
+}
+
+/**
+ * Whether an agent may be billed by `serviceId` under its owner's services
+ * list (tab-book 0.6.0 on): no list, or `null`, means any service; a book
+ * before 0.6.0 keeps no list and answers none.
+ */
+export function serviceAllowed(agent: Pick<TabBookContractTypes.AgentInfo, "services">, serviceId: string): boolean {
+  const listed = agent.services;
+  return listed === undefined || listed === null || listed.includes(serviceId);
+}
+
+/** The owner's command that lets `agent` be billed by `services` as well as those already listed. */
+export function agentServicesFix(agent: string, listed: readonly string[], serviceId: string): string {
+  return `tab agent update ${agent} --services ${[...listed, serviceId].join(",")}`;
+}
+
+/** What to say when the owner's list leaves `serviceId` out. */
+export function serviceNotAllowedMessage(agent: string, listed: readonly string[], serviceId: string): string {
+  return (
+    `this agent's owner listed the services it may use (${listed.join(", ")}), and ${serviceId} is not one of them, ` +
+    `so no authorisation by the agent can let it bill; only the owner can add it, in the Tab app or with ` +
+    `\`${agentServicesFix(agent, listed, serviceId)}\` signed with the owner's key`
+  );
 }
 
 /** The command line that authorises `serviceId` up to `max` in `denom`. */
@@ -87,6 +118,12 @@ export async function readAuthorisationBounds(reads: AuthoriseReads, agent: stri
     return fail("NOT_FOUND", "AGENT_NOT_REGISTERED", `${agent} is not an agent on tab-book; its owner adds it first (tab agent new prints what they paste)`);
   }
   if (info.value.revoked) return fail("AUTHORISATION", "AGENT_REVOKED", "this agent key was revoked by its owner; a new key is a new agent");
+  if (!serviceAllowed(info.value, serviceId)) {
+    const listed = info.value.services ?? [];
+    return fail("AUTHORISATION", "SERVICE_NOT_ALLOWED", serviceNotAllowedMessage(agent, listed, serviceId), {
+      details: { services: listed.join(","), fix: agentServicesFix(agent, listed, serviceId) },
+    });
+  }
   const capEntry = info.value.caps.find((cap) => cap.denom === denom);
   if (capEntry === undefined) {
     return fail("AUTHORISATION", "CAP_MISSING", `the owner gave this agent no cap in ${denom}, so no service can bill it in ${denom}; the owner sets one in the Tab app`);

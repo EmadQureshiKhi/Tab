@@ -26,6 +26,8 @@ export interface ServiceSpec {
   readonly acceptFair: number;
   /** The service asks the vault for advances. */
   readonly vault: boolean;
+  /** When the service asks to withdraw its whole Bond, seconds into the run; absent: never. */
+  readonly withdrawAt?: number;
   /** Popularity weight when people pick services. */
   readonly popularity: number;
   readonly ring: number | null;
