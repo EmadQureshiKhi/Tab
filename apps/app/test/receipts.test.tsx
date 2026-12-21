@@ -176,8 +176,8 @@ test("words: paid, skipped and retryable until pay_by, skipped in a closed round
   assert.equal(retry.text, "Skipped: KYC too low");
   assert.match(retry.note ?? "", /^Retryable until \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC: a new claim pays it once the reason no longer applies\.$/);
   assert.match(receiptWords(receipt({ mode: "lines", state: { skipped: { reason: "region" } } }), NOW).note ?? "", /a later payout pays it/);
-  assert.match(receiptWords(receipt({ state: { skipped: { reason: "kyc" } } }), NOW + 601).note ?? "", /^The payout window ended .* goes back to the refund address when the round closes\.$/);
-  assert.equal(receiptWords(receipt({ roundStatus: "closed", state: { skipped: { reason: "kyc" } } }), NOW).note, "The round closed and this amount went back to its refund address.");
+  assert.match(receiptWords(receipt({ state: { skipped: { reason: "kyc" } } }), NOW + 601).note ?? "", /^The payout window ended .*; this amount is returned with the rest of what the round did not pay when it closes\.$/);
+  assert.equal(receiptWords(receipt({ roundStatus: "closed", state: { skipped: { reason: "kyc" } } }), NOW).note, "The round closed and this amount was returned with the rest of what it did not pay.");
   const waiting = receiptWords(receipt({ state: "pending", txHash: undefined }), NOW);
   assert.equal(waiting.text, "Waiting");
   assert.match(waiting.note ?? "", /^Not claimed yet: anyone can claim it until /);
@@ -201,7 +201,7 @@ test("the page lists a paid Merkle leaf with its round, amount and claim transac
   assert.match(page, new RegExp(`href="https://www.explorer-testnet.me/en-US/transactions/${CLAIM_TX}"`));
   assert.match(page, /Skipped: KYC too low/);
   assert.match(page, /Last skipped in/);
-  assert.match(page, /The round closed and this amount went back to its refund address\./);
+  assert.match(page, /The round closed and this amount was returned with the rest of what it did not pay\./);
   assert.match(page, /Merkle leaf #8/);
   assert.match(page, /Not claimed yet: anyone can claim it until/);
   assert.match(page, /From the indexer, 1 block behind the chain\./);
