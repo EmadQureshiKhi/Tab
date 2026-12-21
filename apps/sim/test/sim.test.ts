@@ -40,6 +40,16 @@ test("the deployed values sit inside every bound the contracts enforce", () => {
   }
 });
 
+test("the claim age bound is tab-book's: 1 s to one hour, at instantiation and in every terms change", () => {
+  const claimAge = (secs: number) => bounds(withValues(mainnetSet(), { claim_max_age_secs: secs })).find((b) => b.name === "claim_max_age_secs");
+  assert.equal(claimAge(0)?.ok, false);
+  assert.equal(claimAge(1)?.ok, true);
+  assert.equal(claimAge(3_600)?.ok, true);
+  assert.equal(claimAge(3_601)?.ok, false);
+  assert.equal(claimAge(300)?.rule, "1 s to 1 h (book)");
+  assert.equal(chosen().find((row) => row.name === "Claim max age")?.bound, "1 s to 1 h");
+});
+
 test("every mainnet exit finishes before a migration queued with it can land", () => {
   const set = mainnetSet();
   assert.equal(set.registry_migrate_delay_secs, 35 * DAY);

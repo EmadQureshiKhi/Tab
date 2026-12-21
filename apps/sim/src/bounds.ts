@@ -18,6 +18,8 @@ export const MAX_NOTICE_SECS = 90 * DAY;
 export const MAX_OPEN_DISPUTES_LIMIT = 64;
 /** `tab_types::book_terms::MAX_PROTOCOL_FEE_BPS`. */
 export const MAX_PROTOCOL_FEE_BPS = 500;
+/** `tab_types::book_terms::MAX_CLAIM_MAX_AGE_SECS`: one hour. */
+export const MAX_CLAIM_MAX_AGE_SECS = 3_600;
 /** `tab_types::book::MAX_LOST_DISPUTE_COOLDOWN_SECS`. */
 export const MAX_LOST_DISPUTE_COOLDOWN_SECS = 365 * DAY;
 /** `tab_types::vault::MAX_MIN_HOLD_SECS`. */
@@ -65,7 +67,7 @@ export function bounds(p: ParamSet): Bound[] {
     ),
     b("bond_credit_grace_secs", "below the Bond notice (bond)", p.bond_credit_grace_secs >= 0 && p.bond_credit_grace_secs < p.bond_notice_secs),
     b("dispute windows", "each above zero; together under the migrate delay (book)", p.response_window_secs > 0 && p.escalation_window_secs > 0 && p.ruling_window_secs > 0 && disputeChain < p.registry_migrate_delay_secs),
-    b("claim_max_age_secs", "above zero (book)", p.claim_max_age_secs > 0),
+    b("claim_max_age_secs", "1 s to 1 h (book)", p.claim_max_age_secs >= 1 && p.claim_max_age_secs <= MAX_CLAIM_MAX_AGE_SECS),
     b("min_dispute_window_secs", "above zero and at most min_settlement_window_secs (book)", p.min_dispute_window_secs > 0 && p.min_dispute_window_secs <= p.min_settlement_window_secs),
     b("protocol_fee_bps", "at most 500 (book)", p.protocol_fee_bps >= 0 && p.protocol_fee_bps <= MAX_PROTOCOL_FEE_BPS),
     b("cover_share_bps", "at most 10000 (book)", p.cover_share_bps >= 0 && p.cover_share_bps <= 10_000),

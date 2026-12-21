@@ -22,7 +22,11 @@
  *   unfinanced deliveries past both their settle-by and dispute windows, at
  *   most the denom's baseline on one tab at a time and at most the pool; the
  *   person's settlements of a covered tab pay the pool back first, with no fee
- *   on that part, and a covered tab is not financed;
+ *   on that part, and a covered tab is not financed. The book refuses cover to
+ *   a service whose registry owner is the tab's person; every simulated
+ *   service, a ring's included, is owned by an ID it never bills, so no claim
+ *   here meets that refusal and a ring draws the most it could. A claim reads
+ *   at most 1,000 unsettled deliveries, which no simulated tab reaches;
  * - disputes escrow the delivery, are capped at `dispute_cap_bps` of the
  *   person's unsettled charges (a tab with no open dispute may always open
  *   one, unless the person lost a dispute within `lost_dispute_cooldown_secs`)
