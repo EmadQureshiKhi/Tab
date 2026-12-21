@@ -1,6 +1,7 @@
 # Tab contracts
 
 CosmWasm contracts and shared crates for Tab on ME Network.
+This source is contract version 2 (tab-book 0.6.0, tab-registry 0.3.0, tab-bond 0.4.0 and tab-rounds 0.4.0), which testnet runs; mainnet runs version 1 until its migration ([what version 2 changes](../README.md#contract-version-2)).
 
 | Path | What it is |
 |---|---|
@@ -10,9 +11,9 @@ CosmWasm contracts and shared crates for Tab on ME Network.
 | `packages/tab-limit` | The pure, integer-only credit limit, with property tests and golden vectors for other implementations |
 | `packages/tab-testing` | Test-only cw-multi-test harness that behaves like ME Network for ME ID reads, `multi_send`, blocked accounts and event rules |
 | `contracts/tab-probe` | Live ME ID reads and gas measurements |
-| `contracts/tab-registry` | Services, prices, collections, windows, tier and pause behind one timelocked change queue; migrates the Tab contracts it administers |
-| `contracts/tab-bond` | Service Bonds: deposits, notice-period withdrawals, vault takes and the two-step (replaceable) vault |
-| `contracts/tab-book` | Owners, agents with signed consent, authorisations, metered deliveries with agent-signed claims, settlement, prepay, the credit limit, delinquency and disputes |
+| `contracts/tab-registry` | Services, prices, collections, windows, tier and pause behind one timelocked change queue; migrates the Tab contracts it administers; from 0.3.0 a timelock floor no change lowers, and tab-book's terms through the same queue (`set_book_terms`) |
+| `contracts/tab-bond` | Service Bonds: deposits, notice-period withdrawals, vault takes and the two-step (replaceable) vault; from 0.4.0 a credit grace for withdrawal requests, and a vault wait of at least the migrate delay |
+| `contracts/tab-book` | Owners, agents with signed consent, authorisations, metered deliveries with agent-signed claims, settlement, prepay, the credit limit, delinquency and disputes; from 0.6.0 the cover pool, agents' services lists, claims bound to their request, split disputes and credit counted by service owner |
 | `contracts/tab-vault` | Phase two, on testnet: lenders' shares (cw20), advances paid through tab-book, repayment through tab-book's hooks, losses covered from holdback and the Bond, a pro rata redemption queue |
 | `contracts/tab-rounds` | Community payout rounds: drafted splits approved by a quorum of verified approvers, paid to active ME IDs of the round's region in `multi_send`, or (Merkle mode, 0.3.0) up to 65,536 payees claiming with proofs; from 0.4.0 version 2 trees fix their total, and the unspent pool returns to its contributors pro rata |
 | `curation/` | A workspace of its own that builds the stock cw3-fixed-multisig 1.1.2 (curation) from crates.io |
@@ -78,7 +79,7 @@ cargo +1.81.0 fetch   # must succeed
 The same source gives the same bytes on macOS arm64, Linux arm64 and Linux x86_64.
 CI's `contracts-reproducible` job runs `scripts/build-in-docker.sh --check --platform linux/amd64` and fails on any difference from `deploy/checksums.txt`, so those sums are what every host builds and what deployed code hashes are checked against.
 Reproducible means per commit: the contracts share crates, so a shared-crate change gives every contract built with it new bytes.
-Each stored code therefore records `built_from`, the commit whose `deploy/checksums.txt` first lists its hash, and `../scripts/verify-onchain-code.mjs` checks it against that commit; the live codes must also equal today's sums and `scripts/rebuild-code.sh <code id>` rebuilds any earlier one from its source (`SECURITY.md`, "Reproducible per commit").
+Each stored code therefore records `built_from`, the commit whose `deploy/checksums.txt` first lists its hash, and `../scripts/verify-onchain-code.mjs` checks it against that commit; a live code must also equal today's sums unless curation has queued its migration to today's code, and `scripts/rebuild-code.sh <code id>` rebuilds the earlier codes it lists from their source (`SECURITY.md`, "Reproducible per commit").
 
 - Why builds used to differ: cargo mixes each dependency's `-C metadata` into a crate's own, and build scripts and proc macros are compiled for the build host, so the host triple reached every wasm32 crate that uses a derive or has a build script.
   rustc derives symbol hashes, item order and `TypeId` values from that metadata, so the raw wasm already differed between hosts (same size, other bytes) before `wasm-opt` ran.
