@@ -320,7 +320,7 @@ This file is the overview; the doc comments are the detail.
   0.3.0 added `mode` (absent reads as `lines`) and `root` (absent reads as none) to a stored round, and two new maps.
   0.4.0 adds `tree_version` (absent reads as none: a tree sealed before is version 1), `return_rule` (absent reads as `refund_to`) and `funders` (absent reads as 0) to a stored round, and the `contributions` map, which only rounds created from 0.4.0 on write; a round stored by 0.3.0 reads, claims, pays and returns its pool exactly as before, and the migration rewrites nothing.
   The rounds of both networks at their 2026-12-15 snapshots are tested to read unchanged after it, and mainnet round 1 to finish with its published tree (`tests/upgrade.rs`).
-- Queries: `config` (from 0.4.0 also `tree_versions`, the tree versions `seal_tree` takes, and `max_funders`), `round` (from 0.4.0 also `contributions` for a `pro_rata` round), `rounds`, `lines`, `approvals`, `claim_state`, `claims`; `pay` and `pay_lines` set a `PayResult` as response data, `claim` a `ClaimResult`.
+- Queries: `config` (from 0.4.0 also `tree_versions`, the tree versions `seal_tree` takes, and `max_funders`; both are optional in the schema, and `tab_types::rounds::ConfigResponse` reads an answer from before 0.4.0, which has neither, as `tree_versions` `[1]` and `max_funders` none), `round` (from 0.4.0 also `contributions` for a `pro_rata` round), `rounds`, `lines`, `approvals`, `claim_state`, `claims`; `pay` and `pay_lines` set a `PayResult` as response data, `claim` a `ClaimResult`.
   A client decides what to build from the contract it talks to, never from the network's name: a version 2 tree only where `config.tree_versions` lists 2, and a round's tree by that round's `tree_version`.
 
 ### Merkle mode

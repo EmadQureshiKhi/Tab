@@ -417,14 +417,25 @@ pub enum QueryMsg {
     },
 }
 
+/// The `config` answer. Both fields 0.4.0 added read cleanly from a
+/// tab-rounds before it, which answers only `max_chunk`.
 #[cw_serde]
 pub struct ConfigResponse {
     pub max_chunk: u32,
     /// The tree versions `seal_tree` takes, oldest first. Absent from
-    /// tab-rounds before 0.4.0, which takes only version 1.
+    /// tab-rounds before 0.4.0, which takes only version 1, and read so.
+    #[serde(default = "only_tree_version_one")]
     pub tree_versions: Vec<u32>,
     /// Most contributors a `pro_rata` round holds, the creator included.
-    pub max_funders: u32,
+    /// `None` from tab-rounds before 0.4.0, which records no contributions:
+    /// any number may `fund` a round, and all of it returns to `refund_to`.
+    #[serde(default)]
+    pub max_funders: Option<u32>,
+}
+
+/// What a `config` answer without `tree_versions` (tab-rounds before 0.4.0) means.
+fn only_tree_version_one() -> Vec<u32> {
+    vec![1]
 }
 
 /// Where the unspent pool of a round goes at close or cancel, fixed at creation.
@@ -685,9 +696,37 @@ impl SkipReason {
 
 #[cfg(test)]
 mod tests {
-    use cosmwasm_std::to_json_string;
+    use cosmwasm_std::{from_json, to_json_string};
 
     use super::*;
+
+    /// A client reading a tab-rounds 0.3.0 `config` answer with this type gets
+    /// what that contract does: version 1 trees only, and no funder cap.
+    #[test]
+    fn a_config_answer_from_before_0_4_0_reads_cleanly() {
+        let old: ConfigResponse = from_json(r#"{"max_chunk":100}"#).unwrap();
+        assert_eq!(
+            old,
+            ConfigResponse {
+                max_chunk: 100,
+                tree_versions: vec![1],
+                max_funders: None,
+            }
+        );
+        let new = ConfigResponse {
+            max_chunk: 100,
+            tree_versions: TREE_VERSIONS.to_vec(),
+            max_funders: Some(MAX_FUNDERS),
+        };
+        assert_eq!(
+            to_json_string(&new).unwrap(),
+            r#"{"max_chunk":100,"tree_versions":[1,2],"max_funders":50}"#
+        );
+        assert_eq!(
+            from_json::<ConfigResponse>(to_json_string(&new).unwrap()).unwrap(),
+            new
+        );
+    }
 
     #[test]
     fn split_bytes_are_canonical() {

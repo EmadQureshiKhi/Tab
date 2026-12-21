@@ -1075,11 +1075,10 @@
     "config": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "ConfigResponse",
+      "description": "The `config` answer. Both fields 0.4.0 added read cleanly from a tab-rounds before it, which answers only `max_chunk`.",
       "type": "object",
       "required": [
-        "max_chunk",
-        "max_funders",
-        "tree_versions"
+        "max_chunk"
       ],
       "properties": {
         "max_chunk": {
@@ -1088,13 +1087,20 @@
           "minimum": 0.0
         },
         "max_funders": {
-          "description": "Most contributors a `pro_rata` round holds, the creator included.",
-          "type": "integer",
+          "description": "Most contributors a `pro_rata` round holds, the creator included. `None` from tab-rounds before 0.4.0, which records no contributions: any number may `fund` a round, and all of it returns to `refund_to`.",
+          "default": null,
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint32",
           "minimum": 0.0
         },
         "tree_versions": {
-          "description": "The tree versions `seal_tree` takes, oldest first. Absent from tab-rounds before 0.4.0, which takes only version 1.",
+          "description": "The tree versions `seal_tree` takes, oldest first. Absent from tab-rounds before 0.4.0, which takes only version 1, and read so.",
+          "default": [
+            1
+          ],
           "type": "array",
           "items": {
             "type": "integer",
