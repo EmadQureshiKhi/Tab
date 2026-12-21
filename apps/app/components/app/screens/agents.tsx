@@ -195,7 +195,7 @@ export function AgentFormView(props: AgentFormViewProps) {
             {(
               [
                 { mode: "any", title: "Any service", detail: "It may authorise any service it buys from, each with its own maximum." },
-                { mode: "listed", title: "Only the services I name", detail: "It can authorise, and be billed by, only these. A stolen key could bill no other service." },
+                { mode: "listed", title: "Only the services I list", detail: "It can authorise, and be billed by, only these. A stolen key could bill no other service." },
               ] as const
             ).map((option) => {
               const checked = (form.servicesMode ?? "any") === option.mode;
