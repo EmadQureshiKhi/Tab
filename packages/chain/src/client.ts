@@ -13,7 +13,7 @@
 import { toUtf8, fromHex, toHex } from "@cosmjs/encoding";
 import { CosmWasmClient } from "@cosmjs/cosmwasm-stargate";
 import { QueryClient, type Account } from "@cosmjs/stargate";
-import { connectComet, type CometClient } from "@cosmjs/tendermint-rpc";
+import { Comet1Client, Comet38Client, Tendermint37Client, type CometClient } from "@cosmjs/tendermint-rpc";
 import { BinaryWriter } from "cosmjs-types/binary";
 import { SimulateResponse } from "cosmjs-types/cosmos/tx/v1beta1/service";
 import { QueryBalanceResponse } from "cosmjs-types/cosmos/bank/v1beta1/query";
@@ -22,6 +22,7 @@ import { causeOf, isMeAddress, ok, type Result, type TabError } from "@tabai/sha
 import { meAccountParser } from "./accounts.js";
 import { CHAIN_ERROR, ChainError, chainFail, invalidInput, readFailed } from "./errors.js";
 import type { ICosmWasmClient } from "./contract-client.js";
+import { rawReaderAtHeight } from "./indexing.js";
 import type { MeChainConfig } from "./networks.js";
 import { restGet } from "./rest.js";
 import { withReadRetry, type RetryOptions } from "./retry.js";
@@ -60,6 +61,20 @@ export interface MeChainClientOptions {
 
 const TX_HASH = /^[0-9A-Fa-f]{64}$/;
 
+/**
+ * A CometBFT client for the version the node runs, and the chain it serves.
+ * cosmjs's `connectComet` reads the same status and keeps it to itself, so it
+ * would have to be asked for twice.
+ */
+async function cometAt(rpcUrl: string): Promise<{ readonly comet: CometClient; readonly chainId: string }> {
+  const first = await Tendermint37Client.connect(rpcUrl);
+  const { version, network: chainId } = (await first.status()).nodeInfo;
+  const Client = version.startsWith("0.38.") ? Comet38Client : version.startsWith("1.") ? Comet1Client : undefined;
+  if (Client === undefined) return { comet: first, chainId };
+  first.disconnect();
+  return { comet: await Client.connect(rpcUrl), chainId };
+}
+
 /** The connected read client. */
 export class MeChainClient implements ICosmWasmClient {
   readonly config: MeChainConfig;
@@ -81,13 +96,12 @@ export class MeChainClient implements ICosmWasmClient {
 
   /** Connects to the configured RPC and, unless told otherwise, checks it serves the configured chain. */
   static async connect(config: MeChainConfig, options: MeChainClientOptions = {}): Promise<Result<MeChainClient>> {
-    let comet: CometClient;
     try {
-      comet = await withReadRetry(() => connectComet(config.rpcUrl), options.retry);
+      const { comet, chainId } = await withReadRetry(() => cometAt(config.rpcUrl), options.retry);
+      return MeChainClient.#checked(config, comet, chainId, options);
     } catch (error) {
       return readFailed(`the RPC at ${config.rpcUrl}`, error);
     }
-    return MeChainClient.fromComet(config, comet, options);
   }
 
   /**
@@ -95,22 +109,23 @@ export class MeChainClient implements ICosmWasmClient {
    * client with custom transport, a test double). Checks the chain id the same way.
    */
   static async fromComet(config: MeChainConfig, comet: CometClient, options: MeChainClientOptions = {}): Promise<Result<MeChainClient>> {
-    const client = new MeChainClient(config, comet, options);
-    if (options.checkChainId !== false) {
-      try {
-        const status = await withReadRetry(() => comet.status(), options.retry);
-        if (status.nodeInfo.network !== config.network.chainId) {
-          comet.disconnect();
-          return invalidInput(
-            `the RPC at ${config.rpcUrl} serves ${status.nodeInfo.network}, not ${config.network.chainId}`,
-          );
-        }
-      } catch (error) {
-        comet.disconnect();
-        return readFailed(`the status of ${config.rpcUrl}`, error);
-      }
+    if (options.checkChainId === false) return ok(new MeChainClient(config, comet, options));
+    try {
+      const status = await withReadRetry(() => comet.status(), options.retry);
+      return MeChainClient.#checked(config, comet, status.nodeInfo.network, options);
+    } catch (error) {
+      comet.disconnect();
+      return readFailed(`the status of ${config.rpcUrl}`, error);
     }
-    return ok(client);
+  }
+
+  /** The client, once the node has said which chain it serves. */
+  static #checked(config: MeChainConfig, comet: CometClient, chainId: string, options: MeChainClientOptions): Result<MeChainClient> {
+    if (options.checkChainId !== false && chainId !== config.network.chainId) {
+      comet.disconnect();
+      return invalidInput(`the RPC at ${config.rpcUrl} serves ${chainId}, not ${config.network.chainId}`);
+    }
+    return ok(new MeChainClient(config, comet, options));
   }
 
   /** The underlying CometBFT client, for the transaction pipeline. */
@@ -169,12 +184,8 @@ export class MeChainClient implements ICosmWasmClient {
 
   /** The value a contract stores under `key`, or `null` when it holds none. */
   async rawQuery(contractAddress: string, key: Uint8Array): Promise<Result<Uint8Array | null>> {
-    if (!isMeAddress(contractAddress)) return invalidInput(`${contractAddress} is not a me1 contract address`);
-    try {
-      return ok(await this.#read(() => this.#cosmwasm.queryContractRaw(contractAddress, key)));
-    } catch (error) {
-      return readFailed(`a raw read of ${contractAddress}`, error);
-    }
+    // Not cosmjs's own, which first asks the node whether the contract exists.
+    return rawReaderAtHeight(this.#comet, undefined, this.#retry).rawQuery(contractAddress, key);
   }
 
   /** The account, or `null` when it has never received funds. Reads EVM-style accounts too. */

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import test from "node:test";
 
 import { fromBase64, fromHex, toUtf8 } from "@cosmjs/encoding";
@@ -161,6 +162,46 @@ test("fromComet refuses a node that serves another chain", async () => {
   assert.ok((await MeChainClient.fromComet(testnet, fakeComet({ network: "me-chain" }), { checkChainId: false })).ok);
   const down = await MeChainClient.fromComet(testnet, fakeComet({ statusError: new Error("not json") }), { retry: { attempts: 1 } });
   assert.equal(down.error.code, "READ_FAILED");
+});
+
+test("connecting asks a node for its status once, and a raw read is one question", async (t) => {
+  const asked = [];
+  let node = { network: "mechain_400-1", version: "0.37.5" };
+  const empty = "0".repeat(64);
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const part of request) body += part;
+    const { id, method, params } = JSON.parse(body);
+    asked.push(params.path ?? method);
+    const result =
+      method === "status"
+        ? {
+            node_info: { id: "de03ac9fa04bbee305ed3c025996cfbf34801a9e", listen_addr: "tcp://0.0.0.0:26656", channels: "40", moniker: "node", other: {}, protocol_version: { p2p: "8", block: "11", app: "0" }, ...node },
+            sync_info: { latest_block_hash: empty, latest_app_hash: empty, latest_block_height: "9", latest_block_time: "2026-12-24T17:14:09Z", catching_up: false },
+            validator_info: { address: empty.slice(24), pub_key: { type: "tendermint/PubKeyEd25519", value: "EiCoDD5eIFFPfh5DqpBnUr8PzaovVWmNB57XO+pLpnc=" }, voting_power: "0" },
+          }
+        : { response: { code: 0, log: "", value: Buffer.from([10, 2, 104, 105]).toString("base64"), height: "9", index: "0" } };
+    response.end(JSON.stringify({ jsonrpc: "2.0", id, result }));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.close());
+  const config = value(chainConfig("testnet", { rpcUrl: `http://127.0.0.1:${server.address().port}` }));
+
+  for (const version of ["0.37.5", "0.38.12", "1.0.1"]) {
+    node = { ...node, version };
+    asked.length = 0;
+    const chain = value(await MeChainClient.connect(config));
+    assert.deepEqual(asked, ["status"], version);
+    assert.equal(value(await chain.getHeight()), 9);
+  }
+  const chain = value(await MeChainClient.connect(config));
+  asked.length = 0;
+  assert.deepEqual([...value(await chain.rawQuery("me1awf7h3ej4tfuwacta3yl8gduvut7j7kyz05e858mp32kvy7vyyjqfr0746", toUtf8("contract_info")))], [104, 105]);
+  assert.deepEqual(asked, ["/cosmwasm.wasm.v1.Query/RawContractState"]);
+
+  node = { network: "me-chain", version: "0.37.5" };
+  assert.match((await MeChainClient.connect(config)).error.message, /serves me-chain, not mechain_400-1/);
+  assert.ok((await MeChainClient.connect(config, { checkChainId: false })).ok);
 });
 
 test("accounts are read through the ME parser, EVM style included; a missing one is null", async () => {
