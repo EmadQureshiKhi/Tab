@@ -3,6 +3,8 @@
 CosmWasm contracts and shared crates for Tab on ME Network.
 This source is contract version 2 (tab-book 0.6.0, tab-registry 0.3.0, tab-bond 0.4.0 and tab-rounds 0.4.0), which testnet runs; mainnet runs version 1 until its migration ([what version 2 changes](../README.md#contract-version-2)).
 
+To write a contract of your own for ME Network, start from [`../starters`](../starters/README.md).
+
 | Path | What it is |
 |---|---|
 | `packages/tab-types` | Every contract interface (messages, responses, claim format, events, reject codes, blocked accounts) and ME Network's `multi_send` custom message |
