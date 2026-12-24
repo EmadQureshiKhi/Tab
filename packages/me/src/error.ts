@@ -73,6 +73,12 @@ export class MeError extends Error {
     this.txHash = details.txHash;
     this.raw = details.raw;
   }
+
+  /** What `JSON.stringify` writes. An error's message is left out of its JSON unless the error says otherwise. */
+  toJSON(): { readonly name: string; readonly code: MeErrorCode; readonly message: string; readonly hint: string } & MeErrorDetails {
+    const { name, code, message, hint, txHash, raw } = this;
+    return { name, code, message, hint, ...(txHash === undefined ? {} : { txHash }), ...(raw === undefined ? {} : { raw }) };
+  }
 }
 
 /** An answer, or the reason there is none. */

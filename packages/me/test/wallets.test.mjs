@@ -7,18 +7,24 @@
  */
 
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { decodeTxRaw } from "@cosmjs/proto-signing";
+import { MsgSend } from "cosmjs-types/cosmos/bank/v1beta1/tx";
 import { MeKey, parseGasPrice, txHashOf } from "@tabai/chain";
 
 import { connectExtension, extensionRequest } from "../dist/extension.js";
-import { connectWallet, detectWallets, inMePass, keyWallet, ME_TESTNET, signsAnyMessage, WALLETS } from "../dist/index.js";
+import { connectWallet, detectWallets, inMePass, keyWallet, ME_TESTNET, MeError, signsAnyMessage, WALLETS } from "../dist/index.js";
 import { connectKeplr, styleOfKey, suggestedChain, withKeyAlgo } from "../dist/keplr.js";
 import { openKeyWallet } from "../dist/key.js";
 import { channelPresence, findBridgeChannel } from "../dist/mepass/index.js";
 import { pipelineError } from "../dist/pipeline.js";
 import { ADDRESS, callIn, fails, fakeHost, HASH, inBlock, landedFetch, PROBE, turn, value } from "./support.mjs";
+import { readmeBlocks } from "./readme.mjs";
 
 const MNEMONIC = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const GRANTER = "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m";
@@ -377,6 +383,36 @@ for (const style of ["standard", "evm"]) {
     assert.equal(decodeTxRaw(sent[0]).authInfo.signerInfos[0].publicKey.typeUrl, KEY_TYPE[style]);
   });
 }
+
+test("the README's payment to a person is one MsgSend from the key in the file, and the hash of what was sent", async (t) => {
+  const { open, sent } = fakeChain();
+  const { code } = readmeBlocks().find(({ file }) => file === "send.js");
+  const folder = mkdtempSync(join(tmpdir(), "me-send-"));
+  const argv = process.argv;
+  t.after(() => {
+    process.argv = argv;
+    delete globalThis.standIn;
+    rmSync(folder, { recursive: true, force: true });
+  });
+  writeFileSync(join(folder, "phrase"), `${MNEMONIC}\n`);
+  globalThis.standIn = { keyWallet: (secret, options) => openKeyWallet(secret, options, open), waitForTx: async (hash, options) => ({ ok: options.network === "testnet", value: { hash, height: 7 } }) };
+  writeFileSync(join(folder, "send.mjs"), code.replace('"@trytabai/me"', JSON.stringify("data:text/javascript,export const { keyWallet, waitForTx } = globalThis.standIn;")));
+  process.argv = [...argv.slice(0, 2), join(folder, "phrase"), ADDRESS];
+  const log = t.mock.method(console, "log", () => {});
+  await import(pathToFileURL(join(folder, "send.mjs")).href);
+
+  assert.equal(sent.length, 1);
+  const { body } = decodeTxRaw(sent[0]);
+  const { address } = await value(MeKey.fromMnemonic(MNEMONIC, { kind: "secp256k1" }));
+  assert.deepEqual(body.messages.map(({ typeUrl, value: bytes }) => [typeUrl, MsgSend.decode(bytes)]), [["/cosmos.bank.v1beta1.MsgSend", { fromAddress: address, toAddress: ADDRESS, amount: [{ denom: "umec", amount: "100000" }] }]]);
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), [`paid in block 7: ${txHashOf(sent[0])}`]);
+});
+
+test("an error in JSON keeps its message", () => {
+  const error = new MeError("rejected", "You declined it.", "Nothing was sent.", { txHash: HASH });
+  assert.deepEqual(JSON.parse(JSON.stringify({ ok: false, error })), { ok: false, error: { name: "MeError", code: "rejected", message: "You declined it.", hint: "Nothing was sent.", txHash: HASH } });
+  assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(new MeError("timeout", "a", "b")))), ["name", "code", "message", "hint"]);
+});
 
 test("a fee the node makes too high is refused before anything is signed, unless the call allows it", async () => {
   // 60,000 umec a unit of gas: at that price one whoami would cost 117 MEC.
