@@ -121,6 +121,9 @@ test("tab round takes a list from check to close, and says what is next at every
   const over = JSON.parse((await w.run(null, ["status", "1", "--json"])).out);
   assert.deepEqual([over.state, over.next, over.paid, over.paidLines], ["closed", "done", "750000000", 3]);
   assert.match((await w.run("stranger", ["close", "1", "--broadcast"])).err, /already closed\. Nothing was sent/);
+  const nothingLeft = (await w.run("stranger", ["close", "1"])).err;
+  assert.match(nothingLeft, /The round is already closed: there is nothing left to do\./);
+  assert.doesNotMatch(nothingLeft, /--broadcast/);
 });
 
 test("tab round check names who would be skipped, and answers 1", async () => {
@@ -421,7 +424,9 @@ test("cancel returns the pool before approval, and only the creator's key does i
   const held = w.chain.balances.get(`${w.keys.creator.address} umec`);
   await w.run("creator", [...w.create, "--broadcast"]);
   assert.match((await w.run("creator", ["cancel", "1"])).err, /Returns {4}7\.5 MEC .*Dry run/s);
-  assert.match((await w.run("stranger", ["close", "1"])).err, /cannot close yet: its approvers have until/);
+  const early = (await w.run("stranger", ["close", "1"])).err;
+  assert.match(early, /cannot close yet: its approvers have until/);
+  assert.doesNotMatch(early, /--broadcast/);
   assert.match((await w.run("first", ["cancel", "1", "--broadcast"])).err, /NOT_THE_CREATOR/);
   const cancelled = JSON.parse((await w.run("creator", ["cancel", "1", "--broadcast", "--json"])).out);
   assert.deepEqual([cancelled.action, cancelled.returned], ["cancelled", "750000000"]);

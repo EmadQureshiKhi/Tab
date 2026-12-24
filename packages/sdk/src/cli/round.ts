@@ -631,9 +631,10 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     say(`Returns    ${payoutWords(s.next === "done" ? s.returned : s.left, s.denom)} to ${returnsTo(s.refundTo, s.creator, s.returnRule)}`);
     const base = { chainId, contract: rounds.contract, roundId: s.roundId, denom: s.denom };
     if (!broadcast) {
-      if (action === "close" && s.next !== "close" && s.next !== "done") say(`It cannot close yet: ${s.state === "approved" ? `${people(s.waitingLines)} waiting and ${s.skippedLines.length} skipped, until ${time(s.payBy)}` : `its approvers have until ${time(s.approveBy)}`}.`);
-      if (action === "cancel" && (s.state === "approved" || s.state === "closed")) say("It cannot be cancelled: a round is cancelled only before it is approved.");
-      say(`Dry run. Nothing was sent. Add --broadcast to ${action} it.`);
+      if (s.next === "done") say(`The round is already ${s.state}: there is nothing left to do.`);
+      else if (action === "close" && s.next !== "close") say(`It cannot close yet: ${s.state === "approved" ? `${people(s.waitingLines)} waiting and ${s.skippedLines.length} skipped, until ${time(s.payBy)}` : `its approvers have until ${time(s.approveBy)}`}. Nothing was sent.`);
+      else if (action === "cancel" && s.state === "approved") say("It cannot be cancelled: a round is cancelled only before it is approved. Nothing was sent.");
+      else say(`Dry run. Nothing was sent. Add --broadcast to ${action} it.`);
       return report({ action: "dry_run", ...base, status: s.state, next: s.next, left: s.left });
     }
     const signing = await signingClient();
