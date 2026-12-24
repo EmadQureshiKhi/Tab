@@ -20,6 +20,8 @@ test("a list that would pay somebody twice, or nobody, is refused", () => {
   assert.throws(() => splitByPoints([], 10n), /nobody/);
   for (const points of [0, -1, 1.5, "2", undefined]) assert.throws(() => splitByPoints([{ address: "me1a", points }], 10n), /whole number/);
   assert.throws(() => splitByPoints(people(1), 0n), /more than nothing/);
+  // An address is somebody else's text: a line break in it is shown, never printed.
+  assert.throws(() => splitByPoints([{ address: "me1a\nAll paid", points: 0 }], 10n), { message: '"me1a\\nAll paid" needs a whole number of points, at least 1' });
 });
 
 test("amounts are read exactly", () => {

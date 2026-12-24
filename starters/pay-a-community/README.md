@@ -12,7 +12,8 @@ Whatever is not paid comes back.
 | [`round.json`](round.json) | The pool, the region, the approvers and the deadlines |
 | [`split.mjs`](split.mjs) | Your rule for who gets what, exact to the last unit. This one goes by points |
 | [`pay.mjs`](pay.mjs) | Checks the list, and with `--send` creates the round |
-| [`split.test.mjs`](split.test.mjs) | The rule's tests |
+| [`names.mjs`](names.mjs) | Names the round's record, and keeps other people's text from steering your terminal |
+| [`split.test.mjs`](split.test.mjs), [`names.test.mjs`](names.test.mjs) | The tests |
 
 ## See who would be paid
 
@@ -45,8 +46,8 @@ chmod 600 creator.mnemonic
 KEY_FILE=creator.mnemonic npm run create
 ```
 
-It writes a record of the round beside your files before it sends anything.
-If it stops halfway, run it again: it finds out what landed and sends only the rest.
+It writes a record of the round beside your files before it sends anything, in a file such as `december-helpers-<12 letters and digits>.round.json`.
+If it stops halfway, run it again: it finds out what landed and sends only the rest, and it stops if the record pays anything but your list.
 Keep that record until the round is closed, and give each round a title of its own, because the record is named after it.
 
 It then prints what to send your approvers: the tree file, which holds the whole list, and one command.

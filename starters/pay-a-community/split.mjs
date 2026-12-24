@@ -11,8 +11,8 @@ export function splitByPoints(helpers, pool) {
   if (helpers.length === 0) throw new Error("there is nobody to pay");
   const seen = new Set();
   for (const { address, points } of helpers) {
-    if (!Number.isSafeInteger(points) || points < 1) throw new Error(`${address} needs a whole number of points, at least 1`);
-    if (seen.has(address)) throw new Error(`${address} is listed twice: add its points together`);
+    if (!Number.isSafeInteger(points) || points < 1) throw new Error(`${JSON.stringify(address)} needs a whole number of points, at least 1`);
+    if (seen.has(address)) throw new Error(`${JSON.stringify(address)} is listed twice: add its points together`);
     seen.add(address);
   }
   const all = helpers.reduce((sum, { points }) => sum + BigInt(points), 0n);
