@@ -32,10 +32,13 @@ Your MCP client launches it with these variables (`.env.example` lists every one
 
 ## First-time setup (your owner is involved)
 
+Your owner registers once in the Tab app (`/agents`), with the address that holds their ME ID, before anything below.
+
 1. `tab agent new --owner-did <your owner's ME ID> --network testnet` creates your key in a mode 600 file and prints your address, public key and signed consent.
 2. Your owner pastes that output into the Tab app's add-agent screen, sets your spending cap and expiry, and signs `add_agent`.
    On tab-book 0.6.0 they may also list the services you may use; `tab agent new --services <id,id>` tells them which you need, and they change the list later in the app or with `tab agent update`.
    Your cap must sit above their credit limit, or calls fail with `CAP_EXCEEDED` instead of a 402.
+   They also send your address a little MEC for your own network fees (0.005 is plenty), or sponsor them with a fee grant.
 3. `tab connect --client <claude-code | claude-desktop | cursor | windsurf>` writes the MCP entry; `tab doctor` checks your key, the network, the contracts, your registration, your gas and which services you have authorised.
 4. Authorise each service once before you call it: `tab authorise <service_id> --max <base units> [--denom umec] [--expiry 30d]` signs `authorise` with your key, after showing your owner's cap and the person's limit (`--dry-run` sends nothing; `tab authorise --revoke <service_id>` ends it).
    A service you never authorised cannot charge you, and your maximum cannot usefully exceed your owner's cap on you.
@@ -58,6 +61,7 @@ A tool never throws; on failure it answers `ok: false` (or an `error` block) wit
 - If `TAB_PREPAY_MAX_BASE_UNITS` covers the price, the tool pays for that one call up front with the tab-book `prepay` from your key and repeats the request with the transaction hash; the answer carries a `prepay` block and nothing lands on the tab.
   Prepaying needs a little MEC on your key.
 - Otherwise, stop calling that service and settle or ask your owner to settle; do not retry the same call in a loop.
+  When nothing is owed, settling changes nothing: the message then says what raises the limit, such as authorising a service with a Bond.
 - `AUTHORISATION_MISSING`, `AUTHORISATION_EXPIRED` or `AUTHORISATION_EXCEEDED` (category `AUTHORISATION`) carry a `fix` field with the exact `tab authorise` line for this service and denom, up to your owner's cap; hand it to the person or operator who runs you (it is a command, not a tool call), then call again.
   When your authorisation already stands at the cap, the message says only your owner can raise it.
 - `CAP_EXCEEDED` means your owner's cap on you is used up: only your owner can raise it, in the Tab app.

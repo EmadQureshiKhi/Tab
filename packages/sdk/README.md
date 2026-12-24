@@ -101,6 +101,7 @@ The [`pay-a-community`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters
 ## Bill for calls from your own server
 
 Register your service once, with its prices and an operator key, in the [Tab app](https://tabai.tech), and deposit a Bond: the credit people get with you rests on it.
+Send the operator a little MEC, since it pays the network fee of recording calls.
 This is then the whole server:
 
 ```js
@@ -113,6 +114,8 @@ const service = await connectMeService({
   key: { mnemonicFile: "operator.mnemonic" },
   // The tool a request uses, by its name in your price list: POST /meter/forecast uses "forecast".
   toolOf: (request) => new URL(request.url).pathname.split("/").pop(),
+  onCharge: ({ agent, tool, amount, txHash }) => console.log(`charged ${amount} umec for ${tool} to ${agent}: ${txHash}`),
+  onRefused: ({ agent, quote, error }) => console.log(`refused ${quote.tool} to ${agent}: ${error.code}: ${error.message}`),
 });
 if (!service.ok) throw new Error(service.error.message);
 
@@ -128,6 +131,7 @@ process.once("SIGTERM", () => server.close(() => service.value.drained().then(()
 An agent's `tab_call` sends `POST <endpoint>/meter/<tool>`, so answer there and any MCP client can use you.
 With Express it is `app.post("/meter/:tool", expressTabPostPaid(service.value.plugin), handler)`; `honoTabPostPaid` and `withTabPostPaid` (Next.js) take the same plugin.
 The [`bill-an-api`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/bill-an-api) starter is this as a project to copy, with tests.
+Its two scripts do the rest from code: one registers the service and posts the Bond, the other is your first customer, from registering to a paid call and its settlement.
 
 What it does for you:
 
@@ -135,6 +139,8 @@ What it does for you:
   A call that would not be billed is refused with the reason, and a caller out of credit gets a `402` with the amount and what is left.
 - **Prices are read from the registry.** A tool with no price there is refused, never given away.
   Return `undefined` from `toolOf` only for a route that is meant to be free.
+- **It tells you of every call.** `onCharge` gets each charge once it is in a block, and `onRefused` each call that was refused, with the reason; `onRefused` may return a `Response` to send instead of the default one.
+  `onLimitExceeded`, when you give it, gets the callers who are out of credit in its place.
 - **Each claim pays for one call**, and calls made at once are recorded together, in the order they were signed.
 - **It refuses to start** when the key is not the service's operator, or the service, the coin or the prices are missing.
 
@@ -145,7 +151,8 @@ What to know before you run it:
 - By default a response waits until its charge is recorded, so it can carry the charge and refuse a caller who ran out in between.
   On testnet that took 15 to 25 seconds when we measured it.
   With `release: "before-metering"` it leaves at once and is billed as soon as it starts, `onMeteringFailed` tells you of a charge that did not go through, and `gatherMs: 5000` puts more calls into each transaction.
-- Checking a call takes three rounds of reads either way, and the public testnet node took about 0.4 seconds for one read, so a busy service wants a node close to it (`rpcUrl`, `restUrl`).
+- Checking a call takes two rounds of reads, and one more for an agent's first, before it is served or refused.
+  The public testnet node takes about 0.4 seconds for one and over a second to open a connection, so a busy service wants a node close to it (`rpcUrl`, `restUrl`).
 - The operator pays the network fee of every transaction, at least 10,000 umec each, with up to 50 calls in one.
   Keep some MEC on that key: when nothing can be recorded, calls are refused for a minute at a time rather than given away.
 - A claim lasts five minutes on chain, and is taken up to one minute after it was signed, so every call has three and a half minutes for its work.
@@ -174,7 +181,8 @@ The tools read the chain directly: `tab_discover` reads tab-registry and tab-bon
 On tab-book 0.6.0, `tab_call` binds each claim to its request, calls once more with a plain claim when a service refuses the bound one, and answers `SERVICE_NOT_ALLOWED` with the owner's `tab agent update` line when the owner's services list leaves the service out.
 There is no fifth tool: an agent cannot dispute, approve a round, or act with the owner's key, and a key that is a registered owner's main address is refused.
 
-Setup for one agent, with the `tab` of a global install, so the path `tab connect` writes into the client's config stays where it is (`npx` keeps its copy in a cache that can be cleared):
+Setup for one agent, whose owner has registered in the [Tab app](https://tabai.tech/agents) with the address that holds their ME ID.
+Use the `tab` of a global install, so the path `tab connect` writes into the client's config stays where it is (`npx` keeps its copy in a cache that can be cleared):
 
 ```bash
 tab agent new --owner-did <the owner's ME ID> --network testnet   # key in ~/.tab/keys, mode 600; prints address, public key, consent
@@ -186,7 +194,9 @@ tab doctor                         # checks the key, the network, the contracts 
 `tab agent new` names the key file it wrote, and the next commands take it as `TAB_AGENT_MNEMONIC_FILE`.
 Agent keys are kept in `~/.tab/keys`, outside any project, so that they are never committed with one; `--out` puts one elsewhere and warns when git could pick it up.
 
-The owner adds the agent by pasting what `tab agent new` prints into the Agents page of the [Tab app](https://tabai.tech/agents), with the caps and expiry they choose; the app explains what they sign before they sign it ([consent and claims](https://docs.tabai.tech/agents/consent)).
+Before `tab authorise`, the owner adds the agent by pasting what `tab agent new` prints into the Agents page of the app, with the caps and expiry they choose ([consent and claims](https://docs.tabai.tech/agents/consent)), and sends it a little MEC for its network fees.
+`TAB_SERVICE_DIRECTORY` tells it where services are called ([the format](https://docs.tabai.tech/agents/mcp#where-services-are-called)).
+What is owed is paid with `tab settle --key-file <the owner's key file> --broadcast` from the owner's balance, with `tab settle --service <id> --broadcast` from the agent's, or in the app.
 Every command is in the [CLI reference](https://docs.tabai.tech/agents/cli).
 
 ## Read Tab's data
@@ -310,7 +320,9 @@ A `402` means the person's credit has no headroom for the call, and it may carry
 
 ## Configuration
 
-Everything has a default or is asked for by name; the environment can set it, and every name is in the repository's [`.env.example`](https://github.com/EmadQureshiKhi/Tab/blob/main/.env.example), and Tab's contract addresses on each network are on the docs' [contracts page](https://docs.tabai.tech/contracts#testnet-deployment):
+The `tab` command and the MCP server read these from the environment, and each has a default or is asked for by name.
+**`connectMeService` and `createRoundsClient` do not**: in code, the network, the endpoints and the contracts are arguments, and without them it is Tab's own contracts whatever the environment says.
+For others, give `contracts: { book, registry }` to `connectMeService` and `contract` to `createRoundsClient`.
 
 - `ME_CHAIN_ID`, `ME_RPC_URL`, `ME_REST_URL`: the network, testnet by default, and its endpoints.
 - `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BOND_ADDRESS`, `TAB_ROUNDS_ADDRESS`: other contracts than Tab's own.

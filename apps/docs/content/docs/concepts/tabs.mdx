@@ -6,6 +6,24 @@ description: "Owners, agents, authorisations, deliveries, settlement, prepay and
 A tab is what one person owes one service in one denom.
 It lives in `tab-book`, keyed by the person's DID, the service id and the denom, and every delivery on it has a sequence number.
 
+## Every step from code
+
+The app does each of these on a page of its own; from code each is one message to `tab-book` ([how to send one](/services/register#the-message)).
+
+| Step | Signed by | Message |
+|---|---|---|
+| Register as an owner | You, from the address with your ME ID | `{"register_owner": {}}` |
+| Add an agent | You | `{"add_agent": {...}}`, with the agent's signature ([its fields](/agents/consent#consent-to-be-added)) |
+| Let a service bill the agent | The agent | `{"authorise": {"service_id": "my.api", "denom": "umec", "max": "1000000", "expiry": 1798761600}}` |
+| Pay what you owe | You, or anyone | `{"settle": {"did": "2612...", "service_id": "my.api", "denom": "umec", "through_seq": 3}}`, with exactly the amount due |
+| End an agent | You | `{"revoke_agent": {"agent": "me1..."}}` |
+
+- The agent signs one of them, so its key needs a little MEC: a transaction costs at least 0.0001.
+- Two reads of the book give the numbers for `settle`: `{"tab": {"did", "service_id", "denom"}}` answers with `last_seq`, and `{"due": {"did", "service_id", "denom", "through_seq"}}` with the amount.
+- The command line does three of them: `tab agent new` signs the agent's consent, `tab authorise` lets a service bill it, and `tab settle --key-file` pays ([the CLI](/agents/cli)).
+
+[`first-call.mjs`](https://github.com/EmadQureshiKhi/Tab/blob/main/starters/bill-an-api/first-call.mjs) in the `bill-an-api` starter does all five, with a paid call in the middle.
+
 ## Owners
 
 - `register_owner` is sent from the main address that holds an ME ID at tier 1 or 2; the contract reads the ME ID in that transaction and keeps one owner record per DID.

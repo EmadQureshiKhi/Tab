@@ -28,9 +28,33 @@ Every service on Tab has a verified person behind it.
 - Windows must satisfy `0 < dispute_window_secs <= settlement_window_secs <= max_settlement_window_secs`, so settling on time never cuts off a dispute; the maximum is at most 30 days.
 - The example uses testnet windows; on mainnet the registry's maximum is 72 hours, tab-book raises any window below its 6-hour floor to the floor, and Tab's own services register 172,800 s (48 hours) for both.
 - Up to 64 prices per message; each price is base units of the denom per unit (1 MEC is 100,000,000 umec).
-- The chain records no URL: endpoints live in the gateway's services file and its `/services` directory.
+- The chain records no URL: an agent learns it from its [directory of services](/agents/mcp#where-services-are-called), such as a gateway's `/services` address.
 
 In the app, open Services and press "Register a service"; the explain sheet shows the whole registration before you sign.
+
+From code, the message goes to tab-registry from the address that holds your ME ID:
+
+```js
+import { chainConfig, keySigner, loadKey, MeChainClient, MeSigningClient, TAB_DEPLOYMENTS } from "@trytabai/sdk";
+
+const must = (result) => {
+  if (!result.ok) throw new Error(result.error.message);
+  return result.value;
+};
+const config = must(chainConfig("testnet"));
+const { registry, bond } = TAB_DEPLOYMENTS[config.network.chainId];
+const chain = must(await MeChainClient.connect(config));
+const signing = new MeSigningClient(chain, keySigner(must(await loadKey({ mnemonicFile: "me.mnemonic" }))));
+
+const { hash } = must(await signing.executeContract(registry, { register_service: { /* as above */ } }));
+
+// Coins that go with a message come third.
+must(await signing.executeContract(bond, { deposit: { service_id: "tab.watch" } }, [{ denom: "umec", amount: "1500000" }]));
+```
+
+Each waits until its transaction is in a block, and a refusal comes back as an error with the contract's reason.
+Every other message in these pages goes the same way, to the contract that takes it.
+[`register.mjs`](https://github.com/EmadQureshiKhi/Tab/blob/main/starters/bill-an-api/register.mjs) in the `bill-an-api` starter does this from a price list, and posts the Bond.
 
 ## Tiers and pause
 
@@ -43,5 +67,6 @@ In the app, open Services and press "Register a service"; the explain sheet show
 ## After registering
 
 1. Post a Bond so the people who use the service can draw on credit ([Bond](/services/bond)).
-2. Run the gateway with the operator key ([Gateway](/services/gateway)).
+2. Send the operator a little MEC: it pays the network fee of recording calls.
+   Then bill from your own server, or run the gateway with the operator's key ([Bill your own API](/services/bill-your-api)).
 3. Answer disputes from the service's page in the app within the response window ([Disputes](/concepts/disputes)).

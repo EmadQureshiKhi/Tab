@@ -6,32 +6,57 @@ description: "Sell an API by the call: register it, post a Bond, then bill it fr
 Any API that takes a request and answers it can be sold per call on Tab.
 Register it and post a Bond; then choose how to bill it:
 
-- **[From your own Node server](#3-bill-it-from-your-own-node-server)**, with one function. One process, nothing else to run.
+- **[From your own Node server](#5-bill-it-from-your-own-node-server)**, with one function. One process, nothing else to run.
 - **[Behind the gateway](#or-put-the-gateway-in-front-of-it)**, with no change to your API's code, in any language.
 
 Try it on testnet first: the parameters are in minutes and the MEC is free.
 
-## 1. Register the service
+## The short way
 
-In the app, open **Services**, press **Register a service**, and give it an id, a price for each tool, the address that gets paid, and the address of the key that will record calls (the operator).
+[`starters/bill-an-api`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/bill-an-api) is a project to copy: an API with its price list, and a script for each step on this page.
+
+```bash
+KEY_FILE=me.mnemonic npm run register -- --send     # registers the service, funds its operator, posts its Bond
+npm start                                           # your API, billing each call
+KEY_FILE=me.mnemonic npm run first-call -- --send   # you as its first customer: one call, paid for
+```
+
+`me.mnemonic` holds the words of the address with your ME ID.
+Without `--send` a script says what it would do and sends nothing, and both are safe to run again.
+
+The same, one step at a time:
+
+## 1. Get an address with a ME ID
+
+On testnet the [faucet](https://www.mec.me/en-US/faucet) gives both, for any address: MEC, once a day, and a test ME ID, under "Testnet ME ID".
+Choose "Advanced Verification" there: it is KYC level 2, the level that buys on credit, so you can be your own first customer.
+A test ME ID is in the region `me_earth`.
+
+## 2. Make the operator's key
+
+```bash
+npm install @trytabai/sdk
+npx tab key --new operator.mnemonic   # prints the operator's address
+```
+
+The operator records your calls and pays the network fee for it; it never receives your money.
+**Send it a little MEC** from your own address.
+Recording one call costs it about 0.00013 MEC, so 0.005 MEC lasts for some 35 calls; with nothing there, no call can be recorded and callers are refused.
+
+## 3. Register the service
+
+In the app, open **Services**, press **Register a service**, and give it an id, a price for each tool, the address that gets paid, and the operator's address.
 You sign once, from the address that holds your ME ID; the sheet shows every field first.
-[Register a service](/services/register) has the message itself.
+[Register a service](/services/register) has the message itself, to send from code.
 
-Use a separate key for the operator: it only records calls and pays the network fee for that, and it never receives your money.
-
-## 2. Post a Bond
+## 4. Post a Bond
 
 On the service's page, press the Bond button.
 On mainnet post at least 0.25 MEC, the minimum for on-time settlements with your service to raise your callers' credit.
 Your Bond raises the credit your callers can draw; without any bonded service a caller can only prepay.
 It stays yours, and you can take it back after the notice period ([Bond](/services/bond)).
 
-## 3. Bill it from your own Node server
-
-```bash
-npm install @trytabai/sdk
-npx tab key --new operator.mnemonic   # prints the operator address you registered in step 1
-```
+## 5. Bill it from your own Node server
 
 ```js
 import { createServer } from "node:http";
@@ -43,6 +68,8 @@ const service = await connectMeService({
   key: { mnemonicFile: "operator.mnemonic" },
   // The tool a request uses, by its name in your price list: POST /meter/lookup uses "lookup".
   toolOf: (request) => new URL(request.url).pathname.split("/").pop(),
+  onCharge: ({ agent, tool, amount, txHash }) => console.log(`charged ${amount} umec for ${tool} to ${agent}: ${txHash}`),
+  onRefused: ({ agent, quote, error }) => console.log(`refused ${quote.tool} to ${agent}: ${error.code}: ${error.message}`),
 });
 if (!service.ok) throw new Error(service.error.message);
 
@@ -55,10 +82,13 @@ process.once("SIGTERM", () => server.close(() => service.value.drained().then(()
 ```
 
 With Express it is `app.post("/meter/:tool", expressTabPostPaid(service.value.plugin), handler)`; Hono and Next.js have adapters too.
-[`starters/bill-an-api`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/bill-an-api) is this as a project to copy, with tests.
 
 It checks each call against the chain **before** your code runs, so a caller who could not be billed is refused and never served.
 Then it records the charge, and answers.
+
+`onCharge` is told of every charge once it is in a block, and `onRefused` of every call that was refused, with the reason.
+`onRefused` may also return a `Response` of its own, which the caller gets instead.
+Later, the [data API](/kit/data-api) lists the same charges at `/deliveries?service=my.api`.
 
 Know these before you open it to people:
 
@@ -71,6 +101,20 @@ Know these before you open it to people:
 - **It offers no prepaid calls.** A person at KYC level 1 has no credit, so their agents need a service behind the gateway.
 
 The [SDK's README](https://www.npmjs.com/package/@trytabai/sdk) has the rest.
+
+## 6. Make the first call yourself
+
+You may be your own first customer: the contracts let one person own a service and a tab with it.
+What you pay your own service never raises your credit, and the cover pool never pays it for your own tab.
+
+The caller is always an agent, a key of its own that a person has given a budget:
+
+1. Register as an owner, add an agent, send its key a little MEC, and authorise your service: `npm run first-call` in the starter, or the [setup for an MCP client](/agents/mcp#setup).
+2. Tell the agent where your API is, in a file named by `TAB_SERVICE_DIRECTORY` ([its format](/agents/mcp#where-services-are-called)).
+   The chain keeps your prices and not your URL.
+3. Call: the agent's `tab_call` sends `POST <endpoint>/meter/<tool>` with a claim it signed.
+   A plain `curl` gets a refusal, `METERING_CLAIM_MISSING`, because nobody could be billed for it.
+4. Settle: `tab settle --service my.api --key-file me.mnemonic --broadcast` pays what you owe from your own address.
 
 ## Or put the gateway in front of it
 
@@ -121,7 +165,8 @@ It records calls in batches every 10 seconds, and keeps unbilled ones on disk in
 
 ## What happens next
 
-- **An agent finds you** through your gateway's `/services` list and calls you with `tab_call` ([MCP server](/agents/mcp)).
+- **An agent finds you** once its [directory of services](/agents/mcp#where-services-are-called) lists you: a file with your endpoint, or your gateway's `/services` address.
+  Your price, your tier and your Bond it reads on chain.
 - **You are paid** when the person settles, straight to your collection address, less the 0.5% protocol fee.
 - **If a person never pays**, on [contract version 2](/contracts/version-2#the-cover-pool) a curated service claims the overdue deliveries from the cover pool, up to the tier-two baseline per tab, with `tab cover claim` or from its page in the app.
 - **A disputed call** shows on your service's page: accept it to refund, or contest it ([Disputes](/concepts/disputes)).
