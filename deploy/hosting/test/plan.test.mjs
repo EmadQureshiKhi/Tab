@@ -77,6 +77,7 @@ test("once the records name every contract, every service is configured", () => 
   assert.equal(value(env["tab-ai"], "AI_ALLOWED_ORIGIN").value, "https://app.example");
   assert.equal(value(env["tab-keeper"], "INDEXER_API_URL").value, urls["tab-indexer"]);
   assert.equal(value(env["tab-gateway"], "GATEWAY_PUBLIC_URL").value, urls["tab-gateway"]);
+  assert.equal(value(env["tab-gateway"], "GATEWAY_TRUST_PROXY").value, "1", "or every caller shares one allowance: Google's front end is the peer of all of them");
   // The services beside the gateway explain calls to every recorded Tab contract.
   assert.equal(value(env["tab-gateway"], "TAB_BOND_ADDRESS").value, value(env["tab-ai"], "TAB_BOND_ADDRESS").value);
   assert.equal(value(env["tab-gateway"], "TAB_ROUNDS_ADDRESS").value, value(env["tab-ai"], "TAB_ROUNDS_ADDRESS").value);
@@ -315,6 +316,7 @@ test("once enabled, the mainnet gateway and keeper read only mainnet: own keys, 
     "TAB_BOND_ADDRESS",
     "TAB_ROUNDS_ADDRESS",
     "GATEWAY_PUBLIC_URL",
+    "GATEWAY_TRUST_PROXY",
     "GATEWAY_SERVICES_FILE",
     "GATEWAY_FEE_BUDGET_UMEC_PER_DAY",
     "GATEWAY_OPERATOR_MNEMONIC",
@@ -340,6 +342,7 @@ test("once enabled, the mainnet gateway and keeper read only mainnet: own keys, 
   assert.equal(value(keeper, "KEEPER_MNEMONIC").valueFrom.secretKeyRef.name, "tab-mainnet-keeper-mnemonic");
   assert.equal(value(gateway, "GATEWAY_SERVICES_FILE").value, "apps/services/services.mainnet.json");
   assert.equal(value(gateway, "GATEWAY_PUBLIC_URL").value, urls["tab-gateway-mainnet"]);
+  assert.equal(value(gateway, "GATEWAY_TRUST_PROXY").value, "1");
   assert.equal(value(keeper, "INDEXER_API_URL").value, urls["tab-indexer-mainnet"]);
   assert.equal(value(keeper, "KEEPER_DELEGATED_SETTLE").value, "0");
   assert.equal(value(keeper, "TAB_VAULT_ADDRESS"), undefined);

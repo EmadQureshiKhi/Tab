@@ -37,6 +37,7 @@ export interface GatewayEnv {
   readonly GATEWAY_PORT?: string | undefined;
   readonly GATEWAY_HOST?: string | undefined;
   readonly GATEWAY_PUBLIC_URL?: string | undefined;
+  readonly GATEWAY_TRUST_PROXY?: string | undefined;
   readonly GATEWAY_SERVICES_FILE?: string | undefined;
   readonly GATEWAY_UPSTREAM_HOST?: string | undefined;
   readonly GATEWAY_DATA_DIR?: string | undefined;
@@ -57,6 +58,7 @@ export function processGatewayEnv(): GatewayEnv {
     GATEWAY_PORT: process.env.GATEWAY_PORT,
     GATEWAY_HOST: process.env.GATEWAY_HOST,
     GATEWAY_PUBLIC_URL: process.env.GATEWAY_PUBLIC_URL,
+    GATEWAY_TRUST_PROXY: process.env.GATEWAY_TRUST_PROXY,
     GATEWAY_SERVICES_FILE: process.env.GATEWAY_SERVICES_FILE,
     GATEWAY_UPSTREAM_HOST: process.env.GATEWAY_UPSTREAM_HOST,
     GATEWAY_DATA_DIR: process.env.GATEWAY_DATA_DIR,
@@ -114,6 +116,8 @@ export interface GatewayConfig {
   readonly host: string;
   /** The base URL agents reach this gateway at, for the service directory. */
   readonly publicUrl: string;
+  /** Behind a proxy that writes the last `X-Forwarded-For` hop: a client is then that hop, not the connection's address. */
+  readonly trustProxy: boolean;
   readonly denom: string;
   readonly services: readonly ServiceConfig[];
   /** Where the prepay ledger lives. */
@@ -247,6 +251,8 @@ export function loadGatewayConfig(
   const host = trimmed(env.GATEWAY_HOST) ?? "127.0.0.1";
   const publicUrl = (trimmed(env.GATEWAY_PUBLIC_URL) ?? `http://${host}:${port.value}`).replace(/\/+$/, "");
   if (!/^https?:\/\/[^\s/]+/.test(publicUrl)) return invalid("GATEWAY_PUBLIC_URL", "must be an http(s) URL");
+  const trustProxy = trimmed(env.GATEWAY_TRUST_PROXY) ?? "0";
+  if (trustProxy !== "0" && trustProxy !== "1") return invalid("GATEWAY_TRUST_PROXY", "must be 0 or 1");
   const upstreamHost = trimmed(env.GATEWAY_UPSTREAM_HOST) ?? "127.0.0.1";
   if (!/^[A-Za-z0-9.-]+$/.test(upstreamHost)) return invalid("GATEWAY_UPSTREAM_HOST", "must be a host name or address");
 
@@ -259,6 +265,7 @@ export function loadGatewayConfig(
     port: port.value,
     host,
     publicUrl,
+    trustProxy: trustProxy === "1",
     denom: file.value.denom,
     services: file.value.services.map(({ port: servicePort, ...service }) => ({ ...service, upstream: `http://${upstreamHost}:${servicePort}` })),
     dataDir: trimmed(env.GATEWAY_DATA_DIR) ?? ".tab-gateway",

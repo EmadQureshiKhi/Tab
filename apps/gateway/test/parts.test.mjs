@@ -391,12 +391,15 @@ test("the environment is checked variable by variable", () => {
   assert.equal(loaded.value.flushMaxItems, 20);
   assert.equal(loaded.value.services[2].upstream, "http://services.internal:44013");
   assert.equal(loaded.value.publicUrl, "http://127.0.0.1:44010");
+  assert.equal(loaded.value.trustProxy, false);
+  assert.equal(loadGatewayConfig({ GATEWAY_SERVICES_FILE: path, GATEWAY_TRUST_PROXY: "1" }).value.trustProxy, true);
   for (const [name, bad] of [
     ["ME_CHAIN_ID", "cosmoshub-4"],
     ["TAB_BOOK_ADDRESS", "not-an-address"],
     ["GATEWAY_FLUSH_MAX_ITEMS", "51"],
     ["GATEWAY_PORT", "port"],
     ["GATEWAY_PUBLIC_URL", "ftp://x"],
+    ["GATEWAY_TRUST_PROXY", "yes"],
   ]) {
     const result = loadGatewayConfig({ GATEWAY_SERVICES_FILE: path, [name]: bad });
     assert.equal(result.ok, false, name);

@@ -52,6 +52,9 @@ When the operator key has a daily fee budget and a quarter of it is gone, a smal
 The book refuses a whole message for one item it cannot take, for example of a service that was handed to another operator; the gateway then halves the batch until it finds that item, records the others at once and tries that one again a minute later, until its claim expires.
 If three flushes in a row fail, the gateway takes no calls on credit for a minute, since it could not bill them, and says so on `/status`.
 One address may send 600 requests a minute and one agent 120 signed calls; past that the answer is a 429 and nothing is charged.
+An address is the one of the connection.
+Behind a proxy that writes `X-Forwarded-For` itself, as Cloud Run does, set `GATEWAY_TRUST_PROXY=1`, or every caller shares one allowance; leave it unset anywhere else, because then the header is whatever the caller wrote.
+A request body may be at most 256 KiB; a larger one is refused with a 413 (`BODY_TOO_LARGE`) and nothing is charged.
 Every served call is written to disk under `GATEWAY_DATA_DIR` before its answer leaves, and stays there until it is recorded, so a gateway that stops without warning bills it at its next start; the book records each claim's nonce once, so a call is never billed twice.
 A call in those files that the gateway could not have written, or that was damaged, is set aside in `set-aside-<file>` in the same folder and reported as `journal_failed`; the calls beside it are billed.
 When a call cannot be written down, its answer is not given away: it is a 503 (`CALL_NOT_KEPT`) with nothing charged, and for the next few seconds calls on credit are refused before they are served (`CALLS_NOT_KEPT`).

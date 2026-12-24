@@ -56,6 +56,8 @@ export interface AssembleOptions {
   /** Calls a minute from one client address and from one agent; the server's defaults when absent. */
   readonly clientLimiter?: MinuteLimiter;
   readonly agentLimiter?: MinuteLimiter;
+  /** Whether a proxy in front writes the last `X-Forwarded-For` hop. Default false. */
+  readonly trustProxy?: boolean;
   /** The local clock in milliseconds; injected in tests. */
   readonly localNowMs?: () => number;
   readonly sleep?: (ms: number) => Promise<void>;
@@ -229,6 +231,7 @@ export function assembleGateway(options: AssembleOptions): Gateway {
     ...(options.feeBudget === undefined ? {} : { feeBudget: options.feeBudget }),
     ...(options.clientLimiter === undefined ? {} : { clientLimiter: options.clientLimiter }),
     ...(options.agentLimiter === undefined ? {} : { agentLimiter: options.agentLimiter }),
+    ...(options.trustProxy === undefined ? {} : { trustProxy: options.trustProxy }),
     operator: signing.address,
     status: () => ({
       operator: signing.address,

@@ -76,6 +76,7 @@ async function main(): Promise<number> {
     journal,
     flushIntervalMs: config.flushIntervalMs,
     flushMaxItems: config.flushMaxItems,
+    trustProxy: config.trustProxy,
     log,
     ...(config.upstreamToken === undefined ? {} : { upstreamToken: config.upstreamToken }),
     ...(feeBudget === undefined ? {} : { feeBudget }),

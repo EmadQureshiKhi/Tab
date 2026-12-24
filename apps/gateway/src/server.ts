@@ -38,8 +38,10 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { isIP } from "node:net";
 
-import { Hono, type Context } from "hono";
+import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 
 import { requestHash } from "@tabai/chain";
 import {
@@ -127,6 +129,8 @@ export interface GatewayOptions {
   readonly clientLimiter?: MinuteLimiter;
   /** Signed calls a minute from one agent. Default {@link AGENT_CALLS_PER_MINUTE}. */
   readonly agentLimiter?: MinuteLimiter;
+  /** Whether a proxy in front writes the last `X-Forwarded-For` hop, so that hop is the client. Default false: the header is ignored. */
+  readonly trustProxy?: boolean;
 }
 
 /** What the gateway reads of the operator key's daily fee budget. */
@@ -145,13 +149,19 @@ export const FLUSH_FEE_RESERVE = 150_000n;
 export const CLIENT_CALLS_PER_MINUTE = 600;
 export const AGENT_CALLS_PER_MINUTE = 120;
 
+/** The largest request body taken, in bytes: the most Tab's services accept (`apps/services`). */
+export const MAX_BODY_BYTES = 256 * 1024;
+
 /**
- * The address a request came from: the last `X-Forwarded-For` hop, which the
- * host in front of the gateway writes, or the socket's peer.
+ * The address a request came from: the socket's peer or, behind a trusted
+ * proxy, the last `X-Forwarded-For` hop, the one that proxy wrote. The hops
+ * before it are whatever the caller sent and are never read.
  */
-function clientOf(c: Context): string {
-  const hop = (c.req.header("x-forwarded-for") ?? "").split(",").at(-1)?.trim();
-  if (hop !== undefined && hop !== "") return hop;
+function clientOf(c: Context, trustProxy: boolean): string {
+  if (trustProxy) {
+    const last = (c.req.header("x-forwarded-for") ?? "").split(",").at(-1)?.trim() ?? "";
+    if (isIP(last) !== 0) return last;
+  }
   return (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? "unknown";
 }
 
@@ -290,9 +300,28 @@ export function createGatewayApp(options: GatewayOptions): Hono {
       { "Retry-After": String(waitSeconds) },
     );
 
-  app.post("/:serviceId/meter/:tool", async (c) => {
-    const wait = clientLimiter.take(clientOf(c));
-    if (wait > 0) return tooMany("this address", wait);
+  const unreadable = tabError("VALIDATION", "BODY_UNREADABLE", "the request body could not be read; nothing was charged");
+  const tooLarge = (): Response =>
+    json(413, { ok: false, error: { category: "VALIDATION", code: "BODY_TOO_LARGE", message: `the body is larger than ${MAX_BODY_BYTES} bytes; nothing was charged`, retryable: false } });
+  const readCapped = bodyLimit({ maxSize: MAX_BODY_BYTES, onError: tooLarge });
+
+  const withinLimit: MiddlewareHandler = async (c, next) => {
+    const wait = clientLimiter.take(clientOf(c, options.trustProxy ?? false));
+    return wait > 0 ? tooMany("this address", wait) : next();
+  };
+  const withinSize: MiddlewareHandler = async (c, next) => {
+    // Refused on what it states, before the body is touched: the server closes a connection it stopped
+    // reading half way, and the agent's next call may be on it by then. Node.js reads no more than was stated.
+    const stated = c.req.header("transfer-encoding") === undefined ? c.req.header("content-length") : undefined;
+    if (stated !== undefined) return Number(stated) > MAX_BODY_BYTES ? tooLarge() : next();
+    try {
+      return await readCapped(c, next);
+    } catch {
+      // The caller went away before the end of it. What the route throws never gets here: it ends in `onError`.
+      return fail(unreadable);
+    }
+  };
+  app.post("/:serviceId/meter/:tool", withinLimit, withinSize, async (c) => {
     const service = byId.get(c.req.param("serviceId"));
     if (service === undefined) return fail(tabError("NOT_FOUND", "SERVICE_UNKNOWN", "this gateway meters no such service"));
     const tool = service.tools.find((entry) => entry.tool === c.req.param("tool"));
@@ -325,7 +354,7 @@ export function createGatewayApp(options: GatewayOptions): Hono {
     try {
       return { ok: true, value: await c.req.text() };
     } catch {
-      return { ok: false, error: tabError("VALIDATION", "BODY_UNREADABLE", "the request body could not be read; nothing was charged") };
+      return { ok: false, error: unreadable };
     }
   };
 
@@ -365,7 +394,7 @@ export function createGatewayApp(options: GatewayOptions): Hono {
     try {
       body = new Uint8Array(await c.req.arrayBuffer());
     } catch {
-      return { ok: false, error: tabError("VALIDATION", "BODY_UNREADABLE", "the request body could not be read; nothing was charged") };
+      return { ok: false, error: unreadable };
     }
     const url = new URL(c.req.url);
     const hash = requestHash({ method: c.req.method, path: `${url.pathname}${url.search}`, body });

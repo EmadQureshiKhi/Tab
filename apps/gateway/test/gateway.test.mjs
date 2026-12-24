@@ -13,6 +13,8 @@ import * as nodeFiles from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { serve } from "@hono/node-server";
+
 import { parseChargeHeaders, readPaymentRequired, X402_HEADER } from "@trytabai/sdk";
 
 import { DailyFeeBudget } from "@tabai/chain";
@@ -663,7 +665,7 @@ test("when recording keeps failing the gateway stops serving on credit, then let
 });
 
 test("too many requests from one address stop before any chain read, and one agent's limit cannot be spent by another", async () => {
-  const w = await world({ clientLimiter: createMinuteLimiter(3), agentLimiter: createMinuteLimiter(1) });
+  const w = await world({ clientLimiter: createMinuteLimiter(3), agentLimiter: createMinuteLimiter(1), trustProxy: true });
   const post = (headers, from) => w.call("tab.demo.a", "quote.generate", { ...headers, "x-forwarded-for": `203.0.113.9, ${from}` });
   // A forged signature naming the agent never counts against that agent.
   const forged = await w.signed("tab.demo.a", "quote.generate", w.signerFor(w.stranger, { agent: w.agent }));
@@ -678,6 +680,62 @@ test("too many requests from one address stop before any chain read, and one age
   assert.match((await fourth.json()).error.message, /this address sent too many calls/);
   assert.notEqual((await post({}, "198.51.100.2")).status, 429, "another address is unaffected");
   assert.equal(w.calls.length, 1);
+});
+
+test("an address is the connection's, whatever the caller writes, unless a proxy is trusted to have written the last hop", async () => {
+  const ask = async (w, forwarded, peer) => {
+    const env = { incoming: { socket: { remoteAddress: peer } } };
+    const headers = forwarded === undefined ? {} : { "x-forwarded-for": forwarded };
+    return (await w.gateway.app.request("http://gateway.test/tab.none/meter/x", { method: "POST", headers }, env)).status;
+  };
+  const direct = await world({ clientLimiter: createMinuteLimiter(1) });
+  assert.equal(await ask(direct, "198.51.100.1", "192.0.2.1"), 404);
+  assert.equal(await ask(direct, "198.51.100.2", "192.0.2.1"), 429, "a new header is not a new caller");
+  assert.equal(await ask(direct, "198.51.100.1", "192.0.2.2"), 404);
+
+  const behind = await world({ clientLimiter: createMinuteLimiter(1), trustProxy: true });
+  assert.equal(await ask(behind, "203.0.113.9, 198.51.100.1", "192.0.2.1"), 404);
+  assert.equal(await ask(behind, "203.0.113.8, 198.51.100.1", "192.0.2.1"), 429, "the hops before the last are the caller's own words");
+  assert.equal(await ask(behind, "198.51.100.2", "192.0.2.1"), 404);
+  assert.equal(await ask(behind, undefined, "192.0.2.1"), 404, "without the header, the connection's address");
+  assert.equal(await ask(behind, "nonsense", "192.0.2.1"), 429);
+});
+
+test("a body over 256 KiB is refused before it is kept, charges nothing, and leaves the claim usable", async () => {
+  const w = await world({ bookVersion: "0.6.0" });
+  const server = serve({ fetch: w.gateway.app.fetch, port: 0, hostname: "127.0.0.1" });
+  try {
+    await new Promise((resolve) => server.once("listening", resolve));
+    const url = `http://127.0.0.1:${server.address().port}/tab.demo.a/meter/quote.generate`;
+    const post = async (headers, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body, ...(typeof body === "string" ? {} : { duplex: "half" }) });
+    const headers = await w.signed();
+    const max = 256 * 1024;
+    const stated = await post(headers, "x".repeat(max + 1));
+    assert.deepEqual([stated.status, await codeOf(stated)], [413, "BODY_TOO_LARGE"]);
+
+    // One that states no size is read, and only as far as it takes to know.
+    let pulled = 0;
+    const endless = new ReadableStream({ pull: (controller) => (pulled += 1) > 1_000 ? controller.close() : controller.enqueue(new Uint8Array(64 * 1024)) });
+    const refused = await w.gateway.app.request("http://gateway.test/tab.demo.a/meter/quote.generate", { method: "POST", headers, body: endless, duplex: "half" });
+    assert.deepEqual([refused.status, await codeOf(refused)], [413, "BODY_TOO_LARGE"]);
+    assert.ok(pulled < 10, `${pulled} pieces were read`);
+    assert.equal(w.calls.length, 0);
+    assert.equal(w.gateway.queue.pending(() => true), 0n, "no reservation is left behind");
+    assert.equal((await post(headers, "x".repeat(max))).status, 200, "the most that is taken, and the nonce was not consumed");
+    assert.equal(w.calls[0].body.length, max);
+
+    // A smaller one sent in chunks reaches the service whole, and is what a bound claim is checked against.
+    const chunks = ["{\"topic\":", "\"credit\"}"].map((part) => new TextEncoder().encode(part));
+    const chunked = new ReadableStream({ start: (controller) => (chunks.forEach((chunk) => controller.enqueue(chunk)), controller.close()) });
+    await w.advance(1); // a new signer counts its nonces from the clock
+    const bound = value(await w.signerFor(w.agentKey, { bindRequests: true })({ agent: w.agent, serviceId: "tab.demo.a", tool: "quote.generate", units: 1, method: "POST", url, body: "{\"topic\":\"credit\"}" }));
+    const whole = await post({ "Tab-Agent": w.agent, ...bound }, chunked);
+    assert.equal(whole.status, 200, await whole.clone().text());
+    assert.equal(w.calls[1].body, "{\"topic\":\"credit\"}");
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });
 
 test("the public status names no agent", async () => {
