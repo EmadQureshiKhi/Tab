@@ -25,3 +25,11 @@ regexTarget = "secret"
 regexes = [
   '''^Y29udHJhY3RfaW5mbw==$''',
 ]
+
+[[allowlists]]
+description = "The signing secret and message id printed as the example in the Standard Webhooks specification, which the tests sign and check with"
+regexTarget = "secret"
+regexes = [
+  '''^(whsec_)?MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw$''',
+  '''^msg_p5jXN8AQM9LWM0D4loKWxJek$''',
+]
