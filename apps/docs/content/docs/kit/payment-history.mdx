@@ -1,0 +1,45 @@
+---
+title: "Read a payment history"
+description: "Let your own contract decide by how a person has paid before, from Tab's public record of settlements."
+---
+
+Tab's book keeps one public record for each settlement: the amount, whether it was on time, and the ME ID of the person who paid.
+Any contract on ME Network can read it, in the same transaction as its own decision.
+
+A deposit can be smaller for people who pay on time, a limit can be higher, or a place in a queue can come sooner.
+
+## A contract to start from
+
+[`starters/payment-history`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/payment-history) is a deposit desk, for example for a tool library: everyone leaves a deposit, and a person with a good history leaves less.
+Its `src/standing.rs` reads the history and judges it, and is made to be copied into a contract of your own.
+It is open source under Apache-2.0.
+
+You set two numbers: how many of the latest payments must all have been on time, and what they must add up to.
+
+| Standing | What was found |
+|---|---|
+| `good` | The latest payments meet both numbers and nothing is overdue |
+| `no_history` | No payment that counts |
+| `too_little` | Payments that count, but fewer or smaller than you ask for |
+| `paid_late` | One of the latest payments was late |
+| `delinquent` | A tab is overdue now |
+| `unreadable` | The book gave no answer the contract can read |
+
+Only `good` earns the better terms.
+Everything else, a history that could not be read included, gets the ordinary ones, so nobody is refused because of an outage.
+
+## Which payments count
+
+A payment counts when it went to a service Tab's curators approved, that had a Bond at stake, and that is not the person's own.
+Without that rule, two friends could write each other a good history for the price of the fees.
+
+## What a history does not say
+
+It says how somebody paid small tabs before.
+It promises nothing about a large sum now, and an ME ID says who a person is, not whether they will pay.
+Keep what you risk on it in proportion.
+
+## Reading it without a contract
+
+The [indexer](/operations/indexer) serves the same records over HTTP, at `/owners/:did/history/:denom`.
+The credit limit made from the same records can be recomputed by anyone ([Credit](/concepts/credit)).

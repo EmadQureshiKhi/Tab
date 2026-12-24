@@ -1,0 +1,93 @@
+---
+title: "Explain a transaction"
+description: "Show people what an ME Network transaction does before they sign it, in your own wallet, app or explorer."
+---
+
+`@trytabai/explain` turns ME Network transactions into plain words: who pays whom, how much, and whether the chain would refuse it.
+It is the explainer Tab's own app and its paid `tab.explain` service run, under Apache-2.0, for use in Node and in a browser.
+It uses no AI model, and it never signs or sends anything.
+
+```bash
+npm install @trytabai/explain
+```
+
+## Before a person signs
+
+```ts
+import { explainMessages, ME_MAINNET, restSource } from "@trytabai/explain";
+
+const answer = await explainMessages(messages, {
+  source: restSource(ME_MAINNET, { url: "/api/me" }),
+  signer,
+});
+
+if (answer.ok) {
+  const { verdict, sentence, refusals, messages: parts, people } = answer.value;
+}
+```
+
+`messages` are the chain's JSON (`{ "@type": ..., ... }`) or cosmjs objects (`{ typeUrl, value }`).
+
+- `verdict` is `ok`, `caution` or `refused`.
+- `refusals` says why the chain would refuse it, for example too little balance, a recipient that is a module account, or a message that somebody else must sign.
+- `people` lists everyone the messages name, with their ME ID status, level and region.
+- Each part has its own sentence, amounts and warnings.
+
+Something that could not be read is a `caution` that names it, never an `ok`.
+
+ME Network's public mainnet endpoint is plain HTTP, which a page served over HTTPS cannot call, so `url` points at a route of your own.
+
+## After the fact
+
+```ts
+const answer = await explainTransaction(hash, { source: restSource(ME_MAINNET) });
+```
+
+The answer has the outcome, the fee and who shared it, every message in words, and every transfer the transaction really made.
+
+## Words for your own contract
+
+A call to a contract nobody has described reads "calls `join` on contract me1...", with a warning.
+Pass one function for your contract and people read your words instead:
+
+```ts
+await explainMessages(messages, {
+  source,
+  contracts: {
+    [POOL]: {
+      name: "Kenya savings pool",
+      async explain({ name, msg, query }) {
+        if (name !== "join") return undefined;
+        const circle = await query({ circle: { id: msg.join.circle } });
+        return { sentence: `You join circle ${msg.join.circle}.` };
+      },
+    },
+  },
+});
+```
+
+Only add words for a contract you trust: they replace the warning that nobody vouches for it.
+
+## What it knows
+
+| Area | Examples |
+|---|---|
+| Money | Sends to one or many people, IBC transfers, bridging out to BNB Smart Chain and Tron |
+| Permissions | Authz grants and fee allowances, with the ones that have no limit marked as a danger |
+| ME ID | Issue, level change, removal, linking the second address |
+| Staking | Stakes, unstakes and rewards by ME Network's own rules, and fixed deposits with their interest and end date |
+| Communities | Groups, activity records and reviews, regional proposals and who they would pay, votes, NFTs |
+| Contracts | Calls, creation, migration and admin changes; Tab's own contracts get their full sign sheet |
+
+ME Network changes how the Cosmos staking messages behave, and the explainer follows the chain:
+
+- a stake goes to the validator of the staker's own region, whatever validator the message names;
+- unstaked MEC comes back at once to a holder of an ME ID, and after 7 days to anyone else;
+- the 1 MEC staked for a new ME ID stays locked;
+- moving a stake to another validator and cancelling an unstake are always refused.
+
+Its verdicts on staking and fixed deposits were compared with mainnet's own simulation of the same messages on 24 December 2026, for real stakers and depositors: 22 cases, no difference.
+
+## For agents
+
+An agent that would rather pay per question than run the package can call [`tab.explain`](/services/tab-services) and put it on its owner's tab.

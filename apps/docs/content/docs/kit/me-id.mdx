@@ -1,0 +1,72 @@
+---
+title: "Read an ME ID in a contract"
+description: "Two open source Rust crates: one reads a person's ME ID from any CosmWasm contract, the other tests it on a chain that behaves like ME Network."
+---
+
+ME Network gives each verified person one ME ID, with a KYC level and a region.
+A CosmWasm contract can read it live, in the transaction it is running, so "one per verified person" needs no server, no oracle and no signed message.
+
+Tab's contracts do this on every tab and every payout.
+The code that does it is two crates of its own, under Apache-2.0, for anyone's contract.
+
+| Crate | What it does |
+|---|---|
+| `me-id` | Reads a person's ME ID from inside a contract, and reads the answer strictly |
+| `me-testing` | A test chain that answers the ME ID query, uses `me1...` addresses and refuses what ME Network refuses |
+
+## Read a person
+
+```rust
+use me_id::{lookup, Lookup};
+
+// An error here means "could not tell", never "no ME ID": let it stop the transaction.
+let found = lookup(&deps.querier, info.sender.as_str())
+    .map_err(|e| StdError::generic_err(e.to_string()))?;
+
+let Lookup::Found(id) = found else {
+    return Err(StdError::generic_err("this needs an ME ID"));
+};
+if !id.active || id.kyc_level < 1 {
+    return Err(StdError::generic_err("this needs an active, verified ME ID"));
+}
+// Store what a person did under `id.did`, not under their address.
+```
+
+There are three outcomes, not two:
+
+| Outcome | What it means | What to do |
+|---|---|---|
+| Found | The chain named this address as the main address of an ME ID | Check that it is active, its level and, if it matters, its region |
+| Not found | The chain said this address has no ME ID | Refuse, or treat as a visitor |
+| An error | Nothing is known about the person | Fail the transaction |
+
+Taking an outage for "no ME ID" turns real people away without anyone noticing.
+
+## Four rules worth keeping
+
+- **Read it every time.** A level can change and an ME ID can be suspended, so never store the answer and trust it later.
+- **Key by the ME ID number, not the address.** One person can make a thousand addresses, and can move their ME ID to a new one; the number stays the same.
+- **Main address only.** The second, EVM-style address of the same person reads as having no ME ID.
+- **Never use the record's public key.** On testnet, faucet ME IDs carry the issuer's key there, not the holder's.
+
+## Test it
+
+`me-testing` comes with people for each case: two levels, a suspended ME ID, another region, a second address, no ME ID, and a read that fails.
+
+```rust
+use me_testing::MeChain;
+
+let mut chain: MeChain = MeChain::new();
+let alice = chain.people.level_two.clone();
+chain.dids.deactivate(&alice); // her ME ID is suspended, from this line on
+```
+
+It also refuses what a stock test chain lets through and ME Network does not: an empty event value, a payment to one of the chain's own module accounts, and a badly summed `multi_send`.
+
+## Start from a whole contract
+
+[`starters/me-id-gate`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/me-id-gate) is a poll where each verified person votes once, with a KYC level and a region if you want one.
+It has tests, a build script that makes a file ME Network accepts, and a copy running on testnet that you can vote in.
+Its `src/gate.rs` is made to be copied into a contract of your own.
+
+[`starters/payment-history`](/kit/payment-history) goes one step further and reads how a person has paid before.
