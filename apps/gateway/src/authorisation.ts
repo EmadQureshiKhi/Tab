@@ -104,14 +104,16 @@ export interface NonceGuard {
 
 export function createNonceGuard(readNonce: (agent: string, serviceId: string) => Promise<Result<bigint>>): NonceGuard {
   const highest = new Map<string, bigint>();
+  // Kept apart from `highest`: a call restored while the chain could not be read raises the one without the other.
+  const seeded = new Set<string>();
   return {
     async seed(agent, serviceId) {
       const key = `${agent} ${serviceId}`;
-      if (highest.has(key)) return ok(undefined);
+      if (seeded.has(key)) return ok(undefined);
       const onChain = await readNonce(agent, serviceId);
       if (!onChain.ok) return onChain;
-      const current = highest.get(key);
-      if (current === undefined || onChain.value > current) highest.set(key, onChain.value);
+      seeded.add(key);
+      if (onChain.value > (highest.get(key) ?? 0n)) highest.set(key, onChain.value);
       return ok(undefined);
     },
     accept(agent, serviceId, nonce) {

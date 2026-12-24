@@ -4,9 +4,10 @@
  *
  * ME blocks take about five seconds, so the gateway never sends one transaction
  * per call. It reserves a charge before it calls the service, turns the
- * reservation into a queued delivery once the service delivered (or drops it
- * when the service failed), and records the queue as one `record_deliveries`
- * every flush interval or as soon as it holds `maxItems`.
+ * reservation into a queued delivery once the service delivered and the journal
+ * holds the call on disk (or drops it when either failed), and records the
+ * queue as one `record_deliveries` every flush interval or as soon as it holds
+ * `maxItems`.
  *
  * Reservations and queued items both count as pending, so the gateway's own
  * view of a person's headroom, an agent's cap and an authorisation is always
@@ -22,11 +23,12 @@
  *   (down to one), so one bad item cannot hold the rest forever.
  * - Unknown (the broadcast was accepted or may have been, but the transaction
  *   was not seen in time): the batch stays queued with the hash, and the next
- *   flush looks that hash up before anything is sent again. A delivery is
- *   never sent twice blindly; and if it were, its nonce would make the book
- *   refuse the second copy.
- * - Restarted: what was queued is on disk (`journal.ts`), and the next gateway
- *   queues it again.
+ *   flush looks that hash up before anything is sent again. If the first copy
+ *   lands after all, the book refuses the second one's nonces, and those items
+ *   count as recorded, not as refused.
+ * - Restarted: what was queued, a batch on its way included, is on disk
+ *   (`journal.ts`), and the next gateway queues it again and treats every item
+ *   as one that may have been sent.
  * - Expired: an item whose claim the book would refuse as stale by the time it
  *   lands is dropped and reported (`CLAIM_EXPIRED_IN_QUEUE`).
  * - Refused for now: an item the book refused with a reason in
@@ -38,6 +40,7 @@
 import { causeOf, err, ok, type Result, type TabError } from "@tabai/shared";
 
 import { CLAIM_MAX_AGE_SECS, RECORD_SLACK_SECS } from "./clock.js";
+import { JOURNAL_RETRY_MS, type DeliveryJournal } from "./journal.js";
 
 /** One charge, from reservation to record. */
 export interface QueuedDelivery {
@@ -101,8 +104,10 @@ export interface DeliveryQueueOptions {
   readonly onUnrecorded?: (items: readonly Unrecorded[]) => void;
   readonly onRecorded?: (batch: RecordedBatch, items: readonly QueuedDelivery[]) => void;
   readonly onFlushFailed?: (error: TabError, items: number) => void;
-  /** Every queued delivery, each time the queue gains or loses one: what the journal keeps on disk. */
-  readonly onQueued?: (items: readonly QueuedDelivery[]) => void;
+  /** Items the book refused only because an earlier copy of them had landed; `txHash` is the later copy's. */
+  readonly onAlreadyRecorded?: (items: readonly QueuedDelivery[], txHash: string) => void;
+  /** Keeps every served call on disk until it is recorded. Without one, a restart loses what is queued. */
+  readonly journal?: Pick<DeliveryJournal, "keep" | "forget" | "working">;
 }
 
 /** What a reservation is for; the queue assigns the id and the time. */
@@ -111,8 +116,15 @@ export type DeliveryTerms = Omit<QueuedDelivery, "id" | "reservedAt">;
 export interface DeliveryQueue {
   /** Holds the charge as pending while the service works. */
   reserve(terms: DeliveryTerms): QueuedDelivery;
-  /** The service delivered: queue the charge for the next flush. */
-  commit(item: QueuedDelivery): void;
+  /**
+   * The service delivered: puts the call on disk, then in the queue for the
+   * next flush. The caller must not see the result before this is done. When
+   * the call cannot be kept the reservation is dropped, nothing is charged, and
+   * the result must not be handed out.
+   */
+  commit(item: QueuedDelivery): Promise<Result<void>>;
+  /** Queues a call an earlier process served and the journal still holds; it goes out with the next flush. */
+  restore(terms: DeliveryTerms): void;
   /** The service failed: nothing is charged. */
   release(item: QueuedDelivery): void;
   /** Base units pending (reserved or queued) that match. */
@@ -132,6 +144,8 @@ export interface DeliveryQueue {
    * time passes with no success, calls are let in again to try.
    */
   failing(): boolean;
+  /** Whether served calls can be put on disk right now; while they cannot, the gateway takes none on credit. */
+  keeping(): boolean;
   /** Records up to one batch now. */
   flush(): Promise<Result<RecordedBatch | undefined>>;
   /** Records until nothing is queued or a flush fails. */
@@ -148,6 +162,9 @@ export interface DeliveryQueue {
 export const RETRY_REASONS: ReadonlySet<string> = new Set(["owner_me_id_unreadable"]);
 /** How many more flushes such an item gets. */
 export const MAX_RETRIES = 2;
+
+/** The book's reason for a nonce it has already passed (code 13): for an item that may have been sent before, the sign that it was recorded then. */
+export const NONCE_USED_REASON = "nonce_not_increasing";
 
 /** Failed flushes in a row after which the gateway stops serving on credit. */
 export const FAILURES_TO_STOP = 3;
@@ -175,17 +192,29 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
     if (items.length > 0) options.onUnrecorded?.(items);
   };
 
+  /** How often each item was sent again after a refusal in {@link RETRY_REASONS}. */
+  const retries = new Map<number, number>();
+  /** Items that may be in a transaction sent before: their batch's outcome was never seen, or another process queued them. */
+  const maybeSent = new Set<number>();
+  /** The queue is done with these items: nothing more is known or kept about them. */
+  const finish = (items: readonly QueuedDelivery[]): void => {
+    for (const item of items) {
+      retries.delete(item.id);
+      maybeSent.delete(item.id);
+    }
+    options.journal?.forget(items);
+  };
+
   /** Drops items the book would refuse as stale by the time a transaction lands. */
   const dropExpired = (): void => {
     const limit = options.chainNowSeconds() + RECORD_SLACK_SECS - CLAIM_MAX_AGE_SECS;
     const expired = queued.filter((item) => item.issuedAt < BigInt(limit));
     if (expired.length === 0) return;
     queued = queued.filter((item) => !expired.includes(item));
-    options.onQueued?.(queued);
+    finish(expired);
     report(expired.map((item) => ({ item, reason: "CLAIM_EXPIRED_IN_QUEUE", code: null, txHash: null })));
   };
 
-  const retries = new Map<number, number>();
   /** Applies a landed batch: drops every item from the queue, reports rejections, keeps those to send again. */
   const landed = (batch: RecordedBatch, items: readonly QueuedDelivery[]): void => {
     const again = new Set<QueuedDelivery>();
@@ -198,13 +227,17 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
       again.add(item);
     }
     queued = queued.filter((item) => !items.includes(item) || again.has(item));
-    for (const item of items) if (!again.has(item)) retries.delete(item.id);
-    options.onQueued?.(queued);
-    report(
-      batch.rejected
-        .filter((entry) => items[entry.index] !== undefined && !again.has(items[entry.index] as QueuedDelivery))
-        .map((entry) => ({ item: items[entry.index] as QueuedDelivery, reason: entry.reason, code: entry.code, txHash: batch.txHash })),
-    );
+    const refused: Unrecorded[] = [];
+    const before: QueuedDelivery[] = [];
+    for (const entry of batch.rejected) {
+      const item = items[entry.index];
+      if (item === undefined || again.has(item)) continue;
+      if (entry.reason === NONCE_USED_REASON && maybeSent.has(item.id)) before.push(item);
+      else refused.push({ item, reason: entry.reason, code: entry.code, txHash: batch.txHash });
+    }
+    finish(items.filter((item) => !again.has(item)));
+    if (before.length > 0) options.onAlreadyRecorded?.(before, batch.txHash);
+    report(refused);
     batchSize = maxItems;
     failures = 0;
     options.onRecorded?.(batch, items);
@@ -256,7 +289,10 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
     sending = [];
     if (!sent.ok) {
       const hash = sent.error.details?.["txHash"];
-      if (sent.error.code === "TX_TIMEOUT" && typeof hash === "string") unknown = { txHash: hash, items: batch };
+      if (sent.error.code === "TX_TIMEOUT" && typeof hash === "string") {
+        unknown = { txHash: hash, items: batch };
+        for (const item of batch) maybeSent.add(item.id);
+      }
       return failed(sent.error, batch.length);
     }
     landed(sent.value, batch);
@@ -275,11 +311,32 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
       reserved.set(item.id, item);
       return item;
     },
-    commit(item) {
-      if (!reserved.delete(item.id)) return;
+    async commit(item) {
+      if (!reserved.has(item.id)) return ok(undefined);
+      try {
+        // Still reserved while it is written, so it counts as pending and holds back later calls of its pair.
+        await options.journal?.keep(item);
+      } catch (error) {
+        reserved.delete(item.id);
+        return err({
+          category: "UNAVAILABLE",
+          code: "CALL_NOT_KEPT",
+          message: "this gateway could not write the call down, so it does not hand out the result; nothing was charged; sign the call again shortly",
+          retryable: true,
+          retryAfterMs: JOURNAL_RETRY_MS,
+          cause: causeOf(error),
+        });
+      }
+      reserved.delete(item.id);
       queued.push(item);
-      options.onQueued?.(queued);
       if (queued.length >= maxItems) void flush();
+      return ok(undefined);
+    },
+    restore(terms) {
+      // Dated as the oldest there is, so holding back a small batch does not hold back this one.
+      const item: QueuedDelivery = { ...terms, id: nextId++, reservedAt: 0 };
+      maybeSent.add(item.id);
+      queued.push(item);
     },
     release(item) {
       reserved.delete(item.id);
@@ -295,6 +352,7 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
     },
     size: () => queued.length,
     failing: () => failures >= FAILURES_TO_STOP && now() - lastFailureAt < RETRY_AFTER_FAILURE_MS,
+    keeping: () => options.journal?.working() ?? true,
     flush,
     async drain() {
       for (let round = 0; round < 100 && queued.length > 0; round += 1) {

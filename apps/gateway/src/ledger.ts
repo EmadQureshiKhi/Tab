@@ -98,6 +98,20 @@ export async function openPrepayLedger(dataDir: string, now: () => number = Date
   forget();
   let forgottenAt = now();
 
+  // The file starts with a line of its own and is closed once before anything depends on it: on a mounted
+  // bucket a new or empty file is stored only when it is closed, whatever was synced, while a line added
+  // to one that holds something is stored by the sync. And a torn last line is ended, or the next line
+  // would be read as part of it.
+  const opening = text === "" ? `${JSON.stringify({ t: "ledger" })}\n` : text.endsWith("\n") ? "" : "\n";
+  if (opening !== "") {
+    const first = await open(path, "a", 0o600);
+    try {
+      await first.appendFile(opening, "utf8");
+      await first.sync();
+    } finally {
+      await first.close();
+    }
+  }
   const handle: FileHandle = await open(path, "a", 0o600);
   let writes: Promise<void> = Promise.resolve();
   const append = (line: Line): Promise<void> => {

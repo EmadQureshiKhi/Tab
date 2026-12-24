@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import * as nodeFiles from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -15,7 +16,7 @@ import { checkFreshness, createNonceGuard } from "../dist/authorisation.js";
 import { claimWindow, createChainClock } from "../dist/clock.js";
 import { DEFAULT_SERVICES_FILE, loadGatewayConfig, parseServicesFile, readServicesFile } from "../dist/config.js";
 import { createDenyList } from "../dist/deny.js";
-import { openDeliveryJournal } from "../dist/journal.js";
+import { JOURNAL_RETRY_MS, openDeliveryJournal, SLOW_WRITE_MS } from "../dist/journal.js";
 import { LEDGER_FILE, openPrepayLedger } from "../dist/ledger.js";
 import { createMinuteLimiter } from "../dist/limiter.js";
 import { createDeliveryQueue } from "../dist/queue.js";
@@ -92,6 +93,34 @@ test("an unknown outcome that never landed is sent again; reservations count as 
   assert.equal(queue.size(), 0);
 });
 
+test("a batch that landed after it was sent again counts as recorded; the same refusal for a call sent once is reported", async () => {
+  const already = [];
+  const refused = [];
+  let attempt = 0;
+  const queue = createDeliveryQueue({
+    maxItems: 10,
+    flushIntervalMs: 10_000,
+    chainNowSeconds: () => 1_000,
+    record: async (items) => {
+      attempt += 1;
+      if (attempt === 1) return { ok: false, error: { category: "UPSTREAM", code: "TX_TIMEOUT", message: "x", retryable: true, details: { txHash: "CD".repeat(32) } } };
+      return { ok: true, value: { txHash: "EF".repeat(32), recorded: [], rejected: items.map((_, index) => ({ index, code: 13, reason: "nonce_not_increasing" })) } };
+    },
+    lookup: async () => ({ ok: true, value: null }),
+    onAlreadyRecorded: (items, txHash) => already.push([items.map((item) => item.nonce), txHash]),
+    onUnrecorded: (entries) => refused.push(...entries.map((entry) => [entry.item.nonce, entry.reason])),
+  });
+  queue.restore(terms(1));
+  queue.commit(queue.reserve(terms(2)));
+  await queue.flush();
+  queue.commit(queue.reserve(terms(3)));
+  assert.equal((await queue.flush()).ok, true);
+  assert.equal((await queue.flush()).ok, true);
+  assert.equal(queue.size(), 0);
+  assert.deepEqual(already.flatMap(([nonces]) => nonces), [1n, 2n]);
+  assert.deepEqual(refused, [[3n, "nonce_not_increasing"]]);
+});
+
 test("the queue flushes by itself at its size bound and never sends more than 50", async () => {
   const sizes = [];
   const queue = createDeliveryQueue({
@@ -157,6 +186,7 @@ const offer = (ref) => ({ ref, serviceId: "tab.demo.a", tool: "quote.generate", 
 test("the ledger keeps offers, payments and service across a restart, and tolerates a torn last line", async () => {
   const dir = tempDir();
   const ledger = await openPrepayLedger(dir);
+  assert.notEqual(readFileSync(join(dir, LEDGER_FILE), "utf8"), "", "it holds a line, written and closed, before the first offer depends on it");
   await ledger.issue(offer("x402:a"));
   await ledger.issue(offer("x402:b"));
   assert.equal(await ledger.claim("x402:a", "TX1"), true);
@@ -174,7 +204,11 @@ test("the ledger keeps offers, payments and service across a restart, and tolera
   assert.equal(await reopened.claim("x402:a", "TX1"), false, "served is spent forever");
   assert.equal(await reopened.claim("x402:b", "TX3"), false, "another transaction cannot take a paid ref");
   assert.equal(await reopened.claim("x402:b", "TX2"), true, "the same proof may repeat until served");
+  await reopened.served("x402:b");
   await reopened.close();
+  const third = await openPrepayLedger(dir);
+  assert.equal(third.state("x402:b"), "served", "the line after the torn one is read on its own");
+  await third.close();
   assert.ok(readFileSync(join(dir, LEDGER_FILE), "utf8").includes("\"t\":\"paid\""));
 });
 
@@ -328,37 +362,144 @@ test("one gateway meters one denom: a uusdt services file loads on mainnet and i
 
 // ---------------------------------------------------------------- journal
 
-test("the journal keeps every field exactly, writes only the latest state, and cleans up after itself", async () => {
+const journalFiles = (dir) => readdirSync(dir).filter((name) => name.startsWith("unbilled-")).sort();
+
+test("the journal keeps every field exactly and removes each file once its last call is billed", async () => {
   const dir = tempDir();
   const first = await openDeliveryJournal(dir, { id: "a" });
-  const item = terms(9_007_199_254_740_991, { signature: new Uint8Array(64).fill(7), delegatePubkey: new Uint8Array(33).fill(3), amount: 12_345_678_901_234_567_890n });
-  for (let n = 1; n <= 50; n += 1) first.save([terms(n)]);
-  first.save([item, terms(3)]);
-  await first.settled();
+  const item = terms(9_007_199_254_740_991, { signature: new Uint8Array(64).fill(7), delegatePubkey: new Uint8Array(33).fill(3), requestHash: new Uint8Array(32).fill(9), amount: 12_345_678_901_234_567_890n });
+  await first.keep(item);
+  await first.keep(terms(3));
+  await Promise.all([first.keep(terms(4)), first.keep(terms(5)), first.keep(terms(6))]);
+  assert.deepEqual(journalFiles(dir), ["unbilled-a-1.json", "unbilled-a-2.json", "unbilled-a-3.json", "unbilled-a-4.json"], "the last two arrived during the write of the third");
 
+  // Another process takes them over where they are, and nothing is written again.
   const second = await openDeliveryJournal(dir, { id: "b" });
-  assert.deepEqual(second.found, [terms(3), item]);
-  second.save(second.found);
-  await second.adopted();
-  assert.deepEqual(readdirSync(dir), ["unbilled-b.json"]);
-  second.save([]);
-  await second.close();
-  assert.deepEqual(readdirSync(dir), []);
+  assert.deepEqual(second.found, [terms(3), terms(4), terms(5), terms(6), item]);
+  second.forget([item, terms(5)]);
+  await second.settled();
+  assert.deepEqual(journalFiles(dir), ["unbilled-a-2.json", "unbilled-a-3.json", "unbilled-a-4.json"], "6 is still unbilled, so the file it shares with 5 stays");
+  second.forget([terms(3), terms(4), terms(6)]);
+  await second.settled();
+  assert.deepEqual(journalFiles(dir), []);
 });
 
-test("a journal file that is torn or not one is reported and left alone, and the others are still read", async () => {
+test("a call counts as kept only once its file is written, synced and closed, and its name is in the directory", async () => {
+  const dir = tempDir();
+  const steps = [];
+  const spy = (name, handle) => ({
+    writeFile: async (...args) => (await handle.writeFile(...args), steps.push(`write ${name}`)),
+    sync: async () => (await handle.sync(), steps.push(`sync ${name}`)),
+    close: async () => (await handle.close(), steps.push(`close ${name}`)),
+  });
+  const files = { ...nodeFiles, open: async (path, flags, mode) => spy(path === dir ? "directory" : `file (${flags})`, await nodeFiles.open(path, flags, mode)) };
+  const journal = await openDeliveryJournal(dir, { id: "a", files });
+  await journal.keep(terms(1)).then(() => steps.push("kept"));
+  assert.deepEqual(steps, ["write file (wx)", "sync file (wx)", "close file (wx)", "sync directory", "close directory", "kept"]);
+});
+
+test("an error from any step, the close included, means the call is not kept and its file goes; a directory that cannot be synced is fine", async () => {
+  for (const step of ["open", "writeFile", "sync", "close", "directory", "directory unsupported"]) {
+    const dir = tempDir();
+    let failing = true;
+    let at = 0;
+    const problems = [];
+    const files = {
+      ...nodeFiles,
+      open: async (path, ...rest) => {
+        const fail = (code) => Promise.reject(Object.assign(new Error(code), { code }));
+        if (path === dir) {
+          if (!failing || !step.startsWith("directory")) return nodeFiles.open(path, ...rest);
+          return { sync: () => fail(step === "directory" ? "EIO" : "EINVAL"), close: async () => undefined };
+        }
+        if (failing && step === "open") return fail("ENOSPC");
+        const handle = await nodeFiles.open(path, ...rest);
+        const run = (name) => async (...args) => {
+          await handle[name](...args);
+          if (failing && step === name) await fail("EIO");
+        };
+        return { writeFile: run("writeFile"), sync: run("sync"), close: run("close") };
+      },
+    };
+    const journal = await openDeliveryJournal(dir, { id: "a", files, now: () => at, onError: (stage) => problems.push(stage) });
+    assert.equal(journal.working(), true);
+    if (step === "directory unsupported") {
+      await journal.keep(terms(1));
+      assert.deepEqual([journal.working(), problems], [true, []]);
+      continue;
+    }
+    await assert.rejects(journal.keep(terms(1)), undefined, step);
+    await journal.settled();
+    assert.deepEqual([journal.working(), journalFiles(dir), problems], [false, [], ["write"]], step);
+    at += JOURNAL_RETRY_MS;
+    assert.equal(journal.working(), true, "tried again after a while");
+    failing = false;
+    await journal.keep(terms(2));
+    assert.deepEqual((await openDeliveryJournal(dir, { id: "b" })).found, [terms(2)], step);
+  }
+});
+
+test("a write that hangs stops the gateway taking more calls until it ends", async () => {
+  const dir = tempDir();
+  let at = 0;
+  let go;
+  const files = { ...nodeFiles, open: async (path, ...rest) => (path === dir ? undefined : await new Promise((resolve) => (go = resolve)), nodeFiles.open(path, ...rest)) };
+  const journal = await openDeliveryJournal(dir, { files, now: () => at });
+  const kept = journal.keep(terms(1));
+  assert.equal(journal.working(), true);
+  at += SLOW_WRITE_MS;
+  assert.equal(journal.working(), false);
+  go();
+  await kept;
+  assert.equal(journal.working(), true);
+});
+
+test("a file that cannot be removed is reported and tried again with the next one", async () => {
+  const dir = tempDir();
+  const problems = [];
+  let stuck = true;
+  const files = { ...nodeFiles, rm: async (...args) => (stuck ? Promise.reject(new Error("busy")) : nodeFiles.rm(...args)) };
+  const journal = await openDeliveryJournal(dir, { id: "a", files, onError: (stage) => problems.push(stage) });
+  await journal.keep(terms(1));
+  await journal.keep(terms(2));
+  journal.forget([terms(1)]);
+  await journal.settled();
+  assert.deepEqual([problems, journalFiles(dir)], [["remove"], ["unbilled-a-1.json", "unbilled-a-2.json"]]);
+  stuck = false;
+  journal.forget([terms(2)]);
+  await journal.settled();
+  assert.deepEqual(journalFiles(dir), []);
+});
+
+test("the file of an earlier version, its whole queue in one, is taken over; a call in two files is found once and both files go with it", async () => {
+  const dir = tempDir();
+  const line = (nonce) => ({ agent: "me1agent", did: "1", service_id: "tab.demo.a", denom: "umec", tool: "quote.generate", units: 1, unit_price: "10", amount: "10", issued_at: "1000", nonce: String(nonce), signature: Buffer.alloc(64).toString("base64") });
+  writeFileSync(join(dir, "unbilled-1797120000000-7.json"), JSON.stringify({ items: [line(1), line(2)] }));
+  writeFileSync(join(dir, "unbilled-1797120000001-7.json"), JSON.stringify({ items: [line(2)] }));
+  writeFileSync(join(dir, "unbilled-1797120000002-7.json"), JSON.stringify({ items: [] }));
+  const journal = await openDeliveryJournal(dir, { id: "b" });
+  assert.deepEqual(journal.found, [terms(1), terms(2)]);
+  journal.forget([terms(2)]);
+  await journal.settled();
+  assert.deepEqual(journalFiles(dir), ["unbilled-1797120000000-7.json"]);
+  journal.forget([terms(1)]);
+  await journal.settled();
+  assert.deepEqual(journalFiles(dir), []);
+});
+
+test("a journal file that is torn or not one is reported and left alone, an empty one is removed, and the others are still read", async () => {
   const dir = tempDir();
   writeFileSync(join(dir, "unbilled-torn.json"), '{"items":[{"agent":"me1');
   writeFileSync(join(dir, "unbilled-odd.json"), JSON.stringify({ items: [{ agent: "me1agent", units: 1.5 }] }));
-  const good = await openDeliveryJournal(dir, { id: "good" });
-  good.save([terms(4)]);
-  await good.settled();
+  writeFileSync(join(dir, "unbilled-empty.json"), "");
+  await (await openDeliveryJournal(dir, { id: "good", onError: () => undefined })).keep(terms(4));
   const problems = [];
   const journal = await openDeliveryJournal(dir, { id: "next", onError: (stage, error) => problems.push(`${stage}: ${error.constructor.name}`) });
   assert.deepEqual(journal.found, [terms(4)]);
   assert.deepEqual(problems, ["read: Error", "read: SyntaxError"]);
-  await journal.adopted();
-  assert.deepEqual(readdirSync(dir).sort(), ["unbilled-odd.json", "unbilled-torn.json"]);
+  journal.forget(journal.found);
+  await journal.settled();
+  assert.deepEqual(journalFiles(dir), ["unbilled-odd.json", "unbilled-torn.json"]);
 });
 
 test("an offer nobody paid is forgotten after a day; a paid one is kept until it is served", async () => {

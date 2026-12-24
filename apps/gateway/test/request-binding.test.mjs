@@ -216,7 +216,6 @@ test("a bound claim served before a restart is recorded with its hash after it",
   const headers = await headersFor(first, first.signerFor(first.agentKey, { bindRequests: true }));
   assert.equal((await post(first, headers)).status, 200);
   assert.equal(first.gateway.queue.size(), 1);
-  await first.journal.settled();
 
   // A new process on the same data directory and chain.
   const second = await world({ chain: first.chain, dataDir: first.dataDir, bookVersion: "0.6.0" });

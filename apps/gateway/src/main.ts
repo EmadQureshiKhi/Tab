@@ -3,11 +3,11 @@
  *
  * Connects to ME Network, loads the operator key from the `GATEWAY_OPERATOR`
  * env prefix, checks each service's registration, opens the prepay ledger and
- * serves. On SIGTERM or SIGINT it stops taking calls, records what is queued
- * (for up to 30 seconds) and exits.
+ * the journal of unbilled calls, and serves. On SIGTERM or SIGINT it stops
+ * taking calls, records what is queued (for up to 30 seconds) and exits; what
+ * it could not record is on disk for the next start.
  */
 
-import { serve } from "@hono/node-server";
 import { chainConfig, chainFeeBudget, keySigner, MeChainClient, MeSigningClient } from "@tabai/chain";
 import { loadKeyFromEnv } from "@tabai/chain/node";
 
@@ -16,6 +16,7 @@ import { loadGatewayConfig, OPERATOR_KEY_PREFIX } from "./config.js";
 import { openDeliveryJournal } from "./journal.js";
 import { openPrepayLedger } from "./ledger.js";
 import { stderrLogger as log } from "./log.js";
+import { runGateway } from "./run.js";
 
 async function main(): Promise<number> {
   const loaded = loadGatewayConfig();
@@ -58,7 +59,7 @@ async function main(): Promise<number> {
   const signing = new MeSigningClient(chain.value, signer, feeBudget === undefined ? {} : { feeGuard: feeBudget.guard });
   const ledger = await openPrepayLedger(config.dataDir);
   const journal = await openDeliveryJournal(config.dataDir, {
-    onError: (stage, error) => log.error("journal_failed", { stage, name: error instanceof Error ? error.name : "unknown" }),
+    onError: (stage, error) => log.error("journal_failed", { stage, code: (error as { code?: string } | null)?.code ?? null, name: error instanceof Error ? error.name : "unknown" }),
   });
 
   const gateway = assembleGateway({
@@ -118,29 +119,17 @@ async function main(): Promise<number> {
     }
   }
 
-  // What an earlier process served and did not record goes out with the first flush.
-  await gateway.restore();
-  gateway.queue.start();
-  const server = serve({ fetch: gateway.app.fetch, port: config.port, hostname: config.host });
+  const running = await runGateway({ gateway, journal, ledger, host: config.host, port: config.port, log });
   log.info("listening", {
-    url: `http://${config.host}:${config.port}`,
+    url: `http://${config.host}:${running.port}`,
     network: config.network.chainId,
     operator: signing.address,
     services: config.services.map((service) => service.serviceId).join(","),
     feeBudgetPerDay: config.feeBudgetPerDay === undefined ? null : config.feeBudgetPerDay.toString(10),
   });
 
-  let stopping = false;
   const stop = async (): Promise<void> => {
-    if (stopping) return;
-    stopping = true;
-    log.info("stopping", { queued: gateway.queue.size() });
-    server.close();
-    gateway.queue.stop();
-    const drained = await Promise.race([gateway.queue.drain(), new Promise((resolve) => setTimeout(() => resolve(undefined), 30_000))]);
-    if (drained === undefined || (drained as { ok: boolean }).ok === false) log.error("stopped_with_queue", { queued: gateway.queue.size() });
-    await journal.close();
-    await ledger.close();
+    await running.stop();
     chain.value.disconnect();
     process.exit(0);
   };

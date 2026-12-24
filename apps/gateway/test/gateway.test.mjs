@@ -8,7 +8,8 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import * as nodeFiles from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -496,7 +497,6 @@ test("a gateway that dies before its flush: the next one bills the served call o
   const w = await world();
   const headers = await w.signed();
   assert.equal((await w.call("tab.demo.a", "quote.generate", headers)).status, 200);
-  await w.journal.settled();
   // No flush, no clean stop: the process is gone, and another starts on the same directory and chain.
   const next = await world({ chain: w.chain, dataDir: w.dataDir });
   assert.equal(await next.gateway.restore(), 1);
@@ -517,7 +517,6 @@ test("a gateway that dies before its flush: the next one bills the served call o
 test("a call the old gateway recorded while the new one started is not billed twice", async () => {
   const w = await world();
   assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
-  await w.journal.settled();
   const next = await world({ chain: w.chain, dataDir: w.dataDir });
   // The old process flushes on its way out, after the new one has read its file.
   assert.equal(value(await w.gateway.queue.flush()).recorded.length, 1);
@@ -528,12 +527,92 @@ test("a call the old gateway recorded while the new one started is not billed tw
 test("a restored call whose claim is too old by now is dropped and reported, like any that waited too long", async () => {
   const w = await world();
   assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
-  await w.journal.settled();
   const next = await world({ chain: w.chain, dataDir: w.dataDir });
   await next.advance(400);
   assert.equal(await next.gateway.restore(), 1);
   assert.equal(value(await next.gateway.queue.flush()), undefined);
   assert.deepEqual(next.gateway.unrecorded.map((entry) => entry.reason), ["CLAIM_EXPIRED_IN_QUEUE"]);
+});
+
+test("the answer waits until the call is on disk, and calls made meanwhile share the next write", async () => {
+  const opened = [];
+  let open;
+  const files = {
+    ...nodeFiles,
+    open: async (path, ...rest) => {
+      if (path.endsWith(".json")) {
+        opened.push(path);
+        if (opened.length === 1) await new Promise((resolve) => (open = resolve));
+      }
+      return nodeFiles.open(path, ...rest);
+    },
+  };
+  const w = await world({ journalFiles: files });
+  const answered = [];
+  const make = async (name) => {
+    const response = await w.call("tab.demo.a", "quote.generate", await w.signed());
+    answered.push([name, response.status, readdirSync(w.dataDir).filter((file) => file.startsWith("unbilled-")).length]);
+  };
+  const first = make("first");
+  while (open === undefined) await new Promise((resolve) => setImmediate(resolve));
+  const later = [make("second"), make("third")];
+  while (w.calls.length < 3) await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(answered, [], "the services are done and nobody has an answer yet");
+  assert.equal(w.gateway.queue.size(), 0);
+  assert.equal(w.gateway.queue.pending(() => true), 3_000_000n, "they still count against the limit");
+  open();
+  await Promise.all([first, ...later]);
+  assert.deepEqual(answered.map(([name, status]) => [name, status]).sort(), [["first", 200], ["second", 200], ["third", 200]]);
+  assert.equal(answered.find(([name]) => name === "first")[2] >= 1, true);
+  assert.equal(opened.length, 2, "one write for the first call, one for the two that arrived during it");
+  assert.equal(value(await w.gateway.queue.flush()).recorded.length, 3);
+  await w.journal.settled();
+  assert.deepEqual(readdirSync(w.dataDir).filter((file) => file.startsWith("unbilled-")), []);
+});
+
+test("a call that cannot be written down is not answered with its result and not charged, and no more are taken for a few seconds", async () => {
+  let full = true;
+  const files = {
+    ...nodeFiles,
+    open: async (path, ...rest) => {
+      if (full && path.endsWith(".json")) throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
+      return nodeFiles.open(path, ...rest);
+    },
+  };
+  const w = await world({ journalFiles: files });
+  const lost = await w.call("tab.demo.a", "quote.generate", await w.signed());
+  assert.equal(lost.status, 503);
+  assert.equal(await codeOf(lost.clone()), "CALL_NOT_KEPT");
+  assert.equal(JSON.stringify(await lost.json()).includes("echo"), false, "the result is not in the answer");
+  assert.equal(lost.headers.get("tab-charge-amount"), null);
+  assert.equal(w.gateway.queue.pending(() => true), 0n);
+
+  const refused = await w.call("tab.demo.a", "quote.generate", await w.signed());
+  assert.equal(await codeOf(refused), "CALLS_NOT_KEPT");
+  assert.equal(w.calls.length, 1, "no more work is done that could not be billed");
+
+  full = false;
+  await w.advance(15);
+  assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
+  assert.equal(value(await w.gateway.queue.flush()).recorded.length, 1, "only the call that was answered is billed");
+});
+
+test("a call restored while the book cannot be read is still queued, and later calls are still checked against the book's nonce", async () => {
+  const w = await world();
+  assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
+  const next = await world({ chain: w.chain, dataDir: w.dataDir });
+  const down = { category: "UPSTREAM", code: "READ_FAILED", message: "node down", retryable: true };
+  w.chain.failQueries = down;
+  assert.equal(await next.gateway.restore(), 1);
+  w.chain.failQueries = undefined;
+  // Meanwhile the old process records it, and one more after it that this one never saw.
+  const replayed = await w.signed();
+  assert.equal((await w.call("tab.demo.a", "quote.generate", replayed)).status, 200);
+  assert.equal(value(await w.gateway.queue.flush()).recorded.length, 2);
+  assert.equal(await codeOf(await next.call("tab.demo.a", "quote.generate", replayed)), "NONCE_NOT_INCREASING");
+  assert.equal(value(await next.gateway.queue.flush()).recorded.length, 0);
+  assert.deepEqual(next.gateway.unrecorded, [], "recorded by the old process, so not reported as lost");
 });
 
 test("a claim answered with a 402 is used up: sending it again reads nothing more and mints no second offer", async () => {
@@ -544,7 +623,7 @@ test("a claim answered with a 402 is used up: sending it again reads nothing mor
   const again = await w.call("tab.demo.a", "quote.generate", headers);
   assert.equal(await codeOf(again), "NONCE_NOT_INCREASING");
   assert.equal(again.headers.get("payment-required"), null);
-  assert.equal(readFileSync(join(w.dataDir, "prepay-ledger.jsonl"), "utf8").trim().split("\n").length, 1, "one offer on disk");
+  assert.equal(readFileSync(join(w.dataDir, "prepay-ledger.jsonl"), "utf8").split("\n").filter((line) => line.includes('"offer"')).length, 1, "one offer on disk");
 });
 
 test("when recording keeps failing the gateway stops serving on credit, then lets calls in again to try", async () => {
