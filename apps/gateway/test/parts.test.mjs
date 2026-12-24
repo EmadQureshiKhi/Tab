@@ -152,6 +152,8 @@ function pickyQueue(bad, options = {}) {
     record: async (items) => {
       seen.sent.push(items.map((item) => Number(item.nonce)));
       if (items.some(bad)) return wholeRefused;
+      // The book refuses a nonce at or below the last one it took, item by item.
+      if (items.some((item) => item.nonce <= (seen.highest ?? 0n))) return { ok: true, value: { txHash: "B", recorded: [], rejected: items.map((_, index) => ({ index, reason: "nonce_not_increasing", code: 4 })) } };
       seen.billed.push(...items.map((item) => Number(item.nonce)));
       return { ok: true, value: { txHash: "A", recorded: items.map((_, index) => ({ index, seq: 1n })), rejected: [] } };
     },
@@ -186,6 +188,19 @@ test("an item the contract fails a whole message for costs the ones beside it no
   clock.at += 70_000;
   await queue.flush();
   assert.deepEqual([queue.size(), seen.lost], [0, [[3, "CLAIM_EXPIRED_IN_QUEUE"]]]);
+});
+
+test("later calls of the same agent go ahead of the one the contract fails a message for, which the book then refuses by its nonce", async () => {
+  let bad = 2n;
+  const { queue, seen, clock, serve } = pickyQueue((item) => item.nonce === bad, { onAlreadyRecorded: () => assert.fail("it was never recorded") });
+  for (let n = 1; n <= 4; n += 1) await serve(n);
+  assert.equal((await queue.flush()).ok, true);
+  assert.deepEqual([seen.billed, queue.size()], [[1, 3, 4], 1]);
+  bad = undefined;
+  clock.at += 60_000;
+  seen.highest = 4n;
+  assert.equal((await queue.flush()).ok, true);
+  assert.deepEqual([seen.billed, queue.size(), seen.lost], [[1, 3, 4], 0, [[2, "nonce_not_increasing"]]], "reported, not billed out of order");
 });
 
 test("when the contract takes nothing at all, everything stays queued and the gateway stops taking calls, as with any failure", async () => {
@@ -577,19 +592,39 @@ test("the file of an earlier version, its whole queue in one, is taken over; a c
   assert.deepEqual(journalFiles(dir), []);
 });
 
-test("a journal file that is torn or not one is reported and left alone, an empty one is removed, and the others are still read", async () => {
+test("whatever a killed write left is out of the way after one start, and the other files are still read", async () => {
   const dir = tempDir();
-  writeFileSync(join(dir, "unbilled-torn.json"), '{"items":[{"agent":"me1');
-  writeFileSync(join(dir, "unbilled-odd.json"), JSON.stringify({ items: [{ agent: "me1agent", units: 1.5 }] }));
+  await (await openDeliveryJournal(dir, { id: "good" })).keep(terms(4));
+  // All three were seen on disk after a SIGKILL inside a write: no byte of it stored, or all of them zero, or part of it with something else behind.
   writeFileSync(join(dir, "unbilled-empty.json"), "");
-  await (await openDeliveryJournal(dir, { id: "good", onError: () => undefined })).keep(terms(4));
+  writeFileSync(join(dir, "unbilled-zeros.json"), Buffer.alloc(2771));
+  const torn = Buffer.concat([Buffer.from('{"items":[{"agent":"me1'), Buffer.from([0, 0, 0xff, 0xfe])]);
+  writeFileSync(join(dir, "unbilled-torn.json"), torn);
+  // JSON, so it was written to its end: by a version this one cannot read, for one.
+  writeFileSync(join(dir, "unbilled-odd.json"), JSON.stringify({ items: [{ agent: "me1agent", units: 1.5 }] }));
   const problems = [];
   const journal = await openDeliveryJournal(dir, { id: "next", onError: (stage, error) => problems.push(`${stage}: ${error.message}`) });
   assert.deepEqual(journal.found, [terms(4)]);
-  assert.deepEqual(problems, ["read: no call in unbilled-odd.json can be read: issued_at is missing", "read: unbilled-torn.json is not JSON"]);
+  assert.deepEqual(problems, ["read: no call in unbilled-odd.json can be read: issued_at is missing", "read: unbilled-torn.json is not JSON; set aside in set-aside-unbilled-torn.json"]);
   journal.forget(journal.found);
   await journal.settled();
-  assert.deepEqual(journalFiles(dir), ["unbilled-odd.json", "unbilled-torn.json"]);
+  assert.deepEqual(readdirSync(dir).sort(), ["set-aside-unbilled-torn.json", "unbilled-odd.json"]);
+  assert.deepEqual(readFileSync(join(dir, "set-aside-unbilled-torn.json")), torn, "byte for byte");
+});
+
+test("a file another gateway is still writing is neither lost nor taken for a torn one", async () => {
+  const dir = tempDir();
+  const path = join(dir, "unbilled-1.json");
+  const problems = [];
+  for (const soFar of ["", '{"items":[{"agent":"me1']) {
+    writeFileSync(path, soFar);
+    const opening = openDeliveryJournal(dir, { onError: (stage, error) => problems.push([stage, error.message]) });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    writeFileSync(path, JSON.stringify({ items: [line(1)] }));
+    const journal = await opening;
+    await journal.settled();
+    assert.deepEqual([journal.found, problems, readdirSync(dir)], [[terms(1)], [], ["unbilled-1.json"]]);
+  }
 });
 
 /** One call as a journal file holds it. */
@@ -620,14 +655,15 @@ test("a call that cannot be read costs the ones beside it nothing, and is set as
 test("a file stays when what is bad in it could not be set aside, though its good calls are billed", async () => {
   const dir = tempDir();
   writeFileSync(join(dir, "unbilled-1.json"), JSON.stringify({ items: [line(1), line(2, { units: 0 })] }));
+  writeFileSync(join(dir, "unbilled-2.json"), "torn");
   const problems = [];
   const files = { ...nodeFiles, open: (path, ...rest) => (path.includes("set-aside") ? Promise.reject(new Error("full")) : nodeFiles.open(path, ...rest)) };
-  const journal = await openDeliveryJournal(dir, { id: "a", files, onError: (stage) => problems.push(stage) });
+  const journal = await openDeliveryJournal(dir, { id: "a", files, onError: (stage, error) => problems.push(`${stage}: ${error.message}`) });
   assert.deepEqual(journal.found, [terms(1)]);
-  assert.deepEqual(problems, ["read", "read"], "that they are bad, and that they could not be set aside");
+  assert.deepEqual(problems.sort(), ["read: 1 of the 2 calls in unbilled-1.json cannot be read (units is not a whole number)", "read: unbilled-2.json is not JSON", "write: full", "write: full"].sort(), "never that they are set aside");
   journal.forget(journal.found);
   await journal.settled();
-  assert.deepEqual(readdirSync(dir), ["unbilled-1.json"]);
+  assert.deepEqual(readdirSync(dir), ["unbilled-1.json", "unbilled-2.json"]);
   assert.equal(journal.working(), true, "calls of now can still be written");
 });
 
