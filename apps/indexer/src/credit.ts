@@ -216,9 +216,12 @@ export async function computeCredit(sql: Db, chain: CreditChain | undefined, did
     );
     records = fillOwners(stored, (serviceId) => owners.get(serviceId) ?? null);
   }
+  // As the book reads it: a Bond contract from 0.4.0 says what counts toward credit, which includes a Bond
+  // under notice until its credit grace ends; an older one says only what is free.
+  const counted = (entry: { readonly free: string; readonly credit?: string }): bigint => BigInt(entry.credit ?? entry.free);
   const bonds: BondEntry[] = free.value.entries
-    .filter((entry) => BigInt(entry.free) > 0n)
-    .map((entry) => ({ serviceId: entry.service_id, denom, amount: BigInt(entry.free) }));
+    .filter((entry) => counted(entry) > 0n)
+    .map((entry) => ({ serviceId: entry.service_id, denom, amount: counted(entry) }));
   const freeByService = new Map(free.value.entries.map((entry) => [entry.service_id, entry.free]));
   const lowTime = Math.min(blockTime.value, after.value.time);
   const highTime = after.value.time;

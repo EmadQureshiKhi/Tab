@@ -81,6 +81,8 @@ export class FakeChain implements ChainSource, StateReader, CreditChain {
     limit?: unknown;
     history?: unknown[];
     free?: Map<string, string>;
+    /** What counts toward credit where it is not the free Bond: a Bond contract from 0.4.0 answers it. */
+    counted?: Map<string, string>;
     headAfter?: BlockStamp;
     fail?: string;
     /** The book's cw2 version; a book before 0.6.0 unless set. */
@@ -198,7 +200,7 @@ export class FakeChain implements ChainSource, StateReader, CreditChain {
   }
 
   async freeSum(serviceIds: readonly string[], denom: string) {
-    const entries = serviceIds.map((serviceId) => ({ service_id: serviceId, free: this.credit.free?.get(serviceId) ?? "0" }));
+    const entries = serviceIds.map((serviceId) => ({ service_id: serviceId, free: this.credit.free?.get(serviceId) ?? "0", ...(this.credit.counted?.has(serviceId) ? { credit: this.credit.counted.get(serviceId) } : {}) }));
     const total = entries.reduce((sum, entry) => sum + BigInt(entry.free), 0n).toString();
     return this.#creditRead({ denom, entries, total } as never, "free_sum");
   }

@@ -101,6 +101,35 @@ test("from tab-book 0.6.0 the cross-check counts owners, and old records take th
   }
 });
 
+test("a Bond under notice counts toward the limit until its credit grace ends, as the book reads it", { skip }, async () => {
+  const { sql, chain } = await indexed();
+  try {
+    const old = chain.timeAt(chain.height - 1) - 10_000;
+    chain.credit = {
+      config: CONFIG,
+      limit: limit("400", "400"),
+      history: [A, B, "tab.demo.c"].map((id, index) => ({ index, record: record(id, old) })),
+      // Both services asked for their whole Bond back a moment ago: nothing is free, all of it still counts.
+      free: new Map([[A, "0"], [B, "0"]]),
+      counted: new Map([[A, "900"], [B, "4950"]]),
+    };
+    const during = await computeCredit(sql, chain, DID, "umec");
+    assert.equal(during.unavailable, null, JSON.stringify(during.unavailable));
+    assert.equal(during.limit, "400");
+    assert.equal(during.bondCap, String(((900n + 4950n) * 9500n) / 10000n));
+    assert.deepEqual(during.counterparties, [{ serviceId: A, freeBond: "0" }, { serviceId: B, freeBond: "0" }]);
+
+    // The grace is over: the book answers nothing, and so does the recomputation.
+    chain.credit.counted = new Map([[A, "0"], [B, "0"]]);
+    chain.credit.limit = limit("0", "0");
+    const after = await computeCredit(sql, chain, DID, "umec");
+    assert.equal(after.unavailable, null, JSON.stringify(after.unavailable));
+    assert.equal(after.limit, "0");
+  } finally {
+    await sql.end();
+  }
+});
+
 test("the credit limit is withheld, with both figures, when the book disagrees", { skip }, async () => {
   const { sql, chain } = await indexed();
   try {
