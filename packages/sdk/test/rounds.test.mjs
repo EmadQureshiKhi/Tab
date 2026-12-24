@@ -413,6 +413,52 @@ test("a record is carried on only as it was written: another list, terms, key, c
   void [second, low];
 });
 
+test("a record that pays anything but the list is refused, whoever changed it, with every difference named", async () => {
+  const world = community();
+  const { chain, creator, first, payees, low, signing, client, list, round } = world;
+  const path = join(folder(), "r.json");
+  const store = fileRoundStore(path);
+  signing.next.push("die-before");
+  await assert.rejects(client().create(round(), { store }), Died);
+  const record = JSON.parse(readFileSync(path, "utf8"));
+  const edited = async (change, pattern, input = round()) => {
+    const copy = structuredClone(record);
+    change(copy);
+    writeFileSync(path, JSON.stringify(copy));
+    const shown = [];
+    refused(await client().create(input, { store, onRecord: (whole) => shown.push(whole) }), "ROUND_RECORD_DIFFERS", pattern);
+    assert.deepEqual(shown, []);
+  };
+  await edited((r) => { r.payees[0].address = first; }, new RegExp(`the record pays ${first} 0\\.00001 MEC \\(1000 umec\\), who is not on the list; the list pays ${payees[0]} 0\\.00001 MEC \\(1000 umec\\), and the record does not`));
+  await edited((r) => { r.payees[1].amount = "2001"; }, /the list pays me1\w+ 0\.00002 MEC \(2000 umec\), and the record 0\.00002001 MEC/);
+  await edited((r) => { r.payees[1].note = "a gift\nsigned"; }, /the note for me1\w+ is "job 2" on the list, and "a gift\\nsigned" in the record/);
+  await edited((r) => { r.payees.push(r.payees[0]); }, /the record pays me1\w+ 0\.00001 MEC \(1000 umec\) a second time/);
+  await edited((r) => { r.left_out.push({ ...r.payees.pop(), reason: "region" }); }, /the list pays me1\w+ 0\.00003 MEC \(3000 umec\), and the record does not/);
+  // What a request leaves unsaid is its default, not whatever the record says.
+  await edited((r) => { r.terms.pool = "9000"; }, /the pool was 0\.00009 MEC \(9000 umec\) and is now 0\.00006 MEC \(6000 umec\)/);
+  await edited((r) => { r.terms.refund_to = first; }, new RegExp(`the refund address was ${first} and is now ${creator}`));
+  const { minKyc: _, ...unsaid } = round();
+  await edited((r) => { r.terms.min_kyc = 3; }, /the KYC level was 3 and is now 1/, unsaid);
+  await edited((r) => { r.terms.region = "ken"; r.terms.approvers.reverse(); }, /the region was ken and is now me_earth; the list of approvers was/);
+  // A long list of differences is cut, and says so.
+  const many = Array.from({ length: 30 }, (_, index) => chain.person(100 + index, { balance: 0n }));
+  await edited(() => {}, /; and 23 more\./, round({ payouts: list(many) }));
+  assert.equal(chain.broadcasts, 0);
+
+  // Untouched it goes on, and it is shown whole before anything is sent.
+  writeFileSync(path, JSON.stringify(record));
+  const shown = [];
+  value(await client().create(round(), { store, onRecord: (whole) => shown.push([whole.payees.length, chain.broadcasts]) }));
+  assert.deepEqual(shown, [[3, 0]]);
+
+  // People left out on request stay left out only while that is still what is asked for.
+  const other = fileRoundStore(join(folder(), "left.json"));
+  const leaving = round({ title: "April", payouts: list([...payees, low]), skips: "leave-out" });
+  value(await client().create(leaving, { store: other }));
+  assert.equal(value(await client().create(leaving, { store: other })).sent, false);
+  refused(await client().create({ ...leaving, skips: "keep" }, { store: other }), "ROUND_RECORD_DIFFERS", /the list pays me1\w+ 0\.00004 MEC \(4000 umec\), and the record does not; the pool was/);
+});
+
 test("a second round like one that is still open needs to be asked for, and an ended one does not count", async () => {
   const { client, round, chain } = community();
   const dir = folder();

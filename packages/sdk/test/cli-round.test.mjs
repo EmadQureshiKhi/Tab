@@ -190,6 +190,65 @@ test("tab round create killed in the middle carries on with the same command, or
   assert.match((await w.run("creator", ["create", "--state", "none.json", "--broadcast"])).err, /none\.json does not exist/);
 });
 
+test("a record that somebody edited beside an unchanged list is refused, by a dry run and by a real one", async () => {
+  const w = world();
+  w.signer("creator").next.push("die-before");
+  assert.equal((await w.run("creator", [...w.create, "--broadcast"])).code, 1);
+  const path = join(w.cwd, "march.testnet.round.json");
+  const honest = readFileSync(path, "utf8");
+  const stranger = w.keys.stranger.address;
+  const record = JSON.parse(honest);
+  record.payees[0].address = stranger;
+  record.terms.refund_to = stranger;
+  writeFileSync(path, JSON.stringify(record));
+  for (const how of [[], ["--broadcast"]]) {
+    const refused = await w.run("creator", [...w.create, ...how]);
+    assert.equal(refused.code, 1);
+    assert.match(refused.err, new RegExp(`the record pays ${stranger} 1\\.5 MEC .*who is not on the list; the list pays ${w.payees[0]} 1\\.5 MEC .*and the record does not; the refund address was ${stranger} and is now ${w.keys.creator.address}\\. Nothing was sent`));
+  }
+  const later = JSON.parse(honest);
+  later.terms.approve_by += 86_400;
+  writeFileSync(path, JSON.stringify(later));
+  assert.match((await w.run("creator", [...w.create, "--broadcast"])).err, /the approval deadline was \S+ and is now \S+; the payout deadline was \S+ and is now \S+\. Nothing was sent/);
+  writeFileSync(path, JSON.stringify(record));
+  // The list alone is not the whole of what was asked for, so it cannot vouch for the record.
+  const part = await w.run("creator", ["create", "--csv", "march.csv", "--broadcast"]);
+  assert.equal(part.code, 1);
+  assert.match(part.err, /held against the whole command: also give --title, --purpose, --region, --approvers\. To carry on with the record as it stands, name it alone with --state march\.testnet\.round\.json/);
+  assert.equal(w.chain.broadcasts, 0);
+
+  // The record alone is carried out as it stands, once everything it does has been shown.
+  const alone = await w.run("creator", ["create", "--state", "march.testnet.round.json"]);
+  assert.match(alone.err, new RegExp(`returns to ${stranger} \\(NOT the creator's address\\)[^]* {2}line 2 {2}${stranger} {2}ME ID \\d+ {2}1\\.5 MEC .*"job 1"[^]*Dry run`));
+  assert.match((await w.run("stranger", ["create", "--state", "march.testnet.round.json"])).err, /this record's round is created by me1\w+, and the key here signs for/);
+
+  writeFileSync(path, honest);
+  const done = await w.run("creator", [...w.create, "--broadcast"]);
+  assert.equal(done.code, 0, done.err);
+  const sent = done.err.indexOf("Sending ");
+  for (const shown of ["Pool ", "Approvers ", "Pay by ", ...w.payees]) assert.ok(done.err.indexOf(shown) > 0 && done.err.indexOf(shown) < sent, `${shown} is shown before anything is sent`);
+});
+
+test("a long list says how many it does not show, and how to read every one", async () => {
+  const w = world();
+  const many = Array.from({ length: 45 }, (_, index) => w.enrol(meAddress(200 + index)));
+  w.csv(many.map((address) => `${address},0.1,`));
+  const create = [...w.create, "--refund-to", w.keys.second.address];
+  const hidden = (count, all, what, how) => new RegExp(`${count} of the ${all} ${what} are NOT shown here; to read every one, run this with --json${how}\\n`);
+  assert.match((await w.run("creator", create)).err, /45 of the 45 people are NOT shown here, and every one of those would be paid; to read every one, run this with --json\n/);
+  assert.match((await w.run("creator", [...create, "--broadcast"])).err, hidden(5, 45, "people", " and without --broadcast"));
+  assert.match((await w.run("creator", create)).err, hidden(5, 45, "people", ""));
+  assert.equal(JSON.parse((await w.run("creator", [...create, "--json"])).out).payees.length, 45);
+
+  const tree = readdirSync(w.cwd).find((name) => name.includes("-tree-"));
+  const seen = await w.run("first", ["approve", "1", "--tree", tree]);
+  assert.match(seen.err, hidden(5, 45, "lines", ""));
+  assert.match(seen.err, new RegExp(`Returns {4}what is not paid out goes to .*${w.keys.second.address} \\(NOT the creator's address\\)`));
+  const read = JSON.parse((await w.run("first", ["approve", "1", "--tree", tree, "--json"])).out);
+  assert.deepEqual([read.lines.map((line) => line.address).sort(), read.refundTo], [[...many].sort(), w.keys.second.address]);
+  assert.match((await w.run("first", ["approve", "1", "--tree", tree, "--broadcast"])).err, hidden(5, 45, "lines", " and without --broadcast"));
+});
+
 test("the tree goes to an indexer that takes it, and can be read back from one", async () => {
   const w = world();
   let stored;

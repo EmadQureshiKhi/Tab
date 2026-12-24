@@ -60,6 +60,8 @@ A round needs 2 to 9 approvers with their own ME IDs and at least two approvals.
 Someone whose ME ID does not qualify stops the creation by default; `--skips leave-out` creates the round without them, and `--skips keep` keeps those who could still qualify before they are paid.
 `create` keeps a record beside the CSV, `payouts.testnet.round.json`, with the hash of each transaction before it is sent.
 If the machine stops halfway, the same command finds out what landed and sends only the rest, so a round is never created or paid for twice.
+Give the whole command again: the record must pay exactly the list you name on the terms you name, or `create` stops and says what differs.
+`--state <file>` alone carries on with the record as it stands.
 Keep that file until the round is closed.
 
 The same from a back end:
@@ -92,7 +94,8 @@ console.log(created.roundId, created.treeFile);
 ```
 
 `rounds` also has `review`, `approve`, `planClaim`, `claim`, `status`, `close` and `cancel`; each reads the chain first and reports what is already done instead of repeating it.
-Give every round its own store file: it is what makes `create` safe to call again.
+Give every round its own store file: it is what makes `create` safe to call again, and it refuses to carry on if that file pays anything but the list you pass.
+`onRecord`, beside `store`, is told the whole record before anything is sent.
 The [`pay-a-community`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/pay-a-community) starter is a whole project around this, to copy.
 
 ## Bill for calls from your own server

@@ -18,6 +18,11 @@
  * person reads goes to stderr. The exit code is 0 when the command did, or
  * would do, all it was asked, and 1 otherwise; `check` answers 1 when somebody
  * on the list would be skipped.
+ *
+ * What a file holds is never taken for what a person asked: a record beside a
+ * list must pay exactly that list on exactly these options, the terms are
+ * shown before anything is sent, and a table that is cut short says by how
+ * much and how to read all of it.
  */
 
 import { readFile } from "node:fs/promises";
@@ -29,7 +34,7 @@ import { validationError } from "../errors.js";
 import { parseExpiry } from "../mcp/authorise.js";
 import { createChainContext } from "../mcp/chain-context.js";
 import { createRoundsClient, type RoundsClient } from "../rounds/client.js";
-import { differencesFrom, type NewRound, type SkipPolicy } from "../rounds/create.js";
+import { differencesFrom, strangeRecord, type NewRound, type SkipPolicy } from "../rounds/create.js";
 import { payoutWords, readPayoutCsv, type PayoutList } from "../rounds/payouts.js";
 import { fileRoundStore, type RoundRecord } from "../rounds/record.js";
 import type { PayeeStanding } from "../rounds/standing.js";
@@ -65,6 +70,9 @@ const FLAGS: Readonly<Record<string, readonly string[]>> = {
 const bigints = (_key: string, value: unknown): unknown => (typeof value === "bigint" ? value.toString(10) : value);
 const time = (at: number): string => new Date(at * 1000).toISOString().replace(".000Z", "Z");
 const people = (count: number): string => `${count} ${count === 1 ? "person" : "people"}`;
+/** Who gets back what is not paid out, and whether that is the creator. */
+const returnsTo = (to: string, creator: string, rule?: string): string =>
+  `${rule === "pro_rata" ? "those who funded it, in proportion; the creator's share to " : ""}${to} (${to === creator ? "the creator" : "NOT the creator's address"})`;
 
 /** A path as a person would type it from `cwd`. */
 const shown = (path: string, cwd: string): string => {
@@ -87,6 +95,8 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     io.err(`tab round${FLAGS[sub] === undefined ? "" : ` ${sub}`}: ${message}`);
     return 1;
   };
+  /** What a table that was cut short says. */
+  const notShown = (hidden: number, all: number, what: string, known = ""): void => say(`  ${hidden} of the ${all} ${what} ${hidden === 1 ? "is" : "are"} NOT shown here${known}; to read every one, run this with --json${broadcast ? " and without --broadcast" : ""}`);
   const refuse = (error: { readonly code: string; readonly message: string }): number => stop(`${error.code}: ${error.message}`);
   const report = (result: Record<string, unknown>, code = 0): number => {
     if (json) io.out(JSON.stringify(result, bigints, 2));
@@ -168,10 +178,10 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
   const describe = (payee: PayeeStanding, denom: string): string =>
     `  line ${payee.payout.line}  ${payee.payout.address}  ${payoutWords(payee.payout.amount, denom)}  ${payee.skip === undefined ? payee.words : `WOULD BE SKIPPED (${payee.skip}): ${payee.words}`}`;
   const listPayees = (payees: readonly PayeeStanding[], denom: string): void => {
-    const lines = payees.length <= LINES_SHOWN ? payees : payees.filter((payee) => payee.skip !== undefined);
-    for (const payee of lines.slice(0, LINES_SHOWN * 5)) say(describe(payee, denom));
-    const rest = payees.length - Math.min(lines.length, LINES_SHOWN * 5);
-    if (rest > 0) say(`  and ${rest} more${lines.length === payees.length ? "" : " who would be paid"}; --json lists everyone`);
+    const skipped = payees.filter((payee) => payee.skip !== undefined);
+    const lines = (payees.length <= LINES_SHOWN ? payees : skipped).slice(0, LINES_SHOWN * 5);
+    for (const payee of lines) say(describe(payee, denom));
+    if (lines.length < payees.length) notShown(payees.length - lines.length, payees.length, "people", lines.length === skipped.length ? ", and every one of those would be paid" : "");
   };
   const payeeJson = (payee: PayeeStanding): Record<string, unknown> => ({
     line: payee.payout.line,
@@ -294,27 +304,52 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
       say(`Creator    ${from.creator}`);
       say(`Pays       ${people(from.payees.length)}, ${payoutWords(total, t.denom)}, each with an active ME ID in region ${t.region} at KYC level ${t.min_kyc} or above`);
       if (from.left_out.length > 0) say(`Left out   ${people(from.left_out.length)} the round would skip: line ${from.left_out.map((at) => `${at.line} (${at.reason})`).slice(0, 20).join(", ")}${from.left_out.length > 20 ? " and more" : ""}`);
-      say(`Pool       ${payoutWords(BigInt(t.pool), t.denom)}; what is not paid out returns to ${t.refund_to}`);
+      say(`Pool       ${payoutWords(BigInt(t.pool), t.denom)}; what is not paid out returns to ${returnsTo(t.refund_to, from.creator)}`);
       say(`Approvers  any ${t.quorum} of ${t.approvers.length}: ${t.approvers.join(", ")}`);
       say(`Approve by ${time(t.approve_by)}`);
       say(`Pay by     ${time(t.pay_by)}`);
     };
 
+    /** Everyone a record pays, as it stands: this is what goes to the chain. */
+    const listRecord = (from: RoundRecord): void => {
+      for (const payee of from.payees.slice(0, LINES_SHOWN)) say(`  line ${payee.line}  ${payee.address}  ME ID ${payee.did}  ${payoutWords(BigInt(payee.amount), from.terms.denom)}${payee.note === "" ? "" : `  "${payee.note}"`}`);
+      if (from.payees.length > LINES_SHOWN) notShown(from.payees.length - LINES_SHOWN, from.payees.length, "people");
+    };
+
+    if (record === undefined && csv === undefined) return stop(`${shown(statePath, cwd)} does not exist, so there is no round to carry on with; name a payout list with --csv <file>`);
     let input: NewRound | undefined;
-    if (record === undefined) {
-      if (csv === undefined || payouts === undefined) return stop(`${shown(statePath, cwd)} does not exist, so there is no round to carry on with; name a payout list with --csv <file>`);
-      const missing = (["title", "purpose", "region", "approvers"] as const).filter((name) => flags.values[name] === undefined);
-      if (missing.length > 0) return stop(`a new round also needs ${missing.map((name) => `--${name}`).join(", ")}`);
-      const approveBy = parseExpiry(flags.values["approve-by"] ?? DEFAULT_APPROVE_BY, now());
-      if (!approveBy.ok) return stop(`--approve-by: ${approveBy.error.message}`);
+    const moved: string[] = [];
+    if (payouts !== undefined) {
+      const missing = (["title", "purpose", "region", "approvers"] as const).filter((name) => flags.values[name] === undefined).map((name) => `--${name}`);
+      if (missing.length > 0) {
+        return stop(
+          record === undefined
+            ? `a new round also needs ${missing.join(", ")}`
+            : `${shown(statePath, cwd)} is a record of this list's round, and it is held against the whole command: also give ${missing.join(", ")}. To carry on with the record as it stands, name it alone with --state ${quoted(shown(statePath, cwd))}`,
+        );
+      }
+      const approveText = flags.values["approve-by"] ?? DEFAULT_APPROVE_BY;
+      const approveBy = parseExpiry(approveText, now());
+      // A date the record was made with may have passed since; how far its round has come is then for the chain to say.
+      const passed = record !== undefined && !approveBy.ok && approveBy.error.code === "EXPIRY_PAST";
+      if (!approveBy.ok && !passed) return stop(`--approve-by: ${approveBy.error.message}`);
+      const deadlines = { approveBy: record?.terms.approve_by ?? (approveBy.ok ? approveBy.value : 0), payBy: 0 };
       // A duration for --pay-by counts from the approval deadline: approvers and payees each get the time they were promised.
-      const payBy = parseExpiry(flags.values["pay-by"] ?? DEFAULT_PAY_BY, approveBy.value);
+      const payBy = parseExpiry(flags.values["pay-by"] ?? DEFAULT_PAY_BY, deadlines.approveBy);
       if (!payBy.ok) return stop(payBy.error.code === "EXPIRY_PAST" ? "--pay-by must come after --approve-by" : `--pay-by: ${payBy.error.message}`);
-      input = { ...given, payouts, title: given.title ?? "", purpose: given.purpose ?? "", region: given.region ?? "", approvers: given.approvers ?? [], quorum: given.quorum ?? 2, approveBy: approveBy.value, payBy: payBy.value, skips: skips as SkipPolicy };
-    } else {
-      const changed = differencesFrom(record, given);
+      deadlines.payBy = payBy.value;
+      if (record !== undefined) {
+        // A duration counted from now can only have moved on since the record was made; a date is what it is.
+        const { approve_by: recorded, pay_by: until } = record.terms;
+        if (approveBy.ok && (/[smhdw]$/.test(approveText.trim()) ? approveBy.value < recorded : approveBy.value !== recorded)) moved.push(`the approval deadline was ${time(recorded)} and is now ${time(approveBy.value)}`);
+        if (payBy.value !== until) moved.push(`the payout deadline was ${time(until)} and is now ${time(payBy.value)}`);
+      }
+      input = { ...given, payouts, title: given.title ?? "", purpose: given.purpose ?? "", region: given.region ?? "", approvers: given.approvers ?? [], quorum: given.quorum ?? 2, ...deadlines, skips: skips as SkipPolicy };
+    }
+    if (record !== undefined) {
+      const changed = [...differencesFrom(record, input ?? given), ...moved];
       if (changed.length > 0) {
-        return stop(`${shown(statePath, cwd)} is the record of ${record.round_id === undefined ? "a round that is not created yet" : `round ${record.round_id}`}, and what is asked for now differs: ${changed.join("; ")}. To create another round, name a new record with --state <file>`);
+        return stop(`${shown(statePath, cwd)} is the record of ${record.round_id === undefined ? "a round that is not created yet" : `round ${record.round_id}`}, and what is asked for now differs: ${changed.join("; ")}. Nothing was sent. To create another round, name a new record with --state <file>`);
       }
     }
 
@@ -324,10 +359,13 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     if (!broadcast) {
       where();
       if (record !== undefined) {
+        const fits = strangeRecord(record, { chainId, contract: rounds.contract, address: signing.value.address });
+        if (!fits.ok) return refuse(fits.error);
         terms(record);
+        listRecord(record);
         const at = record.seal?.done === true ? `round ${record.round_id} is created and sealed; there is nothing left to do` : record.round_id === undefined ? "the round is not known to be created yet" : `round ${record.round_id} is created and its split is not sealed yet`;
         say(`Record     ${shown(statePath, cwd)}: ${at}`);
-        say("Dry run. Nothing was sent. Add --broadcast to carry on.");
+        say(`Dry run. Nothing was sent.${record.seal?.done === true ? "" : " Add --broadcast to carry on."}`);
         return report({ action: "dry_run", chainId, contract: rounds.contract, state: statePath, roundId: record.round_id ?? null, sealed: record.seal?.done === true, terms: record.terms, payees: record.payees, leftOut: record.left_out });
       }
       const plan = await signing.value.rounds.plan(input as NewRound);
@@ -347,6 +385,10 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
       store,
       ...(flags.booleans.has("another") ? { another: true } : {}),
       ...(settings.indexerUrl === undefined ? {} : { indexer: settings.indexerUrl }),
+      onRecord: (whole) => {
+        terms(whole);
+        listRecord(whole);
+      },
       onHash: (step, hash) => {
         heard = true;
         say(`Sending    ${step === "create" ? "the round and its pool" : "the sealed split"}: ${hash}`);
@@ -359,7 +401,6 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     }
     const { roundId, treeFile, createTx, sealTx } = done.value;
     const tree = shown(treeFile, cwd);
-    terms(done.value.record);
     say("");
     say(done.value.sent ? `Round ${roundId} is created, funded and sealed.` : `Round ${roundId} was already created, funded and sealed. Nothing was sent.`);
     if (createTx !== undefined) say(`  created   ${createTx}`);
@@ -419,11 +460,12 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     say(`Round      ${round.id}, "${round.title}", created by ${round.creator}`);
     say(`Pays       ${people(tree.lineCount)}, ${payoutWords(tree.total, round.denom)}, from a pool of ${payoutWords(BigInt(round.pool), round.denom)}`);
     for (const [index, line] of tree.lines.slice(0, LINES_SHOWN).entries()) say(`  ${index + 1}  ${line.address}  ME ID ${line.did}  ${payoutWords(BigInt(line.amount), round.denom)}`);
-    if (tree.lineCount > LINES_SHOWN) say(`  and ${tree.lineCount - LINES_SHOWN} more; --json lists everyone`);
+    if (tree.lineCount > LINES_SHOWN) notShown(tree.lineCount - LINES_SHOWN, tree.lineCount, "lines");
+    say(`Returns    what is not paid out goes to ${returnsTo(round.refund_to, round.creator, round.return_rule)}`);
     say(`Tree       rebuilt from these lines here, and it is the one the chain holds: root ${tree.rootHex}`);
     say(`You sign   ${tree.splitHashHex}`);
     say(`Approvals  ${round.approvals} of the ${round.quorum} needed, by ${time(round.approve_by)}`);
-    const base = { chainId, contract: rounds.contract, roundId: round.id, root: tree.rootHex, splitHash: tree.splitHashHex, total: tree.total, denom: round.denom, quorum: round.quorum };
+    const base = { chainId, contract: rounds.contract, roundId: round.id, root: tree.rootHex, splitHash: tree.splitHashHex, total: tree.total, denom: round.denom, refundTo: round.refund_to, quorum: round.quorum };
     if (!broadcast) {
       if (round.status !== "sealed") say(`The round is ${round.status}: there is nothing left to approve.`);
       else if (now() >= round.approve_by) say("The approval deadline has passed: it can no longer be approved.");
@@ -551,7 +593,7 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     const s = read.value;
     where();
     say(`Round      ${s.roundId}, "${s.title}", ${s.state}`);
-    say(`Returns    ${payoutWords(s.next === "done" ? s.returned : s.left, s.denom)} ${s.returnRule === "pro_rata" ? `to those who funded it, in proportion; the creator's share to ${s.refundTo}` : `to ${s.refundTo}`}`);
+    say(`Returns    ${payoutWords(s.next === "done" ? s.returned : s.left, s.denom)} to ${returnsTo(s.refundTo, s.creator, s.returnRule)}`);
     const base = { chainId, contract: rounds.contract, roundId: s.roundId, denom: s.denom };
     if (!broadcast) {
       if (action === "close" && s.next !== "close" && s.next !== "done") say(`It cannot close yet: ${s.state === "approved" ? `${people(s.waitingLines)} waiting and ${s.skippedLines.length} skipped, until ${time(s.payBy)}` : `its approvers have until ${time(s.approveBy)}`}.`);

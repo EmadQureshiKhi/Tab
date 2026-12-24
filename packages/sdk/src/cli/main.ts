@@ -213,7 +213,9 @@ Options
              close <id> | cancel <id>
              all that send: [--key-file <path>] [--key-style standard|evm] [--broadcast] [--json]
              create writes <list>.<network>.round.json beside the list and the tree file; the same command
-             run again carries on from it. An indexer named with --indexer-url can stand in for --tree
+             run again carries on from it, and stops if that record pays anything but this list. --state
+             <file> alone carries on with a record as it stands.
+             An indexer named with --indexer-url can stand in for --tree
   mcp        --http [--port <n>] [--host <h>] [--endpoint <p>]   serve streamable HTTP instead of stdio
   connect    --client <id> | --config <path> | --dry-run
              clients: ${detectMcpClients()
