@@ -52,6 +52,7 @@ const ROUTES = [
   "/rounds/new",
   "/rounds/1",
   "/rounds/1/approve",
+  "/receipts",
   `/receipts/${ADDRESS}`,
   "/vault",
   "/records",

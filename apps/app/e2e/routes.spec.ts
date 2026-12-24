@@ -36,6 +36,7 @@ const ROUTES = [
   { path: "/services/new", heading: /Register a service/i },
   { path: "/rounds", heading: /^Payout rounds$/i },
   { path: "/rounds/new", heading: /^Create a round$/i },
+  { path: "/receipts", heading: /^Receipts$/i },
   { path: "/records", heading: /^Run records$/i },
   { path: "/vault", heading: /^Tab Vault$/i },
 ] as const;
@@ -214,6 +215,20 @@ test.describe("the theme outside ME Pass", () => {
       await context.close();
     }
   });
+});
+
+/* ---------------------------------------------------------------- the footer */
+
+test("the footer's links stay on one row together from a tablet up, and scroll no page sideways", async ({ page }) => {
+  await page.goto("/services", READY);
+  const links = page.locator("footer a:visible");
+  for (const width of [768, 1024, 1180, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const tops = await links.evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().top)));
+    expect(tops, `at ${width} px`).toHaveLength(9);
+    expect(new Set(tops).size, `at ${width} px`).toBe(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `at ${width} px`).toBeLessThanOrEqual(0);
+  }
 });
 
 /* ---------------------------------------------------------------- the landing page's developer section */

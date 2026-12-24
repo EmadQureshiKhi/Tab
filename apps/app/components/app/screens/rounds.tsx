@@ -11,7 +11,7 @@
  * contract pays only active ME IDs of the round's region.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { TabRoundsContractTypes as Rounds } from "@tabai/chain";
 import { sha256Hex } from "@trytabai/explain";
 import { isMeAddress, ok, parseDisplayAmount, preferredTreeVersion, treeDocument, type MeAsset, type MerkleTree, type Result } from "@tabai/shared";
@@ -25,8 +25,8 @@ import { treeFileName, treeFileText } from "../../../src/rounds/tree";
 import { utcInputValue } from "../../../src/screens/agent-input";
 import type { Query } from "../../../src/screens/owner";
 import { regionName } from "../../../src/sheet/model";
-import { searchTxs } from "../../../src/chain/reads";
-import { readWithFallback, type PayeeReceipt, type ReadSource } from "../../../src/indexer/client";
+import type { searchTxs } from "../../../src/chain/reads";
+import type { PayeeReceipt, ReadSource } from "../../../src/indexer/client";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { cn } from "../../ui/cn";
@@ -94,11 +94,18 @@ export function RoundsListView({ networkName, rounds, onRetry }: { networkName: 
         eyebrow={networkName}
         title="Payout rounds"
         actions={
-          <Button asChild variant="customTallPrimary" size="sm">
-            <a href="/rounds/new" className="no-underline">
-              Create a round
-            </a>
-          </Button>
+          <>
+            <Button asChild variant="outline" size="sm">
+              <a href="/receipts" className="no-underline">
+                Receipts
+              </a>
+            </Button>
+            <Button asChild variant="customTallPrimary" size="sm">
+              <a href="/rounds/new" className="no-underline">
+                Create a round
+              </a>
+            </Button>
+          </>
         }
       >
         A community confirms a split of rewards: an AI drafts it from task records, a quorum of verified members approves that exact split, and the
@@ -1346,24 +1353,39 @@ export function ReceiptsView({
   networkName,
   explorerUrl,
   address,
+  own = false,
   receipts,
   nowSeconds,
   onRetry,
+  lookup,
 }: {
   networkName: string;
   explorerUrl: string;
   address: string;
+  /** The connected wallet's own address. */
+  own?: boolean;
   receipts: Loadable<ReceiptList> | "not-deployed" | "bad-address";
   nowSeconds: number | undefined;
   onRetry: () => void;
+  /** The field that looks up another address. */
+  lookup?: ReactNode;
 }) {
   return (
     <section className="flex flex-col gap-6">
-      <ScreenHeader eyebrow={networkName} title="Receipts">
-        Payout rounds that named <span className="font-mono break-all text-foreground">{address}</span>, in either mode.
+      <ScreenHeader eyebrow={networkName} title={own ? "Your receipts" : "Receipts"}>
+        {receipts === "bad-address" ? (
+          "What payout rounds paid an address, with the transaction of each payment, and what is still waiting."
+        ) : (
+          <>
+            Payout rounds that named {own ? "your address, " : ""}
+            <span className="font-mono break-all text-foreground">{address}</span>, in either mode.
+          </>
+        )}
       </ScreenHeader>
       {receipts === "bad-address" ? (
-        <Notice tone="danger" title="That is not an ME address">A receipt link ends in an address starting with me1.</Notice>
+        <Notice tone="danger" title="That is not an ME address">
+          <span className="font-mono break-all">{address}</span> is not one, so there is nothing to look up. Check it below.
+        </Notice>
       ) : receipts === "not-deployed" ? (
         <NotDeployed contract="the payout rounds contract" network={networkName} />
       ) : receipts.state === "idle" || receipts.state === "loading" ? (
@@ -1373,7 +1395,9 @@ export function ReceiptsView({
       ) : (
         <div className="flex flex-col gap-3">
           {receipts.value.receipts.length === 0 ? (
-            <EmptyLine>No round has named this address on {networkName}.</EmptyLine>
+            <EmptyLine>
+              No round has named {own ? "your" : "this"} address on {networkName}. Each network keeps its own rounds: switch the network to look on the other one.
+            </EmptyLine>
           ) : (
             <ul className="flex flex-col gap-3">
               {receipts.value.receipts.map((receipt) => {
@@ -1419,38 +1443,8 @@ export function ReceiptsView({
           ) : null}
         </div>
       )}
+      {lookup}
     </section>
-  );
-}
-
-export function ReceiptsScreen({ address }: { address: string }) {
-  const app = useApp();
-  const query = useQuery();
-  const contract = app.contracts["tab-rounds"];
-  const valid = isMeAddress(address);
-  const [receipts, reload] = useRead(
-    contract !== undefined && valid && app.indexerHealth.state !== "checking",
-    async (): Promise<Result<ReceiptList>> => {
-      // One source for the whole list: the indexer (which also holds the published trees, so it knows waiting Merkle leaves), else the node.
-      const read = await readWithFallback(
-        app.indexerHealth,
-        () => app.indexer.payeeReceipts(address),
-        () => receiptsFromNode(query, contract ?? "", address, (events, limit) => searchTxs(app.config, events, limit)),
-      );
-      return read.ok ? ok({ receipts: read.value.value, source: read.value.source }) : read;
-    },
-    [contract, address, app.indexerHealth.state],
-  );
-  const nowSeconds = app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000);
-  return (
-    <ReceiptsView
-      networkName={app.networkName}
-      explorerUrl={app.explorerUrl}
-      address={address}
-      receipts={!valid ? "bad-address" : contract === undefined ? "not-deployed" : receipts}
-      nowSeconds={nowSeconds}
-      onRetry={reload}
-    />
   );
 }
 
