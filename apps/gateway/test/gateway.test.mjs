@@ -699,6 +699,9 @@ test("an address is the connection's, whatever the caller writes, unless a proxy
   assert.equal(await ask(behind, "198.51.100.2", "192.0.2.1"), 404);
   assert.equal(await ask(behind, undefined, "192.0.2.1"), 404, "without the header, the connection's address");
   assert.equal(await ask(behind, "nonsense", "192.0.2.1"), 429);
+  assert.equal(await ask(behind, "2001:db8:0:1::1", "192.0.2.1"), 404);
+  assert.equal(await ask(behind, "2001:db8:0:1:ffff::2", "192.0.2.1"), 429, "one IPv6 customer has a whole /64");
+  assert.equal(await ask(behind, "2001:db8:0:2::1", "192.0.2.1"), 404);
 });
 
 test("a body over 256 KiB is refused before it is kept, charges nothing, and leaves the claim usable", async () => {

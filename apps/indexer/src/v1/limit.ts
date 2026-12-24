@@ -16,6 +16,7 @@
 
 import { isIP } from "node:net";
 
+import { clientBlock } from "@tabai/shared";
 import type { Context } from "hono";
 
 export const DEFAULT_PER_MINUTE = 120;
@@ -77,25 +78,12 @@ export class RateLimiter {
   }
 }
 
-/** The first four groups of an IPv6 address, or an IPv4 address as it is. */
-function network(address: string): string {
-  const plain = address.replace(/%.*$/, "").toLowerCase();
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(plain)?.[1];
-  if (mapped !== undefined) return mapped;
-  if (isIP(plain) !== 6) return plain;
-  const [head = "", tail] = plain.split("::");
-  const left = head === "" ? [] : head.split(":");
-  const right = tail === undefined || tail === "" ? [] : tail.split(":");
-  const groups = tail === undefined ? left : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
-  return `${groups.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
-}
-
 /** Who a request counts against. */
 export function clientOf(c: Context, trustProxy: boolean): string {
   if (trustProxy) {
     const last = (c.req.header("x-forwarded-for") ?? "").split(",").at(-1)?.trim() ?? "";
-    if (isIP(last) !== 0) return network(last);
+    if (isIP(last) !== 0) return clientBlock(last);
   }
   const incoming = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming;
-  return network(incoming?.socket?.remoteAddress ?? "unknown");
+  return clientBlock(incoming?.socket?.remoteAddress ?? "unknown");
 }

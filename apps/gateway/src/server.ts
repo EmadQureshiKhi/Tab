@@ -60,7 +60,7 @@ import {
   type PrepayVerifier,
   type VerifiableMeClaim,
 } from "@trytabai/sdk";
-import { httpStatusOf, type MeNetwork, type Result, type TabError } from "@tabai/shared";
+import { clientBlock, httpStatusOf, type MeNetwork, type Result, type TabError } from "@tabai/shared";
 
 import { checkFreshness, readClaim, type NonceGuard } from "./authorisation.js";
 import type { ChainClock, ClaimWindow } from "./clock.js";
@@ -155,14 +155,15 @@ export const MAX_BODY_BYTES = 256 * 1024;
 /**
  * The address a request came from: the socket's peer or, behind a trusted
  * proxy, the last `X-Forwarded-For` hop, the one that proxy wrote. The hops
- * before it are whatever the caller sent and are never read.
+ * before it are whatever the caller sent and are never read. An IPv6 client is
+ * its /64.
  */
 function clientOf(c: Context, trustProxy: boolean): string {
   if (trustProxy) {
     const last = (c.req.header("x-forwarded-for") ?? "").split(",").at(-1)?.trim() ?? "";
-    if (isIP(last) !== 0) return last;
+    if (isIP(last) !== 0) return clientBlock(last);
   }
-  return (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? "unknown";
+  return clientBlock((c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? "unknown");
 }
 
 export const GATEWAY_TOKEN_HEADER = "X-Tab-Gateway-Token";

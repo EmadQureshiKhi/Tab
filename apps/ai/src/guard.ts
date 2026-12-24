@@ -26,7 +26,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 import type { Context, MiddlewareHandler } from "hono";
-import { httpStatusOf, type TabError } from "@tabai/shared";
+import { clientBlock, httpStatusOf, type TabError } from "@tabai/shared";
 
 const digest = (value: string): Buffer => createHash("sha256").update(value, "utf8").digest();
 
@@ -156,16 +156,17 @@ export function bearerAuth(options: Pick<GuardOptions, "token">): MiddlewareHand
 
 /**
  * The client's IP: the socket peer the Node server reports, or with a trusted
- * proxy the last `X-Forwarded-For` hop, which that proxy wrote.
+ * proxy the last `X-Forwarded-For` hop, which that proxy wrote. An IPv6 client
+ * is its /64.
  */
 export function clientIpOf(trustProxy: boolean): (c: Context) => string {
   return (c) => {
     if (trustProxy) {
       const hops = (c.req.header("x-forwarded-for") ?? "").split(",").map((hop) => hop.trim()).filter((hop) => hop !== "");
       const last = hops.at(-1);
-      if (last !== undefined) return last;
+      if (last !== undefined) return clientBlock(last);
     }
     const incoming = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming;
-    return incoming?.socket?.remoteAddress ?? "unknown";
+    return clientBlock(incoming?.socket?.remoteAddress ?? "unknown");
   };
 }

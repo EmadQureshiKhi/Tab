@@ -13,6 +13,8 @@
  * And it reads the JSON of a transaction as the node returns it, for the
  * explainer and the services that watch transactions.
  *
+ * And it says whom a request counts against, for every service with a limit.
+ *
  * The package has no internal dependency; its one runtime dependency is
  * `@noble/hashes`, for SHA-256.
  */
@@ -22,6 +24,7 @@ export * from "./hex.js";
 export * from "./ids.js";
 export * from "./result.js";
 export * from "./chains.js";
+export * from "./client-address.js";
 export * from "./deployments.js";
 export * from "./merkle.js";
 export * from "./tx-json.js";

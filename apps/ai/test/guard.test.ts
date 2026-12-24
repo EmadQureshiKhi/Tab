@@ -108,6 +108,7 @@ test("the client IP is the socket peer, or the last forwarded hop behind a trust
   assert.equal(await (await probe(false, { "x-forwarded-for": "1.2.3.4" })).text(), "10.0.0.5", "a forwarded header is ignored without a trusted proxy");
   assert.equal(await (await probe(true, { "x-forwarded-for": "1.2.3.4, 203.0.113.9" })).text(), "203.0.113.9");
   assert.equal(await (await probe(true, {})).text(), "10.0.0.5");
+  assert.equal(await (await probe(true, { "x-forwarded-for": "2001:db8:0:1:ffff::2" })).text(), "2001:db8:0:1::/64", "one IPv6 customer has a whole /64");
 });
 
 test("config: the token, the origin allowlist and the limits", () => {
