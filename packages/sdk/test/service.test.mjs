@@ -1,0 +1,487 @@
+/**
+ * A Service that bills from its own server: `connectMeService`, the admission
+ * and the recorder behind it, over the contracts' stand-in.
+ *
+ * The calls marked "over HTTP" go through a real `node:http` server and the
+ * Express adapter; the claims are signed by the same signer an Agent uses.
+ */
+
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { test } from "node:test";
+
+import { fromHex } from "@cosmjs/encoding";
+import { MeKey, TabBook } from "@tabai/chain";
+import { FakeMeChain } from "@tabai/chain/testing";
+import { err } from "@tabai/shared";
+
+import { connectMeService, createMeClaimSigner, createMeTabBookClient, expressTabPostPaid, honoTabPostPaid, tabError, tabPostPaid, withTabPostPaid } from "../dist/index.js";
+
+const SERVICE = "acme.weather";
+const DID = "1000000000001";
+const PRICE = 1_000_000n;
+const silent = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} };
+const value = (result) => {
+  assert.ok(result.ok, result.ok ? "" : `${result.error.code}: ${result.error.message}`);
+  return result.value;
+};
+const keyOf = (byte) => value(MeKey.fromPrivateKey(fromHex(byte.repeat(32))));
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** A person with one agent and a service whose operator is `operator`; every send takes `blockMs`, and only one may be on its way. */
+async function world({ bookVersion = "0.6.0", limit = 20n * PRICE, cap = 40n * PRICE, blockMs = 0, ...options } = {}) {
+  const chain = new FakeMeChain({ bookVersion });
+  const clock = { ms: chain.time * 1000 };
+  const [owner, agentKey, operator] = [keyOf("5e"), keyOf("4f"), keyOf("6a")];
+  chain.fund(operator.address, "umec", 100_000_000n);
+  chain.setMeId(owner.address, { did: DID, active: true, kycLevel: 2, regionId: "ken" });
+  chain.registerService({
+    serviceId: SERVICE,
+    owner: owner.address,
+    ownerDid: DID,
+    operator: operator.address,
+    collections: { umec: owner.address },
+    prices: [{ tool: "forecast", denom: "umec", unitPrice: PRICE }, { tool: "history", denom: "umec", unitPrice: 2n * PRICE }],
+  });
+  chain.registerOwner({ did: DID, main: owner.address });
+  chain.addAgent({ did: DID, pubkey: agentKey.pubkey, caps: { umec: cap } });
+  chain.setLimit(DID, "umec", limit);
+  chain.authorise(agentKey.address, SERVICE, "umec", cap);
+
+  const sends = { most: 0, now: 0 };
+  const signer = chain.signer(operator.address);
+  const signing = {
+    address: signer.address,
+    chain,
+    async executeContract(...args) {
+      sends.now += 1;
+      sends.most = Math.max(sends.most, sends.now);
+      await wait(blockMs);
+      sends.now -= 1;
+      return signer.executeContract(...args);
+    },
+  };
+  const handled = [];
+  const connect = (more = {}) =>
+    connectMeService({
+      serviceId: SERVICE,
+      network: "testnet",
+      key: operator,
+      contracts: { book: chain.book, registry: chain.registry },
+      toolOf: (request) => {
+        const url = new URL(request.url);
+        const tool = url.pathname.slice(1);
+        return tool === "" ? undefined : { tool, units: Number(url.searchParams.get("units") ?? 1) };
+      },
+      chain,
+      signing,
+      logger: silent,
+      now: () => clock.ms,
+      ...options,
+      ...more,
+    });
+  const service = value(await connect());
+  let nonce = 0n;
+  const sign = (over = {}) => {
+    const { key = agentKey, at = clock.ms, unitPrice = PRICE, units = 1, tool = "forecast", url = `https://acme.example/${tool}`, bind = false, ...rest } = over;
+    const used = rest.nonce ?? (nonce += 1n);
+    const signer402 = createMeClaimSigner({ key, chainId: "mechain_400-1", book: chain.book, nonces: { next: async () => ({ ok: true, value: used }) }, bindRequests: bind, now: () => at });
+    return signer402({ agent: key.address, serviceId: SERVICE, tool, units, denom: "umec", unitPrice, method: "GET", url });
+  };
+  /** One call through the plugin itself. */
+  const call = async (over = {}) => {
+    const { headers, path = "/forecast", handler } = over;
+    const signed = headers ?? { "Tab-Agent": (over.key ?? agentKey).address, ...value(await sign(over)) };
+    const execution = await service.plugin.execute(new Request(`https://acme.example${path}`, { headers: signed }), () => {
+      handled.push(path);
+      return handler === undefined ? new Response("sunny") : handler();
+    });
+    const body = execution.kind === "refused" ? await execution.response.clone().json() : undefined;
+    return { ...execution, status: execution.response?.status, code: body?.error.code, body };
+  };
+  const recorded = () => chain.tabs.get(`${DID} ${SERVICE} umec`)?.deliveries ?? [];
+  return { chain, clock, owner, agentKey, operator, signing, sends, handled, connect, service, sign, call, recorded };
+}
+
+// ------------------------------------------------------------------ starting
+
+test("a service starts only on a registration its key can bill for", async () => {
+  const w = await world();
+  assert.equal(w.service.operator, w.operator.address);
+  assert.deepEqual([...w.service.prices], [["forecast", PRICE], ["history", 2n * PRICE]]);
+
+  const refused = async (more) => (await w.connect(more)).error.code;
+  assert.equal(await refused({ key: keyOf("7b") }), "OPERATOR_MISMATCH");
+  assert.equal(await refused({ serviceId: "acme.unknown" }), "SERVICE_UNKNOWN");
+  assert.equal(await refused({ serviceId: "Not An Id" }), "SERVICE_ID_INVALID");
+  assert.equal(await refused({ denom: "nope" }), "DENOM_INVALID");
+  assert.equal(await refused({ contracts: { book: w.chain.book, registry: w.chain.bond } }), "CONTRACTS_MISMATCH");
+  assert.equal(await refused({ network: "elsewhere" }), "INVALID_INPUT");
+  assert.equal(await refused({ key: { mnemonicFile: "/nowhere/operator.mnemonic" } }), "INVALID_INPUT");
+  w.chain.setPrice(SERVICE, "forecast", "umec", undefined);
+  w.chain.setPrice(SERVICE, "history", "umec", undefined);
+  assert.equal(await refused({}), "PRICE_UNKNOWN");
+});
+
+// ------------------------------------------------------------- who is served
+
+test("a call that will be billed is served, recorded and carries its charge headers", async () => {
+  const w = await world();
+  const served = await w.call();
+  assert.equal(served.kind, "delivered");
+  assert.equal(served.response.headers.get("Tab-Charge-Amount"), "1000000");
+  assert.equal(served.response.headers.get("Tab-Open-Tab"), "1000000");
+  assert.equal(w.recorded().length, 1);
+});
+
+test("a priced call without a usable claim is refused before the handler; a free route is untouched", async () => {
+  const w = await world();
+  const none = await w.call({ headers: {} });
+  assert.deepEqual([none.status, none.code, none.body.agent], [403, "METERING_CLAIM_MISSING", undefined]);
+  assert.equal((await w.call({ headers: { "Tab-Agent": w.agentKey.address } })).code, "METERING_CLAIM_MISSING");
+  assert.deepEqual([(await w.call({ headers: { "Tab-Agent": "me1nope" } })).status], [400]);
+  assert.deepEqual(w.handled, [], "nothing was done for any of them");
+  assert.equal(w.chain.executed.length, 0, "and nothing was sent");
+  const free = await w.call({ headers: {}, path: "/" });
+  assert.equal(free.kind, "delivered");
+  assert.equal((await free.metering).kind, "not-metered");
+});
+
+test("a claim is served once, however it is repeated", async () => {
+  const w = await world({ blockMs: 10 });
+  const headers = { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) };
+  const answers = await Promise.all([w.call({ headers }), w.call({ headers }), w.call({ headers })]);
+  assert.deepEqual(answers.map((answer) => answer.kind).sort(), ["delivered", "refused", "refused"]);
+  assert.equal((await w.call({ headers })).code, "NONCE_NOT_INCREASING");
+  assert.equal(w.handled.length, 1);
+  assert.equal(w.recorded().length, 1);
+
+  const restarted = value(await w.connect());
+  const again = await restarted.plugin.execute(new Request("https://acme.example/forecast", { headers }), () => new Response("sunny"));
+  assert.equal(again.kind, "refused", "a server that has forgotten everything asks the book");
+});
+
+test("old, early, forged and mispriced claims are refused before any work", async () => {
+  const w = await world();
+  const code = async (over) => (await w.call(over)).code;
+  assert.equal(await code({ at: w.clock.ms - 241_000 }), "CLAIM_STALE", "300 seconds less the minute kept for recording");
+  assert.equal(await code({ at: w.clock.ms + 61_000 }), "CLAIM_FROM_FUTURE");
+  assert.equal(await code({ unitPrice: 1n }), "CLAIM_SIGNATURE_INVALID");
+  const stranger = keyOf("7b");
+  assert.equal(await code({ headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign({ key: stranger })) } }), "CLAIM_SIGNATURE_INVALID");
+  assert.equal(await code({ key: stranger }), "AGENT_UNKNOWN");
+  assert.deepEqual(w.handled, []);
+  assert.equal(w.chain.executed.length, 0);
+  assert.equal((await w.call({ at: w.clock.ms - 200_000 })).kind, "delivered");
+});
+
+test("whatever the book would refuse for is refused first, each by its own code", async () => {
+  const w = await world();
+  const code = async () => {
+    const { code: answer, status } = await w.call();
+    return `${status} ${answer}`;
+  };
+  const { chain } = w;
+  chain.freeze(DID);
+  assert.equal(await code(), "403 OWNER_FROZEN");
+  chain.freeze(DID, false);
+  chain.setMeId(w.owner.address, { did: DID, active: false, kycLevel: 2, regionId: "ken" });
+  assert.equal(await code(), "403 ME_ID_INACTIVE");
+  chain.setMeId(w.owner.address, undefined);
+  assert.equal(await code(), "403 OWNER_NO_ME_ID");
+  chain.setMeId(w.owner.address, "fail");
+  assert.equal(await code(), "503 ME_ID_UNREADABLE");
+  chain.setMeId(w.owner.address, { did: DID, active: true, kycLevel: 2, regionId: "ken" });
+  chain.services.get(SERVICE).paused = true;
+  assert.equal(await code(), "503 SERVICE_PAUSED");
+  delete chain.services.get(SERVICE).paused;
+  chain.auths.clear();
+  assert.equal(await code(), "403 AUTHORISATION_MISSING");
+  chain.authorise(w.agentKey.address, SERVICE, "umec", PRICE - 1n);
+  assert.equal(await code(), "403 AUTHORISATION_EXCEEDED");
+  chain.authorise(w.agentKey.address, SERVICE, "umec", 40n * PRICE);
+  chain.setOperator(SERVICE, w.owner.address);
+  assert.equal(await code(), "503 OPERATOR_CHANGED");
+  chain.setOperator(SERVICE, w.operator.address);
+  chain.revokeAgent(w.agentKey.address);
+  assert.equal(await code(), "403 AGENT_REVOKED");
+  assert.deepEqual(w.handled, []);
+  assert.equal(chain.executed.length, 0);
+});
+
+test("a chain that cannot be read refuses the call for now and serves nothing on a guess", async () => {
+  const w = await world();
+  w.chain.failQueries = tabError("UPSTREAM", "CHAIN_RPC", "the node is away");
+  const refused = await w.call();
+  assert.equal(refused.kind, "refused");
+  assert.equal(refused.body.error.retryable, true);
+  assert.deepEqual(w.handled, []);
+  w.chain.failQueries = undefined;
+  assert.equal((await w.call()).kind, "delivered");
+});
+
+test("calls at once cannot spend more credit than there is, and the refusal is a 402 with every figure", async () => {
+  const w = await world({ limit: 3n * PRICE, blockMs: 20 });
+  const answers = await Promise.all(Array.from({ length: 6 }, () => w.call()));
+  const served = answers.filter((answer) => answer.kind === "delivered");
+  assert.equal(served.length, 3);
+  for (const outcome of await Promise.all(served.map((answer) => answer.metering))) assert.equal(outcome.kind, "charged");
+  const refused = answers.filter((answer) => answer.kind === "refused");
+  for (const { status, code, response } of refused) {
+    assert.deepEqual([status, code], [402, "LIMIT_EXCEEDED"]);
+    assert.deepEqual(["Amount", "Asset", "Service", "Tool"].map((name) => response.headers.has(`Tab-Charge-${name}`)), [true, true, true, true]);
+    assert.equal(response.headers.get("Tab-Headroom"), "0");
+    assert.equal(response.headers.get("Tab-Open-Tab"), "3000000");
+  }
+  assert.equal(w.recorded().length, 3);
+});
+
+test("the owner's cap also holds against calls still being served", async () => {
+  const w = await world({ cap: 2n * PRICE, blockMs: 20 });
+  const answers = await Promise.all(Array.from({ length: 4 }, () => w.call()));
+  assert.deepEqual(answers.map((answer) => answer.code ?? "served").sort(), ["CAP_EXCEEDED", "CAP_EXCEEDED", "served", "served"]);
+});
+
+test("a call that fails gives back what was held for it", async () => {
+  const w = await world({ limit: PRICE });
+  assert.equal((await w.call({ handler: () => new Response("no", { status: 500 }) })).status, 500);
+  const thrown = await w.call({ handler: () => { throw new Error("boom"); } });
+  assert.equal(thrown.kind, "handler-failed");
+  assert.equal(w.recorded().length, 0);
+  assert.equal((await w.call()).kind, "delivered", "the one call there is credit for is still there");
+  assert.equal((await w.call()).code, "LIMIT_EXCEEDED");
+});
+
+test("an owner at KYC level 1 gets no credit, said as such", async () => {
+  const w = await world();
+  w.chain.setMeId(w.owner.address, { did: DID, active: true, kycLevel: 1, regionId: "ken" });
+  const refused = await w.call();
+  assert.equal(refused.status, 402);
+  assert.match(refused.body.error.message, /level 1 gets no credit/);
+});
+
+// -------------------------------------------------------------------- prices
+
+test("a new price is learnt from the first call after it, whichever price that call signed", async () => {
+  for (const signed of [PRICE, 3n * PRICE]) {
+    const w = await world();
+    w.chain.setPrice(SERVICE, "forecast", "umec", 3n * PRICE);
+    const told = await w.call({ unitPrice: signed });
+    assert.deepEqual([told.status, told.code, told.body.requiredBaseUnits, told.body.error.retryable], [409, "PRICE_CHANGED_MID_CALL", "3000000", true]);
+    const served = await w.call({ unitPrice: 3n * PRICE });
+    assert.equal((await served.metering).charge.amount, 3n * PRICE);
+  }
+});
+
+test("a tool with no price, or a number of units that cannot be billed, is refused and never given away", async () => {
+  const w = await world();
+  const unlisted = await w.call({ path: "/radar", tool: "radar" });
+  assert.deepEqual([unlisted.status, unlisted.code, unlisted.body.requiredBaseUnits], [404, "PRICE_UNKNOWN", "0"]);
+  for (const units of ["0", "-1", "1.5", "x", "5000000000"]) assert.equal((await w.call({ path: `/forecast?units=${units}` })).code, "PRICE_INVALID", units);
+  assert.deepEqual(w.handled, []);
+  w.chain.setPrice(SERVICE, "radar", "umec", PRICE);
+  assert.equal((await w.call({ path: "/radar", tool: "radar" })).code, "PRICE_CHANGED_MID_CALL");
+  assert.equal((await w.call({ path: "/radar", tool: "radar" })).kind, "delivered", "a price set while the server runs is picked up");
+  const three = await w.call({ path: "/forecast?units=3", units: 3 });
+  assert.equal((await three.metering).charge.amount, 3n * PRICE);
+});
+
+// -------------------------------------------------------------- bound claims
+
+test("a claim bound to its request: taken by a 0.6.0 book, refused before the work by an older one", async () => {
+  const now = await world();
+  assert.equal((await now.call({ bind: true })).kind, "delivered");
+  const old = await world({ bookVersion: "0.5.0" });
+  assert.equal((await old.call({ bind: true })).code, "REQUEST_HASH_UNSUPPORTED");
+  assert.deepEqual(old.handled, []);
+  assert.equal((await old.call()).kind, "delivered");
+});
+
+test("with bodyOf, a claim bound to another request does not pay for this one", async () => {
+  const w = await world({ bodyOf: () => undefined });
+  assert.equal((await w.call({ bind: true, url: "https://acme.example/forecast?city=Lagos" })).code, "REQUEST_HASH_MISMATCH");
+  assert.equal((await w.call({ bind: true, url: "https://elsewhere.example/forecast" })).kind, "delivered", "the host is not part of the binding");
+});
+
+// ----------------------------------------------------------------- recording
+
+test("calls at once share transactions, one on its way at a time, and each gets its own answer", async () => {
+  const w = await world({ limit: 100n * PRICE, cap: 100n * PRICE, blockMs: 15 });
+  const answers = await Promise.all(Array.from({ length: 30 }, (_, index) => w.call(index % 3 === 0 ? { path: "/history", tool: "history", unitPrice: 2n * PRICE } : {})));
+  const outcomes = await Promise.all(answers.map((answer) => answer.metering));
+  assert.deepEqual(new Set(outcomes.map((outcome) => outcome.kind)), new Set(["charged"]));
+  assert.equal(outcomes.filter((outcome) => outcome.charge.amount === 2n * PRICE && outcome.charge.tool === "history").length, 10);
+  assert.equal(w.sends.most, 1);
+  assert.ok(w.chain.executed.length <= 4, `${w.chain.executed.length} transactions for 30 calls`);
+  assert.equal(w.recorded().length, 30);
+});
+
+test("two services over one operator key still send one transaction at a time", async () => {
+  const w = await world({ limit: 100n * PRICE, cap: 100n * PRICE, blockMs: 15 });
+  const other = value(await w.connect());
+  const run = async (plugin) => plugin.execute(new Request("https://acme.example/forecast", { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) } }), () => new Response("sunny"));
+  await run(w.service.plugin);
+  await Promise.all([run(w.service.plugin), run(other.plugin)]);
+  assert.equal(w.sends.most, 1);
+});
+
+/** The recorder on its own, fed deliveries that no admission has looked at. */
+async function recorder(w, more = {}) {
+  const book = new TabBook(w.chain, w.chain.book);
+  const client = createMeTabBookClient({ signing: w.signing, book, now: () => w.clock.ms, ...more });
+  const delivery = async (over = {}) => {
+    const claimed = value(await w.sign(over));
+    return {
+      agent: w.agentKey.address,
+      serviceId: over.serviceId ?? SERVICE,
+      asset: { chainId: "mechain_400-1", denom: "umec", decimals: 8, symbol: "MEC" },
+      tool: "forecast",
+      units: 1,
+      expectedUnitPrice: PRICE,
+      claim: { issuedAt: BigInt(claimed["Tab-Claim-Issued-At"]), nonce: BigInt(claimed["Tab-Claim-Nonce"]), signature: claimed["Tab-Claim-Signature"] },
+    };
+  };
+  return { client, delivery };
+}
+
+test("one agent's deliveries go out in the order of its nonces, so a late one is not lost", async () => {
+  const w = await world({ blockMs: 10 });
+  const { client, delivery } = await recorder(w);
+  const [first, second, third, fourth] = [await delivery({ nonce: 1n }), await delivery({ nonce: 2n }), await delivery({ nonce: 3n }), await delivery({ nonce: 4n })];
+  const answers = await Promise.all([first, fourth, third, second].map((each) => client.recordDelivery(each)));
+  assert.deepEqual(answers.map((answer) => answer.ok), [true, true, true, true]);
+  assert.equal(w.chain.executed.length, 1);
+});
+
+test("one delivery the contract refuses the whole message for does not cost the others", async () => {
+  const w = await world({ blockMs: 5 });
+  w.chain.registerService({ serviceId: "acme.other", owner: w.owner.address, ownerDid: DID, operator: w.owner.address, collections: { umec: w.owner.address }, prices: [{ tool: "forecast", denom: "umec", unitPrice: PRICE }] });
+  const { client, delivery } = await recorder(w);
+  const good = [];
+  for (let count = 0; count < 5; count += 1) good.push(await delivery());
+  const foreign = await delivery({ serviceId: "acme.other" });
+  const answers = await Promise.all([good[0], good[1], good[2], foreign, good[3], good[4]].map((each) => client.recordDelivery(each)));
+  assert.deepEqual(answers.map((answer) => answer.ok), [true, true, true, false, true, true]);
+  assert.equal(client.failing(), false, "one bad delivery is not a recorder that is failing");
+  assert.equal(w.recorded().length, 5);
+});
+
+test("while nothing can be recorded, calls are refused instead of given away; the next minute tries again", async () => {
+  const w = await world();
+  const away = err(tabError("CHAIN", "CHAIN_INSUFFICIENT_FUNDS", "nothing left for fees")).error;
+  w.chain.failNextExecute = away;
+  const lost = await w.call();
+  assert.equal(lost.kind, "delivered", "the call already served is not taken back");
+  assert.equal((await lost.metering).kind, "failed");
+  const refused = await w.call();
+  assert.deepEqual([refused.status, refused.code], [503, "RECORDING_FAILING"]);
+  w.clock.ms += 60_000;
+  w.chain.advance(60);
+  assert.equal((await w.call()).kind, "delivered");
+  assert.equal((await w.call()).kind, "delivered");
+});
+
+test("before-metering answers at once, gathers what follows into one transaction, and drains on the way out", async () => {
+  const w = await world({ release: "before-metering", gatherMs: 30 });
+  const started = Date.now();
+  for (let count = 0; count < 5; count += 1) assert.equal((await w.call()).kind, "delivered");
+  assert.ok(Date.now() - started < 30 || w.chain.executed.length === 0, "no response waited for the chain");
+  await w.service.drained();
+  assert.equal(w.recorded().length, 5);
+  assert.equal(w.chain.executed.length, 1);
+});
+
+test("draining also waits for a delivery that is not in line yet", async () => {
+  const w = await world();
+  const { client, delivery } = await recorder(w, { versions: { capabilities: () => wait(20).then(() => new TabBook(w.chain, w.chain.book).capabilities()) } });
+  const bound = value(await w.sign({ bind: true }));
+  const one = await delivery();
+  void client.recordDelivery({ ...one, claim: { issuedAt: BigInt(bound["Tab-Claim-Issued-At"]), nonce: BigInt(bound["Tab-Claim-Nonce"]), signature: bound["Tab-Claim-Signature"], requestHash: bound["Tab-Claim-Request-Hash"] } });
+  await client.drained();
+  assert.equal(w.recorded().length, 1);
+});
+
+// ------------------------------------------------------------------ adapters
+
+test("over HTTP: a server takes a signed call, refuses a repeated one and a stranger, and never touches a free route", async (t) => {
+  const w = await world({ limit: 2n * PRICE });
+  const billed = expressTabPostPaid(w.service.plugin, { logger: silent });
+  let runs = 0;
+  const server = createServer((request, response) =>
+    billed(request, response, () => {
+      runs += 1;
+      const chunks = [];
+      request.on("data", (chunk) => chunks.push(chunk));
+      request.on("end", () => response.end(`sunny ${Buffer.concat(chunks)}`));
+    }),
+  );
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const at = `http://127.0.0.1:${server.address().port}`;
+  const headers = { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) };
+  const served = await fetch(`${at}/forecast`, { method: "POST", body: "Nairobi", headers });
+  assert.deepEqual([served.status, await served.text(), served.headers.get("Tab-Charge-Amount")], [200, "sunny Nairobi", "1000000"]);
+  assert.equal((await fetch(`${at}/forecast`, { headers })).status, 403);
+  assert.equal((await fetch(`${at}/forecast`)).status, 403);
+  assert.equal(runs, 1);
+  assert.equal(await (await fetch(at)).text(), "sunny ");
+  await fetch(`${at}/forecast`, { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) } }).then((answer) => answer.text());
+  const spent = await fetch(`${at}/forecast`, { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) } });
+  assert.deepEqual([spent.status, spent.headers.get("Tab-Headroom"), (await spent.json()).error.code], [402, "0", "LIMIT_EXCEEDED"]);
+});
+
+test("over HTTP: a caller that hangs up is not billed, and what was held for it is given back", async (t) => {
+  const w = await world({ limit: PRICE });
+  const billed = expressTabPostPaid(w.service.plugin, { logger: silent });
+  let first = true;
+  const server = createServer((request, response) =>
+    billed(request, response, () => {
+      if (first) first = false;
+      else response.end("sunny");
+    }),
+  );
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const at = `http://127.0.0.1:${server.address().port}/forecast`;
+  const call = async (init = {}) => fetch(at, { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) }, ...init });
+  const gone = new AbortController();
+  const hung = call({ signal: gone.signal }).catch(() => "gone");
+  while (first) await wait(5);
+  assert.equal((await call()).status, 402, "its credit is held while it is being served");
+  gone.abort();
+  assert.equal(await hung, "gone");
+  await wait(30);
+  assert.equal((await call()).status, 200);
+});
+
+test("hono and next: a refused call never reaches the handler", async () => {
+  const w = await world();
+  let runs = 0;
+  const context = { req: { raw: new Request("https://acme.example/forecast") }, res: undefined };
+  const answered = await honoTabPostPaid(w.service.plugin)(context, async () => {
+    runs += 1;
+    context.res = new Response("sunny");
+  });
+  assert.equal((answered ?? context.res).status, 403);
+  const route = withTabPostPaid(w.service.plugin, () => {
+    runs += 1;
+    return new Response("sunny");
+  });
+  assert.equal((await route(new Request("https://acme.example/forecast"))).status, 403);
+  assert.equal(runs, 0);
+});
+
+// ---------------------------------------------------------- the plugin itself
+
+test("an admission that throws refuses the call; a plugin without one has no admit and serves as before", async () => {
+  const asset = { chainId: "mechain_400-1", denom: "umec", decimals: 8, symbol: "MEC" };
+  const base = { serviceId: SERVICE, asset, priceOf: () => ({ tool: "forecast", units: 1, unitPrice: 1n }), tabBook: {}, logger: silent };
+  const w = await world();
+  const headers = { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) };
+  const broken = tabPostPaid({ ...base, admission: { admit: () => { throw new Error("boom"); } } });
+  const refused = await broken.execute(new Request("https://acme.example/forecast", { headers }), () => assert.fail("served"));
+  assert.equal(refused.outcome.error.code, "ADMISSION_FAILED");
+  assert.equal(tabPostPaid(base).admit, undefined);
+  const plain = await tabPostPaid(base).execute(new Request("https://acme.example/forecast"), () => new Response("sunny"));
+  assert.equal(plain.kind, "delivered");
+});
