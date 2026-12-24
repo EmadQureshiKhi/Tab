@@ -253,6 +253,15 @@ test("a call that fails gives back what was held for it", async () => {
   assert.equal((await w.call()).code, "LIMIT_EXCEEDED");
 });
 
+test("prepaid credit a tab holds on tab-book 0.5.0 pays for calls first, until it is used up", async () => {
+  const w = await world({ bookVersion: "0.5.0" });
+  assert.equal((await w.call()).kind, "delivered");
+  w.chain.tabs.get(`${DID} ${SERVICE} umec`).prepaid = 2n * PRICE;
+  w.chain.setMeId(w.owner.address, { did: DID, active: true, kycLevel: 1, regionId: "ken" });
+  assert.deepEqual([(await w.call()).kind, (await w.call()).kind], ["delivered", "delivered"]);
+  assert.deepEqual([(await w.call()).status, w.handled.length, w.recorded().length], [402, 3, 3]);
+});
+
 test("an owner at KYC level 1 gets no credit, said as such", async () => {
   const w = await world();
   w.chain.setMeId(w.owner.address, { did: DID, active: true, kycLevel: 1, regionId: "ken" });

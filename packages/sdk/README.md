@@ -146,7 +146,8 @@ What to know before you run it:
 - A claim lasts five minutes on chain, so a call that takes longer than about four cannot be billed.
   While a slow call runs, later calls by the same agent wait for it to be recorded first.
 - A failed response (a status of 400 or more) is not billed.
-- There are no prepaid calls here: a person whose ME ID is at KYC level 1 gets no credit, so their agents are refused with a `402`.
+- Your server offers no prepaid calls.
+  A person whose ME ID is at KYC level 1 gets no credit, so their agents are refused with a `402`, unless their tab with you already holds prepaid credit.
 
 `tabPostPaid`, `createMeAdmission` and `createMeTabBookClient` are the parts `connectMeService` joins, for a server that needs them apart.
 `tabPostPaid` without an `admission` serves every caller and records what it can.
