@@ -16,6 +16,7 @@ import { attributesOf, err, eventsOf, isMeAddress, isMeChainId, ok, TAB_DEPLOYME
 
 import { amountOf } from "../amounts.js";
 import type { Deployment } from "../queries.js";
+import { clean, cleaned, cut } from "../text.js";
 import { holderOf, MAX_MESSAGES, type ContractExplainer, type ExplainContext, type MessageExplanation, type PartyLine } from "./draft.js";
 import { explainMessage, readPartyIds } from "./messages.js";
 import { boundedSource, type ChainSource } from "./source.js";
@@ -153,7 +154,7 @@ export async function explainTransaction(hash: string, options: ExplainOptions):
   const add = (role: string, address: string, amount: string | null): void => {
     if (address === "" || seen.has(address)) return;
     seen.add(address);
-    people.push({ role, address, amount, holder: holderOf(address) });
+    people.push(cleaned({ role, address, amount, holder: holderOf(address) }));
   };
   for (const message of messages) for (const p of message.parties) add(p.role, p.address, p.amount);
   for (const transfer of transfers) add("Received a transfer", transfer.to, transfer.amount);
@@ -174,8 +175,8 @@ export async function explainTransaction(hash: string, options: ExplainOptions):
         : `This transaction failed at block ${height}, so none of its messages took effect; only the fee was charged.`,
     fee: { amount: feeText, payer: text(fee["payer"]) || null, granter: text(fee["granter"]) || null, split },
     gas: { wanted: Number(response["gas_wanted"] ?? 0), used: Number(response["gas_used"] ?? 0) },
-    memo: text(body["memo"]) || null,
-    error: code === 0 ? null : text(response["raw_log"]).slice(0, 600) || `code ${code}`,
+    memo: clean(text(body["memo"])) || null,
+    error: code === 0 ? null : clean(cut(text(response["raw_log"]), 600)) || `code ${code}`,
     messages,
     transfers,
     people,
@@ -199,7 +200,7 @@ export async function explainMessages(messages: readonly unknown[], options: Exp
   const { network } = base.source;
   const latest = await base.source.rest("/cosmos/base/tendermint/v1beta1/blocks/latest");
   const blockTime = latest.ok ? Date.parse(text(recordOf(recordOf(recordOf(latest.value.body)["block"])["header"])["time"])) : Number.NaN;
-  const ctx: ExplainContext = { ...base, signer, now: Number.isFinite(blockTime) ? Math.floor(blockTime / 1000) : undefined };
+  const ctx: ExplainContext = { ...base, signer, now: Number.isFinite(blockTime) ? Math.floor(blockTime / 1000) : undefined, ledger: { spent: new Map(), paid: new Set(), mayPay: false } };
 
   let explained: readonly MessageExplanation[] = [];
   for (const [index, message] of messages.entries()) explained = [...explained, await explainMessage(message, index, ctx)];

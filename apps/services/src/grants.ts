@@ -84,8 +84,8 @@ export async function reviewGrants(body: Record<string, unknown>, networks: Netw
         sentence: direction === "given" ? `${counterparty} may ${words.words}.` : `This address may act for ${counterparty}: ${words.words.replace("the granter's", `${counterparty}'s`)}.`,
         expiry,
         expired,
-        risk: expired ? "info" : direction === "given" ? (expiry === null && words.risk === "caution" ? "caution" : words.risk) : "info",
-        note: expired ? "Expired: the chain no longer honours it." : direction === "given" ? (words.note ?? (expiry === null ? "It never expires; revoke it when it is no longer needed." : null)) : null,
+        risk: expired || direction === "held" ? "info" : words.risk,
+        note: expired ? "Expired: the chain no longer honours it." : direction === "held" ? null : expiry === null ? `${words.note} It never expires; revoke it when it is no longer needed.` : words.note,
       });
     }
   };
@@ -105,8 +105,16 @@ export async function reviewGrants(body: Record<string, unknown>, networks: Netw
         sentence: direction === "given" ? `This address pays ${counterparty}'s network fees: it may ${words.words}.` : `${counterparty} pays this address's network fees: it may ${words.words}.`,
         expiry: words.expiry,
         expired,
-        risk: expired ? "info" : direction === "given" && words.unlimited ? "danger" : "info",
-        note: expired ? "Expired: the chain no longer honours it." : direction === "given" && words.unlimited ? "No spending limit: the grantee's fees can drain this balance." : null,
+        risk: !expired && direction === "given" && (words.unlimited || words.unreadable) ? "danger" : "info",
+        note: expired
+          ? "Expired: the chain no longer honours it."
+          : direction === "held"
+            ? null
+            : words.unlimited
+              ? "No spending limit: the grantee's fees can drain this balance."
+              : words.unreadable
+                ? "How much the grantee may spend cannot be read from this allowance."
+                : null,
       });
     }
   };

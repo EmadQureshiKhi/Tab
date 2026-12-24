@@ -17,12 +17,14 @@
 
 import { isMeAddress, type Result } from "@tabai/shared";
 
-import { fromBase64, toBase64 } from "../bytes.js";
+import { symbolOf } from "../amounts.js";
+import { fromBase64 } from "../bytes.js";
 import type { Coin } from "../canonical.js";
 import { explain } from "../explain.js";
 import type { WarningLevel } from "../explanation.js";
 import { EXPLAINED_KINDS, type ExplainedKind } from "../queries.js";
-import { absent, checkBalance, clean, cleaned, coinsOf, coinsText, display, Draft, holderOf, isRecord, line, MAX_MESSAGES, normaliseMessage, party, signerOf, text, timeOf, VOTE_WORDS, type ExplainContext, type Explainer, type MeIdBrief, type MessageExplanation, type PartyLine } from "./draft.js";
+import { clean, cleaned, cut } from "../text.js";
+import { absent, checkBalance, coinOf, coinsOf, coinsText, display, Draft, EVM_ADDRESS, fieldText, holderOf, isBlank, isRecord, line, MAX_MESSAGES, normaliseMessage, party, signerOf, text, timeOf, TRON_ADDRESS, Unreadable, VOTE_WORDS, type ExplainContext, type Explainer, type MeIdBrief, type MessageExplanation, type PartyLine } from "./draft.js";
 import { ME_EXPLAINERS } from "./me-messages.js";
 import { chainReaderOf, meIdReaderOf, smartQuery, type ChainSource } from "./source.js";
 
@@ -41,12 +43,13 @@ const bankSend: Explainer = async (d, m) => {
   d.checkPayees();
   if (from === to) d.warn("info", "SEND_TO_SELF", "The sender and the recipient are the same address.");
   await checkBalance(d, from, coins);
+  d.ctx.ledger?.paid.add(to);
 };
 
 const multiSend: Explainer = async (d, m) => {
   const inputs = Array.isArray(m["inputs"]) ? m["inputs"].filter(isRecord) : [];
   const outputs = Array.isArray(m["outputs"]) ? m["outputs"].filter(isRecord) : [];
-  d.sentence = `${inputs.length} sender${inputs.length === 1 ? "" : "s"} pay ${outputs.length} recipient${outputs.length === 1 ? "" : "s"} in one transfer.`;
+  d.sentence = `${inputs.length} sender${inputs.length === 1 ? " pays" : "s pay"} ${outputs.length} recipient${outputs.length === 1 ? "" : "s"} in one transfer.`;
   for (const input of inputs) {
     const coins = coinsOf(input["coins"]);
     d.parties.push(party("Sender", text(input["address"])));
@@ -84,7 +87,7 @@ async function checkProposal(d: Draft, id: string, wanted: readonly string[]): P
   const status = text(proposal["status"]);
   d.fact("Proposal status", PROPOSAL_STATUS[status] ?? status);
   const title = text(proposal["title"]);
-  if (title !== "") d.fact("Proposal title", title.slice(0, 200));
+  if (title !== "") d.fact("Proposal title", cut(title));
   if (!wanted.includes(status)) d.warn("refused", "PROPOSAL_CLOSED", `Proposal ${id} is ${PROPOSAL_STATUS[status] ?? status}; the chain refuses this now.`);
 }
 
@@ -106,44 +109,75 @@ const deposit: Explainer = async (d, m) => {
   await checkBalance(d, text(m["depositor"]), coins);
 };
 
-/** One authz authorisation in plain words, with its risk. */
-export function authorisationWords(authorization: unknown): { readonly words: string; readonly risk: WarningLevel; readonly note: string | null } {
-  if (!isRecord(authorization)) return { words: "an authorisation of an unknown shape", risk: "caution", note: null };
+/** Grants of these alone cannot move the granter's funds or hand over control. */
+const HARMLESS_GRANTS = /^\/(?:cosmos\.gov\.v1(?:beta1)?\.MsgVote(?:Weighted)?|metaearth\.regiongov\.MsgVote|(?:cosmos\.distribution\.v1beta1|metaearth\.wstaking)\.MsgWithdrawDelegatorReward)$/;
+/** What an IBC transfer grant carries for "no limit". */
+const UNBOUNDED = (2n ** 256n - 1n).toString();
+
+const receivers = (allow: unknown): string => {
+  const list = Array.isArray(allow) ? allow.map(text).filter(Boolean) : [];
+  return list.length === 0 ? "anyone" : `${list.join(", ")} only`;
+};
+
+export interface AuthorisationWords {
+  /** What it lets the grantee do, to follow "lets them" or "may". */
+  readonly words: string;
+  readonly risk: WarningLevel;
+  /** Why it has that risk. */
+  readonly note: string;
+}
+
+/** One authz authorisation in plain words, with its risk. Never throws: what it cannot read is a danger. */
+export function authorisationWords(authorization: unknown): AuthorisationWords {
+  try {
+    return readAuthorisation(authorization);
+  } catch (cause) {
+    return unknownAuthorisation("use an authorisation whose limits cannot be read", cause instanceof Error ? cause.message : String(cause));
+  }
+}
+
+const unknownAuthorisation = (words: string, note = "What this grant allows, and up to how much, is not something this explainer can read; do not sign it unless you know."): AuthorisationWords => ({ words, risk: "danger", note });
+
+function readAuthorisation(authorization: unknown): AuthorisationWords {
+  if (!isRecord(authorization)) return unknownAuthorisation("use an authorisation of an unknown shape");
   if (authorization["@type"] === undefined) {
     const encoded = text(authorization["typeUrl"]) || text(authorization["type_url"]);
-    return { words: `use ${encoded || "an authorisation of an unknown type"}, whose limits are still encoded`, risk: "danger", note: "What this grant allows, and up to how much, cannot be read from its encoded form; decode it before signing." };
+    return unknownAuthorisation(`use ${encoded || "an authorisation of an unknown type"}, whose limits are still encoded`, "What this grant allows, and up to how much, cannot be read from its encoded form; decode it before signing.");
   }
   const type = text(authorization["@type"]);
-  if (type.endsWith("GenericAuthorization")) {
+  if (type === "/cosmos.authz.v1beta1.GenericAuthorization") {
     const msg = text(authorization["msg"]);
-    const risky = /MsgSend$|MsgMultiSend$|MsgExec$|MsgGrant$|MsgExecuteContract$|MsgSendToExternal$|MsgTransfer$|MsgUndelegate$|MsgSetWithdrawAddress$/.test(msg);
+    const words = `send any ${msg || "message of an unnamed type"} on the granter's behalf, with no amount limit`;
+    if (HARMLESS_GRANTS.test(msg)) return { words, risk: "caution", note: `The grantee can do this in the granter's name as often as they like.` };
+    return { words, risk: "danger", note: `A grant like this has no limits: whatever a ${msg || "message"} can cost the granter, in funds or in control, the grantee can make happen.` };
+  }
+  if (type === "/cosmos.bank.v1beta1.SendAuthorization") {
+    const limited = Array.isArray(authorization["allow_list"]) && authorization["allow_list"].map(text).some(Boolean);
     return {
-      words: `send any ${msg} on the granter's behalf, with no amount limit`,
-      risk: risky ? "danger" : "caution",
-      note: risky ? `${msg} can move the granter's funds, and a generic grant has no spending limit.` : null,
+      words: `send up to ${coinsText(coinsOf(authorization["spend_limit"]))} of the granter's funds to ${receivers(authorization["allow_list"])}`,
+      risk: limited ? "caution" : "danger",
+      note: limited ? "The grantee may send that much to the addresses named here without asking again." : "The grantee may send that much to any address.",
     };
   }
-  if (type.endsWith("SendAuthorization")) {
-    const limit = coinsOf(authorization["spend_limit"]);
-    const allow = Array.isArray(authorization["allow_list"]) ? authorization["allow_list"].map(text).filter(Boolean) : [];
-    return {
-      words: `send up to ${coinsText(limit)} of the granter's funds${allow.length > 0 ? ` to ${allow.join(", ")} only` : " to anyone"}`,
-      risk: allow.length > 0 ? "caution" : "danger",
-      note: allow.length > 0 ? null : "The grantee may send that much to any address.",
-    };
-  }
-  if (type.endsWith("StakeAuthorization")) {
+  if (type === "/cosmos.staking.v1beta1.StakeAuthorization") {
     const max = coinsOf(authorization["max_tokens"]);
     const kind = text(authorization["authorization_type"]).replace("AUTHORIZATION_TYPE_", "").toLowerCase();
-    return { words: `${kind || "stake"} the granter's tokens${max.length > 0 ? ` up to ${coinsText(max)}` : " with no limit"}`, risk: "caution", note: null };
+    return { words: `${kind || "stake"} the granter's tokens${max.length > 0 ? ` up to ${coinsText(max)}` : " with no limit"}`, risk: "caution", note: "The grantee decides when the granter's tokens are locked in a stake or taken out of it." };
   }
-  if (type.endsWith("ContractExecutionAuthorization") || type.endsWith("ContractMigrationAuthorization")) {
+  if (/^\/cosmwasm\.wasm\.v1\.Contract(?:Execution|Migration)Authorization$/.test(type)) {
     const grants = Array.isArray(authorization["grants"]) ? authorization["grants"].filter(isRecord) : [];
     const contracts = grants.map((grant) => text(grant["contract"])).filter(Boolean);
     return { words: `${type.endsWith("MigrationAuthorization") ? "migrate" : "call"} the contract${contracts.length === 1 ? "" : "s"} ${contracts.join(", ")} on the granter's behalf`, risk: "danger", note: "Contract calls can attach the granter's funds within the grant's limits." };
   }
-  if (type.endsWith("TransferAuthorization")) return { words: "send the granter's tokens over IBC within the listed channel limits", risk: "danger", note: null };
-  return { words: `an authorisation of type ${type || "unknown"}`, risk: "caution", note: null };
+  if (type === "/ibc.applications.transfer.v1.TransferAuthorization") {
+    const allocations = Array.isArray(authorization["allocations"]) ? authorization["allocations"].filter(isRecord) : [];
+    const limits = allocations.map((one) => {
+      const coins = coinsOf(one["spend_limit"]).map((coin) => (coin.amount === UNBOUNDED ? `any amount of ${symbolOf(coin.denom)}` : `up to ${display(coin)}`));
+      return `${coins.join(" and ") || "nothing"} over ${text(one["source_channel"])} to ${receivers(one["allow_list"])}`;
+    });
+    return { words: `send the granter's tokens to other chains: ${limits.join("; ") || "over no channel"}`, risk: "danger", note: "Tokens sent to another chain leave ME Network, and only their receiver there can send them back." };
+  }
+  return unknownAuthorisation(`use an authorisation of type ${type || "unknown"}`);
 }
 
 const authzGrant: Explainer = async (d, m) => {
@@ -152,7 +186,7 @@ const authzGrant: Explainer = async (d, m) => {
   const expiry = timeOf(grant["expiration"]);
   d.sentence = `${text(m["granter"])} lets ${text(m["grantee"])} ${what.words}${expiry === null ? ", with no expiry" : ` until ${expiry}`}.`;
   d.parties.push(party("Granter", text(m["granter"])), party("Grantee (may act for the granter)", text(m["grantee"])));
-  if (what.note !== null) d.warn(what.risk, "AUTHZ_SCOPE", what.note);
+  d.warn(what.risk, "AUTHZ_SCOPE", what.note);
   if (expiry === null) d.warn("caution", "AUTHZ_NO_EXPIRY", "The grant never expires; it lasts until the granter revokes it.");
 };
 
@@ -179,62 +213,93 @@ const authzRevoke: Explainer = async (d, m) => {
 const authzExec: Explainer = async (d, m) => {
   const grantee = text(m["grantee"]);
   const msgs = Array.isArray(m["msgs"]) ? m["msgs"] : [];
-  d.sentence = `${grantee} runs ${msgs.length} message${msgs.length === 1 ? "" : "s"} on another account's behalf, under an authz grant.`;
+  const count = `${msgs.length} message${msgs.length === 1 ? "" : "s"}`;
+  d.sentence = `${grantee} runs ${count} on another account's behalf, under an authz grant.`;
   d.parties.push(party("Grantee (signs)", grantee));
   d.inner = [];
   const depth = (d.ctx.depth ?? 0) + 1;
   const shown = depth > MAX_DEPTH ? [] : msgs.slice(0, MAX_MESSAGES);
   if (shown.length < msgs.length) d.warn("danger", "MESSAGES_NOT_EXPLAINED", `${msgs.length - shown.length} of the ${msgs.length} messages inside are not explained here; read every one before signing.`);
+  let own = 0;
   for (const [index, raw] of shown.entries()) {
     // Inside an exec each message is signed for by its granter, not by the grantee.
     const inner = await explainMessage(raw, index, { ...d.ctx, signer: undefined, depth });
     d.inner.push(inner);
     for (const warning of inner.warnings) if (warning.level === "refused") d.warn("refused", warning.code, `Inner message ${index + 1}: ${warning.message}`);
     const normal = normaliseMessage(raw);
-    if (d.ctx.predict && normal.ok) {
-      const granter = signerOf(normal.value.body);
-      if (granter !== "" && isMeAddress(granter)) {
-        const answer = await d.ctx.source.rest(`/cosmos/authz/v1beta1/grants?granter=${encodeURIComponent(granter)}&grantee=${encodeURIComponent(grantee)}&msg_type_url=${encodeURIComponent(normal.value.type)}`);
-        if (!answer.ok) d.warn("caution", "AUTHZ_UNREAD", `Whether ${granter} granted ${grantee} ${normal.value.type} could not be read.`);
-        else if (answer.value.status !== 200 && !absent(answer.value)) d.warn("caution", "AUTHZ_UNREAD", `Whether ${granter} granted ${grantee} ${normal.value.type} could not be read (HTTP ${answer.value.status}).`);
-        else if (absent(answer.value) || ((answer.value.body as { grants?: unknown[] } | null)?.grants ?? []).length === 0) {
-          d.warn("refused", "AUTHZ_MISSING", `${granter} has not granted ${grantee} ${normal.value.type}; the chain refuses this.`);
-        }
-      }
-    }
+    if (!normal.ok) continue;
+    const granter = signerOf(normal.value.body);
+    // The chain asks for no grant when the signer's own message is wrapped in an exec.
+    if (granter === grantee) own += 1;
+    else if (d.ctx.predict) await checkGrant(d, granter, grantee, normal.value.type, index);
   }
+  if (own > 0) d.sentence = own === msgs.length ? `${grantee} runs ${count} of its own, wrapped in an authz call.` : `${grantee} runs ${count} in an authz call, ${own} of them its own and the rest on other accounts' behalf.`;
+  if (d.inner.length === 1 && msgs.length === 1) d.sentence = `${d.sentence.slice(0, -1)}: ${d.inner[0]?.sentence ?? ""}`;
 };
 
-/** A fee allowance in plain words. */
-export function allowanceWords(allowance: unknown): { readonly words: string; readonly unlimited: boolean; readonly expiry: string | null; readonly messages: readonly string[] } {
-  if (!isRecord(allowance)) return { words: "an allowance of an unknown shape", unlimited: false, expiry: null, messages: [] };
-  if (allowance["@type"] === undefined) return { words: "pay fees within limits that are still encoded", unlimited: false, expiry: null, messages: [] };
+/** Whether `granter` lets `grantee` send `type`. */
+async function checkGrant(d: Draft, granter: string, grantee: string, type: string, index: number): Promise<void> {
+  if (!isMeAddress(granter)) return d.warn("caution", "AUTHZ_UNREAD", `Whose permission inner message ${index + 1} needs could not be told.`);
+  const answer = await d.ctx.source.rest(`/cosmos/authz/v1beta1/grants?granter=${encodeURIComponent(granter)}&grantee=${encodeURIComponent(grantee)}&msg_type_url=${encodeURIComponent(type)}`);
+  if (!answer.ok) d.warn("caution", "AUTHZ_UNREAD", `Whether ${granter} granted ${grantee} ${type} could not be read.`);
+  else if (answer.value.status !== 200 && !absent(answer.value)) d.warn("caution", "AUTHZ_UNREAD", `Whether ${granter} granted ${grantee} ${type} could not be read (HTTP ${answer.value.status}).`);
+  else if (absent(answer.value) || ((answer.value.body as { grants?: unknown[] } | null)?.grants ?? []).length === 0) {
+    d.warn("refused", "AUTHZ_MISSING", `${granter} has not granted ${grantee} ${type}; the chain refuses this.`);
+  }
+}
+
+export interface AllowanceWords {
+  /** What it lets the grantee do, to follow "lets them" or "may". */
+  readonly words: string;
+  readonly unlimited: boolean;
+  /** Its limits are in a form this cannot read. */
+  readonly unreadable: boolean;
+  readonly expiry: string | null;
+  readonly messages: readonly string[];
+}
+
+/** A fee allowance in plain words. Never throws: what it cannot read is `unreadable`. */
+export function allowanceWords(allowance: unknown): AllowanceWords {
+  try {
+    return readAllowance(allowance);
+  } catch {
+    return unreadableAllowance("pay fees within limits that cannot be read");
+  }
+}
+
+const unreadableAllowance = (words: string): AllowanceWords => ({ words, unlimited: false, unreadable: true, expiry: null, messages: [] });
+
+function readAllowance(allowance: unknown): AllowanceWords {
+  if (!isRecord(allowance)) return unreadableAllowance("pay fees under an allowance of an unknown shape");
+  if (allowance["@type"] === undefined) return unreadableAllowance("pay fees within limits that are still encoded");
   const type = text(allowance["@type"]);
-  if (type.endsWith("AllowedMsgAllowance")) {
-    const inner = allowanceWords(allowance["allowance"]);
+  if (type === "/cosmos.feegrant.v1beta1.AllowedMsgAllowance") {
+    const inner = readAllowance(allowance["allowance"]);
     const messages = Array.isArray(allowance["allowed_messages"]) ? allowance["allowed_messages"].map(text) : [];
     return { ...inner, words: `${inner.words}, only for ${messages.join(", ")}`, messages };
   }
-  if (type.endsWith("PeriodicAllowance")) {
+  if (type === "/cosmos.feegrant.v1beta1.PeriodicAllowance") {
     const basic = isRecord(allowance["basic"]) ? allowance["basic"] : {};
     const limit = coinsOf(allowance["period_spend_limit"]);
     const total = coinsOf(basic["spend_limit"]);
     return {
       words: `pay up to ${coinsText(limit)} in fees every ${text(allowance["period"]) || "period"}${total.length > 0 ? `, ${coinsText(total)} in all` : ""}`,
       unlimited: false,
+      unreadable: false,
       expiry: timeOf(basic["expiration"]),
       messages: [],
     };
   }
+  if (type !== "/cosmos.feegrant.v1beta1.BasicAllowance") return unreadableAllowance(`pay fees under an allowance of type ${type || "unknown"}`);
   const limit = coinsOf(allowance["spend_limit"]);
-  return { words: limit.length === 0 ? "pay any amount of fees" : `pay up to ${coinsText(limit)} in fees`, unlimited: limit.length === 0, expiry: timeOf(allowance["expiration"]), messages: [] };
+  return { words: limit.length === 0 ? "pay any amount of fees" : `pay up to ${coinsText(limit)} in fees`, unlimited: limit.length === 0, unreadable: false, expiry: timeOf(allowance["expiration"]), messages: [] };
 }
 
 const feeGrant: Explainer = async (d, m) => {
   const words = allowanceWords(m["allowance"]);
-  d.sentence = `${text(m["granter"])} lets ${text(m["grantee"])} ${words.words} from the granter's balance${words.expiry === null ? ", with no expiry" : ` until ${words.expiry}`}.`;
+  d.sentence = `${text(m["granter"])} lets ${text(m["grantee"])} ${words.words} from the granter's balance${words.unreadable ? "" : words.expiry === null ? ", with no expiry" : ` until ${words.expiry}`}.`;
   d.parties.push(party("Granter (pays the fees)", text(m["granter"])), party("Grantee", text(m["grantee"])));
-  if (!isRecord(m["allowance"]) || m["allowance"]["@type"] === undefined) d.warn("danger", "FEEGRANT_ENCODED", "How much the grantee may spend, and until when, cannot be read from the encoded allowance; decode it before signing.");
+  if (words.unreadable) d.warn("danger", "FEEGRANT_UNREADABLE", "How much the grantee may spend, and until when, cannot be read from this allowance; find out before signing.");
   if (words.unlimited) d.warn("danger", "FEEGRANT_UNLIMITED", "There is no spending limit: the grantee's fees can drain the granter's balance.");
   if (d.ctx.predict) {
     if ((await onChain(d, allowancePath(m), "FEEGRANT_UNREAD", "Whether this granter already pays this grantee's fees")) === true) d.warn("refused", "FEEGRANT_EXISTS", "This granter already pays this grantee's fees; the chain refuses a second allowance until the first is revoked.");
@@ -250,14 +315,16 @@ const feeRevoke: Explainer = async (d, m) => {
 };
 
 const ibcTransfer: Explainer = async (d, m) => {
-  const coin = coinsOf(m["token"])[0];
+  const coin = coinOf(m["token"]);
   const port = text(m["source_port"]) || "transfer";
   const channel = text(m["source_channel"]);
   d.sentence = `${text(m["sender"])} sends ${coin ? display(coin) : "tokens"} over IBC channel ${channel} to ${text(m["receiver"])} on another chain.`;
   if (coin) d.amounts.push(line("Sent over IBC", coin));
   d.parties.push(party("Sender", text(m["sender"])), { role: "Receiver on the other chain", address: text(m["receiver"]), amount: coin ? display(coin) : null, holder: "external" });
   d.fact("Channel", `${port}/${channel}`);
-  if (text(m["memo"]) !== "") d.fact("Memo", text(m["memo"]).slice(0, 200));
+  const memo = text(m["memo"]);
+  d.fact("Memo", cut(memo, 1000));
+  if (memo.includes("{")) d.warn("caution", "IBC_MEMO", "The memo carries instructions for the other chain, which may send the tokens on to somebody else.");
   if (d.ctx.predict) {
     const answer = await d.ctx.source.rest(`/ibc/core/channel/v1/channels/${encodeURIComponent(channel)}/ports/${encodeURIComponent(port)}`);
     if (!answer.ok) d.warn("caution", "CHANNEL_UNREAD", `Channel ${channel} could not be read.`);
@@ -286,6 +353,8 @@ function contractMsgOf(value: unknown): Record<string, unknown> | undefined {
   if (value instanceof Uint8Array) return decode(value);
   return typeof value === "string" ? (parse(value) ?? decode(fromBase64(value))) : undefined;
 }
+
+const contractMsgText = (raw: unknown, msg: Record<string, unknown> | undefined): string => (msg === undefined ? `not readable as JSON: ${fieldText(raw)}` : fieldText(msg, 1000));
 
 /** A call to one of Tab's contracts, in the words of its sign sheet. */
 async function tabCall(d: Draft, kind: ExplainedKind, contract: string, sender: string, name: string, msg: unknown, funds: readonly Coin[]): Promise<void> {
@@ -337,6 +406,7 @@ const wasmExecute: Explainer = async (d, m) => {
   } else if (msg === undefined || !(await hostedCall(d, contract, sender, name, msg, funds))) {
     d.sentence = `${sender} calls \`${name}\` on contract ${contract}${funds.length > 0 ? `, attaching ${coinsText(funds)}` : ""}.`;
     d.warn("caution", "CONTRACT_NOT_EXPLAINED", "Only the call's name and attached funds are explained; what this contract does with them is up to its code.");
+    d.fact("Message", contractMsgText(m["msg"], msg));
     if (d.ctx.predict) {
       const info = await d.ctx.source.rest(`/cosmwasm/wasm/v1/contract/${encodeURIComponent(contract)}`);
       if (info.ok && info.value.status === 200) {
@@ -356,8 +426,10 @@ const wasmExecute: Explainer = async (d, m) => {
 const wasmInstantiate: Explainer = async (d, m) => {
   const funds = coinsOf(m["funds"]);
   const admin = text(m["admin"]);
-  d.sentence = `${text(m["sender"])} creates a new contract from code ${text(m["code_id"])} labelled "${text(m["label"]).slice(0, 80)}".`;
+  d.sentence = `${text(m["sender"])} creates a new contract from code ${text(m["code_id"])} labelled "${cut(text(m["label"]), 80)}"${funds.length > 0 ? `, attaching ${coinsText(funds)}` : ""}.`;
   d.parties.push(party("Creator", text(m["sender"])));
+  d.warn("caution", "CONTRACT_NOT_EXPLAINED", "What the new contract does, with any funds attached here too, is up to its code.");
+  d.fact("Message", contractMsgText(m["msg"], contractMsgOf(m["msg"])));
   if (admin !== "") {
     d.parties.push(party("Admin (may replace the contract's code)", admin));
     d.warn("caution", "CONTRACT_ADMIN", `${admin} will be able to migrate the contract to new code.`);
@@ -369,6 +441,7 @@ const wasmInstantiate: Explainer = async (d, m) => {
 const wasmMigrate: Explainer = async (d, m) => {
   d.sentence = `${text(m["sender"])} replaces the code of contract ${text(m["contract"])} with code ${text(m["code_id"])}.`;
   d.parties.push(party("Admin", text(m["sender"])));
+  d.fact("Message", contractMsgText(m["msg"], contractMsgOf(m["msg"])));
   d.warn("danger", "CONTRACT_MIGRATED", "A migration changes what the contract does from now on, including how it holds funds.");
 };
 
@@ -385,29 +458,37 @@ const wasmAdmin: Explainer = async (d, m) => {
 const storeCode: Explainer = async (d, m) => {
   d.sentence = `${text(m["sender"])} uploads new contract code to the chain.`;
   d.parties.push(party("Uploader", text(m["sender"])));
+  const code = m["wasm_byte_code"];
+  d.fact("Code", code instanceof Uint8Array ? `${code.length} bytes` : typeof code === "string" ? `${code.length} characters of base64` : "");
 };
 
 /** The bridge's own chain names on ME Network. */
 export const BRIDGE_CHAINS: Readonly<Record<string, string>> = { bsc: "BNB Smart Chain", tron: "Tron" };
+const BRIDGE_ADDRESSES: Readonly<Record<string, RegExp>> = { bsc: EVM_ADDRESS, tron: TRON_ADDRESS };
 
 const bridgeOut: Explainer = async (d, m) => {
   const chain = text(m["chain_name"]);
-  const amount = coinsOf(m["amount"])[0];
-  const fee = coinsOf(m["bridge_fee"])[0];
-  const chainWords = BRIDGE_CHAINS[chain] ?? chain;
-  d.sentence = `${text(m["sender"])} bridges ${amount ? display(amount) : "tokens"} out of ME Network to ${text(m["dest"])} on ${chainWords}, paying ${fee ? display(fee) : "a bridge fee"} to the relayers.`;
+  const dest = text(m["dest"]);
+  const amount = coinOf(m["amount"]);
+  const fee = coinOf(m["bridge_fee"]);
+  const known = Object.hasOwn(BRIDGE_CHAINS, chain);
+  const chainWords = known ? (BRIDGE_CHAINS[chain] ?? chain) : chain;
+  d.sentence = `${text(m["sender"])} bridges ${amount ? display(amount) : "tokens"} out of ME Network to ${dest} on ${chainWords}, paying ${fee ? display(fee) : "a bridge fee"} to the relayers.`;
   if (amount) d.amounts.push(line("Bridged out", amount));
   if (fee) d.amounts.push(line("Bridge fee", fee));
-  d.parties.push(party("Sender", text(m["sender"])), { role: `Receiver on ${chainWords}`, address: text(m["dest"]), amount: amount ? display(amount) : null, holder: "external" });
+  d.parties.push(party("Sender", text(m["sender"])), { role: `Receiver on ${chainWords}`, address: dest, amount: amount ? display(amount) : null, holder: "external" });
   d.fact("Bridge", chain);
   d.warn("info", "BRIDGE_BURN", "The tokens are burned on ME Network now; they are released on the other chain only after a relayer batch is executed there.");
+  if (!known) d.warn("caution", "BRIDGE_ADDRESS_UNCHECKED", `Whether ${dest} is an address on ${chain || "the other chain"} is not something this explainer can check.`);
+  else if (BRIDGE_ADDRESSES[chain]?.test(dest) !== true) d.warn("danger", "BRIDGE_ADDRESS_INVALID", `${dest || "The receiver"} is not an address on ${chainWords}; tokens bridged to it could be lost.`);
   if (d.ctx.predict) {
-    const params = await d.ctx.source.rest(`/gravity/v1/params?chain_name=${encodeURIComponent(chain)}`);
-    if (params.ok && absent(params.value)) d.warn("refused", "BRIDGE_UNKNOWN", `ME Network's bridge has no chain called ${chain}; the chain refuses this.`);
+    const params = await onChain(d, `/gravity/v1/params?chain_name=${encodeURIComponent(chain)}`, "BRIDGE_UNREAD", `Whether ME Network's bridge reaches ${chain}`);
+    if (params === false) d.warn("refused", "BRIDGE_UNKNOWN", `ME Network's bridge has no chain called ${chain}; the chain refuses this.`);
     const tokens = await d.ctx.source.rest(`/gravity/v1/bridge_tokens?chain_name=${encodeURIComponent(chain)}`);
-    if (tokens.ok && tokens.value.status === 200 && amount) {
-      const list = ((tokens.value.body as { bridge_tokens?: unknown[] }).bridge_tokens ?? []).filter(isRecord);
-      const token = list.find((entry) => entry["denom"] === amount.denom);
+    const list = tokens.ok && tokens.value.status === 200 ? (tokens.value.body as { bridge_tokens?: unknown } | null)?.bridge_tokens : undefined;
+    if (!Array.isArray(list)) d.warn("caution", "BRIDGE_UNREAD", `Which tokens can be bridged to ${chainWords} could not be read.`);
+    else if (amount) {
+      const token = list.filter(isRecord).find((entry) => entry["denom"] === amount.denom);
       if (token === undefined) d.warn("refused", "BRIDGE_TOKEN_UNKNOWN", `${amount.denom} cannot be bridged to ${chainWords} on ${d.ctx.source.network.name}; the chain refuses this.`);
       else d.fact("Token on the other chain", `${text(token["symbol"])} ${text(token["contract_address"])}`);
     }
@@ -471,15 +552,19 @@ const EXPLAINERS: Readonly<Record<string, readonly [string, Explainer]>> = {
 /** Every message type explained in its own words. */
 export const EXPLAINED_TYPES: readonly string[] = Object.keys(EXPLAINERS);
 
-/** One field of a message this explainer does not know, as text: bigints and bytes included. */
-const fieldText = (value: unknown): string =>
-  (text(value) || (JSON.stringify(value, (_key, inner: unknown) => (typeof inner === "bigint" ? inner.toString() : inner instanceof Uint8Array ? `base64:${toBase64(inner)}` : inner)) ?? "")).slice(0, 200);
+/** At most this many of a message's unexplained fields are listed. */
+const MAX_FIELDS = 12;
+
+const listFields = (d: Draft, fields: readonly (readonly [string, unknown])[]): void => {
+  for (const [key, value] of fields.slice(0, MAX_FIELDS)) d.fact(key, fieldText(value));
+  if (fields.length > MAX_FIELDS) d.warn("caution", "FIELDS_NOT_SHOWN", `${fields.length - MAX_FIELDS} more fields of this message are not shown here.`);
+};
 
 const unknownMessage: Explainer = async (d, m) => {
   const signer = signerOf(m);
   d.sentence = `${signer || "The signer"} sends a message of a type this explainer does not know.`;
   if (signer !== "") d.parties.push(party("Signer", signer));
-  for (const [key, value] of Object.entries(m).slice(0, 12)) d.fact(key, fieldText(value));
+  listFields(d, Object.entries(m));
   d.warn("caution", "TYPE_NOT_EXPLAINED", "This message type is not one this explainer knows; read its fields before signing.");
 };
 
@@ -516,32 +601,41 @@ export async function readPartyIds(source: ChainSource, parties: readonly PartyL
 export async function explainMessage(raw: unknown, index: number, ctx: ExplainContext): Promise<MessageExplanation> {
   const normal = normaliseMessage(raw);
   if (!normal.ok) {
+    if (ctx.ledger !== undefined) ctx.ledger.mayPay = true;
     const { code, message } = normal.error;
-    const encoded = code === "MESSAGE_ENCODED";
-    return { index, type: "unknown", kind: encoded ? "encoded" : "invalid", sentence: "This message could not be read.", amounts: [], parties: [], facts: [], warnings: [{ level: encoded ? "danger" : "refused", code, message }] };
+    // Something that is no message at all is refused; a message that is only hard to read may well be taken by the chain.
+    const invalid = code === "MESSAGE_INVALID";
+    return { index, type: "unknown", kind: invalid ? "invalid" : "unreadable", sentence: "This message could not be read.", amounts: [], parties: [], facts: [], warnings: [cleaned({ level: invalid ? "refused" : "danger", code, message })] };
   }
   const { type, body } = normal.value;
   const [kind, explainer] = (Object.hasOwn(EXPLAINERS, type) ? EXPLAINERS[type] : undefined) ?? ["unknown", unknownMessage];
   const d = new Draft(ctx, kind);
+  // Notes which fields the explainer looks at: before signing, the ones it does not are listed rather than left out in silence.
+  const looked = new Set<PropertyKey>();
+  const fields = new Proxy(body, { get: (target, key) => (looked.add(key), Reflect.get(target, key) as unknown) });
   try {
-    await explainer(d, body);
+    await explainer(d, fields);
   } catch (cause) {
     d.sentence ||= `This ${type} could not be explained.`;
-    d.warn("danger", "EXPLAINER_FAILED", `Explaining this message failed, so parts of it are missing here: ${cause instanceof Error ? cause.message : String(cause)}`);
+    const why = cause instanceof Error ? cause.message : String(cause);
+    if (cause instanceof Unreadable) d.warn("danger", cause.code, why);
+    else d.warn("danger", "EXPLAINER_FAILED", `Explaining this message failed, so parts of it are missing here: ${why}`);
   }
+  if (ctx.predict) listFields(d, Object.entries(body).filter(([key, value]) => !looked.has(key) && !isBlank(value)).map(([key, value]) => [key.replace(/_/g, " "), value]));
+  if (ctx.ledger !== undefined && kind !== "bank_send") ctx.ledger.mayPay = true;
   if (ctx.signer !== undefined && ctx.predict) {
     const own = signerOf(body);
-    if (own !== "" && own !== ctx.signer && kind !== "authz_exec" && kind !== "unknown") {
+    if (own !== "" && own !== ctx.signer && kind !== "unknown") {
       d.warn("refused", "SIGNER_MISMATCH", `This message must be signed by ${own}, not ${ctx.signer}; the chain refuses it.`);
     }
   }
   return {
     index,
-    type,
+    type: clean(type),
     kind,
     sentence: clean(d.sentence),
     amounts: d.amounts.map(cleaned),
-    parties: d.parties,
+    parties: d.parties.map(cleaned),
     facts: d.facts.map(cleaned),
     warnings: d.warnings.map(cleaned),
     ...(d.tab === undefined ? {} : { tab: d.tab }),

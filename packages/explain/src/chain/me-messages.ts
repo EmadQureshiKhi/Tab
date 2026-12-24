@@ -11,7 +11,8 @@
 
 import { MEC } from "@tabai/shared";
 
-import { absent, checkBalance, coinsOf, coinsText, display, isRecord, line, party, text, timeOf, VOTE_WORDS, type Draft, type Explainer } from "./draft.js";
+import { cut } from "../text.js";
+import { absent, checkBalance, coinOf, coinsOf, coinsText, display, isRecord, line, party, text, timeOf, VOTE_WORDS, type Draft, type Explainer } from "./draft.js";
 import { meIdReaderOf } from "./source.js";
 
 const DAY_MS = 86_400_000;
@@ -52,7 +53,7 @@ async function checkRegionValidator(d: Draft, who: string, named: string): Promi
 }
 
 const delegate: Explainer = async (d, m) => {
-  const coin = coinsOf(m["amount"])[0];
+  const coin = coinOf(m["amount"]);
   const who = text(m["delegator_address"]);
   d.sentence = `${who} stakes ${coin ? display(coin) : "an amount"} with the validator of its region.`;
   if (coin) d.amounts.push(line("Staked", coin));
@@ -64,7 +65,7 @@ const delegate: Explainer = async (d, m) => {
 };
 
 const undelegate: Explainer = async (d, m) => {
-  const coin = coinsOf(m["amount"])[0];
+  const coin = coinOf(m["amount"]);
   const who = text(m["delegator_address"]);
   d.sentence = `${who} unstakes ${coin ? display(coin) : "an amount"} and collects the rewards earned so far.`;
   if (coin) d.amounts.push(line("Unstaked", coin));
@@ -87,7 +88,7 @@ const undelegate: Explainer = async (d, m) => {
 };
 
 const redelegate: Explainer = async (d, m) => {
-  const coin = coinsOf(m["amount"])[0];
+  const coin = coinOf(m["amount"]);
   d.sentence = `${text(m["delegator_address"])} asks to move ${coin ? display(coin) : "a stake"} from validator ${text(m["validator_src_address"])} to ${text(m["validator_dst_address"])}.`;
   if (coin) d.amounts.push(line("Moved", coin));
   d.parties.push(party("Staker", text(m["delegator_address"])));
@@ -95,7 +96,7 @@ const redelegate: Explainer = async (d, m) => {
 };
 
 const cancelUnstake: Explainer = async (d, m) => {
-  const coin = coinsOf(m["amount"])[0];
+  const coin = coinOf(m["amount"]);
   d.sentence = `${text(m["delegator_address"])} asks to cancel unstaking ${coin ? display(coin) : "an amount"}.`;
   d.parties.push(party("Staker", text(m["delegator_address"])));
   if (d.ctx.predict) d.warn("refused", "CANCEL_UNSUPPORTED", "ME Network does not support cancelling an unstake; the chain refuses this.");
@@ -120,7 +121,7 @@ const days = (term: string): string => `${term} day${term === "1" ? "" : "s"}`;
 const percent = (rate: string): string => (/^\d+(\.\d+)?$/.test(rate) ? `${(Number(rate) * 100).toFixed(4).replace(/\.?0+$/, "")}%` : rate);
 
 const fixedDeposit: Explainer = async (d, m) => {
-  const coin = coinsOf(m["principal"])[0];
+  const coin = coinOf(m["principal"]);
   const who = text(m["account"]);
   const term = text(m["term"]);
   d.sentence = `${who} locks ${coin ? display(coin) : "an amount"} in a fixed deposit for ${days(term)}.`;
@@ -193,8 +194,8 @@ const regionProposal: Explainer = async (d, m) => {
   d.parties.push(party("Proposer", text(m["proposer"])));
   for (const payment of payments) d.parties.push(party(`Paid by region ${text(payment["region_id"])} if it passes`, text(payment["receiver"]), coinsText(coinsOf(payment["amount"]))));
   d.checkPayees();
-  d.fact("Title", text(m["title"]));
-  d.fact("Summary", text(m["summary"]).slice(0, 200));
+  d.fact("Title", cut(text(m["title"])));
+  d.fact("Summary", cut(text(m["summary"])));
 };
 
 const regionVote: Explainer = async (d, m) => {

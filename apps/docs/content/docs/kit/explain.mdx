@@ -34,6 +34,8 @@ if (answer.ok) {
 - Each part has its own sentence, amounts and warnings.
 
 Something that could not be read is a `caution` that names it, never an `ok`.
+That includes a message with one field under two spellings and an amount that is not a plain number: a wallet could sign something other than what a page shows.
+Every permission a person gives carries a warning, and one without limits, or of a kind the package does not know, is marked as a danger.
 
 ME Network's public mainnet endpoint is plain HTTP, which a page served over HTTPS cannot call, so `url` points at a route of your own.
 The [wallet package's proxy](/kit/wallets#mainnet-from-a-website) is that route: give it `allowRest: EXPLAIN_READS`, the list of everything this package reads.

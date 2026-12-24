@@ -47,10 +47,13 @@ Messages can be the chain's JSON, as above, or cosmjs objects (`{ typeUrl, value
 | `caution` | Something deserves a look, or could not be read. |
 | `refused` | The chain would refuse it now, and `refusals` says why. |
 
-A check that could not be made is never `ok`.
+A check that could not be made is never `ok`, and neither is a message this package cannot read for certain, such as one with a field under two spellings or an amount in hexadecimal.
 If the node is down, the answer is `caution` with a warning that names what was not read.
 A message type this package does not know is also `caution`, with its fields listed.
 Some types it only puts into words, such as those about groups, NFTs and regional votes: for them `ok` is about the people named, not about what the chain will say.
+
+`ok` says the message does what its sentence says and the chain would take it.
+Whether you want to pay that person is still yours to decide.
 
 Each entry in `messages` has the sentence, the amounts, everyone involved with their ME ID status, and its `warnings`.
 Show the warnings with level `danger` or `refused` where they cannot be missed.

@@ -7,9 +7,11 @@ import { err, fromBech32, isMeAddress, ok, type Result } from "@tabai/shared";
 
 import { blockedModuleAccount } from "../accounts.js";
 import { amountOf } from "../amounts.js";
+import { toBase64 } from "../bytes.js";
 import type { Coin } from "../canonical.js";
 import type { Explanation, Fact, Warning, WarningLevel } from "../explanation.js";
 import type { Deployment } from "../queries.js";
+import { cut } from "../text.js";
 import type { ChainSource } from "./source.js";
 
 export interface AmountLine {
@@ -102,6 +104,18 @@ export interface ExplainContext {
   readonly now?: number | undefined;
   /** How many `MsgExec` this message is inside. */
   readonly depth?: number | undefined;
+  /** What the messages explained so far did to balances, when they run in one transaction. */
+  readonly ledger?: Ledger | undefined;
+}
+
+/** What earlier messages of the same transaction move. */
+export interface Ledger {
+  /** Base units sent out so far, by payer and denom. */
+  readonly spent: Map<string, bigint>;
+  /** Who an earlier send paid. */
+  readonly paid: Set<string>;
+  /** Whether an earlier message was not a plain send, and so may have paid anyone. */
+  mayPay: boolean;
 }
 
 /** Messages explained in one transaction, and in one `MsgExec`; the rest are counted, not explained. */
@@ -113,17 +127,36 @@ export const isRecord = (value: unknown): value is Record<string, unknown> => ty
 export const text = (value: unknown): string => (typeof value === "string" ? value : typeof value === "number" || typeof value === "bigint" ? String(value) : "");
 
 /**
- * Text for people, without the characters that could make it read as
- * something else: a validator's name, a contract's label and a memo are
- * written by strangers, and a direction mark or a line break in one could
- * rearrange the sentence around it.
+ * A part of a message that cannot be read for certain. Thrown rather than left
+ * out: the message is then shown as a danger, never as `ok`.
  */
-export const clean = (value: string): string => value.replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g, " ").trim();
-export const cleaned = <T extends object>(item: T): T => Object.fromEntries(Object.entries(item).map(([key, value]) => [key, typeof value === "string" ? clean(value) : value])) as T;
+export class Unreadable extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** Any value of a message as text: bigints and bytes included. */
+export const fieldText = (value: unknown, most?: number): string =>
+  cut(text(value) || (JSON.stringify(value, (_key, inner: unknown) => (typeof inner === "bigint" ? inner.toString() : inner instanceof Uint8Array ? `base64:${toBase64(inner)}` : inner)) ?? ""), most);
+
+/** Whether a field holds only what the chain leaves out as the default: nothing, zero, `false` or empty. */
+export const isBlank = (value: unknown): boolean => {
+  if (value instanceof Uint8Array) return value.length === 0;
+  if (Array.isArray(value)) return value.length === 0;
+  if (isRecord(value)) return Object.values(value).every(isBlank);
+  return value === undefined || value === null || value === false || text(value) === "0" || value === "";
+};
 
 const camelToSnake = (key: string): string => key.replace(/[A-Z]/g, (letter, at: number) => `${at === 0 ? "" : "_"}${letter.toLowerCase()}`);
 
-/** Snake-cases every key, except inside a contract message (`msg`), which is the contract's own JSON. Bytes stay bytes. */
+/**
+ * Snake-cases every key, except inside a contract message (`msg`), which is the
+ * contract's own JSON. Bytes stay bytes. A message with one field under two
+ * spellings is unreadable: a wallet signs one of them and this could show the other.
+ */
 function snakeKeys(value: unknown, inContractMsg = false): unknown {
   if (Array.isArray(value)) return value.map((item) => snakeKeys(item, inContractMsg));
   if (value instanceof Date) return value.toISOString();
@@ -131,6 +164,7 @@ function snakeKeys(value: unknown, inContractMsg = false): unknown {
   const out: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
     const snake = key === "@type" || key === "typeUrl" ? key : camelToSnake(key);
+    if (Object.hasOwn(out, snake) || snake === "__proto__") throw new Unreadable("MESSAGE_AMBIGUOUS", `it has the field ${snake} twice under different spellings, so what is signed may not be what is shown`);
     out[snake] = snakeKeys(child, snake === "msg");
   }
   return out;
@@ -143,32 +177,60 @@ function snakeKeys(value: unknown, inContractMsg = false): unknown {
 export function normaliseMessage(input: unknown): Result<{ readonly type: string; readonly body: Record<string, unknown> }> {
   const refuse = (code: string, message: string): Result<never> => err({ category: "VALIDATION", code, message, retryable: false });
   if (!isRecord(input)) return refuse("MESSAGE_INVALID", "each message must be an object");
+  if (["@type", "typeUrl", "type_url"].filter((key) => Object.hasOwn(input, key)).length > 1) return refuse("MESSAGE_AMBIGUOUS", "this message names its type more than once, so what is signed may not be what is shown");
+  const read = (type: string, fields: unknown): Result<{ readonly type: string; readonly body: Record<string, unknown> }> => {
+    try {
+      return ok({ type, body: snakeKeys(fields) as Record<string, unknown> });
+    } catch (cause) {
+      return refuse(cause instanceof Unreadable ? cause.code : "MESSAGE_UNREADABLE", `this ${type} cannot be read for certain: ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+  };
   if (typeof input["@type"] === "string") {
     const { "@type": type, ...rest } = input;
-    return ok({ type: type as string, body: snakeKeys(rest) as Record<string, unknown> });
+    return read(type as string, rest);
   }
   const type = input["typeUrl"] ?? input["type_url"];
   if (typeof type === "string" && type !== "") {
     if (input["value"] instanceof Uint8Array || typeof input["value"] === "string") {
       return refuse("MESSAGE_ENCODED", `this ${type} is still in its encoded form, so what it does cannot be read; decode it first`);
     }
-    if (isRecord(input["value"])) return ok({ type, body: snakeKeys(input["value"]) as Record<string, unknown> });
+    if (isRecord(input["value"])) return read(type, input["value"]);
   }
   return refuse("MESSAGE_INVALID", 'each message needs "@type" (chain JSON) or "typeUrl" and "value" (cosmjs)');
 }
 
+/**
+ * The coins in a field, none when it is empty. The chain also takes `0x1f4`,
+ * `+500`, `1_000` and `010` as amounts, each with a meaning of its own, so an
+ * amount that is not plain digits is {@link Unreadable}, never left out.
+ */
 export const coinsOf = (value: unknown): Coin[] =>
-  (Array.isArray(value) ? value : isRecord(value) ? [value] : []).flatMap((coin) =>
-    isRecord(coin) && typeof coin["denom"] === "string" && /^\d+$/.test(text(coin["amount"])) ? [{ denom: coin["denom"], amount: text(coin["amount"]) }] : [],
-  );
+  (Array.isArray(value) ? value : [value]).flatMap((coin: unknown) => {
+    if (isBlank(coin)) return [];
+    const [denom, amount] = isRecord(coin) ? [coin["denom"], text(coin["amount"])] : [undefined, ""];
+    if (typeof denom !== "string" || denom === "" || !/^(?:0|[1-9]\d*)$/.test(amount)) {
+      throw new Unreadable("AMOUNT_UNREADABLE", `An amount in this message, ${fieldText(coin)}, is not a currency and a plain number of base units, so how much it moves cannot be said for certain.`);
+    }
+    return [{ denom, amount }];
+  });
+
+/** The one coin of a field that takes one. */
+export function coinOf(value: unknown): Coin | undefined {
+  if (Array.isArray(value)) throw new Unreadable("AMOUNT_UNREADABLE", "This message has a list of amounts where the chain takes one, so how much it moves cannot be said for certain.");
+  return coinsOf(value)[0];
+}
 
 export const display = (coin: Coin): string => amountOf(coin.denom, BigInt(coin.amount)).display;
 export const coinsText = (coins: readonly Coin[]): string => (coins.length === 0 ? "nothing" : coins.map(display).join(" and "));
 export const line = (label: string, coin: Coin): AmountLine => ({ label, denom: coin.denom, base: coin.amount, display: display(coin) });
 
+/** Addresses on the chains ME Network's bridge reaches. */
+export const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+export const TRON_ADDRESS = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
+
 /** What an address is, from its form alone. */
 export function holderOf(address: string): PartyLine["holder"] {
-  if (/^0x[0-9a-fA-F]{40}$/.test(address) || /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address)) return "external";
+  if (EVM_ADDRESS.test(address) || TRON_ADDRESS.test(address)) return "external";
   if (!isMeAddress(address)) return "invalid";
   if (blockedModuleAccount(address) !== undefined) return "module_account";
   const bytes = fromBech32(address)?.bytes.length ?? 0;
@@ -209,7 +271,7 @@ export class Draft {
     this.warnings.push({ level, code, message });
   }
 
-  /** Warns, as a refusal, about every address the bank would refuse to pay or that is not an address. */
+  /** Warns about every address the bank would refuse to pay, that is not an address, or that is a contract paid without a call. */
   checkPayees(): void {
     for (const p of this.parties) {
       if (p.amount === null) continue;
@@ -217,6 +279,8 @@ export class Draft {
         this.warn("refused", "RECIPIENT_MODULE_ACCOUNT", `${p.address} is the chain's ${blockedModuleAccount(p.address)} module account; the bank refuses to pay it and the whole transaction fails.`);
       } else if (p.holder === "invalid") {
         this.warn("refused", "RECIPIENT_INVALID", `${p.address} is not a valid me1 address; the transaction is refused.`);
+      } else if (p.holder === "contract") {
+        this.warn("danger", "RECIPIENT_CONTRACT", `${p.address} is a contract. Coins sent to a contract without a call to it usually cannot be taken out again.`);
       }
     }
   }
@@ -238,19 +302,25 @@ export async function balanceOf(source: ChainSource, address: string, denom: str
   return err({ category: "UPSTREAM", code: "READ_FAILED", message: `the ${denom} balance of ${address} could not be read (HTTP ${answer.value.status})`, retryable: true });
 }
 
-/** Predicts "too little balance" for what `payer` sends out in `coins`. */
+/** Predicts "too little balance" for what `payer` sends out in `coins`, on top of what earlier messages of the same transaction sent. */
 export async function checkBalance(d: Draft, payer: string, coins: readonly Coin[]): Promise<void> {
   if (!d.ctx.predict || !isMeAddress(payer)) return;
+  const { ledger } = d.ctx;
   const totals = new Map<string, bigint>();
   for (const coin of coins) totals.set(coin.denom, (totals.get(coin.denom) ?? 0n) + BigInt(coin.amount));
-  for (const [denom, need] of totals) {
-    if (need === 0n) continue;
+  for (const [denom, sent] of totals) {
+    if (sent === 0n) continue;
+    const before = ledger?.spent.get(`${payer} ${denom}`) ?? 0n;
+    const need = before + sent;
     const have = await balanceOf(d.ctx.source, payer, denom);
     if (!have.ok) {
       d.warn("caution", "BALANCE_UNREAD", `The ${denom} balance of ${payer} could not be read, so whether it covers ${amountOf(denom, need).display} is unknown.`);
     } else if (have.value < need) {
-      d.warn("refused", "INSUFFICIENT_FUNDS", `${payer} holds ${amountOf(denom, have.value).display}, less than the ${amountOf(denom, need).display} this sends; the chain refuses it.`);
+      const short = `${payer} holds ${amountOf(denom, have.value).display}, less than the ${amountOf(denom, need).display} ${before === 0n ? "this sends" : "that this and the messages before it send"}`;
+      if (ledger?.mayPay === true || ledger?.paid.has(payer) === true) d.warn("caution", "INSUFFICIENT_FUNDS", `${short}; it works only if an earlier message brings in the rest.`);
+      else d.warn("refused", "INSUFFICIENT_FUNDS", `${short}; the chain refuses it.`);
     } else {
+      ledger?.spent.set(`${payer} ${denom}`, need);
       d.fact(`Balance of ${denom} before`, amountOf(denom, have.value).display);
     }
   }
@@ -276,5 +346,7 @@ export function signerOf(m: Record<string, unknown>): string {
     const value = text(m[key]);
     if (value !== "") return value;
   }
-  return "";
+  // A bank multi-send is signed by whoever pays, listed among its inputs.
+  const input = Array.isArray(m["inputs"]) ? (m["inputs"][0] as unknown) : undefined;
+  return isRecord(input) ? text(input["address"]) : "";
 }

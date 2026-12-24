@@ -37,6 +37,7 @@ import {
 } from "./queries.js";
 import { REGISTRY_EXPLAINERS } from "./registry.js";
 import { ROUNDS_EXPLAINERS } from "./rounds.js";
+import { clean, cleaned } from "./text.js";
 import { VAULT_EXPLAINERS } from "./vault.js";
 
 /** The exact message about to be signed. */
@@ -177,12 +178,12 @@ export async function explain(input: ExecuteToSign, host: ExplainHost): Promise<
     message: decoded.variant,
     network: { chain_id: network.chainId, name: network.name },
     sender: input.sender,
-    sentence: d.sentence,
+    sentence: clean(d.sentence),
     amounts: d.amounts,
-    recipients: d.recipients,
-    parties: d.parties,
-    facts: d.facts,
-    warnings: orderedWarnings(d.warnings),
+    recipients: d.recipients.map(cleaned),
+    parties: d.parties.map(cleaned),
+    facts: d.facts.map(cleaned),
+    warnings: orderedWarnings(d.warnings).map(cleaned),
     fee,
     complete: d.complete,
     canonical: canonical.value,
