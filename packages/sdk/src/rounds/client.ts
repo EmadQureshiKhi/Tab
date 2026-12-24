@@ -81,8 +81,9 @@ export interface RoundsClient {
   /** Everything `create` would do, checked, with nothing sent and nothing written. */
   plan(round: NewRound, creator?: string): Promise<Result<RoundPlan>>;
   /**
-   * Creates and funds a round and seals its split. With no `round`, or the
-   * same one again, it carries on from the store's record.
+   * Creates and funds a round and seals its split. With the same `round`
+   * again it carries on from the store's record, once that record pays exactly
+   * what the round asks for; with none, it carries out the record as it stands.
    */
   create(round: NewRound | undefined, options: CreateOptions): Promise<Result<CreateResult>>;
   status(roundId: number, tree?: unknown): Promise<Result<RoundStatusReport>>;
@@ -177,8 +178,14 @@ export function createRoundsClient(options: RoundsClientOptions): Result<RoundsC
             return fail("CONFLICT", "ROUND_RECORD_DIFFERS", `the record is of ${record.round_id === undefined ? "a round not created yet" : `round ${record.round_id}`}, and what is asked for now differs: ${changed.join("; ")}. Keep a new round in a new record`);
           }
         }
-        const { onHash, another } = create;
-        const done = await runRound(context, record, { signer: withFees(by.value, fees), store, ...(onHash === undefined ? {} : { onHash }), ...(another === undefined ? {} : { another }) });
+        const { onRecord, onHash, another } = create;
+        const done = await runRound(context, record, {
+          signer: withFees(by.value, fees),
+          store,
+          ...(onRecord === undefined ? {} : { onRecord }),
+          ...(onHash === undefined ? {} : { onHash }),
+          ...(another === undefined ? {} : { another }),
+        });
         if (!done.ok || create.indexer === undefined) return done;
         const published = await publishTree(create.indexer, done.value.tree, { ...fetching, wait: context.wait });
         return ok({ ...done.value, ...(published.ok ? { published: published.value } : { publishProblem: published.error.message }) });

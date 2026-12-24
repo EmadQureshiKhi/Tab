@@ -44,7 +44,9 @@ tab round close 7 --key-file any.mnemonic --broadcast
 - **Testnet is the default.** Add `--network mainnet` for real money, and `--denom uusdt` for USDT there.
 - **The tree file is the list.** `create` writes it, and the approvers need it. Each approver's copy works the hash out again and refuses to sign a list that is not the one on chain.
 - **Anyone can press pay** once the approvers have agreed, because the money can only go where the list says.
-- **`create` is safe to run again.** It writes down each transaction before it is sent, in a file beside your CSV. If your machine stops halfway, the same command finds out what landed and sends only the rest. Keep that file until the round is closed.
+- **`create` is safe to run again.** It writes down each transaction before it is sent, in a file beside your CSV. If your machine stops halfway, the same command finds out what landed and sends only the rest. Where it cannot find out, it stops and says what to look up, and never sends twice. Keep that file until the round is closed.
+- **That file never outweighs your list.** Run again with the CSV, `create` compares every payee, amount, note and term with what the command asks for now, and refuses with each difference named. So give the whole command again, not only `--csv`. `--state <file>` alone carries on with the file as it stands, once it has shown you everything in it.
+- **Read what is on the screen before you add `--broadcast`.** `create` and `approve` show who is paid, how much, and who gets back what is not paid. A long list is cut at 40 lines, and says so; the same command with `--json` lists everyone.
 
 Somebody whose ME ID does not qualify stops the creation, so that you notice.
 `--skips leave-out` creates the round without them, and `--skips keep` keeps the ones who could still qualify before they are paid.
@@ -77,6 +79,7 @@ const { roundId, treeFile } = must(await rounds.create(
 `rounds` also has `review`, `approve`, `planClaim`, `claim`, `status`, `close` and `cancel`.
 Each reads the chain first, and reports what is already done in place of doing it twice.
 Give every round a store file of its own.
+`create` with the same list again carries on from that file, and refuses if the file pays anything else; `onRecord` is told everything the round will do, before anything is sent.
 
 [`starters/pay-a-community`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/pay-a-community) is a whole project around this: a list of who helped and by how many points, a pool, and one command.
 

@@ -12,6 +12,7 @@ import { eventsNamed, executeMessage, normaliseFunds, readTabEvents, type TabRou
 import { buildMerkleTree, isDenom, isMeAddress, ok, sealTreeMessage, UINT128_MAX, type MerkleTree, type Result, type TreeVersion } from "@tabai/shared";
 
 import { fail, validationError } from "../errors.js";
+import { plainLine, quoted } from "../text.js";
 import { findLanded, sendOnce, type RoundsSigner } from "./once.js";
 import { payoutWords, sha256Hex, type PayoutList } from "./payouts.js";
 import { readConfig, readRound, readRoundsAfter, type RoundsContext } from "./reads.js";
@@ -108,7 +109,7 @@ function checkShape(input: NewRound, creator: string, contract: string, now: num
 const nameLines = (payees: readonly PayeeStanding[], shown = 20): string =>
   payees
     .slice(0, shown)
-    .map((payee) => `\n  line ${payee.payout.line}: ${payee.payout.address}: ${payee.words}`)
+    .map((payee) => `\n  line ${payee.payout.line}: ${payee.payout.address}: ${plainLine(payee.words)}`)
     .join("") + (payees.length > shown ? `\n  and ${payees.length - shown} more` : "");
 
 /** The creator and every approver need an active ME ID at KYC level 1 or more, and each approver their own. */
@@ -211,24 +212,77 @@ export async function planRound(context: RoundsContext, creator: string, input: 
   return ok({ record, check });
 }
 
-/** Everything in which a request differs from the record it would continue; deadlines and the skip policy stay as recorded. */
+/** The most differences one refusal spells out. */
+const DIFFERENCES_SHOWN = 12;
+
+/** Who a list pays, held against who a record pays: every address, amount and note. */
+function listDifferences(record: RoundRecord, { payouts, denom }: PayoutList, leftOut: ReadonlySet<string>): string[] {
+  const changed: string[] = [];
+  const listed = new Map(payouts.map((payout) => [payout.address, payout]));
+  const paid = new Set<string>();
+  for (const { address, amount, note } of record.payees) {
+    const payout = listed.get(address);
+    const recorded = payoutWords(BigInt(amount), record.terms.denom);
+    if (payout === undefined || paid.has(address)) changed.push(`the record pays ${address} ${recorded}${payout === undefined ? ", who is not on the list" : " a second time"}`);
+    else {
+      if (payout.amount !== BigInt(amount)) changed.push(`the list pays ${address} ${payoutWords(payout.amount, denom)}, and the record ${recorded}`);
+      if (payout.note !== note) changed.push(`the note for ${address} is ${quoted(payout.note)} on the list, and ${quoted(note)} in the record`);
+    }
+    paid.add(address);
+  }
+  for (const { address, amount } of payouts) {
+    if (!paid.has(address) && !leftOut.has(address)) changed.push(`the list pays ${address} ${payoutWords(amount, denom)}, and the record does not`);
+  }
+  return changed;
+}
+
+/**
+ * Everything in which a record differs from what the request would make now.
+ *
+ * A request that names its payout list is a whole one, so what it leaves
+ * unsaid counts as its default, and the record is held against all of it: a
+ * record is a file, and what it says must never outweigh the list beside it. A
+ * request without a list is compared in what it does say.
+ *
+ * Three things stay as recorded, and are shown before anything is sent: the
+ * deadlines, which a back end works out afresh each time it starts; the ME ID
+ * of each payee, which the chain checks again when it pays; and, when people
+ * may be left out, who was.
+ */
 export function differencesFrom(record: RoundRecord, input: Partial<NewRound>): string[] {
   const { terms } = record;
+  const { payouts } = input;
   const changed: string[] = [];
   const compare = (what: string, asked: string | number | undefined, recorded: string | number): void => {
-    if (asked !== undefined && asked !== recorded) changed.push(`the ${what} was ${recorded} and is now ${asked}`);
+    if (asked !== undefined && asked !== recorded) changed.push(`the ${what} was ${plainLine(String(recorded))} and is now ${plainLine(String(asked))}`);
   };
-  if (input.payouts !== undefined && input.payouts.recordsHash !== record.records_hash) changed.push("the payout list has changed");
-  compare("coin", input.payouts?.denom, terms.denom);
+  let { minKyc, pool, refundTo } = input;
+  if (payouts !== undefined) {
+    const leftOut = new Set(input.skips === "leave-out" ? record.left_out.map((payee) => payee.address) : []);
+    if (payouts.recordsHash !== record.records_hash) changed.push("the payout list has changed");
+    changed.push(...listDifferences(record, payouts, leftOut));
+    minKyc ??= 1;
+    pool ??= payouts.payouts.reduce((sum, payout) => sum + (leftOut.has(payout.address) ? 0n : payout.amount), 0n);
+    refundTo ??= record.creator;
+  }
+  compare("coin", payouts?.denom, terms.denom);
   compare("title", input.title, terms.title);
   compare("purpose", input.purpose?.trim(), terms.purpose);
   compare("region", input.region, terms.region);
-  compare("KYC level", input.minKyc, terms.min_kyc);
+  compare("KYC level", minKyc, terms.min_kyc);
   compare("list of approvers", input.approvers?.join(","), terms.approvers.join(","));
   compare("quorum", input.quorum, terms.quorum);
-  compare("pool", input.pool?.toString(10), terms.pool);
-  compare("refund address", input.refundTo, terms.refund_to);
-  return changed;
+  compare("pool", pool === undefined ? undefined : payoutWords(pool, payouts?.denom ?? terms.denom), payoutWords(BigInt(terms.pool), terms.denom));
+  compare("refund address", refundTo, terms.refund_to);
+  return changed.length <= DIFFERENCES_SHOWN ? changed : [...changed.slice(0, DIFFERENCES_SHOWN), `and ${changed.length - DIFFERENCES_SHOWN} more`];
+}
+
+/** Why a record cannot be carried on here: it is of another chain, contract or creator. */
+export function strangeRecord(record: RoundRecord, here: { readonly chainId: string; readonly contract: string; readonly address: string }): Result<void> {
+  if (record.chain_id !== here.chainId) return invalid(`this record is for ${record.chain_id}, and the chain here is ${here.chainId}`);
+  if (record.contract !== here.contract) return invalid(`this record is for tab-rounds ${record.contract}, and the contract here is ${here.contract}`);
+  if (record.creator !== here.address) return invalid(`this record's round is created by ${record.creator}, and the key here signs for ${here.address}`);
+  return ok(undefined);
 }
 
 export interface RunOptions {
@@ -236,6 +290,8 @@ export interface RunOptions {
   readonly store: RoundStore;
   /** Create the round even though this creator already has one like it that has not ended. */
   readonly another?: boolean;
+  /** Told the whole record, new or carried on from, once it is known to fit and before anything is sent. */
+  readonly onRecord?: (record: RoundRecord) => void;
   /** Told of each transaction once its hash is on disk, before it is broadcast. */
   readonly onHash?: (step: "create" | "seal", hash: string) => void;
 }
@@ -268,6 +324,7 @@ const isTheRound = (round: RoundInfo, record: RoundRecord): boolean =>
   round.quorum === record.terms.quorum &&
   round.approve_by === record.terms.approve_by &&
   round.pay_by === record.terms.pay_by &&
+  round.refund_to === record.terms.refund_to &&
   round.approvers.map((approver) => approver.address).join() === record.terms.approvers.join() &&
   BigInt(round.pool) >= BigInt(record.terms.pool);
 
@@ -279,9 +336,9 @@ const latest = <T extends { readonly outcome?: string; readonly hash: string }>(
 export async function runRound(context: RoundsContext, record: RoundRecord, options: RunOptions): Promise<Result<RoundCreated>> {
   const { signer, store } = options;
   const { terms } = record;
-  if (record.chain_id !== context.chain.config.network.chainId) return invalid(`this record is for ${record.chain_id}, and the chain here is ${context.chain.config.network.chainId}`);
-  if (record.contract !== context.contract) return invalid(`this record is for tab-rounds ${record.contract}, and the contract here is ${context.contract}`);
-  if (record.creator !== signer.address) return invalid(`this record's round is created by ${record.creator}, and the key here signs for ${signer.address}`);
+  const fits = strangeRecord(record, { chainId: context.chain.config.network.chainId, contract: context.contract, address: signer.address });
+  if (!fits.ok) return fits;
+  options.onRecord?.(record);
   const save = (): Promise<Result<void>> => store.save(record);
   let sent = false;
   const heard = (step: "create" | "seal") => (hash: string): void => {
@@ -290,7 +347,8 @@ export async function runRound(context: RoundsContext, record: RoundRecord, opti
   };
 
   // ---------------------------------------------------------- the round and its pool
-  if (record.round_id === undefined) {
+  let roundId = record.round_id;
+  if (roundId === undefined) {
     const funds = normaliseFunds([{ denom: terms.denom, amount: terms.pool }]);
     if (!funds.ok) return funds;
     const message: Rounds.ExecuteMsg = {
@@ -320,6 +378,9 @@ export async function runRound(context: RoundsContext, record: RoundRecord, opti
         const id = Number(event?.attributes.round_id);
         return Number.isSafeInteger(id) && id >= 0 ? ok(id) : fail("UPSTREAM", "ROUND_ID_UNREAD", `transaction ${tx.hash} landed, but its events name no round`);
       },
+      keep: (id) => {
+        record.round_id = id;
+      },
       fromState: async () => {
         const rounds = await readRoundsAfter(context, record.create.after_round);
         return rounds.ok ? ok(rounds.value.find((round) => isTheRound(round, record))?.id) : rounds;
@@ -342,11 +403,8 @@ export async function runRound(context: RoundsContext, record: RoundRecord, opti
       onHash: heard("create"),
     });
     if (!created.ok) return created;
-    record.round_id = created.value.value;
-    const saved = await save();
-    if (!saved.ok) return saved;
+    roundId = created.value.value;
   }
-  const roundId = record.round_id;
 
   // ---------------------------------------------------------- the split
   const read = await readRound(context, roundId);

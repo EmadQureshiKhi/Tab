@@ -282,6 +282,83 @@ test("a create that never reached a block, whose sequence another transaction to
   assert.deepEqual(done.record.create.attempts.map((attempt) => [attempt.sequence, attempt.outcome]), [[0, "replaced"], [1, "landed"]]);
 });
 
+/** The record at `path` as a process leaves it that stopped right after `step` landed, and a node that cannot show the transaction. */
+function stoppedAfter(step, path, { chain, creator }) {
+  const { round_id, seal, ...record } = JSON.parse(readFileSync(path, "utf8"));
+  const { done: _, ...sealing } = seal;
+  writeFileSync(path, JSON.stringify(step === "create" ? record : { ...record, round_id, seal: sealing }));
+  const attempts = step === "create" ? record.create.attempts : seal.attempts;
+  assert.deepEqual(attempts.map((attempt) => attempt.outcome), ["landed"]);
+  chain.unindexed.add(attempts[0].hash);
+  chain.rounds[0] = { ...chain.rounds[0], status: "open", split_version: 0, root: null, split_hash: null, line_count: 0, total: "0" };
+  if (step === "create") chain.sequences.set(creator, 1);
+  return attempts[0].hash;
+}
+
+test("a create on record as landed is found by its round, and never sent again when neither can be seen", async () => {
+  const world = community();
+  const { chain, creator, client, signing } = world;
+  const path = join(folder(), "r.json");
+  const store = fileRoundStore(path);
+  const input = world.round();
+  value(await client().create(input, { store }));
+  const hash = stoppedAfter("create", path, world);
+
+  // A node that shows neither the transaction nor the round: nothing can be known, so nothing is sent.
+  const rounds = chain.rounds.splice(0);
+  const sent = signing.sent.length;
+  const error = refused(await client().create(input, { store }), "STEP_LANDED_UNSEEN", /nothing was sent again\. Look that transaction up in a block explorer/);
+  assert.ok(error.message.includes(hash) && error.retryable);
+  assert.equal(signing.sent.length, sent);
+
+  // One that shows the round: it is carried on from, and its pool is taken once.
+  chain.rounds.push(...rounds);
+  assert.equal(value(await client().create(input, { store })).roundId, 1);
+  assert.equal(chain.rounds.length, 1, "never a second round");
+  assert.equal(chain.balances.get(`${creator} umec`), 10_000_000n - 6_000n);
+});
+
+test("a seal on record as landed is not sent again to a node that does not show it", async () => {
+  const world = community();
+  const { chain, client, signing } = world;
+  const path = join(folder(), "r.json");
+  const store = fileRoundStore(path);
+  value(await client().create(world.round(), { store }));
+  const sealed = chain.rounds[0];
+  stoppedAfter("seal", path, world);
+  refused(await client().create(undefined, { store }), "STEP_LANDED_UNSEEN", /to seal the split landed/);
+  assert.deepEqual([signing.sent.length, chain.rounds[0].split_version], [2, 0], "a second split would drop the approvals of the first");
+  chain.rounds[0] = sealed;
+  assert.equal(value(await client().create(undefined, { store })).sent, false);
+});
+
+test("the round's number reaches the disk in the same write as the news that it landed", async () => {
+  for (const fate of ["land", "die-after"]) {
+    const world = community();
+    world.signing.next.push(fate);
+    const file = fileRoundStore(join(folder(), "r.json"));
+    const seen = [];
+    const store = { ...file, save: async (record) => (seen.push([record.create.attempts.some((attempt) => attempt.outcome === "landed"), record.round_id]), file.save(record)) };
+    await persist(world, store, { between: (chain) => chain.mine() });
+    assert.ok(seen.some(([landed]) => landed));
+    for (const [landed, id] of seen) assert.equal(id, landed ? 1 : undefined);
+  }
+});
+
+test("a copy a block refused says nothing about an earlier one, which may have landed", async () => {
+  const world = community();
+  const { chain, client, signing } = world;
+  const store = fileRoundStore(join(folder(), "r.json"));
+  const input = world.round();
+  signing.next.push("hold", "refuse");
+  refused(await client().create(input, { store }), "TX_TIMEOUT");
+  refused(await client().create(input, { store }), "INSUFFICIENT_FUNDS");
+  chain.mine();
+  chain.unindexed.add(signing.sent[0].hash);
+  assert.equal(value(await client().create(input, { store })).roundId, 1);
+  assert.equal(chain.rounds.length, 1, "never a second round");
+});
+
 test("while the first create may still land, it is sent again only at its own sequence", async () => {
   const world = community();
   const { chain, client, signing, round } = world;
@@ -334,6 +411,52 @@ test("a record is carried on only as it was written: another list, terms, key, c
   }
   assert.equal(signing.sent.length, 2);
   void [second, low];
+});
+
+test("a record that pays anything but the list is refused, whoever changed it, with every difference named", async () => {
+  const world = community();
+  const { chain, creator, first, payees, low, signing, client, list, round } = world;
+  const path = join(folder(), "r.json");
+  const store = fileRoundStore(path);
+  signing.next.push("die-before");
+  await assert.rejects(client().create(round(), { store }), Died);
+  const record = JSON.parse(readFileSync(path, "utf8"));
+  const edited = async (change, pattern, input = round()) => {
+    const copy = structuredClone(record);
+    change(copy);
+    writeFileSync(path, JSON.stringify(copy));
+    const shown = [];
+    refused(await client().create(input, { store, onRecord: (whole) => shown.push(whole) }), "ROUND_RECORD_DIFFERS", pattern);
+    assert.deepEqual(shown, []);
+  };
+  await edited((r) => { r.payees[0].address = first; }, new RegExp(`the record pays ${first} 0\\.00001 MEC \\(1000 umec\\), who is not on the list; the list pays ${payees[0]} 0\\.00001 MEC \\(1000 umec\\), and the record does not`));
+  await edited((r) => { r.payees[1].amount = "2001"; }, /the list pays me1\w+ 0\.00002 MEC \(2000 umec\), and the record 0\.00002001 MEC/);
+  await edited((r) => { r.payees[1].note = "a gift\nsigned"; }, /the note for me1\w+ is "job 2" on the list, and "a gift\\nsigned" in the record/);
+  await edited((r) => { r.payees.push(r.payees[0]); }, /the record pays me1\w+ 0\.00001 MEC \(1000 umec\) a second time/);
+  await edited((r) => { r.left_out.push({ ...r.payees.pop(), reason: "region" }); }, /the list pays me1\w+ 0\.00003 MEC \(3000 umec\), and the record does not/);
+  // What a request leaves unsaid is its default, not whatever the record says.
+  await edited((r) => { r.terms.pool = "9000"; }, /the pool was 0\.00009 MEC \(9000 umec\) and is now 0\.00006 MEC \(6000 umec\)/);
+  await edited((r) => { r.terms.refund_to = first; }, new RegExp(`the refund address was ${first} and is now ${creator}`));
+  const { minKyc: _, ...unsaid } = round();
+  await edited((r) => { r.terms.min_kyc = 3; }, /the KYC level was 3 and is now 1/, unsaid);
+  await edited((r) => { r.terms.region = "ken"; r.terms.approvers.reverse(); }, /the region was ken and is now me_earth; the list of approvers was/);
+  // A long list of differences is cut, and says so.
+  const many = Array.from({ length: 30 }, (_, index) => chain.person(100 + index, { balance: 0n }));
+  await edited(() => {}, /; and 23 more\./, round({ payouts: list(many) }));
+  assert.equal(chain.broadcasts, 0);
+
+  // Untouched it goes on, and it is shown whole before anything is sent.
+  writeFileSync(path, JSON.stringify(record));
+  const shown = [];
+  value(await client().create(round(), { store, onRecord: (whole) => shown.push([whole.payees.length, chain.broadcasts]) }));
+  assert.deepEqual(shown, [[3, 0]]);
+
+  // People left out on request stay left out only while that is still what is asked for.
+  const other = fileRoundStore(join(folder(), "left.json"));
+  const leaving = round({ title: "April", payouts: list([...payees, low]), skips: "leave-out" });
+  value(await client().create(leaving, { store: other }));
+  assert.equal(value(await client().create(leaving, { store: other })).sent, false);
+  refused(await client().create({ ...leaving, skips: "keep" }, { store: other }), "ROUND_RECORD_DIFFERS", /the list pays me1\w+ 0\.00004 MEC \(4000 umec\), and the record does not; the pool was/);
 });
 
 test("a second round like one that is still open needs to be asked for, and an ended one does not count", async () => {

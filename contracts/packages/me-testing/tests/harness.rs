@@ -2,8 +2,8 @@
 
 use cosmwasm_schema::cw_serde;
 use cosmwasm_std::{
-    coin, coins, to_json_binary, to_json_vec, Binary, Coin, ContractResult, CosmosMsg, CustomMsg,
-    Deps, DepsMut, Empty, Env, MessageInfo, QueryRequest, Response, StdError, StdResult,
+    coin, coins, to_json_binary, to_json_vec, BankMsg, Binary, Coin, ContractResult, CosmosMsg,
+    CustomMsg, Deps, DepsMut, Empty, Env, MessageInfo, QueryRequest, Response, StdError, StdResult,
     SystemResult,
 };
 use me_testing::cw_multi_test::{AppResponse, ContractWrapper, Executor};
@@ -328,6 +328,58 @@ fn multi_send_with_no_outputs_is_a_no_op() {
         output: vec![],
     })
     .unwrap();
+}
+
+/// Every one of these is refused by ME Hub's bank too, but the last: it reads
+/// an address in capitals and pays it.
+#[test]
+fn a_send_to_what_is_no_normal_address_fails_and_moves_nothing() {
+    let mut s = setup();
+    let (from, a) = (s.chain.people.level_two.clone(), s.chain.account("a"));
+    let held = s.chain.balance(&from, UMEC);
+    let bad_checksum = {
+        let last = if a.as_str().ends_with('q') { "p" } else { "q" };
+        format!("{}{last}", &a.as_str()[..a.as_str().len() - 1])
+    };
+    let mixed = a.as_str().replacen("me1", "Me1", 1);
+    let capitals = a.as_str().to_uppercase();
+    for (to_address, expected) in [
+        (
+            "",
+            "invalid to address: empty address string is not allowed",
+        ),
+        (
+            "  ",
+            "invalid to address: empty address string is not allowed",
+        ),
+        (
+            "not an address",
+            "invalid to address: decoding bech32 failed",
+        ),
+        (
+            "cosmos1qypqxpq9qcrsszg2pvxq6rs0zqg3yyc5lzv7xu",
+            "invalid to address: decoding bech32 failed",
+        ),
+        (&bad_checksum, "invalid to address: decoding bech32 failed"),
+        (&mixed, "invalid to address: decoding bech32 failed"),
+        (&capitals, "invalid to address: decoding bech32 failed"),
+    ] {
+        let err = s
+            .chain
+            .app
+            .execute(
+                from.clone(),
+                CosmosMsg::Bank(BankMsg::Send {
+                    to_address: to_address.into(),
+                    amount: coins(MEC, UMEC),
+                }),
+            )
+            .expect_err(to_address);
+        let text = format!("{err:#}");
+        assert!(text.contains(expected), "expected {expected:?} in {text}");
+    }
+    assert_eq!(s.chain.balance(&from, UMEC), held);
+    assert_eq!(s.chain.balance(&a, UMEC), 0);
 }
 
 #[test]

@@ -61,6 +61,7 @@ import { describeServices, parseServices, runAgentUpdate, runCover } from "./boo
 import { runRound } from "./round.js";
 import type { TreeFetch } from "../rounds/tree.js";
 import { runWebhook } from "./webhook.js";
+import { plainJson, plainLine } from "../text.js";
 
 /** The name the help text uses: the package's `bin` entry. */
 export const CLI_NAME = "tab";
@@ -75,6 +76,22 @@ export interface CliIo {
 const processIo: CliIo = {
   out: (line) => process.stdout.write(`${line}\n`),
   err: (line) => process.stderr.write(`${line}\n`),
+};
+
+/**
+ * The one way out for every command. Names, notes and error texts come from
+ * lists, nodes and contracts: none of them may steer the terminal, or start a
+ * line of its own that looks like one of ours. So `err` prints one line a
+ * call, whatever is in it.
+ */
+const guarded = (io: CliIo): CliIo => ({
+  out: (text) => io.out(plainJson(text)),
+  err: (line) => io.err(plainLine(line)),
+});
+
+/** Prints a text of our own that has several lines. */
+const errLines = (io: CliIo, text: string): void => {
+  for (const line of text.split("\n")) io.err(line);
 };
 
 export interface CliOptions {
@@ -213,7 +230,9 @@ Options
              close <id> | cancel <id>
              all that send: [--key-file <path>] [--key-style standard|evm] [--broadcast] [--json]
              create writes <list>.<network>.round.json beside the list and the tree file; the same command
-             run again carries on from it. An indexer named with --indexer-url can stand in for --tree
+             run again carries on from it, and stops if that record pays anything but this list. --state
+             <file> alone carries on with a record as it stands.
+             An indexer named with --indexer-url can stand in for --tree
   mcp        --http [--port <n>] [--host <h>] [--endpoint <p>]   serve streamable HTTP instead of stdio
   connect    --client <id> | --config <path> | --dry-run
              clients: ${detectMcpClients()
@@ -356,12 +375,12 @@ async function commandConnect(flags: Flags, options: CliOptions): Promise<number
   } else if (value.dryRun) {
     io.err("Dry run. Nothing was written. This is the change that would be made:");
     io.err("");
-    io.err(value.diff);
+    errLines(io, value.diff);
   } else {
     io.err(value.hadStanza ? "Updated the tab server stanza." : "Added the tab server stanza.");
     if (value.backupPath !== undefined) io.err(`Backed up the previous config to ${value.backupPath}`);
     io.err("");
-    io.err(value.diff);
+    errLines(io, value.diff);
   }
 
   io.err("");
@@ -835,8 +854,9 @@ async function commandAuthorise(flags: Flags, options: CliOptions): Promise<numb
 // ---------------------------------------------------------------- entry
 
 /** Runs one invocation and answers a process exit code. Never throws. */
-export async function runCli(argv: readonly string[], given: CliOptions = {}): Promise<number> {
-  const io = given.io ?? processIo;
+export async function runCli(argv: readonly string[], outer: CliOptions = {}): Promise<number> {
+  const io = guarded(outer.io ?? processIo);
+  const given: CliOptions = { ...outer, io };
   const parsed = parseFlags(argv);
   if (!parsed.ok) {
     io.err(`tab: ${parsed.error.message}`);
@@ -861,7 +881,7 @@ export async function runCli(argv: readonly string[], given: CliOptions = {}): P
     return 0;
   }
   if (command === undefined || flags.booleans.has("help") || command === "help") {
-    io.err(HELP);
+    errLines(io, HELP);
     return command === undefined || command === "help" || flags.booleans.has("help") ? 0 : 1;
   }
 

@@ -33,8 +33,7 @@ use cw_multi_test::{AppResponse, CosmosRouter, Module};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
-use crate::accounts::is_blocked_module_account;
-use crate::bank::blocked_error;
+use crate::bank::check_recipient;
 
 /// The module, for contracts whose custom message is `C`: `Empty` for a
 /// contract that sends none. Stateless.
@@ -149,11 +148,7 @@ where
         check_coins(&amount, "input")?;
         let mut outputs_sum = BTreeMap::new();
         for out in &output {
-            api.addr_validate(&out.address)
-                .with_context(|| format!("invalid output address {}", out.address))?;
-            if is_blocked_module_account(api, &out.address) {
-                bail!("{}", blocked_error(&out.address));
-            }
+            check_recipient(api, "output", &out.address)?;
             check_coins(&out.amount, &format!("output {}", out.address))?;
             add_all(&mut outputs_sum, &out.amount)?;
         }

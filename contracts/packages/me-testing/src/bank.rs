@@ -1,8 +1,10 @@
-//! The bank, refusing to pay module accounts as ME Network's does.
+//! The bank, refusing the recipients ME Network's refuses.
 //!
-//! me-hub v2.0.20 gives the bank keeper every module account as a blocked
-//! address ([`crate::BLOCKED_MODULE_ACCOUNTS`]), so a send to one fails, and a
-//! `multi_send` with such an output fails as a whole.
+//! A stock cw-multi-test bank credits whatever text it is given. On chain a
+//! send to anything that is not a valid `me1` address fails, and so does one to
+//! a module account: me-hub v2.0.20 gives the bank keeper every one of them as
+//! a blocked address ([`crate::BLOCKED_MODULE_ACCOUNTS`]). Either way the whole
+//! transaction fails, and a `multi_send` with such an output does as a whole.
 
 use anyhow::bail;
 use cosmwasm_std::{
@@ -14,7 +16,7 @@ use serde::de::DeserializeOwned;
 
 use crate::accounts::is_blocked_module_account;
 
-/// `BankKeeper` plus ME Network's blocked module accounts.
+/// `BankKeeper` plus ME Network's checks on who can be paid.
 #[derive(Default)]
 pub struct MeBank(pub BankKeeper);
 
@@ -40,6 +42,26 @@ pub fn blocked_error(address: &str) -> String {
     format!("{address} is not allowed to receive funds: unauthorized")
 }
 
+/// Refuses a recipient the chain's bank would refuse. `what` is the chain's
+/// word for it: `to` in a send, `output` in a `multi_send`.
+///
+/// An address in capitals is refused as well, though the chain would pay it: a
+/// contract that passes one on has skipped `addr_validate`.
+pub(crate) fn check_recipient(api: &dyn Api, what: &str, address: &str) -> anyhow::Result<()> {
+    if address.trim().is_empty() {
+        bail!("invalid {what} address: empty address string is not allowed: invalid address");
+    }
+    if let Err(error) = api.addr_validate(address) {
+        bail!(
+            "invalid {what} address: decoding bech32 failed: {error}: {address}: invalid address"
+        );
+    }
+    if is_blocked_module_account(api, address) {
+        bail!("{}", blocked_error(address));
+    }
+    Ok(())
+}
+
 impl Module for MeBank {
     type ExecT = BankMsg;
     type QueryT = BankQuery;
@@ -59,9 +81,7 @@ impl Module for MeBank {
         QueryC: CustomQuery + DeserializeOwned + 'static,
     {
         if let BankMsg::Send { to_address, .. } = &msg {
-            if is_blocked_module_account(api, to_address) {
-                bail!("{}", blocked_error(to_address));
-            }
+            check_recipient(api, "to", to_address)?;
         }
         self.0.execute(api, storage, router, block, sender, msg)
     }

@@ -11,9 +11,9 @@ pub const ME_PREFIX: &str = "me";
 
 /// Bech32 `me` addresses with the chain's validation rules.
 ///
-/// `MockApiBech32` lowercases whatever it is given; the chain refuses an
-/// address that is not already in normal form. This wrapper refuses it too, so
-/// a contract that forgets to normalise fails here rather than on chain.
+/// The chain's `addr_validate` refuses an address that is not already in normal
+/// form, whatever a mock would make of it. This wrapper refuses it too, so a
+/// contract that forgets to normalise fails here rather than on chain.
 pub struct MeApi(MockApiBech32);
 
 impl MeApi {

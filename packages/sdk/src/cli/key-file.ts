@@ -10,7 +10,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, statSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 
@@ -27,11 +27,17 @@ export function keyDirectory(env: NodeJS.ProcessEnv = process.env): string {
 /** The default file of a new key: named by network and address, so no two keys share one. */
 export const keyFilePath = (directory: string, network: "testnet" | "mainnet", address: string): string => join(directory, `${network}-${address}.mnemonic`);
 
-/** Makes the key directory with mode 700, and closes one that others could read. */
+/**
+ * Makes the key directory with mode 700, and closes one that others could
+ * read. A symbolic link in its place is refused: closing what it leads to
+ * would change a directory that is somebody else's business.
+ */
 export function prepareKeyDirectory(directory: string): Result<void> {
   try {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
-    if ((statSync(directory).mode & 0o077) !== 0) chmodSync(directory, 0o700);
+    const found = lstatSync(directory);
+    if (found.isSymbolicLink()) return validationError("KEY_DIRECTORY_UNUSABLE", `the key directory ${directory} is a symbolic link, so nothing was written or changed; name the key's file with --out <path>`);
+    if ((found.mode & 0o077) !== 0) chmodSync(directory, 0o700);
     return ok(undefined);
   } catch (error) {
     return validationError("KEY_DIRECTORY_UNUSABLE", `cannot prepare the key directory ${directory}: ${causeOf(error).message}`);

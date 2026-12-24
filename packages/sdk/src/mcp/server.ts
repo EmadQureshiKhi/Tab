@@ -45,6 +45,7 @@ import { ok } from "@tabai/shared";
 
 import { fail } from "../errors.js";
 import type { Logger } from "../logger.js";
+import { plainText } from "../text.js";
 import { createRequire } from "node:module";
 
 import { validateJsonValue } from "./json-schema.js";
@@ -91,7 +92,7 @@ export const stderrLogger: Logger = {
 
 function write(level: string, message: string, fields?: Record<string, unknown>): void {
   const suffix = fields === undefined ? "" : ` ${safeJson(fields)}`;
-  process.stderr.write(`tab-mcp ${level}: ${message}${suffix}\n`);
+  process.stderr.write(`${plainText(`tab-mcp ${level}: ${message}${suffix}`)}\n`);
 }
 
 /** `JSON.stringify` that survives a `bigint` and a cycle, because a log line must not throw. */
