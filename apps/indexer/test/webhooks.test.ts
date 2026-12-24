@@ -9,7 +9,7 @@ import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import { createServer as createTlsServer } from "node:https";
-import type { AddressInfo } from "node:net";
+import { createServer as createSocketServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -422,6 +422,69 @@ test("redirects are not followed, five seconds is all there is, and the answer i
     await other.down();
   }
   assert.deepEqual(await outbound.post(url, "{}", {}), { ok: false, status: null, reason: "the connection to the endpoint failed" });
+});
+
+/** Says raw bytes to every request, and nothing HTTP libraries would refuse to say. */
+const SAYS: Readonly<Record<string, (socket: Socket) => void>> = {
+  "101 with an upgrade": (socket) => socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"),
+  "101 with an upgrade, then more": (socket) => socket.write(`HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n${"x".repeat(5_000)}`),
+  "102 and silence": (socket) => socket.write("HTTP/1.1 102 Processing\r\n\r\n"),
+  "102 without end": (socket) => {
+    const timer = setInterval(() => socket.write("HTTP/1.1 102 Processing\r\n\r\n"), 20);
+    socket.on("close", () => clearInterval(timer));
+  },
+  "half a head": (socket) => socket.write("HTTP/1.1 200 OK\r\nContent-Le"),
+  "nothing HTTP": (socket) => socket.write("hello\r\n\r\n"),
+  "an end without a word": (socket) => socket.end(),
+  "a 500 whose body never comes": (socket) => socket.write("HTTP/1.1 500 No\r\nContent-Length: 10\r\n\r\n"),
+  "a 200 whose body never comes": (socket) => socket.write("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n"),
+  "103 and then 204": (socket) => socket.write("HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\nHTTP/1.1 204 No Content\r\n\r\n"),
+};
+
+test("whatever an endpoint says, a send ends within its time, says what happened, and leaves no connection open", { timeout: 60_000 }, async () => {
+  const sockets = new Set<Socket>();
+  let says = "";
+  const server = createSocketServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => {});
+    socket.once("data", () => SAYS[says]?.(socket));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const outbound = createOutbound({ local: true, timeoutMs: 250 });
+  const late = "the endpoint did not answer in time";
+  const broken = "the connection to the endpoint failed";
+  const expected: Readonly<Record<string, readonly [plain: string | number, reading: string | number]>> = {
+    "101 with an upgrade": ["the endpoint answered 101", "the endpoint answered 101"],
+    "101 with an upgrade, then more": ["the endpoint answered 101", "the endpoint answered 101"],
+    "102 and silence": [late, late],
+    "102 without end": [late, late],
+    "half a head": [late, late],
+    "nothing HTTP": [broken, broken],
+    "an end without a word": [broken, broken],
+    "a 500 whose body never comes": ["the endpoint answered 500", "the endpoint answered 500"],
+    // Only a challenge's answer is read, so only there does the body matter.
+    "a 200 whose body never comes": [200, late],
+    "103 and then 204": [204, 204],
+  };
+  try {
+    assert.deepEqual(Object.keys(expected), Object.keys(SAYS));
+    for (says of Object.keys(SAYS)) {
+      for (const [i, reading] of [false, true].entries()) {
+        const started = Date.now();
+        const sent = await Promise.race([outbound.post(url, "{}", {}, reading), new Promise<"never">((done) => setTimeout(() => done("never"), 2_000))]);
+        assert.notEqual(sent, "never", `${says}: the send does not end`);
+        assert.ok(Date.now() - started < 1_000, says);
+        if (sent !== "never") assert.equal(sent.ok ? sent.status : sent.reason, expected[says]?.[i], says);
+        for (let waits = 0; waits < 50 && sockets.size > 0; waits += 1) await new Promise((done) => setTimeout(done, 10));
+        assert.equal(sockets.size, 0, `${says}: the connection is still open`);
+      }
+    }
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((done) => server.close(done));
+  }
 });
 
 test("an endpoint agrees by the challenge alone; one that sends everything back has not", () => {
