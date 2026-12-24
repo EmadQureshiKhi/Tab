@@ -5,12 +5,13 @@
  *
  * Every `@trytabai/*` package is packed as npm would pack it and installed with
  * plain `npm install` into an empty project outside the repository, so nothing
- * can resolve through the workspace. Then each one is:
+ * can resolve through the workspace. Then every module a package exports (its
+ * root and each subpath) is:
  *
  * - imported by Node, and its exports compared with the workspace build's;
  * - resolved by a strict TypeScript consumer;
- * - bundled for a browser when its manifest carries no `bin` (the SDK is a
- *   server package), failing on any Node built-in it would need.
+ * - bundled for a browser when the package's manifest carries no `bin` (the SDK
+ *   is a server package), failing on any Node built-in it would need.
  *
  *   node scripts/pack/try-packed.mjs [--keep] [--out <dir>]
  *
@@ -24,7 +25,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { publishedPackages } from "./manifests.mjs";
+import { exportedModules, publishedPackages } from "./manifests.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const argv = process.argv.slice(2);
@@ -40,16 +41,17 @@ const run = (command, args, cwd) => {
 };
 const say = (line) => console.log(`packed: ${line}`);
 
-const packages = publishedPackages(join(REPO, "packages"));
+const packages = publishedPackages(join(REPO, "packages")).map((entry) => ({ ...entry, modules: exportedModules(entry.manifest) }));
+const modules = packages.flatMap((entry) => entry.modules);
 const project = mkdtempSync(join(tmpdir(), "tab-packed-"));
 const failures = [];
 
 try {
   // What the workspace build exports, read before packing clears it.
   const workspaceExports = new Map();
-  for (const { directory, manifest } of packages) {
+  for (const { directory, manifest, modules: exported } of packages) {
     run("pnpm", ["--filter", `${manifest.name}...`, "run", "build"], REPO);
-    workspaceExports.set(manifest.name, Object.keys(await import(pathToFileURL(join(directory, "dist", "index.js")).href)).sort());
+    for (const { specifier, file } of exported) workspaceExports.set(specifier, Object.keys(await import(pathToFileURL(join(directory, file)).href)).sort());
   }
 
   const tarballs = new Map();
@@ -76,33 +78,32 @@ try {
   say(`installed into ${project}`);
 
   // Node: every export is there, under the same names.
-  for (const { manifest } of packages) {
-    const seen = JSON.parse(run("node", ["--input-type=module", "-e", `console.log(JSON.stringify(Object.keys(await import(${JSON.stringify(manifest.name)})).sort()))`], project));
-    const expected = workspaceExports.get(manifest.name);
-    const lost = expected.filter((name) => !seen.includes(name));
-    if (seen.length === 0 || lost.length > 0) failures.push(`${manifest.name}: the installed copy exports ${seen.length} names and lacks ${lost.join(", ") || "none"}`);
-    else say(`${manifest.name}: Node imports ${seen.length} exports`);
+  for (const { specifier } of modules) {
+    const seen = JSON.parse(run("node", ["--input-type=module", "-e", `console.log(JSON.stringify(Object.keys(await import(${JSON.stringify(specifier)})).sort()))`], project));
+    const lost = workspaceExports.get(specifier).filter((name) => !seen.includes(name));
+    if (seen.length === 0 || lost.length > 0) failures.push(`${specifier}: the installed copy exports ${seen.length} names and lacks ${lost.join(", ") || "none"}`);
+    else say(`${specifier}: Node imports ${seen.length} exports`);
   }
 
   // Types: a strict consumer resolves every declaration without the workspace.
-  writeFileSync(join(project, "use.ts"), packages.map(({ manifest }, i) => `import * as p${i} from ${JSON.stringify(manifest.name)};\nexport type P${i} = typeof p${i};`).join("\n"));
+  writeFileSync(join(project, "use.ts"), modules.map(({ specifier }, i) => `import * as p${i} from ${JSON.stringify(specifier)};\nexport type P${i} = typeof p${i};`).join("\n"));
   writeFileSync(
     join(project, "tsconfig.json"),
     JSON.stringify({ compilerOptions: { target: "ES2023", lib: ["ES2023", "DOM"], module: "NodeNext", moduleResolution: "NodeNext", strict: true, noEmit: true, skipLibCheck: true, types: [] }, files: ["use.ts"] }),
   );
   run("node", [join(REPO, "node_modules", "typescript", "bin", "tsc"), "-p", project], project);
-  say("a strict TypeScript project resolves every package's types");
+  say(`a strict TypeScript project resolves the types of all ${modules.length} modules`);
 
   // The browser: everything but the SDK, whose CLI and gateway need Node.
   const esbuild = createRequire(createRequire(join(REPO, "package.json")).resolve("tsx"))("esbuild");
-  for (const { manifest } of packages.filter(({ manifest: m }) => m.bin === undefined)) {
-    const entry = join(project, `browser-${basename(manifest.name)}.mjs`);
-    writeFileSync(entry, `import * as all from ${JSON.stringify(manifest.name)};\nglobalThis.exported = Object.keys(all).length;\n`);
+  for (const [i, { specifier }] of packages.filter(({ manifest }) => manifest.bin === undefined).flatMap((entry) => entry.modules).entries()) {
+    const entry = join(project, `browser-${i}.mjs`);
+    writeFileSync(entry, `import * as all from ${JSON.stringify(specifier)};\nglobalThis.exported = Object.keys(all).length;\n`);
     const built = await esbuild.build({ entryPoints: [entry], bundle: true, platform: "browser", format: "esm", write: false, minify: true, logLevel: "silent", metafile: true }).catch((error) => error);
     if (built.errors?.length > 0) {
-      failures.push(`${manifest.name} does not bundle for a browser:\n${built.errors.slice(0, 5).map((e) => `  ${e.text} (${e.location?.file ?? "?"})`).join("\n")}`);
+      failures.push(`${specifier} does not bundle for a browser:\n${built.errors.slice(0, 5).map((e) => `  ${e.text} (${e.location?.file ?? "?"})`).join("\n")}`);
     } else {
-      say(`${manifest.name}: bundles for a browser, ${Math.round(built.outputFiles[0].contents.length / 1024)} KiB minified with everything imported`);
+      say(`${specifier}: bundles for a browser, ${Math.round(built.outputFiles[0].contents.length / 1024)} KiB minified with everything imported`);
     }
   }
 

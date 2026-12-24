@@ -11,8 +11,9 @@
  * straight back.
  */
 
-import { readCapped } from "./capped";
-import { clientKey, RateLimiter } from "./mainnet";
+import { type RateLimiter, readCapped } from "@trytabai/me/proxy";
+
+import { clientOf } from "./client";
 
 /** Drafts per client per ten minutes: a draft is one model call. */
 export const DRAFTS_PER_WINDOW = 6;
@@ -78,7 +79,7 @@ async function forward(request: Request, deps: DraftForwarding, path: "/draft" |
   if (aiUrl === undefined || token === undefined || token === "") {
     return answer(503, "AI_NOT_CONFIGURED", "This deployment has no AI service.");
   }
-  const wait = deps.limiter.take(clientKey(request), deps.now());
+  const wait = deps.limiter.take(clientOf(request), deps.now());
   if (wait > 0) {
     const minutes = Math.ceil(wait / 60_000);
     const response = answer(429, limitCode, `${limitWords} Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`);
@@ -87,7 +88,7 @@ async function forward(request: Request, deps: DraftForwarding, path: "/draft" |
   }
   const limits = path === "/draft" ? { body: MAX_DRAFT_BODY_BYTES, answer: MAX_DRAFT_ANSWER_BYTES } : { body: MAX_EXPLAIN_BODY_BYTES, answer: MAX_EXPLAIN_ANSWER_BYTES };
   const text = await readCapped(request.body, limits.body, request.headers.get("content-length"));
-  if (text === null) {
+  if (text === undefined) {
     return answer(413, "BODY_TOO_LARGE", `The request is larger than ${sizeWords(limits.body)}.`);
   }
   let upstream: Response;
@@ -109,13 +110,13 @@ async function forward(request: Request, deps: DraftForwarding, path: "/draft" |
   if (upstream.status === 401 || upstream.status === 403) {
     return answer(503, "AI_REFUSED_APP", "The AI service is unavailable on this deployment for now.");
   }
-  let body: string | null;
+  let body: string | undefined;
   try {
     body = await readCapped(upstream.body, limits.answer, upstream.headers.get("content-length"));
   } catch {
     return answer(503, "AI_UNREACHABLE", "The AI service stopped answering part way. Try again in a moment.");
   }
-  if (body === null) return answer(502, "ANSWER_TOO_LARGE", `The AI service's answer is larger than the ${sizeWords(limits.answer)} this app forwards.`);
+  if (body === undefined) return answer(502, "ANSWER_TOO_LARGE", `The AI service's answer is larger than the ${sizeWords(limits.answer)} this app forwards.`);
   return new Response(body, {
     status: upstream.status,
     headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },

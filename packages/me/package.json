@@ -25,10 +25,15 @@
     "url": "https://github.com/EmadQureshiKhi/Tab/issues"
   },
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./proxy": {
+      "types": "./dist/proxy.d.ts",
+      "default": "./dist/proxy.js"
     },
     "./package.json": "./package.json"
   },

@@ -23,6 +23,12 @@ export function publishedPackages(packagesDirectory) {
     .filter(({ manifest }) => manifest.name.startsWith(PUBLIC_SCOPE));
 }
 
+/** Every module a package exports: the specifier a consumer writes, and the built file behind it. Data (its `package.json`) is left out. */
+export const exportedModules = (manifest) =>
+  Object.entries(manifest.exports)
+    .filter(([, target]) => typeof target !== "string")
+    .map(([subpath, target]) => ({ specifier: join(manifest.name, subpath), file: target.default }));
+
 /** The package names a manifest installs with it. */
 export const installedBy = (manifest) =>
   new Set(["dependencies", "peerDependencies", "optionalDependencies"].flatMap((field) => Object.keys(manifest[field] ?? {})));

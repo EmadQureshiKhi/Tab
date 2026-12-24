@@ -27,9 +27,10 @@
  * Declarations and source maps are copied and rewritten the same way, so a
  * consumer's editor resolves the types to real files.
  *
- * Two things in an inlined build stay out: its `testing/` directory (a stand-in
- * only tests import), and the entry file of any subpath the package never names,
- * so a browser package does not ship the chain layer's Node key loader.
+ * Only what the package reaches is shipped: once the specifiers are paths, every
+ * copied file no import of the package's own output leads to is removed. So a
+ * wallet kit does not carry the contracts' generated clients, or the chain
+ * layer's Node key loader, or the `testing/` stand-ins only tests import.
  *
  * ## It fails loudly
  *
@@ -39,11 +40,11 @@
  * install, so silence here is the one thing that must not happen.
  */
 
-import { cpSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { undeclaredImports } from "./external-imports.mjs";
+import { reachedFrom, undeclaredImports } from "./external-imports.mjs";
 import { inlinedPackages, installedBy } from "./manifests.mjs";
 
 const PACKAGE = process.cwd();
@@ -137,6 +138,17 @@ if (rewritten === 0) {
   );
 }
 
+// Ship only what the package's own output reaches.
+const reached = reachedFrom(own);
+let left = 0;
+for (const { dest } of new Map(targets.map((target) => [target.dest, target])).values()) {
+  for (const path of walk(dest)) {
+    if (reached.has(path.replace(/\.map$/, ""))) continue;
+    rmSync(path);
+    left += 1;
+  }
+}
+
 // Every package the shipped code imports must install with this one. The inlined
 // builds bring their own imports along, and the workspace resolves them from
 // beside the package that declares them, so only this check sees one go missing.
@@ -149,4 +161,4 @@ if (undeclared.length > 0) {
   );
 }
 
-console.log(`bundle-workspace: inlined ${inlined.map(({ name }) => name).join(" and ")} into ${rewritten} emitted files; every import is a declared dependency`);
+console.log(`bundle-workspace: inlined ${inlined.map(({ name }) => name).join(" and ")} into ${rewritten} emitted files, ${left} files it never reaches left out; every import is a declared dependency`);

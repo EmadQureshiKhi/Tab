@@ -30,6 +30,7 @@
     "@react-three/postprocessing": "3.0.4",
     "@tabai/chain": "workspace:*",
     "@trytabai/explain": "workspace:*",
+    "@trytabai/me": "workspace:*",
     "@tabai/shared": "workspace:*",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",

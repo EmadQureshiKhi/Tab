@@ -104,6 +104,9 @@ importers:
       '@trytabai/explain':
         specifier: workspace:*
         version: link:../../packages/explain
+      '@trytabai/me':
+        specifier: workspace:*
+        version: link:../../packages/me
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1

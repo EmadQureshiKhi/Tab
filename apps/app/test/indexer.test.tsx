@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ok } from "@tabai/shared";
+import { RateLimiter } from "@trytabai/me/proxy";
 
 import { SourceLine } from "../components/app/kit";
 import { ServiceDetailView, type ServiceDetail } from "../components/app/screens/services";
@@ -21,7 +22,6 @@ import { SignSheetBody } from "../components/app/sign-sheet";
 import { indexerUrl } from "../src/config/contracts";
 import { healthFrom, IndexerClient, MAX_HEALTHY_LAG, readWithFallback, sourceWords, type IndexerFetch } from "../src/indexer/client";
 import { handleIndexer, indexerAllowed } from "../src/proxy/indexer";
-import { RateLimiter } from "../src/proxy/mainnet";
 import { recordsFromIndexer } from "../src/records/parse";
 import { readIndexerRecords } from "../src/records/read";
 
