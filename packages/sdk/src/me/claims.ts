@@ -206,38 +206,36 @@ export function createMeClaimSigner(options: MeClaimSignerOptions): MeteringClai
     if (!isServiceId(request.serviceId) || !isToolName(request.tool)) {
       return validationError("CLAIM_INVALID", "a claim needs a valid service id and tool name");
     }
-    let denom = request.denom;
-    let unitPrice = request.unitPrice;
-    if ((denom === undefined || unitPrice === undefined) && options.terms !== undefined) {
-      const terms = await options.terms.terms(request.serviceId, request.tool, denom);
-      if (!terms.ok) return terms;
-      denom = terms.value.denom;
-      unitPrice ??= terms.value.unitPrice;
+    if (!Number.isSafeInteger(request.units) || request.units <= 0) {
+      return validationError("CLAIM_INVALID", "units must be a whole number of at least 1");
     }
+    // Three reads of the chain at most, none of which needs another's answer.
+    const [terms, bind, nonce] = await Promise.all([
+      (request.denom === undefined || request.unitPrice === undefined) && options.terms !== undefined ? options.terms.terms(request.serviceId, request.tool, request.denom) : undefined,
+      // A request that asks for a plain claim (a retry after a service refused a
+      // bound one) gets one whatever the book takes.
+      request.bindRequest === false ? ok(false) : typeof options.bindRequests === "function" ? options.bindRequests() : ok(options.bindRequests === true),
+      nonces.next(agent, request.serviceId),
+    ]);
+    if (terms !== undefined && !terms.ok) return terms;
+    const denom = request.denom ?? terms?.value.denom;
+    const unitPrice = request.unitPrice ?? terms?.value.unitPrice;
     if (denom === undefined || !isDenom(denom) || unitPrice === undefined) {
       return validationError(
         "CLAIM_TERMS_UNKNOWN",
         "a claim signs the denom and unit price the agent agrees to; pass them, or give the signer a terms source such as registryClaimTerms",
       );
     }
-    if (!Number.isSafeInteger(request.units) || request.units <= 0) {
-      return validationError("CLAIM_INVALID", "units must be a whole number of at least 1");
-    }
+    if (!nonce.ok) return nonce;
     let bound: Uint8Array | undefined;
     // A check that cannot answer (the book's version unreadable) leaves the
     // claim unbound: every book version takes a plain claim, so a failed read
     // never stops a call. The check is asked again next time.
-    // A request that asks for a plain claim (a retry after a service refused a
-    // bound one) gets one whatever the book takes.
-    const bind =
-      request.bindRequest === false ? ok(false) : typeof options.bindRequests === "function" ? await options.bindRequests() : ok(options.bindRequests === true);
     if (bind.ok && bind.value) {
       const hash = requestHashOf(request.method, request.url, request.body);
       if (!hash.ok) return hash;
       bound = hash.value;
     }
-    const nonce = await nonces.next(agent, request.serviceId);
-    if (!nonce.ok) return nonce;
     const issuedAt = BigInt(Math.floor(now() / 1000));
     const signature = signClaim(
       {

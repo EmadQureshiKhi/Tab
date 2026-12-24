@@ -277,6 +277,44 @@ test("a chain that cannot be read refuses the call for now and serves nothing on
   assert.equal((await w.call()).kind, "delivered");
 });
 
+test("the reads one call waits for are as few as its checks allow: its agent, then what may not be read later, then the figures", async () => {
+  const w = await world();
+  const { chain } = w;
+  // How many reads each one had to wait for, one after another. A public node is a third of a second away.
+  let over = 0;
+  const asked = [];
+  const timed = (name, read) => async (...query) => {
+    const round = over + 1;
+    asked.push(`${round} ${name(...query)}`);
+    await wait(5);
+    const answer = await read(...query);
+    over = Math.max(over, round);
+    return answer;
+  };
+  chain.smartQuery = timed((_, query) => Object.keys(query)[0], chain.smartQuery.bind(chain));
+  chain.rawQuery = timed(() => "version", chain.rawQuery.bind(chain));
+  chain.config = { ...chain.config, fetch: timed(() => "ME ID", chain.config.fetch) };
+  const rounds = async (options) => {
+    over = 0;
+    asked.length = 0;
+    const answer = await w.call(options);
+    return [answer.code ?? answer.kind, asked.sort()];
+  };
+  const checks = ["1 nonce", "1 owner", "1 price", "2 ME ID", "2 agent", "2 authorisations", "2 headroom", "2 service", "2 tab"];
+  const [first, reads] = await rounds({ bind: true });
+  assert.equal(first, "delivered");
+  const receipt = ["4 headroom", "4 tab"];
+  assert.deepEqual(reads, ["1 agent", ...checks.map((read) => `${Number(read[0]) + 1}${read.slice(1)}`), ...receipt], "the config and the version were read when the server started");
+  chain.auths.clear();
+  assert.deepEqual(await rounds({ bind: true }), ["AUTHORISATION_MISSING", checks]);
+  w.clock.ms += 300_000;
+  chain.advance(300);
+  const [, later] = await rounds({ bind: true });
+  assert.deepEqual(later.slice(0, 2), ["1 config", "1 version"], "both are read again after five minutes, at once");
+  assert.equal(over, 3, "and nothing else has to wait longer for them");
+  assert.deepEqual(await rounds({ at: w.clock.ms - 61_000, bind: true }), ["CLAIM_STALE", []], "a stale claim costs the node nothing");
+});
+
 test("calls at once cannot spend more credit than there is, and the refusal is a 402 with every figure", async () => {
   const w = await world({ limit: 3n * PRICE, blockMs: 20 });
   const answers = await Promise.all(Array.from({ length: 6 }, () => w.call()));

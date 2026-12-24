@@ -313,8 +313,7 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBoo
     // The receipt's figures are read back from the book; none is invented. If the
     // reads fail, the delivery is still recorded, and the Service is told so with
     // the transaction hash, without a charge block.
-    const tab = await book.tab(recorded.did, recorded.serviceId, recorded.denom);
-    const headroom = await book.headroom(recorded.did, recorded.denom);
+    const [tab, headroom] = await Promise.all([book.tab(recorded.did, recorded.serviceId, recorded.denom), book.headroom(recorded.did, recorded.denom)]);
     if (!tab.ok || tab.value === null || !headroom.ok) {
       return {
         ok: false,

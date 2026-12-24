@@ -95,14 +95,23 @@ export async function connectMeService(options: MeServiceOptions): Promise<Resul
 
   // ---- what would leave every call unbilled
   const book = new TabBook(chain, contracts.book);
-  const terms = await book.config();
+  const versions = createBookVersionReader({ read: () => book.capabilities(), ...(options.now === undefined ? {} : { now: options.now }) });
+  // None of these needs another's answer. The version is only read ahead, for the first call.
+  const [terms, found, read, funds] = await Promise.all([
+    book.config(),
+    chain.smartQuery<Registry.ServiceResponse>(contracts.registry, { service: { service_id: serviceId } }),
+    readPrices(chain, contracts.registry, serviceId, denom),
+    chain.getBalance(operator, config.value.network.feeDenom),
+    versions.capabilities(),
+  ]);
   if (!terms.ok) return terms;
   if (terms.value.registry !== contracts.registry) {
     return validationError("CONTRACTS_MISMATCH", `the tab-book at ${contracts.book} reads its prices from ${terms.value.registry}, not from ${contracts.registry}: name a book and the registry it uses`);
   }
-  const found = await chain.smartQuery<Registry.ServiceResponse>(contracts.registry, { service: { service_id: serviceId } });
   if (!found.ok) {
-    return isNotFound(found.error) ? fail("NOT_FOUND", "SERVICE_UNKNOWN", `${serviceId} is not registered on ${chainId}: register it on tab-registry first`) : found;
+    return isNotFound(found.error)
+      ? fail("NOT_FOUND", "SERVICE_UNKNOWN", `${serviceId} is not registered on the tab-registry at ${contracts.registry} (${chainId}): register it there first, or name the contracts it is registered on in \`contracts\``)
+      : found;
   }
   const { service } = found.value;
   if (service.operator !== operator) {
@@ -111,24 +120,22 @@ export async function connectMeService(options: MeServiceOptions): Promise<Resul
   if (!service.collections.some((collection) => collection.denom === denom)) {
     return validationError("DENOM_NOT_ACCEPTED", `${serviceId} takes ${service.collections.map((collection) => collection.denom).join(", ") || "no denom"}, not ${denom}`);
   }
-  const read = await readPrices(chain, contracts.registry, serviceId, denom);
   if (!read.ok) return read;
   const prices = read.value;
   if (prices.size === 0) return fail("NOT_FOUND", "PRICE_UNKNOWN", `${serviceId} lists no price in ${denom}: set one on tab-registry first`);
   if (service.paused) logger.warn("the service is paused on tab-registry: every priced call is refused until it is resumed", { serviceId });
-  const funds = await chain.getBalance(operator, config.value.network.feeDenom);
   if (funds.ok && funds.value === 0n) logger.warn("the operator holds nothing to pay transaction fees with, so nothing can be recorded unless another account pays them", { operator });
 
   // ---- the plugin
   const signing = options.signing ?? new MeSigningClient(chain, keySigner(key.value));
   const clock = options.now === undefined ? {} : { now: options.now };
-  const versions = createBookVersionReader({ read: () => book.capabilities(), ...clock });
   const tabBook = createMeTabBookClient({ signing, book, versions, ...clock, ...(options.gatherMs === undefined ? {} : { gatherMs: options.gatherMs }) });
   const admission = createMeAdmission({
     chain,
     book,
     registry: contracts.registry,
     operator,
+    terms: terms.value,
     versions,
     recording: tabBook,
     onPrice(tool, unitPrice) {

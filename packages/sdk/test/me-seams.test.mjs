@@ -240,6 +240,27 @@ test("a signer that binds claims signs the v2 claim over the request and sends i
   assert.equal(asked, 2, "asked again on the next claim");
 });
 
+test("a claim's price, the book's version and the last nonce are read at once", async () => {
+  const agent = await key();
+  const waiting = [];
+  const held = (name, answer) => () => new Promise((resolve) => waiting.push([name, () => resolve({ ok: true, value: answer })]));
+  const signer = createMeClaimSigner({
+    key: agent,
+    chainId: "mechain_400-1",
+    book: BOOK,
+    terms: { terms: held("price", { denom: "umec", unitPrice: 100_000n }) },
+    bindRequests: held("version", true),
+    nonces: { next: held("nonce", 7n) },
+  });
+  const signed = signer(request(agent.address, { denom: undefined, unitPrice: undefined }));
+  await Promise.resolve();
+  assert.deepEqual(waiting.map(([name]) => name).sort(), ["nonce", "price", "version"]);
+  for (const [, answer] of waiting) answer();
+  const headers = value(await signed);
+  assert.equal(headers["Tab-Claim-Nonce"], "7");
+  assert.match(headers["Tab-Claim-Request-Hash"], /^[0-9a-f]{64}$/);
+});
+
 test("bookTakesRequestHashes reads the book's version once and says yes only from 0.6.0", async () => {
   let reads = 0;
   const chainAt = (version) => ({
