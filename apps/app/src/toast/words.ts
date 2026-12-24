@@ -3,8 +3,7 @@
  * Pure, so the tests read the exact sentences a person sees.
  */
 
-import type { SignerError } from "../signer/types";
-import type { TxStatus } from "../tx/tracker";
+import type { MeError, TxStatus } from "@trytabai/me";
 import type { ToastInput } from "./store";
 
 /** The explorer page of a transaction. */
@@ -12,9 +11,12 @@ export function txLink(explorerUrl: string, hash: string): string {
   return `${explorerUrl}/en-US/transactions/${hash}`;
 }
 
-/** A toast for a transaction Tab sent, as the tracker last saw it. One key per hash, so each step replaces the last. */
+/** The one toast a transaction has, whatever happens to it. */
+export const txToastKey = (hash: string): string => `tx-${hash}`;
+
+/** A toast for a transaction Tab sent, as it was last seen. One key per hash, so each step replaces the last. */
 export function txToast(title: string, status: TxStatus, explorerUrl: string): ToastInput {
-  const key = `tx-${status.hash}`;
+  const key = txToastKey(status.hash);
   const view = { label: "View on the explorer", href: txLink(explorerUrl, status.hash), external: true } as const;
   switch (status.phase) {
     case "final":
@@ -59,7 +61,7 @@ export function plainReason(reason: string): string {
 }
 
 /** A toast for a wallet that refused, failed or could not be found, with the hint it came with. */
-export function signerErrorToast(error: Pick<SignerError, "code" | "message" | "hint">, what: string): ToastInput {
+export function signerErrorToast(error: Pick<MeError, "code" | "message" | "hint">, what: string): ToastInput {
   const body = error.hint.trim() === "" ? undefined : error.hint;
   switch (error.code) {
     case "rejected":

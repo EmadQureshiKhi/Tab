@@ -33,8 +33,13 @@ import {
 } from "@trytabai/explain";
 import { networkFor } from "@tabai/shared";
 
-import type { Coin, FeeGrantTerms, SettlementGrantTerms } from "../signer/types";
+import type { FeeGrantTerms, SettlementGrantTerms } from "../signer/grants";
 import type { PastBill } from "./past";
+
+export interface Coin {
+  readonly denom: string;
+  readonly amount: string;
+}
 
 /** Something a screen asks the person to sign. */
 export type SignRequest =
@@ -80,6 +85,13 @@ export interface SheetLine {
   readonly note: string | null;
 }
 
+/** What the wallet is asked to sign once the person approves the sheet. */
+export type SheetSend =
+  | { readonly type: "execute"; readonly contract: string; readonly msg: object; readonly funds: readonly Coin[]; readonly feeGranter: string | undefined }
+  | { readonly type: "fee_grant"; readonly grantee: string; readonly terms: FeeGrantTerms }
+  | { readonly type: "delegate_grant"; readonly grantee: string; readonly terms: SettlementGrantTerms }
+  | { readonly type: "delegate_revoke"; readonly grantee: string };
+
 export interface SheetModel {
   readonly status: "explained" | "cannot_explain";
   readonly title: string;
@@ -97,12 +109,7 @@ export interface SheetModel {
   /** For a Tab contract message: what was explained and the explanation, for the optional AI summary. */
   readonly explained?: { readonly input: ExecuteToSign; readonly explanation: Explanation } | undefined;
   /** What the signer sends. */
-  readonly send:
-    | { readonly type: "execute"; readonly contract: string; readonly msg: object; readonly funds: readonly Coin[]; readonly feeGranter: string | undefined }
-    | { readonly type: "fee_grant"; readonly grantee: string; readonly terms: FeeGrantTerms }
-    | { readonly type: "delegate_grant"; readonly grantee: string; readonly terms: SettlementGrantTerms }
-    | { readonly type: "delegate_revoke"; readonly grantee: string }
-    | undefined;
+  readonly send: SheetSend | undefined;
 }
 
 /** What the sheet's host provides: the explainer's readers, plus the grant reader for delegated settlement. */

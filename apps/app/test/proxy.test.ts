@@ -15,7 +15,7 @@ import { forwardDraft } from "../src/proxy/ai";
 import { clientOf } from "../src/proxy/client";
 import { handleIndexer } from "../src/proxy/indexer";
 import { mainnetProxy, tabMainnetProxy } from "../src/proxy/mainnet";
-import { broadcastOne } from "../src/signer/mepass-broadcast";
+import { broadcastOnce } from "@trytabai/me/mepass";
 
 const ADDR = "me15p7qemeuk7gn0ul62xqaqjzarpzzsd77w8efrq";
 const CONTRACT = "me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z";
@@ -152,10 +152,10 @@ test("RPC: the broadcast Tab sends for a transaction ME Pass signed passes the p
   // ME Pass's real signed whoami (public on Mainnet as the fixture's hash).
   const field = JSON.parse(readFileSync(new URL("../../../packages/chain/test/fixtures/mepass-signed.json", import.meta.url), "utf8")) as { hash: string; txRaw: string };
   const { proxy, calls } = proxyOver(() => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { code: 0, log: "", codespace: "", hash: field.hash } }), { status: 200 }));
-  const result = await broadcastOne(Buffer.from(field.txRaw, "base64"), { network: "mainnet", rpcUrl: `http://app.test${MAINNET_PROXY_RPC_PATH}` }, async (url, init) => {
-    const response = await proxy(new Request(url, { method: init.method, headers: init.headers, body: init.body }));
+  const result = await broadcastOnce(field.hash, Buffer.from(field.txRaw, "base64"), { network: "mainnet", rpcUrl: `http://app.test${MAINNET_PROXY_RPC_PATH}` }, async (url, init) => {
+    const response = await proxy(new Request(url, init as RequestInit));
     return { status: response.status, text: () => response.text() };
-  });
+  }).result;
   assert.deepEqual(result, { network: "mainnet", accepted: true, code: 0, log: "", hash: field.hash });
   assert.equal(calls.length, 1);
   assert.equal(calls[0]?.url, "http://upstream:26657");

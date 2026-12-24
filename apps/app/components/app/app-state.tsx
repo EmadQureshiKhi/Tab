@@ -13,7 +13,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readMeId, restGet, type MeChainConfig, type MeIdLookup, type TabBookContractTypes } from "@tabai/chain";
 import type { ExplainHost } from "@trytabai/explain";
-import { isMeAddress, ok } from "@tabai/shared";
+import { ok } from "@tabai/shared";
+import { detectWallets, followTx, type DetectedWallet, type KeyStyle, type MeError, type MeWallet, type TxStatus, type WalletKind } from "@trytabai/me";
 
 import type { ContractAddresses } from "../../src/config/contract-kinds";
 import type { NetworkKey } from "../../src/config/contracts";
@@ -23,18 +24,15 @@ import { chainReaderFor, delegationReaderFor, isNotFoundError, latestBlock, meId
 import { buildSheet, type SheetHost, type SheetModel, type SignRequest } from "../../src/sheet/model";
 import { pastNow, readerAsOf } from "../../src/sheet/past";
 import { requestSummary } from "../../src/sheet/summary";
-import { detectSigners, type DetectedSigner } from "../../src/signer/detect";
 import { HOST_ATTRIBUTE } from "../../src/signer/mepass-host";
-import type { AddressStyle } from "../../src/signer/keplr";
-import { isSignerError, SignerError, type TabSigner } from "../../src/signer/types";
-import { trackTx, type TxStatus } from "../../src/tx/tracker";
+import { APP_NAME, connectTabWallet, sendWith } from "../../src/signer/wallet";
 import { IndexerClient, readWithFallback, sourceWords, type IndexerHealth, type ReadSource } from "../../src/indexer/client";
 import { fetchTree, treeSource } from "../../src/rounds/tree";
 import { NO_VERSIONS, readTabVersions, tabFeatures, type TabFeatures, type TabVersions } from "../../src/chain/versions";
 import { networkCookieAssignment } from "../../src/dashboard/network";
 import { forgetShown, notify, notifySparingly } from "../../src/toast/store";
 import { SignSheet } from "./sign-sheet";
-import { signerErrorToast, txToast } from "../../src/toast/words";
+import { signerErrorToast, txToast, txToastKey } from "../../src/toast/words";
 
 /* ------------------------------------------------------------------ types */
 
@@ -47,12 +45,12 @@ export type Loadable<T> =
 export interface WalletState {
   readonly status: "disconnected" | "connecting" | "connected" | "error";
   /** While connecting: the wallet being connected, so only its button shows it. */
-  readonly connecting?: DetectedSigner["kind"];
-  readonly signer?: TabSigner;
+  readonly connecting?: WalletKind;
+  readonly signer?: MeWallet;
   readonly address?: string;
-  readonly error?: SignerError;
+  readonly error?: MeError;
   /** Keplr: the style asked for and the style the wallet actually uses. */
-  readonly styles?: { readonly requested: AddressStyle; readonly actual: AddressStyle };
+  readonly styles?: { readonly requested: KeyStyle; readonly actual: KeyStyle };
 }
 
 export type OwnerRecord = TabBookContractTypes.Owner | null;
@@ -67,7 +65,7 @@ export interface Heartbeat {
 
 export interface SignOutcome {
   readonly status: TxStatus | undefined;
-  readonly error: SignerError | undefined;
+  readonly error: MeError | undefined;
 }
 
 export interface AppState {
@@ -81,7 +79,7 @@ export interface AppState {
   readonly indexerConfigured: boolean;
   readonly endpoints: BrowserEndpoints;
   readonly config: MeChainConfig;
-  readonly detected: readonly DetectedSigner[];
+  readonly detected: readonly DetectedWallet[];
   readonly wallet: WalletState;
   /**
    * Whether it is known that no wallet is about to connect on its own, so a
@@ -110,7 +108,7 @@ export interface AppState {
   readonly versions: Loadable<TabVersions>;
   /** What those versions do; every entry is false until they are read, or where one cannot be. */
   readonly features: TabFeatures;
-  connect(kind: DetectedSigner["kind"], options?: { style?: AddressStyle; address?: string }): Promise<void>;
+  connect(kind: WalletKind, options?: { style?: KeyStyle; address?: string }): Promise<void>;
   disconnect(): void;
   refreshIdentity(): void;
   /**
@@ -147,8 +145,8 @@ const HEARTBEAT_EVERY_MS = 15_000;
 const VERSION_ATTEMPTS = 4;
 
 interface Stored {
-  readonly kind: DetectedSigner["kind"];
-  readonly style?: AddressStyle;
+  readonly kind: WalletKind;
+  readonly style?: KeyStyle;
   /** The extension's address, so a later page load need not open its window again. */
   readonly address?: string;
 }
@@ -182,7 +180,7 @@ interface OpenSheet {
   readonly buildError: string | undefined;
   readonly phase: "explaining" | "ready" | "signing" | "tracking" | "done";
   readonly status: TxStatus | undefined;
-  readonly error: SignerError | undefined;
+  readonly error: MeError | undefined;
   /** The checked AI-written paragraph, once it arrives; never when any check fails. */
   readonly aiSummary?: string | undefined;
   readonly resolve: (outcome: SignOutcome) => void;
@@ -214,7 +212,7 @@ export function AppProvider({
   const [mounted, setMounted] = useState(false);
   const endpoints = useMemo(() => browserEndpoints(network, origin), [network, origin]);
   const config = useMemo(() => readConfig(endpoints), [endpoints]);
-  const [detected, setDetected] = useState<readonly DetectedSigner[]>([]);
+  const [detected, setDetected] = useState<readonly DetectedWallet[]>([]);
   const [wallet, setWallet] = useState<WalletState>({ status: "disconnected" });
   const [walletSettled, setWalletSettled] = useState(false);
   const [identity, setIdentity] = useState<Loadable<MeIdLookup>>({ state: "idle" });
@@ -265,7 +263,7 @@ export function AppProvider({
   useEffect(() => {
     setOrigin(window.location.origin);
     setMounted(true);
-    const run = () => setDetected(detectSigners(window));
+    const run = () => setDetected(detectWallets({ appName: APP_NAME, window }));
     run();
     const late = window.setTimeout(run, 1500);
     window.addEventListener("flutterInAppWebViewPlatformReady", run);
@@ -357,46 +355,25 @@ export function AppProvider({
 
   /* ---- wallet */
   const connect = useCallback(
-    async (kind: DetectedSigner["kind"], options: { style?: AddressStyle; address?: string } = {}) => {
+    async (kind: WalletKind, options: { style?: KeyStyle; address?: string } = {}) => {
       setWallet({ status: "connecting", connecting: kind });
+      const connected = await connectTabWallet(kind, network, window.location.origin, { keyStyle: options.style, address: options.address });
+      if (!connected.ok) {
+        setWallet({ status: "error", error: connected.error });
+        notify(signerErrorToast(connected.error, "Connecting the wallet"));
+        return;
+      }
+      const signer = connected.value;
+      // Keplr keeps a setup it already had, so its style may not be the one asked for.
+      const styles = kind === "keplr" && signer.keyStyle !== undefined ? { requested: options.style ?? "evm", actual: signer.keyStyle } : undefined;
+      setWallet({ status: "connected", signer, address: signer.address, ...(styles === undefined ? {} : { styles }) });
       try {
-        let signer: TabSigner;
-        let styles: WalletState["styles"];
-        if (kind === "mepass") {
-          const { MEPASS_NETWORK, mepassSigner } = await import("../../src/signer/mepass");
-          // ME Pass signs and does not send: Tab checks the signed call and sends it once, on the network ME Pass signs for.
-          const { broadcastOnce } = await import("../../src/signer/mepass-broadcast");
-          const target = { network: MEPASS_NETWORK, rpcUrl: browserEndpoints(MEPASS_NETWORK, window.location.origin).rpcUrl };
-          signer = mepassSigner(window, { broadcast: (hash, bytes) => broadcastOnce(hash, bytes, target, (url, init) => fetch(url, init)).result });
-        } else if (kind === "mewallet") {
-          const { connectMeWallet, meWalletSigner } = await import("../../src/signer/mewallet");
-          const api = (window as unknown as { meWallet?: Parameters<typeof connectMeWallet>[0] }).meWallet;
-          if (api === undefined) throw new SignerError("unavailable", "The Meta Earth Wallet extension is not installed in this browser.", "Install it from the Chrome Web Store, reload, and connect again.");
-          signer = options.address !== undefined && isMeAddress(options.address) ? meWalletSigner(api, options.address) : await connectMeWallet(api);
-        } else {
-          const { connectKeplr } = await import("../../src/signer/keplr");
-          const api = (window as unknown as { keplr?: Parameters<typeof connectKeplr>[0] }).keplr;
-          if (api === undefined) throw new SignerError("unavailable", "Keplr is not installed in this browser.", "Install it from the Chrome Web Store, reload, and connect again.");
-          const connection = await connectKeplr(api, endpoints, options.style ?? "evm");
-          signer = connection.signer;
-          styles = { requested: connection.requestedStyle, actual: connection.actualStyle };
-        }
-        const address = await signer.address();
-        setWallet({ status: "connected", signer, address, ...(styles === undefined ? {} : { styles }) });
-        try {
-          localStorage.setItem(WALLET_KEY, JSON.stringify({ kind, ...(options.style === undefined ? {} : { style: options.style }), ...(kind === "mewallet" ? { address } : {}) }));
-        } catch {
-          // Storage may be off inside a container; the person connects again next time.
-        }
-      } catch (error) {
-        const signerError = isSignerError(error)
-          ? error
-          : new SignerError("unavailable", error instanceof Error ? error.message : String(error), "Reload the page and try again.");
-        setWallet({ status: "error", error: signerError });
-        notify(signerErrorToast(signerError, "Connecting the wallet"));
+        localStorage.setItem(WALLET_KEY, JSON.stringify({ kind, ...(options.style === undefined ? {} : { style: options.style }), ...(kind === "mewallet" ? { address: signer.address } : {}) }));
+      } catch {
+        // Storage may be off inside a container; the person connects again next time.
       }
     },
-    [endpoints],
+    [network],
   );
 
   const disconnect = useCallback(() => {
@@ -583,60 +560,45 @@ export function AppProvider({
     if (open?.model?.send === undefined || signer === undefined || open.preview) return;
     setSheet({ ...open, phase: "signing", error: undefined });
     const onNetwork = sheetNetwork(open.request);
-    const trackConfig = onNetwork === network ? config : readConfig(browserEndpoints(onNetwork, origin));
-    const get = (path: string) => restGet(trackConfig, path, { timeoutMs: 10_000, retry: { attempts: 1 } });
-    let tracking: Promise<TxStatus> | undefined;
+    const { restUrl } = browserEndpoints(onNetwork, origin);
     const title = open.request.title;
     const explorer = onNetwork === network ? explorerUrl : networkOf(onNetwork).explorerUrl;
-    const startTracking = (hash: string) => {
-      if (tracking !== undefined) return tracking;
+    const show = (change: Partial<OpenSheet>) => setSheet((current) => (current === undefined ? current : { ...current, ...change }));
+    // Followed from the moment the hash is known, which for some wallets is before the node has taken the transaction.
+    let following: { readonly hash: string; readonly stop: { aborted: boolean }; readonly outcome: ReturnType<typeof followTx> } | undefined;
+    const follow = (hash: string) => {
+      if (following !== undefined) return following;
       notify(txToast(title, { hash, phase: "pending", checks: 0 }, explorer));
-      setSheet((current) => (current === undefined ? current : { ...current, phase: "tracking" }));
-      tracking = trackTx(hash, { get, onUpdate: (status) => setSheet((current) => (current === undefined ? current : { ...current, status })) });
-      return tracking;
-    };
-    try {
-      const send = open.model.send;
-      const onHash = (hash: string) => void startTracking(hash);
-      const unsupported = (what: string): never => {
-        throw new SignerError("unavailable", `This wallet cannot sign ${what}.`, `Connect Keplr with the same address for this step.`);
+      show({ phase: "tracking" });
+      const stop = { aborted: false };
+      const onUpdate = (status: TxStatus) => {
+        if (!stop.aborted) show({ status });
       };
-      let result: { txHash: string };
-      switch (send.type) {
-        case "execute":
-          result = await signer.execute(send.contract, send.msg, [...send.funds], { ...(send.feeGranter === undefined ? {} : { feeGranter: send.feeGranter }), onHash });
-          break;
-        case "fee_grant":
-          result = signer.grantFeeAllowance === undefined ? unsupported("gas sponsorship") : await signer.grantFeeAllowance(send.grantee, send.terms, { onHash });
-          break;
-        case "delegate_grant":
-          result = signer.grantSettlement === undefined ? unsupported("a settlement grant") : await signer.grantSettlement(send.grantee, send.terms, { onHash });
-          break;
-        case "delegate_revoke":
-          result = signer.revokeSettlement === undefined ? unsupported("a revoke of a settlement grant") : await signer.revokeSettlement(send.grantee, { onHash });
-          break;
+      following = { hash, stop, outcome: followTx(hash, { network: onNetwork, restUrl, signal: stop, onUpdate }) };
+      return following;
+    };
+    const sent = await sendWith(signer, open.model.send, follow);
+    if (!sent.ok) {
+      const toast = signerErrorToast(sent.error, title);
+      if (following !== undefined) {
+        // The node refused it before it entered a block: there is nothing to follow and no fee was spent.
+        following.stop.aborted = true;
+        notify({ ...toast, key: txToastKey(following.hash) });
+      } else {
+        notify(toast);
       }
-      const final = await startTracking(result.txHash);
-      notify(txToast(title, final, explorer));
-      setSheet((current) => (current === undefined ? current : { ...current, phase: "done", status: final }));
-    } catch (error) {
-      const signerError = isSignerError(error) ? error : new SignerError("unavailable", error instanceof Error ? error.message : String(error), "Try again.");
-      notify(signerErrorToast(signerError, title));
-      setSheet((current) =>
-        current === undefined
-          ? current
-          : {
-              ...current,
-              phase: "done",
-              error: signerError,
-              status:
-                current.status !== undefined && signerError.code === "refused_by_chain" && current.status.phase === "pending"
-                  ? { ...current.status, phase: "failed", reason: signerError.message }
-                  : current.status,
-            },
-      );
+      show({ phase: "done", error: sent.error, status: undefined });
+      return;
     }
-  }, [sheet, wallet.signer, config, sheetNetwork, network, origin, explorerUrl]);
+    const final = await follow(sent.value.hash).outcome;
+    if (!final.ok) {
+      notify(signerErrorToast(final.error, title));
+      show({ phase: "done", error: final.error });
+      return;
+    }
+    notify(txToast(title, final.value, explorer));
+    show({ phase: "done", status: final.value });
+  }, [sheet, wallet.signer, sheetNetwork, network, origin, explorerUrl]);
 
   const close = useCallback(() => {
     setSheet((open) => {

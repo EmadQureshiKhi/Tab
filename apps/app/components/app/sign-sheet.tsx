@@ -13,12 +13,13 @@
  * included to final, or the failure with its reason and what to do next.
  */
 
+import { WALLETS, type MeError, type MeWallet, type TxStatus } from "@trytabai/me";
+
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
 import type { SheetLine, SheetModel } from "../../src/sheet/model";
-import { SIGNER_NAMES, type SignerError, type SignerKind } from "../../src/signer/types";
-import { recipientProgress, type RecipientProgress, type TxStatus } from "../../src/tx/tracker";
+import { recipientProgress, type RecipientProgress } from "../../src/tx/recipients";
 import { ActionButton, Address, Notice, StateBadge, type Tone } from "./kit";
 
 export interface SignSheetProps {
@@ -28,8 +29,8 @@ export interface SignSheetProps {
   readonly buildError: string | undefined;
   readonly phase: "explaining" | "ready" | "signing" | "tracking" | "done";
   readonly status: TxStatus | undefined;
-  readonly error: SignerError | undefined;
-  readonly walletName: SignerKind | undefined;
+  readonly error: MeError | undefined;
+  readonly walletName: MeWallet["kind"] | undefined;
   readonly walletConnected: boolean;
   /** No wallet: the sheet shows what the example account would sign, and cannot be signed. */
   readonly preview?: boolean;
@@ -259,7 +260,7 @@ export function SignSheetBody(props: Omit<SignSheetProps, "open" | "onClose"> & 
               model.blocked ?? (walletConnected ? undefined : "Connect a wallet to sign.")
             }
           >
-            {walletName === undefined ? "Sign" : `Sign with ${SIGNER_NAMES[walletName]}`}
+            {walletName === undefined ? "Sign" : `Sign with ${WALLETS[walletName].name}`}
           </ActionButton>
           {props.onClose === undefined ? null : (
             <Button variant="outline" size="lg" onClick={props.onClose} className="w-full sm:w-auto">
@@ -269,7 +270,7 @@ export function SignSheetBody(props: Omit<SignSheetProps, "open" | "onClose"> & 
         </div>
       ) : phase === "signing" ? (
         <p role="status" className="text-sm text-muted-foreground">
-          Waiting for {walletName === undefined ? "your wallet" : SIGNER_NAMES[walletName]}. Approve or decline it there.
+          Waiting for {walletName === undefined ? "your wallet" : WALLETS[walletName].name}. Approve or decline it there.
         </p>
       ) : phase === "done" ? (
         <Button variant="customTallPrimary" size="lg" onClick={props.onClose} data-testid="sheet-done" className="w-full sm:w-auto">

@@ -12,34 +12,23 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 
-import { inMePass, note } from "../../src/signer/mepass-host";
-import { sharedBridge } from "../../src/signer/mepass";
+import { inMePass } from "@trytabai/me";
+import { closeMiniApp } from "@trytabai/me/mepass";
+
+import { note } from "../../src/signer/mepass-host";
+import { APP_NAME } from "../../src/signer/wallet";
 import { cn } from "../ui/cn";
 import { FOCUS_RING } from "../ui/focus-ring";
 
 /** Leaves Tab: ME Pass's own close first, then the browser's. */
 export async function exitMePass(win: Window): Promise<void> {
-  const bridge = sharedBridge(win);
-  const fallback = (why: string) => {
-    if (win.history.length > 1) {
-      note("app", `closeMiniApp ${why}; going back instead`);
-      win.history.back();
-      return;
-    }
-    note("app", `closeMiniApp ${why}; closing the window instead`);
-    win.close();
-  };
-  if (bridge === undefined) {
-    fallback("is not available here");
-    return;
-  }
-  try {
-    const answer = await bridge.call("closeMiniApp", {}, { timeoutMs: 3_000 });
-    if (answer["result"] === false || answer["result"] === "false") fallback(`was refused: ${String(answer["message"] ?? answer["code"] ?? "no reason given")}`);
-  } catch (error) {
-    // Still here after the wait, or the bridge refused the call.
-    fallback(error instanceof Error ? `failed: ${error.message}` : "failed");
-  }
+  const closed = await closeMiniApp(win, { appName: APP_NAME });
+  if (closed.ok) return;
+  // Still here: ME Pass refused, did not answer, or is not around this page.
+  const back = win.history.length > 1;
+  note("app", `closeMiniApp failed: ${closed.error.message}; ${back ? "going back" : "closing the window"} instead`);
+  if (back) win.history.back();
+  else win.close();
 }
 
 /** Whether the page runs inside ME Pass, checked after mount and again when a late bridge appears. */

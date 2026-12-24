@@ -139,9 +139,9 @@ test("the sign sheet: explained, refused, cannot-explain, waiting, failed and no
 
 test("connect: found, none, connected, a style mismatch and an error", () => {
   const detected = [
-    { kind: "mepass" as const, available: false, reason: "Open Tab inside the ME Pass app to sign with it." },
-    { kind: "mewallet" as const, available: false, reason: "not installed" },
-    { kind: "keplr" as const, available: true, reason: undefined },
+    { kind: "mepass" as const, name: "ME Pass", available: false, reason: "Open Tab inside the ME Pass app to sign with it." },
+    { kind: "mewallet" as const, name: "Meta Earth Wallet extension", available: false, reason: "not installed" },
+    { kind: "keplr" as const, name: "Keplr", available: true, reason: undefined },
   ];
   const props = { network: "testnet" as const, networkName: "ME Network Testnet", detected, style: "evm" as const, probeAddress: OTHER, probeResult: undefined, explorerUrl: "x", onStyle: noop, onConnect: noop, onDisconnect: noop, onProbe: noop };
   const fresh = html(<ConnectView {...props} wallet={{ status: "disconnected" }} />);

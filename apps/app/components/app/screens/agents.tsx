@@ -332,7 +332,7 @@ function AgentFormLoaded({ book, did, existing }: { book: string; did: string; e
         : { update_agent: { agent: add.agent, caps: add.caps, expiry: add.expiry, label: add.label, ...(services === undefined ? {} : { services }) } };
     const outcome = await app.sign({ type: "execute", kind: "tab-book", contract: book, msg, funds: [], title: mode === "add" ? "Add an agent" : "Save the agent" });
     const landed = outcome.status?.phase === "final" || outcome.status?.phase === "included";
-    if (landed && mode === "add" && sponsor && signer?.supportsFeeGranter === true) {
+    if (landed && mode === "add" && sponsor && signer?.supports.feeGranter === true) {
       const limit = parseDisplayAmount(sponsorLimit, MEC.decimals) ?? 5_000_000n;
       await app.sign({
         type: "fee_grant",
@@ -353,7 +353,7 @@ function AgentFormLoaded({ book, did, existing }: { book: string; did: string; e
       form={form}
       errors={check.errors}
       showErrors={showErrors}
-      sponsorSupported={signer?.supportsFeeGranter === true}
+      sponsorSupported={signer?.supports.feeGranter === true}
       consent={consent}
       ownerDid={did}
       sponsor={sponsor}

@@ -31,7 +31,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "../providers/theme-context";
 import { cookieFromHeader, hostDefaultNetwork, NETWORK_COOKIE } from "../../src/dashboard/network";
 import { HOST_FOUND_ATTRIBUTE, hostCookieAssignment } from "../../src/host";
-import { appLog, HOST_ATTRIBUTE, HOST_VALUE, inMePass, maskedQuery, note, routeNewWindowLinks } from "../../src/signer/mepass-host";
+import { inMePass } from "@trytabai/me";
+
+import { appLog, HOST_ATTRIBUTE, HOST_VALUE, maskedQuery, note, routeNewWindowLinks } from "../../src/signer/mepass-host";
 import { useApp } from "./app-state";
 
 export function MePassHost() {

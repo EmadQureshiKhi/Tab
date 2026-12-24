@@ -1,9 +1,9 @@
 /**
  * One live `whoami` on the testnet probe through the app's Keplr path.
  *
- * Everything after the wallet is the app's own code: `connectKeplr`
+ * Everything after the wallet is the app's own code: `connectTabWallet`
  * suggests the chain, reads the key back, wraps the wallet's offline signer
- * with `walletSigner` and sends through `MeSigningClient`. The wallet itself is
+ * and sends through `@trytabai/me`. The wallet itself is
  * a stand-in that answers the way Keplr's API does, over a key read from a
  * mnemonic file (mode 600, never printed), so the run needs no browser wallet.
  * It proves the signing pipeline the Keplr path uses lands on ME for the key
@@ -14,14 +14,13 @@
  *   npx tsx scripts/keplr-path-live.ts <mnemonic file> [evm|standard] [probe address]
  */
 
-import { MeKey } from "@tabai/chain";
+import { MeKey, restGet } from "@tabai/chain";
 import { readMnemonicFile } from "@tabai/chain/node";
+import { followTx } from "@trytabai/me";
 
-import { browserEndpoints } from "../src/config/endpoints";
-import { connectKeplr, type KeplrLike } from "../src/signer/keplr";
-import { trackTx } from "../src/tx/tracker";
 import { readConfig } from "../src/chain/reads";
-import { restGet } from "@tabai/chain";
+import { browserEndpoints } from "../src/config/endpoints";
+import { connectTabWallet, sendWith } from "../src/signer/wallet";
 
 const file = process.argv[2];
 const style = process.argv[3] === "standard" ? "standard" : "evm";
@@ -33,8 +32,8 @@ const key = await MeKey.fromMnemonic(mnemonic.value, { kind: style === "evm" ? "
 if (!key.ok) throw new Error(key.error.message);
 
 let suggested: unknown;
-const wallet: KeplrLike = {
-  async experimentalSuggestChain(info) {
+const keplr = {
+  async experimentalSuggestChain(info: unknown) {
     suggested = info;
   },
   async enable() {},
@@ -50,18 +49,22 @@ const wallet: KeplrLike = {
   },
 };
 
-const endpoints = browserEndpoints("testnet", "http://localhost:44000");
-const connection = await connectKeplr(wallet, endpoints, style);
-console.log(`address ${connection.address} (${connection.actualStyle}); suggested features ${JSON.stringify((suggested as { features: string[] }).features)}`);
-const { txHash } = await connection.signer.execute(probe, { whoami: {} }, [], { onHash: (hash) => console.log(`hash known before broadcast: ${hash}`) });
-const config = readConfig(endpoints);
-const final = await trackTx(txHash, { get: (path) => restGet(config, path), onUpdate: (status) => console.log(`tracker: ${status.phase}${status.height === undefined ? "" : ` at ${status.height}`}`) });
+const origin = "http://localhost:44000";
+const connected = await connectTabWallet("keplr", "testnet", origin, { keyStyle: style, window: { keplr } });
+if (!connected.ok) throw connected.error;
+const wallet = connected.value;
+console.log(`address ${wallet.address} (${wallet.keyStyle}); suggested features ${JSON.stringify((suggested as { features: string[] }).features)}`);
+const sent = await sendWith(wallet, { type: "execute", contract: probe, msg: { whoami: {} }, funds: [], feeGranter: undefined }, (hash) => console.log(`hash known before broadcast: ${hash}`));
+if (!sent.ok) throw sent.error;
+const txHash = sent.value.hash;
+const config = readConfig(browserEndpoints("testnet", origin));
+const final = await followTx(txHash, { network: "testnet", restUrl: config.restUrl, onUpdate: (status) => console.log(`tracker: ${status.phase}${status.height === undefined ? "" : ` at ${status.height}`}`) });
 const tx = await restGet(config, `/cosmos/tx/v1beta1/txs/${txHash}`);
 const body = tx.body as { tx?: { auth_info?: { signer_infos?: { public_key?: { "@type"?: string } }[]; fee?: { granter?: string; amount?: unknown } } }; tx_response?: { code?: number; logs?: unknown; events?: { type: string; attributes: { key: string; value: string }[] }[] } };
 const wasm = body.tx_response?.events?.find((event) => event.type === "wasm");
 console.log(JSON.stringify({
   txHash,
-  phase: final.phase,
+  phase: final.ok ? final.value.phase : final.error.code,
   code: body.tx_response?.code,
   signerKeyType: body.tx?.auth_info?.signer_infos?.[0]?.public_key?.["@type"],
   fee: body.tx?.auth_info?.fee,

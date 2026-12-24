@@ -12,18 +12,14 @@
  * browser; if ME Pass refuses, the link opens in place instead.
  */
 
-import { findBridgeChannel } from "./detect";
-import { observeSharedBridges, sharedBridge, maskBridgeText } from "./mepass";
+import { channelPresence, maskBridgeText, observeSharedBridges, openOutside } from "@trytabai/me/mepass";
+
 import { lineFromTrace, MePassLog, type LogLine, type LogStorage } from "./mepass-log";
+import { APP_NAME } from "./wallet";
 
 /** Set on `<html>` while Tab runs inside ME Pass, for styles and tests. */
 export const HOST_ATTRIBUTE = "data-host";
 export const HOST_VALUE = "mepass";
-
-/** Whether `win` is inside the ME Pass container (one of its channels is present). */
-export function inMePass(win: object): boolean {
-  return findBridgeChannel(win) !== undefined;
-}
 
 /** Seconds the ME Pass check waits for a signature: `?timeout=` between 5 and 600, else 120. */
 export function timeoutSeconds(raw: string | undefined): number {
@@ -78,35 +74,15 @@ export function opensNewWindow(anchor: { getAttribute(name: string): string | nu
   return url.protocol === "https:" || url.protocol === "http:";
 }
 
-/**
- * Opens `url` in the phone's browser through ME Pass. Falls back to opening it
- * in place when ME Pass refuses or cannot take the call; silence is left alone,
- * because ME Pass may open the link without answering.
- */
-export async function openOutside(win: Window, url: string): Promise<"bridge" | "in_place"> {
-  const bridge = sharedBridge(win);
-  if (bridge === undefined) {
-    win.location.assign(url);
-    return "in_place";
-  }
-  try {
-    const answer = await bridge.call("openLink", { type: "external", url }, { timeoutMs: 5_000 });
-    if (answer["result"] === false || answer["result"] === "false") {
-      note("app", `ME Pass refused openLink for ${url}; opening it in place`);
-      win.location.assign(url);
-      return "in_place";
-    }
-    return "bridge";
-  } catch (error) {
-    const code = (error as { code?: string }).code;
-    if (code === "timeout") return "bridge";
-    note("app", `openLink failed (${error instanceof Error ? error.message : String(error)}); opening ${url} in place`);
-    win.location.assign(url);
-    return "in_place";
-  }
+/** Opens `url` in the phone's browser through ME Pass, or in place when ME Pass will not. */
+async function openLink(win: Window, url: string): Promise<void> {
+  const opened = await openOutside(url, win, { appName: APP_NAME });
+  if (opened.ok) return;
+  note("app", `openLink failed (${opened.error.message}); opening ${url} in place`);
+  win.location.assign(url);
 }
 
-/** Routes every new-window link on the page through {@link openOutside}; returns the remover. */
+/** Routes every new-window link on the page through ME Pass; returns the remover. */
 export function routeNewWindowLinks(win: Window): () => void {
   const onClick = (event: MouseEvent) => {
     if (event.defaultPrevented || event.button !== 0) return;
@@ -115,7 +91,7 @@ export function routeNewWindowLinks(win: Window): () => void {
     if (anchor === null || anchor === undefined) return;
     if (!opensNewWindow(anchor, win.location.origin)) return;
     event.preventDefault();
-    void openOutside(win, anchor.href);
+    void openLink(win, anchor.href);
   };
   win.document.addEventListener("click", onClick, true);
   return () => win.document.removeEventListener("click", onClick, true);
@@ -154,36 +130,6 @@ export interface EnvironmentFacts {
   readonly storage: boolean;
   readonly cookies: boolean;
   readonly meConnectInstalled: boolean;
-}
-
-const CHANNEL_NAMES = [
-  "window.flutter_inappwebview",
-  "window.webkit.messageHandlers.jsToApp",
-  "window.jsToApp",
-  "window.JSBright",
-  "window.MyKotlinObject",
-] as const;
-
-/** Whether each of the five channels is present, checked one at a time. */
-export function channelPresence(win: object): readonly { readonly name: string; readonly present: boolean }[] {
-  const w = win as Record<string, unknown>;
-  const probes: Record<(typeof CHANNEL_NAMES)[number], () => unknown> = {
-    "window.flutter_inappwebview": () => w["flutter_inappwebview"],
-    "window.webkit.messageHandlers.jsToApp": () => (w["webkit"] as { messageHandlers?: { jsToApp?: unknown } } | undefined)?.messageHandlers?.jsToApp,
-    "window.jsToApp": () => w["jsToApp"],
-    "window.JSBright": () => w["JSBright"],
-    "window.MyKotlinObject": () => w["MyKotlinObject"],
-  };
-  return CHANNEL_NAMES.map((name) => {
-    let present = false;
-    try {
-      const value = probes[name]();
-      present = value !== undefined && value !== null;
-    } catch {
-      present = false;
-    }
-    return { name, present };
-  });
 }
 
 /** The safe-area insets the page gets, measured through CSS. */
