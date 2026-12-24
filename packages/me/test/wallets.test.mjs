@@ -133,16 +133,19 @@ test("the extension's error codes are worded, including a window that could not 
     const wallet = await value(connectExtension(fakeExtension({ tx: JSON.stringify({ status: "error", code }) }).api, TESTNET));
     const error = await fails(wallet.submit(PROBE, {}), (failed) => failed.code === expected);
     if (expected === "unavailable") assert.match(error.hint, /same network as Shop/);
+    // Only a clear refusal may simply be tried again: after anything else it may have sent the transaction.
+    assert.equal(/^Check the extension's activity list before trying again/.test(error.hint), expected === "timeout" || expected === "unavailable", code);
   }
   const connecting = (connect) => connectExtension(fakeExtension({ connect }).api, TESTNET);
   await fails(connecting({ status: "error", code: "AUTH_USER_REJECTED" }), (error) => error.code === "rejected");
+  for (const code of ["BRIDGE_REQUEST_TIMEOUT", "SOMETHING_ELSE"]) await fails(connecting({ status: "error", code }), (error) => /then try again\.$/.test(error.hint) && !/activity list/.test(error.hint));
   await fails(connecting({ status: "success", addressList: [] }), (error) => error.code === "unknown_answer");
   await fails(connecting({ status: "success", addressList: "odd" }), (error) => error.code === "unknown_answer");
   const noHash = await value(connectExtension(fakeExtension({ tx: { ok: true } }).api, TESTNET));
   await fails(noHash.submit(PROBE, {}), (error) => error.code === "unknown_answer" && /activity list/.test(error.hint));
   const throwing = { connect: async () => { throw new Error("locked"); }, requestTransaction: async () => { throw new Error("gone"); } };
   await fails(connectExtension(throwing, TESTNET), (error) => error.code === "unavailable" && /locked/.test(error.message));
-  await fails((await value(connectExtension(throwing, { ...TESTNET, address: ADDRESS }))).submit(PROBE, {}), (error) => error.code === "unavailable" && /gone/.test(error.message));
+  await fails((await value(connectExtension(throwing, { ...TESTNET, address: ADDRESS }))).submit(PROBE, {}), (error) => error.code === "unavailable" && /gone/.test(error.message) && /activity list/.test(error.hint));
 });
 
 test("the extension's active address is the one used, and an address it shared before opens no window", async () => {
