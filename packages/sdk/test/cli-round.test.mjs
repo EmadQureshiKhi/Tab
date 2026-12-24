@@ -211,6 +211,14 @@ test("a record that somebody edited beside an unchanged list is refused, by a dr
   writeFileSync(path, JSON.stringify(later));
   assert.match((await w.run("creator", [...w.create, "--broadcast"])).err, /the approval deadline was \S+ and is now \S+; the payout deadline was \S+ and is now \S+\. Nothing was sent/);
   writeFileSync(path, JSON.stringify(record));
+  // Another coin is no more the command's than another payee.
+  const inUsdt = JSON.parse(honest);
+  inUsdt.terms.denom = "uusdt";
+  for (const [index, payee] of inUsdt.payees.entries()) payee.amount = `${index + 1}500000`;
+  inUsdt.terms.pool = "7500000";
+  writeFileSync(path, JSON.stringify(inUsdt));
+  assert.match((await w.run("creator", [...w.create, "--broadcast"])).err, /and the record 1\.5 USDT .*the coin was uusdt and is now umec; the pool was 7\.5 USDT \S+ uusdt\) and is now 7\.5 MEC /);
+  writeFileSync(path, JSON.stringify(record));
   // The list alone is not the whole of what was asked for, so it cannot vouch for the record.
   const part = await w.run("creator", ["create", "--csv", "march.csv", "--broadcast"]);
   assert.equal(part.code, 1);

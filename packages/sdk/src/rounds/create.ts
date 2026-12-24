@@ -222,7 +222,7 @@ function listDifferences(record: RoundRecord, { payouts, denom }: PayoutList, le
   const paid = new Set<string>();
   for (const { address, amount, note } of record.payees) {
     const payout = listed.get(address);
-    const recorded = payoutWords(BigInt(amount), denom);
+    const recorded = payoutWords(BigInt(amount), record.terms.denom);
     if (payout === undefined || paid.has(address)) changed.push(`the record pays ${address} ${recorded}${payout === undefined ? ", who is not on the list" : " a second time"}`);
     else {
       if (payout.amount !== BigInt(amount)) changed.push(`the list pays ${address} ${payoutWords(payout.amount, denom)}, and the record ${recorded}`);
@@ -244,9 +244,10 @@ function listDifferences(record: RoundRecord, { payouts, denom }: PayoutList, le
  * record is a file, and what it says must never outweigh the list beside it. A
  * request without a list is compared in what it does say.
  *
- * Two things stay as recorded: the deadlines, which a back end works out
- * afresh each time it starts, and the ME ID of each payee, which was read from
- * the chain and which the chain checks again when it pays.
+ * Three things stay as recorded, and are shown before anything is sent: the
+ * deadlines, which a back end works out afresh each time it starts; the ME ID
+ * of each payee, which the chain checks again when it pays; and, when people
+ * may be left out, who was.
  */
 export function differencesFrom(record: RoundRecord, input: Partial<NewRound>): string[] {
   const { terms } = record;
@@ -271,7 +272,7 @@ export function differencesFrom(record: RoundRecord, input: Partial<NewRound>): 
   compare("KYC level", minKyc, terms.min_kyc);
   compare("list of approvers", input.approvers?.join(","), terms.approvers.join(","));
   compare("quorum", input.quorum, terms.quorum);
-  compare("pool", pool === undefined ? undefined : payoutWords(pool, terms.denom), payoutWords(BigInt(terms.pool), terms.denom));
+  compare("pool", pool === undefined ? undefined : payoutWords(pool, payouts?.denom ?? terms.denom), payoutWords(BigInt(terms.pool), terms.denom));
   compare("refund address", refundTo, terms.refund_to);
   return changed.length <= DIFFERENCES_SHOWN ? changed : [...changed.slice(0, DIFFERENCES_SHOWN), `and ${changed.length - DIFFERENCES_SHOWN} more`];
 }

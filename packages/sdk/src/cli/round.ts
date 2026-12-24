@@ -279,10 +279,10 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     if (poolText !== undefined && !/^[1-9][0-9]{0,38}$/.test(poolText)) return stop("--pool is a whole number of base units above zero");
     const skips = flags.values["skips"] ?? "refuse";
     if (skips !== "refuse" && skips !== "leave-out" && skips !== "keep") return stop("--skips is refuse (the default), leave-out or keep");
-    const denom = flags.values["denom"] ?? record?.terms.denom ?? defaultDenom;
     let payouts: PayoutList | undefined;
     if (csv !== undefined) {
-      const read = await readList(csv, denom);
+      // The coin is the command's: read with the record's, a list would agree with whatever coin somebody wrote there.
+      const read = await readList(csv, flags.values["denom"] ?? defaultDenom);
       if (!read.ok) return refuse(read.error);
       payouts = read.value;
     }
