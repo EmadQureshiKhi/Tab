@@ -294,6 +294,14 @@ test.describe("the landing page holds nothing back", () => {
   });
 });
 
+test("the hero's heading, once it has arrived line by line, cuts no letter off", async ({ page }) => {
+  await page.goto("/", READY);
+  const lines = page.getByRole("heading", { level: 1 }).locator("div");
+  await expect(lines.first()).toBeVisible();
+  // The letters of a line reach below its box at this line height, so nothing may clip there.
+  expect(await lines.evaluateAll((elements) => elements.map((element) => getComputedStyle(element).overflowY))).not.toContain("hidden");
+});
+
 /* ---------------------------------------------------------------- the footer */
 
 test("the footer's links stay on one row together from a tablet up, and scroll no page sideways", async ({ page }) => {
