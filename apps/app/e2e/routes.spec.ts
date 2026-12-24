@@ -202,6 +202,17 @@ test.describe("the theme outside ME Pass", () => {
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   });
 
+  test("?theme=light holds on a dark system even where storage is blocked and cannot keep it", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.addInitScript(`for (const name of ["localStorage", "sessionStorage"]) Object.defineProperty(window, name, { get() { throw new Error("blocked"); } });`);
+    await page.addInitScript(RECORD_THEMES);
+    await page.goto("/services?theme=light", READY);
+    // The heartbeat is drawn only once the page is live, which is when the system's setting is read again.
+    await expect(page.getByText(/block [0-9,]+/).first()).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-tab-theme", "light");
+    expect(await themesSeen(page)).not.toContain("dark");
+  });
+
   test("inside ME Pass the light default still holds, on a light phone as on a dark one", async ({ browser }) => {
     for (const colorScheme of ["light", "dark"] as const) {
       const context = await browser.newContext({ colorScheme });

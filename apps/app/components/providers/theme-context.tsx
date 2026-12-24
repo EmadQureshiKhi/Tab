@@ -25,6 +25,9 @@ export const THEME_STORAGE_KEY = "tab-theme";
 /** Where the boot script keeps the theme a host asked for with `?theme=`, for the session. */
 export const HOST_THEME_KEY = `${THEME_STORAGE_KEY}-host`;
 
+/** The theme an embedding app asks for in the address it opens. */
+const THEME_QUERY = /[?&]theme=(light|dark)(?:&|$)/;
+
 /** Matches while the reader's system asks for a dark page. */
 const SYSTEM_DARK = "(prefers-color-scheme: dark)";
 
@@ -88,7 +91,7 @@ var host = how !== "";
 if (host) { d.setAttribute("data-host", "mepass"); d.setAttribute(${JSON.stringify(HOST_FOUND_ATTRIBUTE)}, how); try { if (/Android/i.test(navigator.userAgent)) d.setAttribute("data-host-os", "android"); } catch (e) {} try { document.cookie = ${JSON.stringify(hostCookieAssignment())}; } catch (e) {} }
 var saved = null, asked, system = false;
 try { saved = localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)}); } catch (e) {}
-try { asked = (/[?&]theme=(light|dark)(?:&|$)/.exec(location.search) || [])[1]; } catch (e) {}
+try { asked = (${THEME_QUERY}.exec(location.search) || [])[1]; } catch (e) {}
 try { if (asked) sessionStorage.setItem(${JSON.stringify(HOST_THEME_KEY)}, asked); else asked = sessionStorage.getItem(${JSON.stringify(HOST_THEME_KEY)}); } catch (e) {}
 try { system = matchMedia(${JSON.stringify(SYSTEM_DARK)}).matches; } catch (e) {}
 var dark = saved === "dark" || (saved !== "light" && (asked === "dark" || (asked !== "light" && !host && system)));
@@ -109,10 +112,11 @@ export function themeChosen(): boolean {
     // Storage may be off inside a container.
   }
   try {
-    return sessionStorage.getItem(HOST_THEME_KEY) !== null;
+    if (sessionStorage.getItem(HOST_THEME_KEY) !== null) return true;
   } catch {
-    return false;
+    // As above: the page's own address still says what was asked for.
   }
+  return THEME_QUERY.test(window.location.search);
 }
 
 /**
