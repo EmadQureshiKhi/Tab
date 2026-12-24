@@ -1,0 +1,36 @@
+name: Something does not work
+description: A package, a starter, the API, the app or a contract does something other than what its docs say.
+body:
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options:
+        - "@trytabai/sdk or the tab command"
+        - "@trytabai/me (wallets)"
+        - "@trytabai/explain"
+        - me-id or me-testing (Rust)
+        - A starter project
+        - The public data API or webhooks
+        - The app or docs
+        - A contract
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and network
+      placeholder: "for example 0.2.0, testnet"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you ran and what happened
+      description: Commands or code, the full error, and the transaction hash if there is one. Never paste a recovery phrase or a private key.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected

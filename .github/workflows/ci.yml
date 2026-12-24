@@ -269,6 +269,18 @@ jobs:
       - name: Audit the advisory feed
         run: pnpm audit --audit-level=high
 
+  # The published packages, packed as npm packs them, installed into an empty
+  # project outside the repository, imported in Node and bundled for a browser.
+  packed-packages:
+    name: packed-packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm test:packed
+
   deploy-tests:
     name: deploy-tests
     runs-on: ubuntu-latest
@@ -288,7 +300,7 @@ jobs:
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [typecheck, lint, build, unit-tests, contracts, contracts-reproducible, contracts-audit, contracts-deny, contracts-coverage, contracts-kani, e2e, secret-scan, dep-audit, deploy-tests]
+    needs: [typecheck, lint, build, unit-tests, contracts, contracts-reproducible, contracts-audit, contracts-deny, contracts-coverage, contracts-kani, e2e, secret-scan, dep-audit, deploy-tests, packed-packages]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -308,6 +320,7 @@ jobs:
             e2e=${{ needs.e2e.result }}
             secret-scan=${{ needs.secret-scan.result }}
             deploy-tests=${{ needs.deploy-tests.result }}
+            packed-packages=${{ needs.packed-packages.result }}
             dep-audit=${{ needs.dep-audit.result }}
         run: |
           set -euo pipefail

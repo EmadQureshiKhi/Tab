@@ -1,0 +1,17 @@
+name: Building on Tab
+description: Tell us what you are building on ME Network and what is missing or in the way.
+body:
+  - type: textarea
+    id: project
+    attributes:
+      label: Your project
+      description: What it does and who it is for. A link helps if it is public.
+    validations:
+      required: true
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need from Tab
+      description: For example paying a community, charging per use, reading an ME ID in a contract, or a payment history.
+    validations:
+      required: true
