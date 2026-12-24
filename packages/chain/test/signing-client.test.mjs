@@ -35,7 +35,7 @@ const keyOf = async (kind) => {
  * A stand-in for MeChainClient: an account, a simulation, a node that answers
  * broadcasts by a script, and a block store found by hash.
  */
-function fakeChain({ sequence = 4, gas = 165_270n, broadcast = [], simulateError, missingAccount = false } = {}) {
+function fakeChain({ sequence = 4, gas = 165_270n, gasPrice = price, broadcast = [], simulateError, missingAccount = false } = {}) {
   const sent = [];
   const simulated = [];
   const blocks = new Map();
@@ -50,7 +50,7 @@ function fakeChain({ sequence = 4, gas = 165_270n, broadcast = [], simulateError
       simulated.push(decodeTxRaw(bytes));
       return simulateError === undefined ? { ok: true, value: gas } : { ok: false, error: simulateError };
     },
-    minGasPrice: async () => price,
+    minGasPrice: async () => gasPrice,
     queryContractSmart: async (contract, msg) => ({ contract, msg }),
     comet: {
       broadcastTxSync: async ({ tx }) => {
@@ -58,6 +58,7 @@ function fakeChain({ sequence = 4, gas = 165_270n, broadcast = [], simulateError
         const step = script.shift() ?? "include";
         const hash = txHashOf(tx);
         if (step === "throw") throw new Error("socket hang up");
+        if (step === "known") throw new Error('{"code":-32603,"message":"Internal error","data":"tx already exists in cache"}');
         if (step === "throw-include") {
           blocks.set(hash, { code: 0 });
           throw new Error("socket hang up");
@@ -197,11 +198,12 @@ test("onHash is awaited with the hash and sequence before anything is broadcast,
   assert.deepEqual(seen, [[result.value.hash, 7, 0]], "the record is written before the broadcast");
 
   for (const onHash of [() => { throw new Error("disk full"); }, async () => { throw new Error("disk full"); }]) {
-    const refused = await client.executeContract(PROBE, { whoami: {} }, [], { onHash });
+    const refused = await client.executeContract(PROBE, { whoami: {} }, [], { memo: "another", onHash });
     assert.equal(refused.error.code, "HASH_NOT_RECORDED");
     assert.match(refused.error.message, /nothing was sent.*disk full/);
   }
   assert.equal(chain.sent.length, 1, "neither refused send reached the node");
+  assert.ok((await client.executeContract(PROBE, { whoami: {} }, [], { memo: "another" })).ok, "and it does not count as sent");
 });
 
 test("atSequence signs at that sequence or not at all, and is never tried again at a later one", async () => {
@@ -314,13 +316,104 @@ test("submit gives the hash as soon as the node takes the transaction, and says 
   assert.equal(taken.value.unanswered, undefined);
   assert.equal(taken.value.fee.denom, "umec");
   assert.deepEqual(early, [taken.value.hash]);
-  const silent = await client.submit([message]);
+  const silent = await client.submit([message], { memo: "two" });
   assert.ok(silent.ok);
   assert.equal(silent.value.unanswered, "socket hang up");
-  const refused = await client.submit([message]);
+  const refused = await client.submit([message], { memo: "three" });
   assert.equal(refused.ok, false);
   assert.equal(refused.error.code, "INSUFFICIENT_FUNDS");
   assert.equal(chain.sent.length, 3, "each was sent once");
+});
+
+test("the same call while the first is on its way is refused as already sent, and never answered as a second send", async () => {
+  const key = await keyOf("secp256k1");
+  const chain = fakeChain({ broadcast: ["accept", "accept", "accept", "accept"] });
+  const client = new MeSigningClient(chain, keySigner(key), { ...fast, pollTimeoutMs: 60_000 });
+  const pay = executeMessage(client.address, PROBE, { whoami: {} }, [{ denom: "umec", amount: "5" }]);
+  const first = await client.submit([pay]);
+  assert.ok(first.ok);
+  const hashes = [];
+  const second = await client.submit([pay], { onHash: (hash) => hashes.push(hash) });
+  assert.equal(second.error.code, "ALREADY_SENT");
+  assert.equal(second.error.category, "CONFLICT");
+  assert.deepEqual(second.error.details, { txHash: first.value.hash });
+  assert.deepEqual(hashes, [], "a transaction that is not sent is not announced");
+  assert.equal(chain.sent.length, 1);
+  assert.equal((await client.send([pay])).error.code, "ALREADY_SENT");
+
+  // Two at once: one goes out, the other is refused, whatever the order.
+  const both = await Promise.all([client.submit([pay], { memo: "b" }), client.submit([pay], { memo: "b" })]);
+  assert.deepEqual(both.map((sent) => (sent.ok ? "sent" : sent.error.code)).sort(), ["ALREADY_SENT", "sent"]);
+  assert.equal(chain.sent.length, 2);
+
+  // One that is meant twice has a memo of its own; one that names its sequence is the same transaction by intent.
+  assert.ok((await client.submit([pay], { memo: "again" })).ok);
+  const same = await client.submit([pay], { atSequence: 4 });
+  assert.equal(same.value.hash, first.value.hash);
+  assert.equal(chain.sent.length, 4);
+});
+
+test("a transaction nobody saw in a block may be sent again, as the same transaction", async () => {
+  const key = await keyOf("secp256k1");
+  // The gateway and the keeper do this: the outcome of the first is unknown, so the same call goes out again.
+  for (const lost of ["accept", "throw"]) {
+    const chain = fakeChain({ broadcast: [lost, "include"] });
+    const client = new MeSigningClient(chain, keySigner(key), fast);
+    const timedOut = await client.executeContract(PROBE, { whoami: {} });
+    assert.equal(timedOut.error.code, "TX_TIMEOUT");
+    const again = await client.executeContract(PROBE, { whoami: {} });
+    assert.ok(again.ok, again.ok ? "" : again.error.message);
+    assert.equal(again.value.hash, timedOut.error.details.txHash);
+    assert.deepEqual(chain.sent[0], chain.sent[1]);
+  }
+  // One given to the network and never looked for is let go after the same time.
+  const chain = fakeChain({ broadcast: ["accept", "known"] });
+  const client = new MeSigningClient(chain, keySigner(key), fast);
+  const message = executeMessage(client.address, PROBE, { whoami: {} }, []);
+  assert.ok((await client.submit([message])).ok);
+  await new Promise((resolve) => setTimeout(resolve, fast.pollTimeoutMs + 10));
+  const known = await client.submit([message]);
+  assert.ok(known.ok);
+  assert.equal(known.value.repeat, true, "the node still had it, and says so");
+  // A refusal sent nothing, so the same call may follow at once.
+  const broke = fakeChain({ broadcast: [{ code: 5, codespace: "sdk", log: "insufficient funds" }, "accept"] });
+  const payer = new MeSigningClient(broke, keySigner(key), { ...fast, pollTimeoutMs: 60_000 });
+  assert.equal((await payer.submit([message])).error.code, "INSUFFICIENT_FUNDS");
+  assert.ok((await payer.submit([message])).ok);
+});
+
+test("a fee above the ceiling is refused before anything is signed, whichever of the node's figures makes it", async () => {
+  const key = await keyOf("secp256k1");
+  let signatures = 0;
+  const signer = { ...keySigner(key), signDirect: (...args) => ((signatures += 1), keySigner(key).signDirect(...args)) };
+  const run = (chain, options) => new MeSigningClient(chain, signer, fast).executeContract(PROBE, { whoami: {} }, [], options);
+  const greedy = () => fakeChain({ gasPrice: parseGasPrice("60000.0umec").value });
+
+  for (const chain of [greedy(), fakeChain({ gas: 700_000_000n })]) {
+    const refused = await run(chain);
+    assert.equal(refused.error.code, "FEE_TOO_HIGH");
+    assert.match(refused.error.message, /nothing was signed/);
+    assert.equal(refused.error.details.maxFee, "1000000");
+    assert.equal(chain.sent.length, 0);
+  }
+  assert.equal(signatures, 0);
+
+  // 0.01 MEC to the unit is still paid: 38,461,538 gas with the 30 percent added, at 0.02 umec.
+  const atCeiling = fakeChain({ gas: 38_461_538n });
+  const paid = await run(atCeiling);
+  assert.ok(paid.ok, paid.ok ? "" : paid.error.message);
+  assert.equal(paid.value.fee.amount, 1_000_000n);
+  assert.equal((await run(fakeChain({ gas: 38_461_577n }))).error.code, "FEE_TOO_HIGH");
+
+  // A caller's own ceiling replaces it, in both directions, and one that is no bigint is refused, not ignored.
+  assert.ok((await run(fakeChain({ gas: 100_000_000n }), { maxFee: 2_600_000n })).ok);
+  assert.equal((await run(fakeChain({ gas: 100_000_000n }), { maxFee: 2_599_999n })).error.code, "FEE_TOO_HIGH");
+  for (const maxFee of [NaN, "lots", 2_600_000]) assert.equal((await run(greedy(), { maxFee })).error.code, "INVALID_INPUT", String(maxFee));
+  assert.equal((await run(fakeChain(), { maxFee: 9_999n })).error.code, "FEE_TOO_HIGH");
+  // A fixed fee is the caller's own figure: the node has no say in it.
+  const fixed = greedy();
+  assert.ok((await run(fixed, { fee: { amount: [{ denom: "umec", amount: "5000000" }], gas: "300000" } })).ok);
+  assert.deepEqual(decodeTxRaw(fixed.sent[0]).authInfo.fee.amount, [{ denom: "umec", amount: "5000000" }]);
 });
 
 test("an unfunded signer is told to fund its account", async () => {

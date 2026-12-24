@@ -1083,7 +1083,7 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
     const tx = /^\/cosmos\/tx\/v1beta1\/txs\/([0-9A-F]{64})$/.exec(path);
     if (tx !== null) {
       return json(200, {
-        tx_response: { height: String(height), code: 0, raw_log: "", gas_used: "180000", timestamp: new Date().toISOString(), events: eventsFor(lastSigned) },
+        tx_response: { txhash: tx[1], height: String(height), code: 0, raw_log: "", gas_used: "180000", timestamp: new Date().toISOString(), events: eventsFor(lastSigned) },
         tx: { auth_info: { fee: { granter: "" } } },
       });
     }

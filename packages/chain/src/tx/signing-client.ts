@@ -7,7 +7,9 @@
  *    `/ethermint.crypto.v1.ethsecp256k1.PubKey`); simulate with an empty
  *    signature.
  * 3. Fee: `max(ceil(gas * adjustment * live minimum gas price), 10,000 umec)`,
- *    with the fee granter when one sponsors it.
+ *    with the fee granter when one sponsors it. Both the gas and the price are
+ *    the node's word, so a fee above a ceiling is refused before anything is
+ *    signed: {@link MAX_SIGNED_FEE_UMEC}, unless the call names its own.
  * 4. Sign (SHA-256 or Keccak-256 of the sign bytes, by key style) and compute
  *    the hash from the final bytes before sending anything.
  * 5. Broadcast once with `broadcast_tx_sync`. A refusal at CheckTx means nothing
@@ -15,7 +17,9 @@
  *    in-process key, about one block later with the sequence read again (a
  *    wallet is never re-prompted on its own). If the broadcast call itself fails, the outcome is
  *    unknown and the transaction is looked up by its hash; it is never sent
- *    again blindly.
+ *    again blindly. The same call made twice before the first is in a block
+ *    gives the very same bytes, which the chain takes once: the second is
+ *    refused as `ALREADY_SENT`, never answered as a send of its own.
  * 6. Poll `tx` by hash until it is in a block or the timeout passes.
  *
  * Every step returns a `Result`; `execute` (for the generated clients) alone throws.
@@ -46,6 +50,7 @@ import { sleep } from "../retry.js";
 import { classifyTxFailure } from "./classify.js";
 import { DEFAULT_GAS_ADJUSTMENT_PERCENT, MAX_GAS, feeFor, type MeFee } from "./fee.js";
 import { normaliseFunds, txHashOf, txRawBytes, type CoinInput } from "./raw.js";
+import { MAX_SIGNED_FEE_UMEC } from "./signed-parts.js";
 import type { MeTxSigner } from "./signer.js";
 
 /**
@@ -105,13 +110,16 @@ export interface SendOptions {
   readonly feeGranter?: string | null;
   /** Percent of simulated gas to allow. Default 130. */
   readonly gasAdjustmentPercent?: number;
-  /** A fixed fee instead of simulating; still refused below the floor. */
+  /** A fixed fee instead of simulating; still refused below the floor. It is the caller's own figure, so no ceiling applies. */
   readonly fee?: StdFee;
+  /** The most the fee may come to, in base units of the fee denom. Default {@link MAX_SIGNED_FEE_UMEC}, 0.01 MEC. */
+  readonly maxFee?: bigint;
   /**
    * Called with the hash (and the sequence it is signed at) once it is known,
    * before broadcasting, so a caller can record it. It is awaited, and nothing
    * is broadcast when it throws or rejects: a transaction whose record could
-   * not be written is one a restart would send again.
+   * not be written is one a restart would send again. A sequence retry signs
+   * again, so it is called again: the last hash is the one that was sent.
    */
   readonly onHash?: (hash: string, sequence: number) => void | Promise<void>;
   /**
@@ -167,7 +175,15 @@ export interface SubmittedTx {
   readonly fee: MeFee;
   /** Why the node's answer to the broadcast never arrived, when it did not: the network may or may not have the transaction. */
   readonly unanswered?: string;
+  /** Set when the node already had these very bytes: they were sent before this call, by another client over the same key. */
+  readonly repeat?: true;
 }
+
+/** How a node answers `broadcast_tx_sync` for bytes it was given before. */
+const ALREADY_KNOWN = /already exists in cache/i;
+
+/** How long a transaction is looked for in a block, unless told otherwise. */
+const POLL_TIMEOUT_MS = 120_000;
 
 interface Prepared {
   readonly txBytes: Uint8Array;
@@ -190,6 +206,8 @@ export class MeSigningClient implements ISigningCosmWasmClient {
   readonly signer: MeTxSigner;
   readonly #registry: Registry;
   readonly #options: MeSigningClientOptions;
+  /** What this client gave the network and may still see in a block: when, by hash. */
+  readonly #onItsWay = new Map<string, number>();
 
   constructor(chain: MeChainClient, signer: MeTxSigner, options: MeSigningClientOptions = {}) {
     this.chain = chain;
@@ -269,13 +287,19 @@ export class MeSigningClient implements ISigningCosmWasmClient {
   /** The whole pipeline for `messages`: {@link submit}, then the wait for a block. */
   async send(messages: readonly EncodeObject[], options: SendOptions = {}): Promise<Result<TxOutcome>> {
     const submitted = await this.submit(messages, options);
-    return submitted.ok ? this.#poll(submitted.value) : submitted;
+    if (!submitted.ok) return submitted;
+    const landed = await this.#poll(submitted.value);
+    // Its caller was told that nobody knows, so the same call again is the same transaction again, not a second one.
+    if (!landed.ok && landed.error.code === CHAIN_ERROR.txTimeout) this.#onItsWay.delete(submitted.value.hash);
+    return landed;
   }
 
   /**
    * The pipeline up to the broadcast, for a caller that follows the
    * transaction by its hash itself. A success means the network was given the
-   * transaction once: it is found by its hash, never sent again.
+   * transaction once: it is found by its hash, never sent again. The same call
+   * while that one is on its way is `ALREADY_SENT`; to send two alike, wait for
+   * the first one's block or give the second a memo of its own.
    */
   async submit(messages: readonly EncodeObject[], options: SendOptions = {}): Promise<Result<SubmittedTx>> {
     if (messages.length === 0) return invalidInput("a transaction needs at least one message");
@@ -293,15 +317,37 @@ export class MeSigningClient implements ISigningCosmWasmClient {
       if (attempt > 0) await sleep(this.#options.sequenceRetryDelayMs ?? 5_500);
       const prepared = await this.#prepare(messages, options.memo ?? "", granter, options);
       if (!prepared.ok) return prepared;
+      const { hash, sequence } = prepared.value;
+      // A caller that names the sequence means the same transaction again, and at most one of the two can land.
+      if (options.atSequence === undefined && this.#isOnItsWay(hash)) {
+        return chainFail("CONFLICT", CHAIN_ERROR.alreadySent, `nothing was sent: this is the same transaction as ${hash}, sent before; look that one up, and to send a second one alike wait for its block or give this one a memo of its own`, {
+          details: { txHash: hash },
+        });
+      }
+      this.#onItsWay.set(hash, Date.now());
       try {
-        await options.onHash?.(prepared.value.hash, prepared.value.sequence);
+        await options.onHash?.(hash, sequence);
       } catch (error) {
-        return chainFail("UNAVAILABLE", CHAIN_ERROR.hashNotRecorded, `nothing was sent: the hash ${prepared.value.hash} could not be recorded first (${causeOf(error).message})`);
+        this.#onItsWay.delete(hash);
+        return chainFail("UNAVAILABLE", CHAIN_ERROR.hashNotRecorded, `nothing was sent: the hash ${hash} could not be recorded first (${causeOf(error).message})`);
       }
       last = await this.#broadcastOnce(prepared.value);
-      if (last.ok || last.error.code !== CHAIN_ERROR.sequenceMismatch) return last;
+      if (last.ok) return last;
+      this.#onItsWay.delete(hash);
+      if (last.error.code !== CHAIN_ERROR.sequenceMismatch) return last;
     }
     return last ?? invalidInput("no attempt was made");
+  }
+
+  /**
+   * Whether `hash` was sent so lately that it may still land. After the time a
+   * send looks for its transaction it counts as lost, and may be sent again:
+   * the bytes are the same, so the chain still takes them once.
+   */
+  #isOnItsWay(hash: string): boolean {
+    const since = Date.now() - (this.#options.pollTimeoutMs ?? POLL_TIMEOUT_MS);
+    for (const [known, at] of this.#onItsWay) if (at < since) this.#onItsWay.delete(known);
+    return this.#onItsWay.has(hash);
   }
 
   async #account(): Promise<Result<{ accountNumber: number; sequence: number }>> {
@@ -320,6 +366,9 @@ export class MeSigningClient implements ISigningCosmWasmClient {
     options: SendOptions,
   ): Promise<Result<Prepared>> {
     const network = this.chain.config.network;
+    const ceiling: unknown = options.maxFee ?? MAX_SIGNED_FEE_UMEC;
+    // A number that is not one (NaN) compares as below everything, and would switch the ceiling off.
+    if (typeof ceiling !== "bigint") return invalidInput(`maxFee must be a bigint of base units, like 2000000n; got ${String(ceiling)}`);
     const account = await this.#account();
     if (!account.ok) return account;
     if (options.atSequence !== undefined && options.atSequence !== account.value.sequence) {
@@ -353,6 +402,11 @@ export class MeSigningClient implements ISigningCosmWasmClient {
       });
       if (!computed.ok) return computed;
       fee = computed.value;
+      if (fee.amount > ceiling) {
+        return chainFail("UPSTREAM", CHAIN_ERROR.feeTooHigh, `nothing was signed: by the node's figures (${gas.value} gas, and its gas price) the fee is ${fee.amount} ${fee.denom}, above the ceiling of ${ceiling}; use another node, or pass a higher maxFee`, {
+          details: { fee: fee.amount.toString(10), maxFee: ceiling.toString(10), denom: fee.denom },
+        });
+      }
     }
 
     if (this.#options.feeGuard !== undefined) {
@@ -386,13 +440,14 @@ export class MeSigningClient implements ISigningCosmWasmClient {
       return ok({ hash, fee });
     } catch (error) {
       // The node may or may not have the transaction. Look it up; never resend.
-      return ok({ hash, fee, unanswered: causeOf(error).message });
+      const { message } = causeOf(error);
+      return ok({ hash, fee, unanswered: message, ...(ALREADY_KNOWN.test(message) ? { repeat: true as const } : {}) });
     }
   }
 
   async #poll({ hash, fee, unanswered }: SubmittedTx): Promise<Result<TxOutcome>> {
     const interval = this.#options.pollIntervalMs ?? 2_500;
-    const deadline = Date.now() + (this.#options.pollTimeoutMs ?? 120_000);
+    const deadline = Date.now() + (this.#options.pollTimeoutMs ?? POLL_TIMEOUT_MS);
     let lastRead: TabError | undefined;
     for (;;) {
       const found = await this.chain.getTx(hash);

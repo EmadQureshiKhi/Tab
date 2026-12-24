@@ -19,9 +19,9 @@
 import { isMeAddress } from "@tabai/shared";
 import { checkSignedExecute, type ExecuteRequest, type SignedTxReading } from "@tabai/chain/light";
 
-import { fail, ok, type Result } from "../error.js";
+import { alreadySent, fail, notRecorded, ok, thrownText, type Result } from "../error.js";
 import { resolveNetwork, type NetworkName } from "../network.js";
-import { landTx, type LandOptions } from "../tx.js";
+import { landTx, tell, type LandOptions } from "../tx.js";
 import { checkCall, WALLETS, type MeWallet } from "../wallet.js";
 import { appWords } from "../words.js";
 import { maskBridgeText, readSignAnswer, words } from "./answer.js";
@@ -58,7 +58,8 @@ export interface FinishOptions {
   readonly request: ExecuteRequest;
   readonly send: Broadcaster;
   readonly appName?: string | undefined;
-  readonly onHash?: ((hash: string) => void) | undefined;
+  /** Called with the hash before a signed transaction is sent; when it throws, nothing is sent. */
+  readonly onHash?: ((hash: string) => void | Promise<void>) | undefined;
 }
 
 /** The words for a CheckTx refusal: nothing entered a block, so no fee was spent. */
@@ -83,8 +84,10 @@ function refusedAtBroadcast(result: BroadcastResult, raw: string): Result<never>
  *   `not_what_was_asked` when it differs in any way), then sent once. A node
  *   that takes it, or already has it, gives the hash; one that refuses it is
  *   `refused_by_chain`; one that does not answer gives the hash too, so that
- *   looking it up finds whether it landed and nothing is sent again;
- * - a hash means ME Pass sent the transaction itself;
+ *   looking it up finds whether it landed and nothing is sent again. One that
+ *   was sent before is `already_sent`;
+ * - a hash means ME Pass sent the transaction itself: what it sent can only be
+ *   compared with `request` once it is in a block;
  * - anything else is `unknown_answer`, with the raw answer.
  */
 export async function finishSigning(answer: BridgeAnswer, options: FinishOptions): Promise<Result<FinishedSigning>> {
@@ -103,7 +106,7 @@ export async function finishSigning(answer: BridgeAnswer, options: FinishOptions
     );
   }
   if (read.outcome === "sent") {
-    options.onHash?.(read.txHash);
+    tell(options.onHash, read.txHash);
     return ok({ hash: read.txHash });
   }
   const checked = checkSignedExecute(read.parts, options.request);
@@ -116,9 +119,14 @@ export async function finishSigning(answer: BridgeAnswer, options: FinishOptions
     );
   }
   const { hash, txBytes } = checked.value;
+  try {
+    await options.onHash?.(hash);
+  } catch (error) {
+    return notRecorded(thrownText(error));
+  }
   const broadcast = await options.send(hash, txBytes);
   if (!broadcast.accepted && broadcast.unanswered !== true) return refusedAtBroadcast(broadcast, raw);
-  options.onHash?.(hash);
+  if (broadcast.repeat === true) return alreadySent(hash, WALLETS.mepass.memo);
   return ok({ hash, signed: checked.value, broadcast });
 }
 
@@ -164,7 +172,11 @@ export async function connectMePass(host: object, options: MePassOptions): Promi
   const config = resolveNetwork(options, ["rpcUrl", "restUrl"]);
   if (!config.ok) return config;
   const target = { network: MEPASS_NETWORK, rpcUrl: config.value.rpcUrl };
-  const send = options.send ?? ((hash: string, bytes: Uint8Array) => broadcastOnce(hash, bytes, target, options.fetch ?? ((url, init) => fetch(url, init))).result);
+  const sendOnce: Broadcaster = async (hash, bytes) => {
+    const { result, repeat } = broadcastOnce(hash, bytes, target, options.fetch ?? ((url, init) => fetch(url, init)));
+    return repeat ? { ...(await result), repeat } : result;
+  };
+  const send = options.send ?? sendOnce;
   const asked = await askAddress(bridge, options.addressTimeoutMs ?? MEPASS_INFO_TIMEOUT_MS);
   if (!asked.ok) return asked;
   const address = asked.value;
@@ -186,6 +198,6 @@ export async function connectMePass(host: object, options: MePassOptions): Promi
     keyStyle: undefined,
     supports,
     submit,
-    execute: async (...call) => landTx(await submit(...call), options),
+    execute: async (...call) => landTx(await submit(...call), address, call, options),
   });
 }

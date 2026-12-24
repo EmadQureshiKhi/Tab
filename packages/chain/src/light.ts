@@ -14,4 +14,5 @@ export * from "./rest.js";
 export * from "./address.js";
 export * from "./me-id.js";
 export * from "./tx/raw.js";
+export * from "./tx/same-call.js";
 export * from "./tx/signed-parts.js";

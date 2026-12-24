@@ -18,7 +18,7 @@ import { connectKeplr, styleOfKey, suggestedChain, withKeyAlgo } from "../dist/k
 import { openKeyWallet } from "../dist/key.js";
 import { channelPresence, findBridgeChannel } from "../dist/mepass/index.js";
 import { pipelineError } from "../dist/pipeline.js";
-import { ADDRESS, fails, fakeHost, HASH, PROBE, value } from "./support.mjs";
+import { ADDRESS, callIn, fails, fakeHost, HASH, inBlock, landedFetch, PROBE, turn, value } from "./support.mjs";
 
 const MNEMONIC = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const GRANTER = "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m";
@@ -78,6 +78,7 @@ test("each of the five ME Pass channels is found, and one without its method is 
 
 function fakeExtension(script = {}) {
   const requests = [];
+  let sent = 0;
   return {
     requests,
     api: {
@@ -87,7 +88,8 @@ function fakeExtension(script = {}) {
       },
       requestTransaction: async (request) => {
         requests.push(request);
-        return script.tx ?? { txHash: HASH.toLowerCase() };
+        // A hash of its own per transaction, as on chain; `script.tx` answers the same each time.
+        return script.tx ?? { txHash: sent++ === 0 ? HASH.toLowerCase() : (sent.toString(16) + HASH).slice(0, 64) };
       },
     },
   };
@@ -131,16 +133,19 @@ test("the extension's error codes are worded, including a window that could not 
     const wallet = await value(connectExtension(fakeExtension({ tx: JSON.stringify({ status: "error", code }) }).api, TESTNET));
     const error = await fails(wallet.submit(PROBE, {}), (failed) => failed.code === expected);
     if (expected === "unavailable") assert.match(error.hint, /same network as Shop/);
+    // Only a clear refusal may simply be tried again: after anything else it may have sent the transaction.
+    assert.equal(/^Check the extension's activity list before trying again/.test(error.hint), expected === "timeout" || expected === "unavailable", code);
   }
   const connecting = (connect) => connectExtension(fakeExtension({ connect }).api, TESTNET);
   await fails(connecting({ status: "error", code: "AUTH_USER_REJECTED" }), (error) => error.code === "rejected");
+  for (const code of ["BRIDGE_REQUEST_TIMEOUT", "SOMETHING_ELSE"]) await fails(connecting({ status: "error", code }), (error) => /then try again\.$/.test(error.hint) && !/activity list/.test(error.hint));
   await fails(connecting({ status: "success", addressList: [] }), (error) => error.code === "unknown_answer");
   await fails(connecting({ status: "success", addressList: "odd" }), (error) => error.code === "unknown_answer");
   const noHash = await value(connectExtension(fakeExtension({ tx: { ok: true } }).api, TESTNET));
   await fails(noHash.submit(PROBE, {}), (error) => error.code === "unknown_answer" && /activity list/.test(error.hint));
   const throwing = { connect: async () => { throw new Error("locked"); }, requestTransaction: async () => { throw new Error("gone"); } };
   await fails(connectExtension(throwing, TESTNET), (error) => error.code === "unavailable" && /locked/.test(error.message));
-  await fails((await value(connectExtension(throwing, { ...TESTNET, address: ADDRESS }))).submit(PROBE, {}), (error) => error.code === "unavailable" && /gone/.test(error.message));
+  await fails((await value(connectExtension(throwing, { ...TESTNET, address: ADDRESS }))).submit(PROBE, {}), (error) => error.code === "unavailable" && /gone/.test(error.message) && /activity list/.test(error.hint));
 });
 
 test("the extension's active address is the one used, and an address it shared before opens no window", async () => {
@@ -161,21 +166,73 @@ test("the extension: execute that never lands says the wallet may be on the othe
   await fails(wallet.execute(PROBE, { whoami: {} }), (error) => error.code === "not_in_block" && error.txHash === HASH && /other network/.test(error.hint));
 });
 
+test("the extension: what onHash throws changes nothing, for the money has moved", async (t) => {
+  const printed = t.mock.method(console, "error", () => undefined);
+  const wallet = await value(connectExtension(fakeExtension().api, TESTNET));
+  for (const onHash of [() => { throw new Error("a bug in the page"); }, async () => { throw new Error("a bug in the page"); }]) {
+    await value(wallet.submit(PROBE, { whoami: {} }, [], { onHash }));
+  }
+  await turn();
+  assert.deepEqual(printed.mock.calls.map((call) => call.arguments[0].message), ["a bug in the page", "a bug in the page"]);
+});
+
+test("the extension: a hash it gave before is already_sent, never a second transaction", async () => {
+  const wallet = await value(connectExtension(fakeExtension({ tx: { txHash: HASH } }).api, TESTNET));
+  const hashes = [];
+  const onHash = (hash) => hashes.push(hash);
+  await value(wallet.submit(PROBE, { whoami: {} }, [], { onHash }));
+  await fails(wallet.submit(PROBE, { whoami: {} }, [], { onHash }), (error) => error.code === "already_sent" && error.txHash === HASH && /memo of its own/.test(error.hint));
+  assert.deepEqual(hashes, [HASH]);
+});
+
+test("the extension sends by itself, so execute compares what is in the block with the call: signer, contract, message and coins", async () => {
+  const funds = [{ denom: "umec", amount: "5" }, { denom: "uusdt", amount: "7" }];
+  const execute = async (answer, asked = funds) => {
+    const wallet = await value(connectExtension(fakeExtension().api, { ...TESTNET, fetch: landedFetch(answer) }));
+    return wallet.execute(PROBE, { pay: { to: ADDRESS, n: 1 } }, asked);
+  };
+  const call = callIn(ADDRESS, PROBE, { pay: { n: 1, to: ADDRESS } }, [funds[1], funds[0]]);
+  // The order of keys and of coins does not matter, and neither does a bigint amount.
+  assert.equal((await value(execute(inBlock(HASH, [call])))).height, 100);
+  assert.equal((await value(execute(inBlock(HASH, [call]), funds.map(({ denom, amount }) => ({ denom, amount: BigInt(amount) }))))).hash, HASH);
+  for (const [messages, words] of [
+    [[{ ...call, sender: GRANTER }], /the sender is me1exw/],
+    [[{ ...call, contract: ADDRESS }], /the contract is me15p7/],
+    [[{ ...call, msg: { pay: { to: GRANTER, n: 1 } } }], /the message is \{"pay"/],
+    [[{ ...call, funds: [] }], /the funds are none, not 5 umec, 7 uusdt/],
+    [[{ ...call, funds: [funds[0], { denom: "uusdt", amount: "700" }] }], /the funds are 5 umec, 700 uusdt/],
+    [[{ ...call, funds: [null] }], /the funds are/],
+    [[call, call], /not one contract call/],
+    [[{ ...call, "@type": "/cosmos.bank.v1beta1.MsgSend" }], /not one contract call/],
+    [[], /not one contract call/],
+    [[null], /not one contract call/],
+  ]) {
+    await fails(execute(inBlock(HASH, messages)), (error) => error.code === "other_call_in_block" && error.txHash === HASH && words.test(error.message) && /Look it up by its hash/.test(error.hint));
+  }
+  // What it cost and did is on chain either way, so a refusal in the block is still told as that.
+  await fails(execute(inBlock(HASH, [call], { code: 5, raw_log: "out of gas in location: x" })), (error) => error.code === "refused_by_chain");
+  // Where the node does not say what the transaction carried, nobody can tell, and that is no success either.
+  for (const tx of [undefined, {}, { body: {} }, { body: { messages: "odd" } }]) {
+    await fails(execute({ ...inBlock(HASH, []), tx }), (error) => error.code === "unknown_answer" && error.txHash === HASH && /Do not send it again/.test(error.hint));
+  }
+});
+
 /* ---------------------------------------------------------------- Keplr */
 
 const price = parseGasPrice("0.020000000000000000umec");
 
 /** A stand-in for the chain client: records what is broadcast and takes it, or refuses it by `refuse`. */
-function fakeChain({ refuse, simulateError } = {}) {
+function fakeChain({ refuse, simulateError, gasPrice = price } = {}) {
   const sent = [];
   const chain = {
     config: { network: ME_TESTNET, rpcUrl: "https://rpc.example", restUrl: "https://rest.example" },
     getAccount: async (address) => ({ ok: true, value: { address, pubkey: null, accountNumber: 7, sequence: 3 } }),
     simulate: async () => (simulateError === undefined ? { ok: true, value: 150_000n } : { ok: false, error: simulateError }),
-    minGasPrice: async () => price.value,
+    minGasPrice: async () => gasPrice.value,
     comet: {
       broadcastTxSync: async ({ tx }) => {
         sent.push(tx);
+        if (refuse instanceof Error) throw refuse;
         return refuse ?? { code: 0, hash: new Uint8Array() };
       },
     },
@@ -320,6 +377,49 @@ for (const style of ["standard", "evm"]) {
     assert.equal(decodeTxRaw(sent[0]).authInfo.signerInfos[0].publicKey.typeUrl, KEY_TYPE[style]);
   });
 }
+
+test("a fee the node makes too high is refused before anything is signed, unless the call allows it", async () => {
+  // 60,000 umec a unit of gas: at that price one whoami would cost 117 MEC.
+  const { open, sent } = fakeChain({ gasPrice: parseGasPrice("60000.0umec") });
+  const keplr = await value(connectKeplr(await fakeKeplr(), TESTNET, open));
+  const key = await value(openKeyWallet({ mnemonic: MNEMONIC }, { network: "testnet" }, open));
+  for (const wallet of [keplr, key]) {
+    await fails(wallet.submit(PROBE, { whoami: {} }), (error) => error.code === "fee_too_high" && /a fee of 117 MEC, more than the 0\.01 MEC/.test(error.message) && /^Nothing was signed or sent/.test(error.hint) && error.txHash === undefined);
+    await fails(wallet.submitMessages([{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: wallet.address, toAddress: ADDRESS, amount: [{ denom: "umec", amount: "1" }] } }]), (error) => error.code === "fee_too_high");
+  }
+  assert.equal(sent.length, 0);
+  await value(key.submit(PROBE, { whoami: {} }, [], { maxFee: 11_700_000_000n }));
+  assert.equal(sent.length, 1);
+  await fails(key.submit(PROBE, { whoami: {} }, [], { maxFee: 11_699_999_999n }), (error) => error.code === "fee_too_high");
+  await fails(key.submit(PROBE, { whoami: {} }, [], { maxFee: 5 }), (error) => error.code === "bad_input" && /bigint/.test(error.message));
+  // The other wallets choose the fee themselves, so a ceiling would be dropped in silence.
+  const extension = fakeExtension();
+  await fails((await value(connectExtension(extension.api, TESTNET))).submit(PROBE, {}, [], { maxFee: 1n }), (error) => error.code === "unsupported" && /chooses the fee itself/.test(error.message));
+  assert.equal(extension.requests.length, 1, "only the connection");
+});
+
+test("the same call twice from one key, before the first is in a block, is already_sent the second time", async () => {
+  const { open, sent } = fakeChain();
+  const wallet = await value(openKeyWallet({ mnemonic: MNEMONIC }, { network: "testnet" }, open));
+  const first = await value(wallet.submit(PROBE, { pay: {} }));
+  await fails(wallet.submit(PROBE, { pay: {} }), (error) => error.code === "already_sent" && error.txHash === first.hash && /memo of its own/.test(error.hint));
+  assert.equal(sent.length, 1);
+  assert.notEqual((await value(wallet.submit(PROBE, { pay: {} }, [], { memo: "2" }))).hash, first.hash);
+  // Another program over the same key sent it: only the node can know, and it says so.
+  const known = fakeChain({ refuse: new Error('{"code":-32603,"message":"Internal error","data":"tx already exists in cache"}') });
+  const second = await value(openKeyWallet({ mnemonic: MNEMONIC }, { network: "testnet" }, known.open));
+  await fails(second.submit(PROBE, { pay: {} }), (error) => error.code === "already_sent" && error.txHash === first.hash);
+});
+
+test("a key: when onHash throws, nothing is sent", async () => {
+  const { open, sent } = fakeChain();
+  const wallet = await value(openKeyWallet({ mnemonic: MNEMONIC }, { network: "testnet" }, open));
+  for (const onHash of [() => { throw new Error("the disk is full"); }, async () => { throw new Error("the disk is full"); }]) {
+    await fails(wallet.submit(PROBE, { whoami: {} }, [], { onHash }), (error) => error.code === "not_recorded" && /was not sent/.test(error.message) && /the disk is full/.test(error.raw));
+  }
+  assert.equal(sent.length, 0);
+  await value(wallet.submit(PROBE, { whoami: {} }));
+});
 
 test("a key of your own: the default is the standard style, an index picks an account, and a bad secret is never repeated", async () => {
   const { open } = fakeChain();

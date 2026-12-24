@@ -27,7 +27,7 @@ import {
   readTxnData,
   sharedBridge,
 } from "../dist/mepass/index.js";
-import { ADDRESS, fails, fakeHost, FIELD, HASH, PROBE, turn, value } from "./support.mjs";
+import { ADDRESS, callIn, fails, fakeHost, FIELD, HASH, inBlock, landedFetch, PROBE, turn, value } from "./support.mjs";
 
 const sha256Hex = (bytes) => createHash("sha256").update(bytes).digest("hex").toUpperCase();
 
@@ -315,12 +315,13 @@ test("broadcast: sends the exact bytes once per hash; code 0 and an already-know
 });
 
 /** A wallet for the field fixture's address, over a fake container, with a recording broadcaster. */
-async function fieldWallet(result = ACCEPTED) {
+async function fieldWallet(result = ACCEPTED, options = {}) {
   const fake = fakeHost(undefined, { address: FIELD.sender });
   const sent = [];
   const bridge = new MePassBridge(fake.host, channelOf(fake.host), { appName: "Shop", timeoutMs: 1_000 });
   const lines = traced(bridge);
   const wallet = await mepass(fake.host, {
+    ...options,
     bridge,
     send: async (hash, bytes) => {
       sent.push({ hash, bytes });
@@ -433,7 +434,8 @@ test("ME Pass: a node that refuses the checked transaction is worded as nothing 
     assert.equal(error.txHash, undefined);
     return true;
   });
-  assert.equal(hashes.length, 0);
+  assert.deepEqual(hashes, [FIELD.hash], "the hash is known, and kept, before the node is asked");
+  hashes.length = 0;
 
   const silent = await fieldWallet({ network: "mainnet", accepted: false, unanswered: true, code: undefined, log: "the node did not answer: network down", hash: undefined });
   const followed = silent.wallet.submit(FIELD.contract, { whoami: {} }, [], { onHash: (hash) => hashes.push(hash) });
@@ -455,6 +457,64 @@ test("ME Pass: a node that refuses the checked transaction is worded as nothing 
   await cancelled.fake.answerNext("sendAuthSign", { authSignResult: "CANCEL" });
   await fails(declined, (error) => error.code === "rejected" && /Nothing was sent/.test(error.hint));
   assert.equal(cancelled.sent.length, 0);
+});
+
+test("ME Pass: onHash is told before the transaction is sent, waited for, and stops it by throwing", async () => {
+  const { fake, sent, wallet } = await fieldWallet();
+  const order = [];
+  const onHash = async (hash) => {
+    await turn(5);
+    order.push([hash, sent.length]);
+  };
+  const signing = wallet.submit(FIELD.contract, { whoami: {} }, [], { onHash });
+  await fake.answerNext("sendAuthSign", { authSignResult: "SUCCESS", txnData: FIELD.txnData });
+  await value(signing);
+  assert.deepEqual(order, [[FIELD.hash, 0]]);
+  assert.equal(sent.length, 1);
+
+  for (const failing of [() => { throw new Error("storage is full"); }, async () => { throw new Error("storage is full"); }]) {
+    const unsent = await fieldWallet();
+    const refused = unsent.wallet.submit(FIELD.contract, { whoami: {} }, [], { onHash: failing });
+    await unsent.fake.answerNext("sendAuthSign", { authSignResult: "SUCCESS", txnData: FIELD.txnData });
+    await fails(refused, (error) => error.code === "not_recorded" && /was not sent/.test(error.message) && /storage is full/.test(error.raw) && error.txHash === undefined);
+    assert.equal(unsent.sent.length, 0);
+  }
+});
+
+test("ME Pass: when it sent the transaction itself, what onHash throws changes nothing", async (t) => {
+  const printed = t.mock.method(console, "error", () => undefined);
+  const { fake, wallet } = await fieldWallet();
+  const signing = wallet.submit(FIELD.contract, { whoami: {} }, [], { onHash: () => { throw new Error("a bug in the page"); } });
+  await fake.answerNext("sendAuthSign", { authSignResult: "SUCCESS", txnData: HASH });
+  assert.deepEqual(await signing, { ok: true, value: { hash: HASH } });
+  await turn();
+  assert.equal(printed.mock.callCount(), 1);
+});
+
+const sentBefore = (error) => error.code === "already_sent" && error.txHash === FIELD.hash && /takes it only once/.test(error.message) && !/memo/.test(error.hint);
+
+test("ME Pass: a signed transaction the node already had is already_sent, so a reloaded page never takes it for a second one", async () => {
+  const known = [
+    { error: { code: -32603, message: "Internal error", data: "tx already exists in cache" } },
+    { result: { code: 19, log: "tx already in mempool" } },
+  ];
+  for (const body of known) {
+    const { fake, wallet } = await fieldWallet(await broadcastOne(TXRAW, MAINNET_RPC, fakeRpc({ [MAINNET_RPC.rpcUrl]: { body } }).fetchImpl));
+    const signing = wallet.submit(FIELD.contract, { whoami: {} });
+    await fake.answerNext("sendAuthSign", { authSignResult: "SUCCESS", txnData: FIELD.txnData });
+    await fails(signing, sentBefore);
+  }
+});
+
+test("ME Pass: a hash of something else than the call asked for is told apart once it is in a block", async () => {
+  const execute = async (messages) => {
+    const { fake, wallet } = await fieldWallet(ACCEPTED, { fetch: landedFetch(inBlock(HASH, messages)) });
+    const executing = wallet.execute(FIELD.contract, { whoami: {} });
+    await fake.answerNext("sendAuthSign", { authSignResult: "SUCCESS", txnData: HASH });
+    return executing;
+  };
+  assert.equal((await value(execute([callIn(FIELD.sender, FIELD.contract, { whoami: {} })]))).height, 100);
+  await fails(execute([callIn(FIELD.sender, PROBE, { whoami: {} })]), (error) => error.code === "other_call_in_block" && error.txHash === HASH && /the contract is me1yg60.*, not me1tqww/.test(error.message));
 });
 
 test("bridge: a signed answer that arrives after the timeout is logged as late, its repeats as repeats, and nothing settles", async () => {
@@ -557,7 +617,8 @@ test("ME Pass: execute sends to the network's RPC once and waits for the block",
       const path = decodeURIComponent(url.replace("https://shop.example/api/me-chain", ""));
       asked.push(path);
       const events = [{ type: "wasm", attributes: [{ key: "tier", value: "2" }] }];
-      const body = path === "/rpc" ? { result: { code: 0, log: "", hash: FIELD.hash }, method: JSON.parse(init.body).method } : path.includes("?events=") ? { total: "1", tx_responses: [{}] } : { tx_response: { height: "16551701", code: 0, raw_log: "", gas_used: "9", events } };
+      const landed = inBlock(FIELD.hash, [callIn(FIELD.sender, FIELD.contract, { whoami: {} })], { height: "16551701", events });
+      const body = path === "/rpc" ? { result: { code: 0, log: "", hash: FIELD.hash }, method: JSON.parse(init.body).method } : path.includes("?events=") ? { total: "1", tx_responses: [{}] } : landed;
       return { status: 200, text: async () => JSON.stringify(body) };
     },
   });
@@ -567,6 +628,12 @@ test("ME Pass: execute sends to the network's RPC once and waits for the block",
   const landed = await value(executing);
   assert.deepEqual([landed.hash, landed.height], [FIELD.hash, 16_551_701]);
   assert.deepEqual(asked, ["/rpc", `/rest/cosmos/tx/v1beta1/txs?events=tx.hash='${FIELD.hash}'`, `/rest/cosmos/tx/v1beta1/txs/${FIELD.hash}`]);
+  // The same bytes once more on this page: not a second call, and not sent.
+  await turn(5);
+  const again = wallet.execute(FIELD.contract, { whoami: {} });
+  await fake.answerNext("sendAuthSign", { authSignResult: "SUCCESS", txnData: FIELD.txnData });
+  await fails(again, sentBefore);
+  assert.equal(asked.length, 3);
 });
 
 test("bridge: an answer without a methodId is matched by method, to the oldest open call of that method", async () => {

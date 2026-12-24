@@ -34,6 +34,7 @@ export * from "./tx/classify.js";
 export * from "./tx/raw.js";
 export * from "./tx/signer.js";
 export * from "./tx/signing-client.js";
+export * from "./tx/same-call.js";
 export * from "./tx/signed-parts.js";
 export * from "./feegrant.js";
 export * from "./authz.js";

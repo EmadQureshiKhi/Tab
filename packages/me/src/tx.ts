@@ -17,10 +17,11 @@
  * prints every 404 as a console error.
  */
 
-import { restGet, type MeChainConfig } from "@tabai/chain/light";
+import { callMismatches, restGet, type ExecuteRequest, type MeChainConfig, type ReadCall } from "@tabai/chain/light";
 
 import { fail, ok, type Result } from "./error.js";
 import { resolveNetwork, type NetworkOptions } from "./network.js";
+import type { MeWallet } from "./wallet.js";
 
 export type TxPhase = "pending" | "included" | "final" | "failed" | "not_found";
 
@@ -45,6 +46,8 @@ export interface TxStatus {
   readonly timestamp?: string;
   readonly feeGranter?: string;
   readonly events?: readonly TxEvent[];
+  /** What it carried, as the node writes it: a contract call has `@type`, `sender`, `contract`, `msg` and `funds`. */
+  readonly messages?: readonly unknown[];
   /** How many lookups have run. */
   readonly checks: number;
 }
@@ -96,26 +99,39 @@ export function failureReason(log: string): string {
   return text.slice(0, 300) || "the network gave no reason";
 }
 
+interface TxBody {
+  readonly body?: { readonly messages?: readonly unknown[] };
+  readonly auth_info?: { readonly fee?: { readonly granter?: string } };
+}
+
 interface TxAnswerBody {
   readonly tx_response?: {
+    readonly txhash?: unknown;
     readonly height?: string;
-    readonly code?: number;
+    readonly code?: unknown;
     readonly raw_log?: string;
     readonly gas_used?: string;
     readonly timestamp?: string;
     readonly events?: readonly TxEvent[];
-    readonly tx?: { readonly auth_info?: { readonly fee?: { readonly granter?: string } } };
+    readonly tx?: TxBody;
   };
-  readonly tx?: { readonly auth_info?: { readonly fee?: { readonly granter?: string } } };
+  readonly tx?: TxBody;
 }
 
-/** Reads one REST answer about a transaction, or `undefined` while it is not there. */
+/**
+ * Reads one REST answer about a transaction, or `undefined` while it is not
+ * there. An answer that gives no result code, or that is about another
+ * transaction, says nothing about this one: it is never read as a success.
+ */
 export function statusFromTxAnswer(hash: string, status: number, body: unknown, checks: number): TxStatus | undefined {
   if (status !== 200 || body === null || typeof body !== "object") return undefined;
   const response = (body as TxAnswerBody).tx_response;
-  if (response === undefined) return undefined;
-  const code = Number(response.code ?? 0);
-  const granter = (body as TxAnswerBody).tx?.auth_info?.fee?.granter ?? response.tx?.auth_info?.fee?.granter;
+  if (response === undefined || response === null) return undefined;
+  const { code } = response;
+  if (typeof code !== "number" || cleanHash(response.txhash) !== hash) return undefined;
+  const tx = (body as TxAnswerBody).tx ?? response.tx;
+  const granter = tx?.auth_info?.fee?.granter;
+  const messages = tx?.body?.messages;
   return {
     hash,
     phase: code === 0 ? "included" : "failed",
@@ -126,6 +142,7 @@ export function statusFromTxAnswer(hash: string, status: number, body: unknown, 
     ...(response.timestamp === undefined ? {} : { timestamp: response.timestamp }),
     ...(granter === undefined || granter === "" ? {} : { feeGranter: granter }),
     events: response.events ?? [],
+    ...(Array.isArray(messages) ? { messages } : {}),
     checks,
   };
 }
@@ -146,6 +163,14 @@ export async function followTx(hash: string, options: FollowOptions): Promise<Re
 /** One look per call: the loop above it is the retry. */
 const get = (config: MeChainConfig, path: string) => restGet(config, path, { timeoutMs: 10_000, retry: { attempts: 1 } });
 
+/**
+ * Tells the app something it can no longer stop, or only watches. What its
+ * callback throws is printed for its makers and changes nothing here.
+ */
+export function tell<T>(callback: ((value: T) => unknown) | undefined, value: T): void {
+  void (async () => callback?.(value))().catch((error: unknown) => console.error(error));
+}
+
 async function follow(hash: string, config: MeChainConfig, options: Omit<FollowOptions, keyof NetworkOptions>): Promise<TxStatus> {
   const interval = options.intervalMs ?? 2_500;
   const timeout = options.timeoutMs ?? 120_000;
@@ -154,7 +179,7 @@ async function follow(hash: string, config: MeChainConfig, options: Omit<FollowO
   const started = now();
   let checks = 0;
   const emit = (status: TxStatus): TxStatus => {
-    options.onUpdate?.(status);
+    tell(options.onUpdate, status);
     return status;
   };
   emit({ hash, phase: "pending", checks });
@@ -207,7 +232,11 @@ async function follow(hash: string, config: MeChainConfig, options: Omit<FollowO
 export async function waitForTx(hash: string, options: Omit<FollowOptions, "until">): Promise<Result<TxInBlock>> {
   const followed = await followTx(hash, { ...options, until: "included" });
   if (!followed.ok) return followed;
-  const tx = followed.value;
+  return inBlock(followed.value);
+}
+
+/** What the last status of a transaction means to someone who waited for it. */
+function inBlock(tx: TxStatus): Result<TxInBlock> {
   if (tx.phase === "included") return ok({ hash: tx.hash, height: tx.height ?? 0, gasUsed: tx.gasUsed ?? "0", events: tx.events ?? [] });
   if (tx.phase === "failed") {
     return fail("refused_by_chain", `The network refused it: ${tx.reason ?? "no reason given"}`, "Nothing changed on chain except the fee. Read the reason, fix it, then try again.", { txHash: tx.hash });
@@ -222,16 +251,53 @@ export interface LandOptions extends NetworkOptions {
 }
 
 /**
- * The second half of every `execute`: the wait for the block. A wallet that
- * picks its own network may have sent the transaction to the other one, so for
- * those a transaction that never appears says so.
+ * The second half of every `execute`: the wait for the block, and then the
+ * comparison of what is in it with the call that was asked for. A wallet that
+ * sends by itself gives only a hash, so this is the first moment anyone can
+ * tell; a transaction built and checked here passes it as a matter of course.
+ *
+ * A wallet that picks its own network (`chooses` names it) may have sent the
+ * transaction to the other one, so there a transaction that never appears says so.
  */
-export async function landTx(sent: Result<{ readonly hash: string }>, options: LandOptions, wallet?: string): Promise<Result<TxInBlock>> {
+export async function landTx(sent: Result<{ readonly hash: string }>, sender: string, call: Parameters<MeWallet["execute"]>, options: LandOptions, chooses?: string): Promise<Result<TxInBlock>> {
   if (!sent.ok) return sent;
+  const { hash } = sent.value;
   const { network, proxy, restUrl, rpcUrl, fetch, landTimeoutMs } = options;
-  const landed = await waitForTx(sent.value.hash, { network, proxy, restUrl, rpcUrl, fetch, timeoutMs: landTimeoutMs });
-  if (landed.ok || landed.error.code !== "not_in_block" || wallet === undefined) return landed;
-  return fail("not_in_block", landed.error.message, `Look it up by its hash before doing anything else: ${wallet} chooses the network itself and may have sent it to the other network. Do not send it again.`, { txHash: sent.value.hash });
+  const followed = await followTx(hash, { network, proxy, restUrl, rpcUrl, fetch, timeoutMs: landTimeoutMs, until: "included" });
+  if (!followed.ok) return followed;
+  const landed = inBlock(followed.value);
+  if (landed.ok) {
+    const [contract, msg, funds = []] = call;
+    return differsFrom(followed.value.messages, { sender, contract, msg, funds }, hash) ?? landed;
+  }
+  if (landed.error.code !== "not_in_block" || chooses === undefined) return landed;
+  return fail("not_in_block", landed.error.message, `Look it up by its hash before doing anything else: ${chooses} chooses the network itself and may have sent it to the other network. Do not send it again.`, { txHash: hash });
+}
+
+const field = (value: unknown, key: string): unknown => (typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined);
+
+/** The one contract call `messages` holds, or `undefined` when they hold anything else. */
+function oneCall(messages: readonly unknown[]): ReadCall | undefined {
+  const [message] = messages;
+  if (messages.length !== 1 || field(message, "@type") !== "/cosmwasm.wasm.v1.MsgExecuteContract") return undefined;
+  const funds = field(message, "funds");
+  return {
+    sender: String(field(message, "sender")),
+    contract: String(field(message, "contract")),
+    msg: field(message, "msg"),
+    funds: (Array.isArray(funds) ? funds : []).map((coin) => ({ denom: String(field(coin, "denom")), amount: String(field(coin, "amount")) })),
+  };
+}
+
+/** Why a transaction in a block is not to be taken for `asked`, or `undefined` when it is exactly that call. */
+function differsFrom(messages: readonly unknown[] | undefined, asked: ExecuteRequest, hash: string): Result<never> | undefined {
+  if (messages === undefined) {
+    return fail("unknown_answer", "The transaction is in a block, but the network's node did not say what it did.", "Look it up by its hash before doing anything else. Do not send it again.", { txHash: hash });
+  }
+  const call = oneCall(messages);
+  const problems = call === undefined ? ["it is not one contract call"] : callMismatches(call, asked);
+  if (problems.length === 0) return undefined;
+  return fail("other_call_in_block", `The transaction in the block is not the call that was asked for: ${problems.join("; ")}.`, "Look it up by its hash to see what it did. Do not send the call again before you have.", { txHash: hash });
 }
 
 /** The value of attribute `key` in the first event of `type` (matching `where`), if any. A contract's own events are of type `wasm`. */

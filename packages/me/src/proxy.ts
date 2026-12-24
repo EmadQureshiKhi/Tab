@@ -13,12 +13,14 @@
  *   the query keys that path takes ({@link REST_RULES}, plus the caller's own).
  * - RPC: one JSON-RPC 2.0 call per POST (never a batch), and only the methods
  *   signing and reading need ({@link RPC_METHODS}); `abci_query` only for the
- *   paths in {@link ABCI_PATHS}, never with a proof.
+ *   paths in {@link ABCI_PATHS}, and never a proof. The node is sent the fields
+ *   that were checked, written anew, never the bytes that came in.
  *
  * Bodies and answers are capped, and each client is rate-limited, broadcasts
- * more tightly than reads. The node's own status and body come back unchanged:
- * "no ME ID" is an HTTP 500 with a JSON body, so rewriting a 5xx would turn an
- * answer into an outage.
+ * more tightly than reads. The node's own status and body come back unchanged,
+ * always as JSON: "no ME ID" is an HTTP 500 with a JSON body, so rewriting a
+ * 5xx would turn an answer into an outage. A redirect is not followed, so a
+ * node cannot make this server ask some other address.
  *
  * Nothing here imports a Node module, so it also runs where only the web's own
  * types exist (an edge function, a worker).
@@ -61,8 +63,20 @@ export const REST_RULES: readonly RestRule[] = [
   { path: new RegExp(`^/cosmos/feegrant/v1beta1/allowance/${ADDRESS}/${ADDRESS}$`), query: [] },
 ];
 
+/** The RPC methods that pass, each with the parameters it takes. */
+const RPC_PARAMS: Readonly<Record<string, readonly string[]>> = {
+  status: [],
+  abci_query: ["path", "data", "height", "prove"],
+  broadcast_tx_sync: ["tx"],
+  tx: ["hash", "prove"],
+  tx_search: ["query", "prove", "page", "per_page", "order_by"],
+};
+
 /** The RPC methods that pass. */
-export const RPC_METHODS: readonly string[] = ["status", "abci_query", "broadcast_tx_sync", "tx", "tx_search"];
+export const RPC_METHODS: readonly string[] = Object.keys(RPC_PARAMS);
+
+/** The fields of a JSON-RPC request, and all that is ever sent on. */
+const RPC_FIELDS: readonly string[] = ["jsonrpc", "id", "method", "params"];
 
 /** The ABCI query paths that always pass. */
 export const ABCI_PATHS: readonly string[] = [
@@ -85,19 +99,33 @@ export function restAllowed(path: string, search: URLSearchParams, extra: readon
 /** What {@link rpcAllowed} decided. */
 export type RpcCheck = { readonly ok: true; readonly method: string } | { readonly ok: false; readonly reason: string };
 
-/** Whether one parsed JSON-RPC request body may pass. */
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * Whether one parsed JSON-RPC request body may pass.
+ *
+ * Every name is checked, not only the method: the node reads a field's name
+ * without regard to case, so beside a harmless `method` a `Method` would be the
+ * one it runs.
+ */
 export function rpcAllowed(body: unknown, extraAbci: readonly string[] = []): RpcCheck {
-  if (Array.isArray(body)) return { ok: false, reason: "batch requests are not forwarded" };
-  if (typeof body !== "object" || body === null) return { ok: false, reason: "the body is not a JSON-RPC request" };
-  const request = body as { jsonrpc?: unknown; method?: unknown; params?: unknown };
-  if (request.jsonrpc !== "2.0" || typeof request.method !== "string") return { ok: false, reason: "the body is not a JSON-RPC 2.0 request" };
-  if (!RPC_METHODS.includes(request.method)) return { ok: false, reason: `method ${request.method} is not forwarded` };
-  if (request.method === "abci_query") {
-    const params = (request.params ?? {}) as { path?: unknown; prove?: unknown };
-    if (typeof params.path !== "string" || !(ABCI_PATHS.includes(params.path) || extraAbci.includes(params.path))) return { ok: false, reason: "that query path is not forwarded" };
-    if (params.prove === true) return { ok: false, reason: "proofs are not forwarded" };
+  const no = (reason: string): RpcCheck => ({ ok: false, reason });
+  if (Array.isArray(body)) return no("batch requests are not forwarded");
+  if (!isRecord(body)) return no("the body is not a JSON-RPC request");
+  const { jsonrpc, id, method, params = {} } = body;
+  if (jsonrpc !== "2.0" || typeof method !== "string" || (typeof id !== "string" && typeof id !== "number")) return no("the body is not a JSON-RPC 2.0 request with an id");
+  if (!Object.keys(body).every((name) => RPC_FIELDS.includes(name))) return no("the request has a field JSON-RPC does not");
+  if (!RPC_METHODS.includes(method)) return no(`method ${method} is not forwarded`);
+  if (!isRecord(params)) return no("the parameters must be named");
+  for (const [name, value] of Object.entries(params)) {
+    if (!RPC_PARAMS[method]?.includes(name)) return no(`${method} takes no such parameter`);
+    if (name === "prove") {
+      if (value !== false) return no("proofs are not forwarded");
+    } else if (typeof value !== "string" && typeof value !== "number") return no(`${name} must be text or a number`);
   }
-  return { ok: true, method: request.method };
+  const path = params["path"];
+  if (method === "abci_query" && !(typeof path === "string" && (ABCI_PATHS.includes(path) || extraAbci.includes(path)))) return no("that query path is not forwarded");
+  return { ok: true, method };
 }
 
 /* ------------------------------------------------------------------ who is asking */
@@ -259,7 +287,7 @@ export async function readCapped(body: ReadableStream<Uint8Array> | null, maxByt
 /* ------------------------------------------------------------------ the handler */
 
 /** The fetch the node is asked through; replaced in tests. */
-export type UpstreamFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }) => Promise<Response>;
+export type UpstreamFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string; redirect?: "manual"; signal: AbortSignal }) => Promise<Response>;
 
 /** How a proxy is set up. */
 export interface ProxyOptions {
@@ -294,11 +322,10 @@ export interface ProxyContext {
 /** A proxy: give it the request, send back the response. It never throws. */
 export type ProxyHandler = (request: Request, context?: ProxyContext) => Promise<Response>;
 
-const json = (status: number, error: string, extra: Record<string, string> = {}): Response =>
-  new Response(JSON.stringify({ error }), {
-    status,
-    headers: { "content-type": "application/json", "cache-control": "no-store", ...extra },
-  });
+/** Every answer is JSON and is said to be: a node that sent a page of HTML must not have it run under this site's name. */
+const JSON_HEADERS = { "content-type": "application/json", "x-content-type-options": "nosniff", "cache-control": "no-store" };
+
+const json = (status: number, error: string, extra: Record<string, string> = {}): Response => new Response(JSON.stringify({ error }), { status, headers: { ...JSON_HEADERS, ...extra } });
 
 const tooMany = (wait: number): Response => json(429, "too many requests; slow down", { "retry-after": String(Math.ceil(wait / 1000)) });
 
@@ -327,19 +354,17 @@ export function createChainProxy(options: ProxyOptions): ProxyHandler {
   const broadcasts = new RateLimiter(options.broadcastsPerMinute ?? BROADCASTS_PER_MINUTE, 60_000);
 
   async function forward(url: string, init: { method: string; headers: Record<string, string>; body?: string }): Promise<Response> {
-    let upstream: Response;
-    let text: string | undefined;
     try {
-      upstream = await ask(url, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
-      text = await readCapped(upstream.body, MAX_UPSTREAM_BYTES);
+      // "manual", not "error": Cloudflare's workers know no "error".
+      const upstream = await ask(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+      if (upstream.type === "opaqueredirect" || (upstream.status >= 300 && upstream.status < 400)) return json(502, "ME Network's node sent the proxy to another address, which it does not follow");
+      const text = await readCapped(upstream.body, MAX_UPSTREAM_BYTES);
+      if (text === undefined) return json(502, "the node's answer was larger than the proxy forwards");
+      // A status such as 204 takes no body at all, not even an empty one.
+      return new Response(text === "" ? null : text, { status: upstream.status, headers: JSON_HEADERS });
     } catch {
       return json(502, "ME Network's node did not answer the proxy");
     }
-    if (text === undefined) return json(502, "the node's answer was larger than the proxy forwards");
-    return new Response(text, {
-      status: upstream.status,
-      headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" },
-    });
   }
 
   async function rest(request: Request, encodedPath: string, search: URLSearchParams, client: string): Promise<Response> {
@@ -352,26 +377,33 @@ export function createChainProxy(options: ProxyOptions): ProxyHandler {
     return forward(`${restUrl}${path}${query === "" ? "" : `?${query}`}`, { method: "GET", headers: { accept: "application/json" } });
   }
 
+  /** A refused body cost this server its reading, so it counts as a read. */
+  function refuseBody(client: string, status: number, reason: string): Response {
+    const wait = reads.take(client, now());
+    return wait > 0 ? tooMany(wait) : json(status, reason);
+  }
+
   async function rpc(request: Request, client: string): Promise<Response> {
     if (request.method !== "POST") return json(405, "only POST is forwarded", { allow: "POST" });
     let text: string | undefined;
     try {
       text = await readCapped(request.body, MAX_RPC_BODY_BYTES, request.headers.get("content-length"));
     } catch {
-      return json(400, "the request ended before its body did");
+      return refuseBody(client, 400, "the request ended before its body did");
     }
-    if (text === undefined) return json(413, "the request is larger than the proxy forwards");
+    if (text === undefined) return refuseBody(client, 413, "the request is larger than the proxy forwards");
     let body: unknown;
     try {
       body = JSON.parse(text);
     } catch {
-      return json(400, "the body is not JSON");
+      return refuseBody(client, 400, "the body is not JSON");
     }
     const check = rpcAllowed(body, options.allowAbci);
-    if (!check.ok) return json(403, check.reason);
+    if (!check.ok) return refuseBody(client, 403, check.reason);
     const wait = (check.method === "broadcast_tx_sync" ? broadcasts : reads).take(client, now());
     if (wait > 0) return tooMany(wait);
-    return forward(rpcUrl, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: text });
+    const { jsonrpc, id, method, params } = body as Record<string, unknown>;
+    return forward(rpcUrl, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ jsonrpc, id, method, params }) });
   }
 
   return async (request, context) => {

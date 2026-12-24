@@ -25,6 +25,8 @@ export const CHAIN_ERROR = {
   outOfGas: "OUT_OF_GAS",
   /** The fee was below what the node or the chain's fee floor accepts. */
   insufficientFee: "INSUFFICIENT_FEE",
+  /** The fee worked out from the node's gas price is above the ceiling (`maxFee`), so nothing was signed. */
+  feeTooHigh: "FEE_TOO_HIGH",
   /** The payer cannot cover the fee or the funds sent with the message. */
   insufficientFunds: "INSUFFICIENT_FUNDS",
   /** The fee granter's allowance has no room left for this fee. */
@@ -47,6 +49,8 @@ export const CHAIN_ERROR = {
   txRefused: "TX_REFUSED",
   /** Broadcast once, but not found in a block before the poll gave up. Look it up again; never resend. */
   txTimeout: "TX_TIMEOUT",
+  /** The very same transaction was sent before, so nothing was sent again; `details.txHash` names it. */
+  alreadySent: "ALREADY_SENT",
   /** The signer refused or failed to sign (a wallet rejection, a missing account). */
   signerFailed: "SIGNER_FAILED",
   /** The caller's `onHash` failed, so the signed transaction was dropped and never broadcast. */
