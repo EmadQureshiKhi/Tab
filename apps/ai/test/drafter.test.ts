@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canonicalJson, moduleAccountAddress, noteHash, sha256Hex, splitHash, type MeIdLookup } from "@tabai/explain";
+import { canonicalJson, moduleAccountAddress, noteHash, sha256Hex, splitHash, type MeIdLookup } from "@trytabai/explain";
 import { toBech32 } from "@tabai/shared";
 
 import { FALLBACK_BETA, MODEL_ID } from "../src/claude.js";

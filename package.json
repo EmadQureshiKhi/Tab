@@ -22,6 +22,7 @@
     "run-records": "node scripts/run-records.mjs",
     "snapshot": "node scripts/snapshot.mjs",
     "test:hosting": "node --test deploy/hosting/test/*.test.mjs",
+    "test:packed": "node scripts/pack/try-packed.mjs",
     "build:sourcemaps": "TAB_SOURCEMAPS=1 turbo run build --force"
   },
   "devDependencies": {

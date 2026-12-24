@@ -14,7 +14,7 @@
  * explanation does not, and the explanation never depends on it.
  */
 
-import { amountOf, type Deployment } from "@tabai/explain";
+import { amountOf, type Deployment } from "@trytabai/explain";
 import { err, isMeAddress, ok, type Result } from "@tabai/shared";
 
 import { explainMessage, holderOf, readPartyIds, type MessageExplanation, type PartyLine } from "./messages.js";

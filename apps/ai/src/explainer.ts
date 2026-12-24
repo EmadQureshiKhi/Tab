@@ -17,7 +17,7 @@ import {
   type MeIdReader,
   type PaymentHistoryReader,
   type RoundTreeReader,
-} from "@tabai/explain";
+} from "@trytabai/explain";
 
 import { askStructured, SUMMARY_OUTPUT, type ClaudeClient, type ModelAnswer } from "./claude.js";
 

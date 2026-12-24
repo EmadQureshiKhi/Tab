@@ -24,7 +24,7 @@
 
 import { contractVersion, MeChainClient, readMeId, type MeChainConfig } from "@tabai/chain";
 import { err, ok, type Result, type TabError } from "@tabai/shared";
-import type { ChainReader, ContractVersionInfo, MeIdLookup, MeIdReader, PaymentHistoryReader, RoundTreeReader } from "@tabai/explain";
+import type { ChainReader, ContractVersionInfo, MeIdLookup, MeIdReader, PaymentHistoryReader, RoundTreeReader } from "@trytabai/explain";
 
 /** Reads ME ID through the chain layer, in the explainer's shape. */
 export function chainMeIdReader(config: MeChainConfig): MeIdReader {

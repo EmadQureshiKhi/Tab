@@ -6,6 +6,7 @@
  *
  *   apps/*      ->  packages/*
  *   packages/sdk -> packages/chain, packages/shared
+ *   packages/me -> packages/chain, packages/shared
  *   packages/chain -> packages/shared
  *   packages/explain -> packages/shared
  *   packages/shared -> nothing internal
@@ -22,8 +23,8 @@ import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 /**
- * The scope the private workspace packages carry. The published SDK has its own
- * scope, so an internal edge is any dependency naming a workspace package,
+ * The scope the private workspace packages carry. The published packages have
+ * their own, so an internal edge is any dependency naming a workspace package,
  * whatever its scope; a name under this scope that matches no workspace is
  * still reported, as a typo or a package that was renamed or removed.
  */
@@ -42,14 +43,16 @@ const CONSUMER_ZONES = new Set(["apps"]);
 /**
  * The permitted edges inside `packages/*`, keyed by workspace directory.
  *
- * `packages/sdk` is the client surface and inlines `packages/chain` and
- * `packages/shared` at pack time; `packages/chain` is the ME chain layer and
- * draws only on shared; `packages/explain` (the deterministic explainer the
- * app and the AI service share) reads the network constants and identifier
- * grammar from shared. Nothing in shared may ever point back at any of them.
+ * `packages/sdk` (the client surface), `packages/me` (the wallets) and
+ * `packages/explain` (the deterministic explainer the app and the AI service
+ * share) are the published ones: they inline the private packages they name at
+ * pack time (`scripts/pack/bundle-workspace.mjs`) and never depend on each
+ * other. `packages/chain` is the ME chain layer and draws only on shared.
+ * Nothing in shared may ever point back at any of them.
  */
 const PACKAGE_INTERNAL_EDGES = new Map([
   ["packages/sdk", new Set(["packages/chain", "packages/shared"])],
+  ["packages/me", new Set(["packages/chain", "packages/shared"])],
   ["packages/chain", new Set(["packages/shared"])],
   ["packages/explain", new Set(["packages/shared"])],
 ]);

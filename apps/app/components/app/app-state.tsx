@@ -12,7 +12,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readMeId, restGet, type MeChainConfig, type MeIdLookup, type TabBookContractTypes } from "@tabai/chain";
-import type { ExplainHost } from "@tabai/explain";
+import type { ExplainHost } from "@trytabai/explain";
 import { isMeAddress, ok } from "@tabai/shared";
 
 import type { ContractAddresses } from "../../src/config/contract-kinds";

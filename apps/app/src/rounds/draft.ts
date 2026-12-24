@@ -8,12 +8,12 @@
  *
  * The app asks its own `/api/ai/draft`, which forwards to the AI service. The
  * answer is read defensively: every line is re-checked here before the review
- * shows it, the split hash is recomputed from the lines with `@tabai/explain`
+ * shows it, the split hash is recomputed from the lines with `@trytabai/explain`
  * and compared with the service's, and the totals must add up to the pool. A
  * draft that fails any of these is not offered for signing.
  */
 
-import { MAX_LINES_PER_APPEND, noteHash, splitHash } from "@tabai/explain";
+import { MAX_LINES_PER_APPEND, noteHash, splitHash } from "@trytabai/explain";
 import { isMeAddress, ok, err, readTreeDocument, sealTreeMessage, treeDocument, type MerkleTree, type Result, type TreeDocument, type TreeVersion } from "@tabai/shared";
 
 export interface DraftLine {

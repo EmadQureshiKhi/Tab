@@ -12,7 +12,7 @@ import { test } from "node:test";
 
 import { decodeTxRaw } from "@cosmjs/proto-signing";
 import { MeKey, parseGasPrice, txHashOf, type MeChainClient } from "@tabai/chain";
-import { sha256Hex } from "@tabai/explain";
+import { sha256Hex } from "@trytabai/explain";
 import { ME_TESTNET } from "@tabai/shared";
 
 import { browserEndpoints } from "../src/config/endpoints";

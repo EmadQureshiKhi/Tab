@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { sha256Hex } from "@tabai/explain";
+import { sha256Hex } from "@trytabai/explain";
 
 import { ConnectView } from "../components/app/screens/connect";
 import { MePassView, readUserInfo, type MePassViewProps } from "../components/app/screens/mepass";

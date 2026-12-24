@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Shared ME Network constants, identifier grammar, result type and Merkle payout trees. Depends on nothing internal.",
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "Apache-2.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

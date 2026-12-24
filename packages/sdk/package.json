@@ -18,7 +18,7 @@
     "sdk",
     "cli"
   ],
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "Apache-2.0",
   "author": "Emad Qureshi and Arham Khan",
   "homepage": "https://docs.tabai.tech",
   "repository": {
@@ -50,14 +50,15 @@
     "!dist/**/.tsbuildinfo",
     "bin",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc -b",
     "test": "tsc -b && node --test test/*.test.mjs",
-    "bundle": "node scripts/bundle-workspace.mjs",
-    "prepack": "rm -rf dist ../chain/dist ../shared/dist && tsc -b --force && node scripts/bundle-workspace.mjs",
+    "bundle": "node ../../scripts/pack/bundle-workspace.mjs",
+    "prepack": "rm -rf dist ../chain/dist ../shared/dist && tsc -b --force && node ../../scripts/pack/bundle-workspace.mjs",
     "postpack": "rm -rf dist"
   },
   "publishConfig": {

@@ -1,5 +1,5 @@
 /**
- * `@tabai/explain`: explain before you sign.
+ * `@trytabai/explain`: explain before you sign.
  *
  * - `explain` turns the exact execute message about to be signed into a
  *   plain-language explanation built only from the message and chain facts
@@ -14,7 +14,7 @@
  *
  * Browser-safe: no network code and no platform buffer type.
  */
-export const WORKSPACE_ID = "@tabai/explain" as const;
+export const WORKSPACE_ID = "@trytabai/explain" as const;
 
 export * from "./accounts.js";
 export * from "./amounts.js";

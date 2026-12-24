@@ -13,7 +13,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { TabRoundsContractTypes as Rounds } from "@tabai/chain";
-import { sha256Hex } from "@tabai/explain";
+import { sha256Hex } from "@trytabai/explain";
 import { isMeAddress, ok, parseDisplayAmount, preferredTreeVersion, treeDocument, type MeAsset, type MerkleTree, type Result } from "@tabai/shared";
 
 import { MAX_APPROVE_WINDOW_SECS, MAX_PAY_WINDOW_SECS, MIN_PAY_WINDOW_SECS, MIN_QUORUM, roundActions } from "../../../src/rounds/rules";

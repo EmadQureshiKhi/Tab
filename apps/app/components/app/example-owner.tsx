@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import { readMeId, type MeIdLookup, type TabBookContractTypes as Book } from "@tabai/chain";
-import { sha256Hex } from "@tabai/explain";
+import { sha256Hex } from "@trytabai/explain";
 import { ok } from "@tabai/shared";
 
 import { isNotFoundError, smartQuery } from "../../src/chain/reads";

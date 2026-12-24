@@ -1,7 +1,7 @@
 /**
  * Delegated settlement in the app: the panel's states and words, which signers
  * may grant, the form's checks, and the sign sheet built from
- * `@tabai/explain`'s delegation explainer with the grant in force read live.
+ * `@trytabai/explain`'s delegation explainer with the grant in force read live.
  */
 
 import assert from "node:assert/strict";

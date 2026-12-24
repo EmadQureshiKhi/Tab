@@ -9,7 +9,7 @@
 
 import { serve } from "@hono/node-server";
 import { chainConfig } from "@tabai/chain";
-import type { Deployment } from "@tabai/explain";
+import type { Deployment } from "@trytabai/explain";
 import { isMeAddress, ME_MAINNET, ME_TESTNET, networkFor } from "@tabai/shared";
 
 import { deploymentsFor } from "./deployments.js";

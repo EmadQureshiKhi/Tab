@@ -3,7 +3,7 @@
  * when the service has `ANTHROPIC_API_KEY`, and only when the caller asks
  * (`"summary": true`). The paragraph is accepted only when every number,
  * address and hash in it is copied from the deterministic explanation
- * (`checkSummaryText` in `@tabai/explain`); otherwise it is dropped. The
+ * (`checkSummaryText` in `@trytabai/explain`); otherwise it is dropped. The
  * explanation never depends on it, and a call without a key answers
  * `unavailable` instead of failing.
  *
@@ -13,7 +13,7 @@
  */
 
 import Anthropic from "@anthropic-ai/sdk";
-import { AI_SUMMARY_LABEL, checkSummaryText } from "@tabai/explain";
+import { AI_SUMMARY_LABEL, checkSummaryText } from "@trytabai/explain";
 
 export const SUMMARY_MODEL = "claude-opus-5-5";
 export const FALLBACK_BETA = "server-side-fallback-2026-07-01";

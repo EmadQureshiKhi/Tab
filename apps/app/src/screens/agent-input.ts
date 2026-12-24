@@ -16,7 +16,7 @@
  */
 
 import { Secp256k1, Secp256k1Signature, sha256 } from "@cosmjs/crypto";
-import { fromBase64, fromHex, keyAddress, toBase64, utf8Bytes } from "@tabai/explain";
+import { fromBase64, fromHex, keyAddress, toBase64, utf8Bytes } from "@trytabai/explain";
 import { isMeAddress, parseDisplayAmount, type MeAsset } from "@tabai/shared";
 
 import { servicesError, typedServices } from "./v2";

@@ -21,7 +21,7 @@
  * 6. owner-a settles the tab in the app.
  * Each valid sheet must be complete with no refusal. Where the contract would
  * refuse a message, the run notes whether the sheet says so; a sheet that
- * does not is a finding for `@tabai/explain`, not a failure of this run.
+ * does not is a finding for `@trytabai/explain`, not a failure of this run.
  * Each signed step waits for the sheet's tracker to report "Final in block".
  * The hashes go to deploy/records/testnet-app.json; run
  * `node scripts/run-records.mjs` afterwards. Amounts are 0.01 MEC a charge.
@@ -35,7 +35,7 @@ import { fileURLToPath } from "node:url";
 
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { keySigner, MeChainClient, MeSigningClient, signClaim, type TabBookContractTypes as Book, type TabRegistryContractTypes as Registry } from "@tabai/chain";
-import type { ExplainHost } from "@tabai/explain";
+import type { ExplainHost } from "@trytabai/explain";
 import { Secp256k1, sha256 } from "@cosmjs/crypto";
 
 import { checkServiceForm } from "../components/app/screens/services";
@@ -44,7 +44,7 @@ import { chainReaderFor, latestBlock, meIdReaderFor, paymentHistoryReaderFor, re
 import { DEPLOYMENTS } from "../src/config/deployments";
 import { browserEndpoints } from "../src/config/endpoints";
 import { addAgentConsentBytes, checkAgentForm, utcInputValue } from "../src/screens/agent-input";
-import { keyAddress, toBase64 } from "@tabai/explain";
+import { keyAddress, toBase64 } from "@trytabai/explain";
 import { loadOwnerHome, loadSettlePlan, settleAllPlan, type Query } from "../src/screens/owner";
 import { checkPriceChange, priceRowsOf } from "../src/screens/service-changes";
 import { buildSheet, type SignRequest } from "../src/sheet/model";

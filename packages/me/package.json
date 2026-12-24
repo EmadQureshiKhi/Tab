@@ -1,0 +1,68 @@
+{
+  "name": "@trytabai/me",
+  "version": "0.1.0",
+  "description": "One signer for every ME Network wallet: ME Pass, the Meta Earth Wallet extension and Keplr, both address styles, with ME ID reads and checked transactions. Works in the browser, no framework needed.",
+  "keywords": [
+    "me-network",
+    "meta-earth",
+    "me-pass",
+    "me-id",
+    "wallet",
+    "keplr",
+    "cosmos",
+    "cosmwasm",
+    "signer"
+  ],
+  "license": "Apache-2.0",
+  "author": "Emad Qureshi and Arham Khan",
+  "homepage": "https://docs.tabai.tech",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EmadQureshiKhi/Tab.git",
+    "directory": "packages/me"
+  },
+  "bugs": {
+    "url": "https://github.com/EmadQureshiKhi/Tab/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "!dist/**/.tsbuildinfo",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b",
+    "test": "tsc -b && node --test test/*.test.mjs",
+    "prepack": "rm -rf dist ../chain/dist ../shared/dist && tsc -b --force && node ../../scripts/pack/bundle-workspace.mjs",
+    "postpack": "rm -rf dist"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@cosmjs/amino": "0.38.1",
+    "@cosmjs/cosmwasm-stargate": "0.38.1",
+    "@cosmjs/crypto": "0.38.1",
+    "@cosmjs/encoding": "0.38.1",
+    "@cosmjs/proto-signing": "0.38.1",
+    "@cosmjs/stargate": "0.38.1",
+    "@cosmjs/tendermint-rpc": "0.38.1",
+    "@noble/hashes": "2.5.0",
+    "cosmjs-types": "0.11.0"
+  },
+  "devDependencies": {
+    "@tabai/chain": "workspace:*",
+    "@tabai/shared": "workspace:*",
+    "@types/node": "22.20.1"
+  }
+}

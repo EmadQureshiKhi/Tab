@@ -10,7 +10,7 @@ import { test } from "node:test";
 
 import { chainConfig, MeKey } from "@tabai/chain";
 import { FakeMeChain } from "@tabai/chain/testing";
-import { moduleAccountAddress } from "@tabai/explain";
+import { moduleAccountAddress } from "@trytabai/explain";
 
 import { GATEWAY_TOKEN_HEADER } from "../dist/app.js";
 import { deploymentsFor, recordedDeployment } from "../dist/deployments.js";

@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { Deployment } from "@tabai/explain";
+import type { Deployment } from "@trytabai/explain";
 import { isMeAddress, ME_MAINNET, ME_TESTNET, type MeNetwork } from "@tabai/shared";
 
 /** The deploy records, relative to this package once built. */

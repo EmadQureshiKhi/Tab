@@ -21,7 +21,7 @@
 
 import type { Page, Route } from "@playwright/test";
 import { Secp256k1, sha256 } from "@cosmjs/crypto";
-import { canonicalExecute, keyAddress, noteHash, sha256Hex, splitHash, toBase64 } from "@tabai/explain";
+import { canonicalExecute, keyAddress, noteHash, sha256Hex, splitHash, toBase64 } from "@trytabai/explain";
 import { buildMerkleTree, claimInput, ME_MAINNET, toBech32, treeDocument, treeSplitHashHex, type MerkleTree } from "@tabai/shared";
 
 import { exampleOwner } from "../src/config/example-owner";

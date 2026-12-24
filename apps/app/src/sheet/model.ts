@@ -2,14 +2,14 @@
  * What the sign sheet shows, built before every signature.
  *
  * Tab's contracts (tab-book, tab-registry, tab-bond, tab-rounds, and tab-vault
- * on testnet) are explained by `@tabai/explain`, deterministically
+ * on testnet) are explained by `@trytabai/explain`, deterministically
  * from the exact message and live chain reads. Two things the app signs are
  * not Tab contract calls, so they are explained here in the same shape:
  * - the probe's `whoami`, a harmless call that tests a wallet;
  * - a fee allowance (gas sponsorship), which is a feegrant message, not a
  *   contract call.
  * Delegated settlement (an authz grant or revoke) is explained by
- * `@tabai/explain`'s `explainDelegation`, with the grant in force read live.
+ * `@trytabai/explain`'s `explainDelegation`, with the grant in force read live.
  *
  * The message the signer sends is always `JSON.parse(msg_json)` of the
  * canonical form, so the hash on the sheet is the bytes on chain.
@@ -30,7 +30,7 @@ import {
   type MeIdView,
   type PersonLine,
   type Warning,
-} from "@tabai/explain";
+} from "@trytabai/explain";
 import { networkFor } from "@tabai/shared";
 
 import type { Coin, FeeGrantTerms, SettlementGrantTerms } from "../signer/types";
@@ -174,7 +174,7 @@ function line(person: PersonLine): SheetLine {
   };
 }
 
-/** The sheet for an explanation from `@tabai/explain`. */
+/** The sheet for an explanation from `@trytabai/explain`. */
 export function sheetFromExplanation(explanation: Explanation, title: string, funds: readonly Coin[], feeGranter: string | undefined): SheetModel {
   if (explanation.status === "cannot_explain") {
     return {
@@ -222,7 +222,7 @@ export function readableTimes(text: string): string {
   return text.replace(/\b(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z\b/g, "$1 $2 UTC");
 }
 
-/** The sheet for delegated settlement, explained by `@tabai/explain`'s `explainDelegation`. */
+/** The sheet for delegated settlement, explained by `@trytabai/explain`'s `explainDelegation`. */
 export async function delegationSheet(
   request: Extract<SignRequest, { type: "delegate_grant" | "delegate_revoke" }>,
   sender: string,

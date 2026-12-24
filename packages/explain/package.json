@@ -1,29 +1,61 @@
 {
-  "name": "@tabai/explain",
+  "name": "@trytabai/explain",
   "version": "0.1.0",
-  "private": true,
+  "description": "Turns an ME Network transaction into plain words before it is signed: who pays whom, how much, and what the chain says about them. Deterministic, browser-safe, no network code of its own.",
+  "keywords": [
+    "me-network",
+    "meta-earth",
+    "cosmwasm",
+    "transaction",
+    "explain",
+    "wallet",
+    "clear-signing",
+    "me-id"
+  ],
+  "license": "Apache-2.0",
+  "author": "Emad Qureshi and Arham Khan",
+  "homepage": "https://docs.tabai.tech",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EmadQureshiKhi/Tab.git",
+    "directory": "packages/explain"
+  },
+  "bugs": {
+    "url": "https://github.com/EmadQureshiKhi/Tab/issues"
+  },
   "type": "module",
-  "description": "Deterministic explain-before-you-sign for Tab: decodes the exact execute message about to be signed, reads chain facts through injected readers and renders a plain-language explanation with its message hash. Browser-safe, no network code of its own.",
-  "license": "PolyForm-Noncommercial-1.0.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./package.json": "./package.json"
   },
+  "files": [
+    "dist",
+    "!dist/**/.tsbuildinfo",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
   "scripts": {
     "build": "tsc -b tsconfig.json",
     "typecheck": "tsc -b tsconfig.json tsconfig.test.json",
-    "test": "tsc -b tsconfig.json tsconfig.test.json && node --import tsx --test test/*.test.ts",
-    "golden": "tsx test/write-golden.ts"
+    "test": "tsc -b tsconfig.json tsconfig.test.json && node --import tsx --test test/*.test.ts test/*.test.mjs",
+    "golden": "tsx test/write-golden.ts",
+    "prepack": "rm -rf dist ../shared/dist && tsc -b --force && node ../../scripts/pack/bundle-workspace.mjs",
+    "postpack": "rm -rf dist"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "dependencies": {
     "@noble/curves": "2.5.0",
     "@noble/hashes": "2.5.0",
-    "@tabai/shared": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@tabai/shared": "workspace:*",
     "@types/node": "22.20.1",
     "ajv": "8.20.0",
     "tsx": "4.23.15"

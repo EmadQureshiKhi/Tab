@@ -13,7 +13,7 @@
  */
 
 import type { TabBookContractTypes as Book } from "@tabai/chain";
-import type { ChainReader } from "@tabai/explain";
+import type { ChainReader } from "@trytabai/explain";
 import { ok, type Result } from "@tabai/shared";
 
 import type { Query } from "../screens/owner";

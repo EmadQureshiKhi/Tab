@@ -15,7 +15,7 @@
  */
 
 import { isNotFound } from "@tabai/chain";
-import { amountOf, type Deployment } from "@tabai/explain";
+import { amountOf, type Deployment } from "@trytabai/explain";
 import { err, isMeAddress, ok, type Result } from "@tabai/shared";
 
 import { allowanceWords, authorisationWords, holderOf, type Level } from "./messages.js";

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import Anthropic from "@anthropic-ai/sdk";
 import { err, ok, type Result } from "@tabai/shared";
-import type { MeIdLookup, MeIdReader } from "@tabai/explain";
+import type { MeIdLookup, MeIdReader } from "@trytabai/explain";
 
 import type { DraftRequest } from "../src/drafter.js";
 

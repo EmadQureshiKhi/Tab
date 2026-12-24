@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { Secp256k1, sha256 } from "@cosmjs/crypto";
-import { keyAddress, toBase64, toHex } from "@tabai/explain";
+import { keyAddress, toBase64, toHex } from "@trytabai/explain";
 import { MEC } from "@tabai/shared";
 
 import { addAgentConsentBytes, checkAgentForm, parsePastedKey, signatureBytes, verifyAgentConsent } from "../src/screens/agent-input";

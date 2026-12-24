@@ -3,7 +3,7 @@
  *
  * One explainer per message type the chain carries in practice: bank sends,
  * staking and rewards, governance, authz and fee grants, IBC transfers,
- * CosmWasm calls (Tab's own contracts through `@tabai/explain`), and the
+ * CosmWasm calls (Tab's own contracts through `@trytabai/explain`), and the
  * gravity bridge. A type it does not know is said to be unknown, with its
  * fields listed, never guessed.
  *
@@ -15,7 +15,7 @@
  */
 
 import { contractVersion, readMeId, tierOf } from "@tabai/chain";
-import { amountOf, blockedModuleAccount, explain, EXPLAINED_KINDS, type Deployment, type ExplainedKind, type Explanation, type MeIdLookup, type MeIdReader } from "@tabai/explain";
+import { amountOf, blockedModuleAccount, explain, EXPLAINED_KINDS, type Deployment, type ExplainedKind, type Explanation, type MeIdLookup, type MeIdReader } from "@trytabai/explain";
 import { fromBech32, isMeAddress, ok, type Result } from "@tabai/shared";
 
 import type { ChainReads } from "./reads.js";
@@ -549,7 +549,7 @@ function contractMsgOf(value: unknown): unknown {
   return undefined;
 }
 
-/** Reads ME IDs in `@tabai/explain`'s shape. */
+/** Reads ME IDs in `@trytabai/explain`'s shape. */
 const meIdReaderOf = (reads: ChainReads): MeIdReader => ({
   async read(address: string): Promise<Result<MeIdLookup>> {
     const answer = await readMeId(reads.config, address);

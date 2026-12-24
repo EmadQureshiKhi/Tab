@@ -4,13 +4,13 @@
  * The app asks its own `/api/ai/explain`, which calls the AI service with the
  * server-held token. The paragraph is shown only when every check passes:
  * the service accepted it, the service explained exactly the message the sheet
- * explains (the same message hash), and `@tabai/explain`'s own check accepts
+ * explains (the same message hash), and `@trytabai/explain`'s own check accepts
  * it against the sheet's deterministic explanation, so it states no number the
  * explanation does not. Anything else shows nothing. The explanation stays the
  * source of every figure.
  */
 
-import { checkAiSummary, type ExecuteToSign, type Explanation } from "@tabai/explain";
+import { checkAiSummary, type ExecuteToSign, type Explanation } from "@trytabai/explain";
 
 export type SummaryFetch = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ readonly ok: boolean; json(): Promise<unknown> }>;
 

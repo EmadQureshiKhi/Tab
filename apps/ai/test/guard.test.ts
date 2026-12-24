@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ME_TESTNET, ok } from "@tabai/shared";
-import type { ChainReader } from "@tabai/explain";
+import type { ChainReader } from "@trytabai/explain";
 import { Hono } from "hono";
 
 import { loadAiConfig } from "../src/config.js";

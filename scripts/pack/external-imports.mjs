@@ -1,8 +1,8 @@
 /**
  * Finds the packages a built tree imports that its manifest does not declare.
  *
- * The published SDK inlines `@tabai/chain` and `@tabai/shared`, so their own
- * runtime dependencies become the SDK's. A dependency that only one of them
+ * A published package inlines `@tabai/chain` and `@tabai/shared`, so their own
+ * runtime dependencies become its own. A dependency that only one of them
  * declares still resolves inside the workspace, where pnpm links it beside the
  * package that names it, and then fails, or worse resolves to another major
  * version hoisted by something else, on a stranger's plain `npm install`. This

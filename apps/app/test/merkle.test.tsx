@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { TabRoundsContractTypes as Rounds } from "@tabai/chain";
-import { noteHash } from "@tabai/explain";
+import { noteHash } from "@trytabai/explain";
 import { buildMerkleTree, claimInput, MEC, toBech32, treeDocument, type MerkleTree, type Result } from "@tabai/shared";
 
 import { ClaimPanel, MerkleDraftReview, TreePanel, treeApprovalBlock, type ClaimView, type TreeView } from "../components/app/screens/merkle";

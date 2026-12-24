@@ -1,12 +1,12 @@
 /**
  * The contracts the app talks to, by kind.
  *
- * The Tab contracts are the ones `@tabai/explain` explains: the four, plus
+ * The Tab contracts are the ones `@trytabai/explain` explains: the four, plus
  * Tab Vault (phase two, testnet only). The probe is the small `whoami`
  * contract a person can sign against to test a wallet without moving money.
  */
 
-import type { ExplainedKind } from "@tabai/explain";
+import type { ExplainedKind } from "@trytabai/explain";
 
 export type AppContractKind = ExplainedKind | "probe";
 

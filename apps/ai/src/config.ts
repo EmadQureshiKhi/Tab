@@ -9,7 +9,7 @@
  */
 
 import { err, isMeAddress, networkFor, ok, type MeNetwork, type Result } from "@tabai/shared";
-import type { Deployment } from "@tabai/explain";
+import type { Deployment } from "@trytabai/explain";
 
 export interface AiEnv {
   readonly AI_PORT?: string | undefined;

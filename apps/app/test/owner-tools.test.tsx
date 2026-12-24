@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { TabBondContractTypes as Bond } from "@tabai/chain";
-import { explain, type ExplainHost, type ExecuteToSign } from "@tabai/explain";
+import { explain, type ExplainHost, type ExecuteToSign } from "@trytabai/explain";
 import { MEC, ok } from "@tabai/shared";
 
 import { ServiceChangesPanel } from "../components/app/screens/service-changes";

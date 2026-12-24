@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import type { Deployment } from "@tabai/explain";
+import type { Deployment } from "@trytabai/explain";
 import { err, ok, type Result } from "@tabai/shared";
 
 import { createService, type ToolHandler } from "./app.js";

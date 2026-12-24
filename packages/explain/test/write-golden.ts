@@ -1,7 +1,7 @@
 /**
  * Rewrites `golden/explanations.json` (Tab contract messages) and
  * `golden/delegation.json` (delegated settlement) from the current explainer.
- * Run it with `pnpm --filter @tabai/explain golden` only after a deliberate
+ * Run it with `pnpm --filter @trytabai/explain golden` only after a deliberate
  * change, then read the diff: the golden files are the review surface for
  * every sentence, amount, recipient line and warning the sign sheet shows.
  */

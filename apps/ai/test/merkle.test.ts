@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canonicalJson, moduleAccountAddress, noteHash, sha256Bytes, sha256Hex, type MeIdLookup } from "@tabai/explain";
+import { canonicalJson, moduleAccountAddress, noteHash, sha256Bytes, sha256Hex, type MeIdLookup } from "@trytabai/explain";
 import {
   ME_TESTNET,
   claimInput,

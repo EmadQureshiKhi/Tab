@@ -9,7 +9,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import type { TabBondContractTypes as Bond, TabBookContractTypes as Book, TabRegistryContractTypes as Registry } from "@tabai/chain";
-import { sha256Hex } from "@tabai/explain";
+import { sha256Hex } from "@trytabai/explain";
 import { formatBaseUnits, isMeAddress, isServiceId, isToolName, ok, parseDisplayAmount, type MeAsset, type Result } from "@tabai/shared";
 
 import type { MeChainConfig } from "@tabai/chain";

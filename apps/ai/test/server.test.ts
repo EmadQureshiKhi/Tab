@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ME_TESTNET, err, ok, toBech32, type Result } from "@tabai/shared";
-import type { ChainReader } from "@tabai/explain";
+import type { ChainReader } from "@trytabai/explain";
 
 import { memoryLogger } from "../src/log.js";
 import { MAX_BODY_BYTES, MAX_CSV_CHARS, MAX_DRAFT_BODY_BYTES, MAX_MERKLE_CSV_CHARS, createAiApp } from "../src/server.js";

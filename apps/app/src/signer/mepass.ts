@@ -39,7 +39,7 @@
  */
 
 import { checkSignedExecute, readSignedTx, signedPartsFromTxRaw, type ExecuteRequest, type SignedParts, type SignedTxReading } from "@tabai/chain";
-import { fromBase64, fromHex } from "@tabai/explain";
+import { fromBase64, fromHex } from "@trytabai/explain";
 import { isMeAddress } from "@tabai/shared";
 
 import type { NetworkKey } from "../config/contracts";

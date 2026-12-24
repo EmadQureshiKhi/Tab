@@ -3,7 +3,7 @@
  * that keeps the tarball installable.
  *
  * The SDK inlines `@tabai/chain` and `@tabai/shared` when it is packed
- * (`scripts/bundle-workspace.mjs`), so every package those two import at run
+ * (`scripts/pack/bundle-workspace.mjs`), so every package those two import at run
  * time must be one the SDK itself installs. Inside the workspace a missing one
  * still resolves, because pnpm links it beside the package that declares it, so
  * only a test that reads the built imports against the SDK's own manifest sees
@@ -16,7 +16,7 @@ import { dirname, join, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { importsOf, isPackageSpecifier, packageOf, undeclaredImports } from "../scripts/external-imports.mjs";
+import { importsOf, isPackageSpecifier, packageOf, undeclaredImports } from "../../../scripts/pack/external-imports.mjs";
 
 const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGES = join(PACKAGE, "..");
@@ -35,7 +35,7 @@ test("the manifest publishes @trytabai/sdk publicly", () => {
   assert.equal(manifest.name, "@trytabai/sdk");
   assert.equal(manifest.private, undefined, "a private package cannot be published");
   assert.deepEqual(manifest.publishConfig, { access: "public" });
-  assert.equal(manifest.license, "PolyForm-Noncommercial-1.0.0");
+  assert.equal(manifest.license, "Apache-2.0");
   assert.equal(manifest.homepage, "https://docs.tabai.tech");
   assert.equal(manifest.type, "module");
   assert.equal(manifest.engines.node, readManifest(join(PACKAGES, "..")).engines.node);
@@ -49,8 +49,8 @@ test("the tab executable, the entry point and the files list name what the build
     assert.ok(existsSync(join(PACKAGE, path)), `${path} is built`);
   }
   assert.equal(manifest.exports["./package.json"], "./package.json");
-  for (const kept of ["dist", "bin", "README.md", "LICENSE"]) assert.ok(manifest.files.includes(kept), `files keeps ${kept}`);
-  for (const kept of ["README.md", "LICENSE"]) assert.ok(existsSync(join(PACKAGE, kept)), `${kept} exists`);
+  for (const kept of ["dist", "bin", "README.md", "LICENSE", "NOTICE"]) assert.ok(manifest.files.includes(kept), `files keeps ${kept}`);
+  for (const kept of ["README.md", "LICENSE", "NOTICE"]) assert.ok(existsSync(join(PACKAGE, kept)), `${kept} exists`);
   assert.ok(manifest.files.includes("!dist/**/.tsbuildinfo"), "incremental build state stays out of the tarball");
   assert.match(manifest.scripts.prepack, /bundle-workspace\.mjs/, "packing inlines the workspace packages");
   assert.match(manifest.scripts.prepack, /^rm -rf dist \.\.\/chain\/dist \.\.\/shared\/dist && /, "packing starts from clean builds of the inlined packages, so no file of a removed source ships");

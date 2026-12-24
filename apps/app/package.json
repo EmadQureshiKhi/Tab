@@ -29,7 +29,7 @@
     "@react-three/fiber": "9.4.0",
     "@react-three/postprocessing": "3.0.4",
     "@tabai/chain": "workspace:*",
-    "@tabai/explain": "workspace:*",
+    "@trytabai/explain": "workspace:*",
     "@tabai/shared": "workspace:*",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "The ME Network chain layer for Tab: typed contract clients, accounts and signers for both ME key types, transactions, fee grants, ME ID reads, metering claims and the credit-limit rule.",
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "Apache-2.0",
   "engines": {
     "node": ">=22.11.0"
   },

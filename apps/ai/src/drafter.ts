@@ -61,7 +61,7 @@ import {
   type MeIdLookup,
   type MeIdReader,
   type MeIdRecord,
-} from "@tabai/explain";
+} from "@trytabai/explain";
 
 import { askStructured, DRAFT_OUTPUT, MODEL_ID, type ClaudeClient, type ModelAnswer } from "./claude.js";
 import { parseCsv } from "./csv.js";

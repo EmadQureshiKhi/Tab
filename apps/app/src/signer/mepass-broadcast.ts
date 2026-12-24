@@ -15,7 +15,7 @@
  * again, when the person signs again.
  */
 
-import { toBase64 } from "@tabai/explain";
+import { toBase64 } from "@trytabai/explain";
 
 import type { NetworkKey } from "../config/contracts";
 

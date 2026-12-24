@@ -23,7 +23,7 @@
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { assetFor, httpStatusOf, isDenom, type MeNetwork, type TabError } from "@tabai/shared";
-import { EXPLAINED_KINDS, parseUint128, sha256Hex, type ExplainedKind } from "@tabai/explain";
+import { EXPLAINED_KINDS, parseUint128, sha256Hex, type ExplainedKind } from "@trytabai/explain";
 import { z } from "zod";
 
 import { MODEL_ID } from "./claude.js";

@@ -16,7 +16,7 @@
  */
 
 import { restGet, versionAtLeast, CHAIN_ERROR, type ContractVersion, type MeChainConfig } from "@tabai/chain";
-import { fromBase64 } from "@tabai/explain";
+import { fromBase64 } from "@trytabai/explain";
 import { err, ok, type Result } from "@tabai/shared";
 
 import type { ContractAddresses } from "../config/contract-kinds";

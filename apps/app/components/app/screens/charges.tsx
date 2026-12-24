@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import type { TabBookContractTypes as Book } from "@tabai/chain";
-import { sha256Hex } from "@tabai/explain";
+import { sha256Hex } from "@trytabai/explain";
 import { ok, type Result } from "@tabai/shared";
 
 import { DISPUTE_LABEL, deliveryStanding, deliveryWords, disputeActive, disputeEligibility, disputeEscrow, foldResolved, foldSettled, listAgents, listTabs, loadDeliveries, settleHref, tabOwes, type DeliveryStanding, type Query } from "../../../src/screens/owner";

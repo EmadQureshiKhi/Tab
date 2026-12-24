@@ -14,7 +14,7 @@
  */
 
 import { chainConfig, queryContractExecutionGrants, readMeId, restGet, CHAIN_ERROR, type ContractExecutionGrant, type MeChainConfig } from "@tabai/chain";
-import { toBase64, utf8Bytes, type ChainReader, type DelegationReader, type MeIdReader, type PaymentHistoryReader } from "@tabai/explain";
+import { toBase64, utf8Bytes, type ChainReader, type DelegationReader, type MeIdReader, type PaymentHistoryReader } from "@trytabai/explain";
 import { err, ok, type Result, type TabError } from "@tabai/shared";
 
 import type { BrowserEndpoints } from "../config/endpoints";
