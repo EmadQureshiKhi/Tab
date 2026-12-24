@@ -581,12 +581,72 @@ test("a journal file that is torn or not one is reported and left alone, an empt
   writeFileSync(join(dir, "unbilled-empty.json"), "");
   await (await openDeliveryJournal(dir, { id: "good", onError: () => undefined })).keep(terms(4));
   const problems = [];
-  const journal = await openDeliveryJournal(dir, { id: "next", onError: (stage, error) => problems.push(`${stage}: ${error.constructor.name}`) });
+  const journal = await openDeliveryJournal(dir, { id: "next", onError: (stage, error) => problems.push(`${stage}: ${error.message}`) });
   assert.deepEqual(journal.found, [terms(4)]);
-  assert.deepEqual(problems, ["read: Error", "read: SyntaxError"]);
+  assert.deepEqual(problems, ["read: no call in unbilled-odd.json can be read: issued_at is missing", "read: unbilled-torn.json is not JSON"]);
   journal.forget(journal.found);
   await journal.settled();
   assert.deepEqual(journalFiles(dir), ["unbilled-odd.json", "unbilled-torn.json"]);
+});
+
+/** One call as a journal file holds it. */
+const line = (nonce, overrides = {}) => ({ agent: "me1agent", did: "1", service_id: "tab.demo.a", denom: "umec", tool: "quote.generate", units: 1, unit_price: "10", amount: "10", issued_at: "1000", nonce: String(nonce), signature: Buffer.alloc(64).toString("base64"), ...overrides });
+
+test("a call that cannot be read costs the ones beside it nothing, and is set aside where a person can find it", async () => {
+  const dir = tempDir();
+  const items = [line(1), line(2), line(3, { units: 0 }), line(4), "not a call"];
+  writeFileSync(join(dir, "unbilled-1.json"), JSON.stringify({ items }));
+  const problems = [];
+  const open = (id, options = {}) => openDeliveryJournal(dir, { id, onError: (stage, error) => problems.push([stage, error.message]), ...options });
+  const journal = await open("a");
+  assert.deepEqual(journal.found, [terms(1), terms(2), terms(4)]);
+  assert.equal(problems.length, 1);
+  assert.equal(problems[0][0], "read");
+  for (const part of ["2 of the 5 calls", "unbilled-1.json", "set-aside-unbilled-1.json", "units is not a whole number"]) assert.ok(problems[0][1].includes(part), problems[0][1]);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "set-aside-unbilled-1.json"), "utf8")), { items: [items[2], items[4]] }, "exactly as they were");
+
+  // Read again before the good ones are billed: the same. Once they are, only what was set aside is left, and nothing reads it again.
+  assert.deepEqual((await open("b")).found.length, 3);
+  journal.forget(journal.found);
+  await journal.settled();
+  assert.deepEqual(readdirSync(dir), ["set-aside-unbilled-1.json"]);
+  problems.length = 0;
+  assert.deepEqual([(await open("c")).found, problems], [[], []]);
+});
+
+test("a file stays when what is bad in it could not be set aside, though its good calls are billed", async () => {
+  const dir = tempDir();
+  writeFileSync(join(dir, "unbilled-1.json"), JSON.stringify({ items: [line(1), line(2, { units: 0 })] }));
+  const problems = [];
+  const files = { ...nodeFiles, open: (path, ...rest) => (path.includes("set-aside") ? Promise.reject(new Error("full")) : nodeFiles.open(path, ...rest)) };
+  const journal = await openDeliveryJournal(dir, { id: "a", files, onError: (stage) => problems.push(stage) });
+  assert.deepEqual(journal.found, [terms(1)]);
+  assert.deepEqual(problems, ["read", "read"], "that they are bad, and that they could not be set aside");
+  journal.forget(journal.found);
+  await journal.settled();
+  assert.deepEqual(readdirSync(dir), ["unbilled-1.json"]);
+  assert.equal(journal.working(), true, "calls of now can still be written");
+});
+
+test("the journal takes back only what the server could have written", async () => {
+  const seconds = Math.floor(Date.now() / 1000);
+  for (const [what, wrong] of [
+    ["a nonce the book's message cannot carry", { nonce: "9007199254740992" }],
+    ["a nonce of any size", { nonce: "99999999999999999999" }],
+    ["a time the book's message cannot carry", { issued_at: "9007199254740992" }],
+    ["a time the claim would never expire at", { issued_at: String(seconds + 2 * 60 * 60) }],
+    ["a short signature", { signature: "AA==" }],
+    ["a short delegate key", { delegate_pubkey: Buffer.alloc(32).toString("base64") }],
+    ["a call for nothing", { units: 0 }],
+  ]) {
+    const dir = tempDir();
+    writeFileSync(join(dir, "unbilled-1.json"), JSON.stringify({ items: [line(1), line(2, wrong)] }));
+    const journal = await openDeliveryJournal(dir, { onError: () => undefined });
+    assert.deepEqual(journal.found, [terms(1)], what);
+  }
+  const dir = tempDir();
+  writeFileSync(join(dir, "unbilled-1.json"), JSON.stringify({ items: [line("9007199254740991", { issued_at: String(seconds + 60) })] }));
+  assert.equal((await openDeliveryJournal(dir)).found.length, 1, "the largest it does carry, dated as far ahead as the server takes");
 });
 
 test("an offer nobody paid is forgotten after a day; a paid one is kept until it is served", async () => {
