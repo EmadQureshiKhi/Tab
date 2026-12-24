@@ -355,6 +355,23 @@ test("the connection goes to the address that was checked, by a certificate for 
   }
 });
 
+test("in the local setting an address in the URL is not given to TLS as a name", async () => {
+  const asked: ConnectionOptions[] = [];
+  const outbound = createOutbound({
+    local: true,
+    connect: {
+      agent: undefined,
+      createConnection: ((options: ConnectionOptions) => {
+        asked.push({ ...options });
+        throw new Error("no connection is needed here");
+      }) as never,
+    },
+  });
+  for (const url of ["https://127.0.0.1:44022/", "https://[::1]:44022/", "https://localhost:44022/"]) assert.equal((await outbound.post(url, "{}", {})).ok, false);
+  assert.equal(asked.length, 3);
+  assert.deepEqual(asked.map((options) => options.servername ?? ""), ["", "", "localhost"]);
+});
+
 test("redirects are not followed, five seconds is all there is, and the answer is not read", async () => {
   let elsewhere = 0;
   const other = await new Receiver().up();

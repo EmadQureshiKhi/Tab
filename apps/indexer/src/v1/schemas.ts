@@ -210,6 +210,7 @@ export const Delivery = z
     fromPrepaid: Amount.describe("The part paid from prepaid credit."),
     nonce: count("The claim's nonce."),
     claimHash: Hex.describe("SHA-256 of the claim the agent signed."),
+    requestHash: Hex.nullable().describe("The hash of the request the claim was signed for, 32 bytes as hex, or null when the claim named none."),
     at: seconds("When it was recorded"),
     settleBy: z.int().nullable().describe("When it becomes overdue, unix seconds."),
     disputeBy: z.int().nullable().describe("When it can no longer be disputed, unix seconds."),
@@ -273,9 +274,9 @@ export const Credit = z
     baseline: Amount.nullable().describe("Where a limit starts."),
     ceiling: Amount.nullable().describe("The most the tier allows."),
     computed: Amount.nullable().describe("The limit from the history alone."),
-    bondCap: Amount.nullable().describe("The most the Bonds of the services they deal with allow."),
+    bondCap: Amount.nullable().describe("The most the Bonds of the services they deal with allow. A Bond under notice counts until its credit grace ends."),
     delinquent: z.boolean().nullable().describe("An overdue tab makes the limit zero."),
-    counterparties: z.array(z.strictObject({ serviceId: ServiceId, freeBond: Amount })).describe("The services they deal with and the Bond behind each."),
+    counterparties: z.array(z.strictObject({ serviceId: ServiceId, freeBond: Amount })).describe("The services they deal with and the Bond behind each that is not under notice."),
     settlements: count("How many settlement records the limit was computed from."),
   })
   .meta({ id: "Credit", description: "A person's credit limit in one denom." });

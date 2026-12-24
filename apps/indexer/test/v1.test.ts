@@ -27,7 +27,7 @@ import { ErrorAnswer } from "../src/v1/schemas.js";
 import { WEBHOOK_ROUTES } from "../src/v1/webhook-routes.js";
 import { address, CONTRACTS, type FakeChain } from "./fake-chain.js";
 import { freshDatabase, postgresSkip, TEST_DATABASE_URL } from "./pg.js";
-import { A, ACTORS, B, DID, MERKLE_ROUND, MERKLE_V2_ROUND, merkleStoryTree, merkleV2StoryTree } from "./story.js";
+import { A, ACTORS, B, DID, hash, MERKLE_ROUND, MERKLE_V2_ROUND, merkleStoryTree, merkleV2StoryTree } from "./story.js";
 import { indexed, status } from "./world.js";
 
 const skip = await postgresSkip();
@@ -118,6 +118,9 @@ test("what the index holds is what the answers say", { skip }, async () => {
     const totals = await data<{ deliveries: { count: number }; settlements: { count: number; amounts: { amount: string }[] }; rounds: { created: number }; disputes: { opened: number } }>("/totals");
     const all = async (path: string) => (await data<unknown[]>(`${path}?limit=200`)).length;
     assert.equal(totals.deliveries.count, await all("/deliveries"));
+    // A claim signed for one request says which; the rest say none.
+    const recorded = (await get(`/deliveries?service=${A}`)).body["data"] as { seq: number; requestHash: string | null }[];
+    assert.deepEqual(recorded.filter((delivery) => delivery.requestHash !== null).map((delivery) => [delivery.seq, delivery.requestHash]), [[3, hash(90)]]);
     assert.equal(totals.settlements.count, await all("/settlements"));
     assert.equal(totals.rounds.created, await all("/rounds"));
     assert.equal(totals.disputes.opened, await all("/disputes"));
@@ -263,6 +266,8 @@ test("what is wrong is refused in one shape, naming the part that is wrong", { s
       const error = ErrorAnswer.parse(body).error;
       assert.equal(error.code, name, path);
       assert.equal(error.details?.["field"], field, path);
+      if (path === "/agents") assert.equal(error.message, "did is required");
+      if (path === "/deliveries?limit=ten") assert.doesNotMatch(error.message, /required/);
       assert.equal(headers.get("cache-control"), "no-store", path);
     }
     const posted = await app.request("/v1/services", { method: "POST" });
@@ -473,12 +478,18 @@ test("the page for people lists every route with an example that works", { skip 
   }
 });
 
-test("the page works on an empty index too", { skip }, async () => {
+test("the page works on an empty index too, and links nothing that is not there", { skip }, async () => {
   const sql = await freshDatabase();
   try {
     await rebuild(sql);
     const app = createApi({ sql, network: ME_TESTNET, status: () => ({ ...status(1), head: null }) });
-    assert.equal((await app.request("/v1")).status, 200);
+    const html = await (await app.request("/v1")).text();
+    const examples = [...html.matchAll(/class="example"><a href="([^"]+)"/g)].map((match) => (match[1] as string).replaceAll("&amp;", "&"));
+    for (const example of examples) assert.equal((await app.request(example)).status, 200, example);
+    const none = html.match(/No example yet: this index holds none\./g)?.length ?? 0;
+    assert.ok(examples.length > 0 && none > 0);
+    assert.equal(examples.length + none, ROUTES.length);
+    assert.ok(!html.includes("~none~"));
     const answer = (await (await app.request("/v1/status")).json()) as { index: unknown };
     assert.deepEqual(answer.index, { chainId: "mechain_400-1", height: null, head: null, lagBlocks: null });
     assert.equal((await app.request("/v1/totals")).status, 200);

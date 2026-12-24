@@ -9,33 +9,34 @@ const escape = (text: string): string => text.replace(/&/g, "&amp;").replace(/</
 /** Escaped, with `code` spans. */
 const prose = (text: string): string => escape(text).replace(/`([^`]+)`/g, "<code>$1</code>");
 
-const NOBODY = "me1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq";
+/** Stands where the index holds nothing to show yet; an example with it in is not linked. */
+const NONE = "~none~";
 
-/** Values that exist, so an example shows a real answer; made-up ones where the index is still empty. */
+/** Values that exist, so an example shows a real answer. */
 export async function readSample(sql: Sql): Promise<Sample> {
   const first = async (query: Promise<readonly Row[]>): Promise<Row> => (await query)[0] ?? {};
   const tab = await first(sql`SELECT did, service_id, denom, agent FROM indexer.delivery ORDER BY height DESC, tx_index DESC, event_index DESC LIMIT 1`);
   const service = await first(sql`SELECT service_id FROM indexer.service ORDER BY service_id LIMIT 1`);
-  const did = String(tab["did"] ?? "1");
+  // Whoever the last delivery is billed to, or before the first one whoever registered first.
+  const did = tab["did"] === undefined ? sql`(SELECT did FROM indexer.owner ORDER BY registered_height, did LIMIT 1)` : sql`${String(tab["did"])}`;
   const owner = await first(sql`SELECT did, main FROM indexer.owner WHERE did = ${did}`);
   const agent = await first(sql`SELECT agent FROM indexer.agent WHERE did = ${did} ORDER BY agent LIMIT 1`);
   const round = await first(sql`SELECT round_id FROM indexer.round ORDER BY round_id DESC LIMIT 1`);
   const leaf = await first(sql`SELECT t.round_id, t.address FROM indexer.round_tree_leaf t JOIN indexer.round r
     ON r.round_id = t.round_id AND r.split_version = t.split_version AND r.root = t.root WHERE t.leaf_index = 0 ORDER BY t.round_id DESC LIMIT 1`);
   const payee = await first(sql`SELECT address FROM indexer.payout ORDER BY height DESC LIMIT 1`);
-  const serviceId = String(tab["service_id"] ?? service["service_id"] ?? "example.service");
-  const denom = String(tab["denom"] ?? "umec");
+  const orNone = (value: unknown): string => (value === undefined || value === null ? NONE : String(value));
   return {
-    service: serviceId,
-    did: String(owner["did"] ?? did),
-    address: String(owner["main"] ?? NOBODY),
-    agent: String(agent["agent"] ?? tab["agent"] ?? NOBODY),
-    denom,
-    tab: [did, serviceId, denom],
-    round: Number(round["round_id"] ?? 1),
-    merkleRound: Number(leaf["round_id"] ?? round["round_id"] ?? 1),
-    leaf: String(leaf["address"] ?? NOBODY),
-    payee: String(payee["address"] ?? leaf["address"] ?? NOBODY),
+    service: orNone(tab["service_id"] ?? service["service_id"]),
+    did: orNone(owner["did"]),
+    address: orNone(owner["main"]),
+    agent: orNone(agent["agent"]),
+    denom: String(tab["denom"] ?? "umec"),
+    tab: [orNone(tab["did"]), orNone(tab["service_id"]), orNone(tab["denom"])],
+    round: orNone(round["round_id"]),
+    merkleRound: orNone(leaf["round_id"]),
+    leaf: orNone(leaf["address"]),
+    payee: orNone(payee["address"]),
   };
 }
 
@@ -63,7 +64,8 @@ export function htmlPage({ routes, sample, network, chainId, perMinute, webhooks
   const entry = (route: Route): string => {
     const example = `/v1${route.example(sample)}`;
     const cost = route.cost === 1 ? "" : ` Costs ${route.cost} points.`;
-    return `<article><h3><code>GET /v1${escape(route.path)}</code></h3><p>${prose(route.summary)}${route.notes === undefined ? "" : ` ${prose(route.notes)}`}${cost}</p><p class="example"><a href="${escape(example)}"><code>${escape(example)}</code></a></p></article>`;
+    const link = example.includes(NONE) ? "No example yet: this index holds none." : `<a href="${escape(example)}"><code>${escape(example)}</code></a>`;
+    return `<article><h3><code>GET /v1${escape(route.path)}</code></h3><p>${prose(route.summary)}${route.notes === undefined ? "" : ` ${prose(route.notes)}`}${cost}</p><p class="example">${link}</p></article>`;
   };
   const hook = (route: (typeof WEBHOOK_ROUTES)[number]): string =>
     `<article><h3><code>POST /v1${escape(route.path)}</code></h3><p>${prose(route.summary)}${route.notes === undefined ? "" : ` ${prose(route.notes)}`}</p></article>`;

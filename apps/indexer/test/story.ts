@@ -40,7 +40,7 @@ export const SERVICE_DID = "did:me:svc";
 export const A = "tab.demo.a";
 export const B = "tab.demo.b";
 const DELEGATE = "02".padEnd(66, "a");
-const hash = (n: number): string => n.toString(16).padStart(64, "0");
+export const hash = (n: number): string => n.toString(16).padStart(64, "0");
 
 const serviceInfo = (id: string, collection: string) => ({
   service_id: id,

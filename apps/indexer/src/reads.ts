@@ -387,7 +387,7 @@ export function createReads(deps: ReadDeps) {
       size: number,
     ): Promise<Row[]> {
       return sql`SELECT did, service_id, denom, seq, agent, tool, units, unit_price::text, amount::text, from_prepaid::text, nonce,
-          claim_hash, at, settle_by, dispute_by, cum_total::text, cum_prepaid::text, state, settled, height, tx_index, event_index, tx_hash
+          claim_hash, request_hash, at, settle_by, dispute_by, cum_total::text, cum_prepaid::text, state, settled, height, tx_index, event_index, tx_hash
         FROM indexer.delivery
         WHERE ${eq("did", filter.did)} AND ${eq("agent", filter.agent)} AND ${eq("service_id", filter.serviceId)} AND ${eq("denom", filter.denom)}
           AND ${eq("state", filter.state)} AND ${before(after)}

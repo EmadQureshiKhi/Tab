@@ -100,11 +100,11 @@ export interface Credit {
   readonly ceiling: Amount | null;
   /** The limit from the history alone. */
   readonly computed: Amount | null;
-  /** The most the Bonds of the services they deal with allow. */
+  /** The most the Bonds of the services they deal with allow. A Bond under notice counts until its credit grace ends. */
   readonly bondCap: Amount | null;
   /** An overdue tab makes the limit zero. */
   readonly delinquent: boolean | null;
-  /** The services they deal with and the Bond behind each. */
+  /** The services they deal with and the Bond behind each that is not under notice. */
   readonly counterparties: readonly {
     readonly serviceId: ServiceId;
     readonly freeBond: Amount;
@@ -132,6 +132,8 @@ export interface Delivery {
   readonly nonce: number;
   /** SHA-256 of the claim the agent signed. */
   readonly claimHash: Hex;
+  /** The hash of the request the claim was signed for, 32 bytes as hex, or null when the claim named none. */
+  readonly requestHash: Hex | null;
   /** When it was recorded, unix seconds. */
   readonly at: number;
   /** When it becomes overdue, unix seconds. */

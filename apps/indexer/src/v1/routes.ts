@@ -40,8 +40,8 @@ export interface Sample {
   readonly agent: string;
   readonly denom: string;
   readonly tab: readonly [did: string, serviceId: string, denom: string];
-  readonly round: number;
-  readonly merkleRound: number;
+  readonly round: string;
+  readonly merkleRound: string;
   readonly leaf: string;
   readonly payee: string;
 }
@@ -437,7 +437,7 @@ export function createRoutes(): readonly Route[] {
         const size = sizeOf(query);
         const { did, agent, state, service } = query;
         const rows = await reads.deliveries({ did, agent, serviceId: service, state }, unwrapResult(readPositionCursor(query.after), "after"), size);
-        return cut(rows, size, positionOf, (row) => traced(reads.deliveryView(row)));
+        return cut(rows, size, positionOf, (row) => ({ ...traced(reads.deliveryView(row)), requestHash: row["request_hash"] }));
       },
     }),
     route({
