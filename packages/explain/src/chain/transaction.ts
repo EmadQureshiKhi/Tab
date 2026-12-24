@@ -172,7 +172,7 @@ export async function explainTransaction(hash: string, options: ExplainOptions):
     transfers,
     people,
     link: `${network.explorerUrl}/en-US/transactions/${id}`,
-    note: raw.length > MAX_MESSAGES ? `Only the first ${MAX_MESSAGES} of ${raw.length} messages are explained.` : "ME ID status and contract state are read now, not as they were at the transaction's block.",
+    note: raw.length > MAX_MESSAGES ? `Only the first ${MAX_MESSAGES} of ${raw.length} messages are explained.` : "The ME IDs under `people` are read now, not as they were at the transaction's block.",
   });
 }
 

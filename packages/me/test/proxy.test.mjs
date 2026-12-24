@@ -370,6 +370,17 @@ const upload = (url, megabytes, options = {}) =>
     request.end();
   });
 
+test("nodeListener: the past block a read names reaches the node through a real server", async (t) => {
+  const sent = [];
+  const { proxy } = proxyOver({}, (_url, init) => (sent.push(init.headers), new Response("{}")));
+  const server = createServer(nodeListener(proxy));
+  await new Promise((done) => server.listen(44095, "127.0.0.1", done));
+  t.after(() => new Promise((done) => server.close(done)));
+  const read = await fetch(`http://127.0.0.1:44095/api/chain/rest/${CONFIG}`, { headers: { "X-Cosmos-Block-Height": "6019509" } });
+  assert.equal(read.status, 200);
+  assert.deepEqual(sent, [{ accept: "application/json", "x-cosmos-block-height": "6019509" }]);
+});
+
 test("nodeListener: a caller whose large body is refused reads why, and the connection does not stay behind", async (t) => {
   const { proxy, calls } = proxyOver();
   const server = createServer(nodeListener(proxy));

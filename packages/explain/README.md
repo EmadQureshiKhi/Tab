@@ -82,6 +82,7 @@ A call that is in a block is described from the chain as the block before left i
 A call that follows another in the same transaction ran on a state no block shows, so it gets plainer words, from its own fields only.
 So does every call when the node does not keep that block, or when a page on another site asks a public node, which refuses the header `x-cosmos-block-height` from browsers.
 Read through a server of your own there (see [Reading the chain](#reading-the-chain)).
+`people` shows each ME ID as it is now, not as it was at that block.
 
 `TX_NOT_FOUND` means the chain has no such transaction.
 `CHAIN_UNREACHABLE` and `CHAIN_READ_FAILED` mean nobody could say, so ask again.

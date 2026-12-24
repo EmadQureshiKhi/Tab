@@ -146,6 +146,7 @@
   "rounds append_lines with ineligible payees": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q adds 6 payee lines totalling 0.0000005 MEC to split version 1 of round 1 \"December community clean-up\".",
   "rounds seal_split": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q fixes split version 1 of round 1 \"December community clean-up\": 2 lines totalling 1.7 MEC, which approvers then approve by its hash.",
   "rounds approve_split": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u approves split version 2 of round 2 \"December community clean-up\": 3 people receive 2 MEC in total from the pool.",
+  "rounds approve_split of one line": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u approves split version 2 of round 2 \"December community clean-up\": 1 person receives 1.2 MEC in total from the pool.",
   "rounds approve_split when a line changed after sealing": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u approves split version 2 of round 2 \"December community clean-up\": 3 people receive 2.00000001 MEC in total from the pool.",
   "rounds revoke_approval": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u withdraws their approval of split version 2 of round 2 \"December community clean-up\".",
   "rounds pay": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n pays out lines 1, 2 and 3 of round 3 \"December community clean-up\": 2 people receive 1.7 MEC, and 1 line is skipped.",

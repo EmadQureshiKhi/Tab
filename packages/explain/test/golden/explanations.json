@@ -11260,6 +11260,112 @@
         "message_hash": "78670498d9b49d461e9054f8e5fefa3726f6115a5b7fe7a703b0355259bb9640"
       }
     },
+    "rounds approve_split of one line": {
+      "status": "explained",
+      "contract": "tab-rounds",
+      "contract_address": "me1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw",
+      "message": "approve_split",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u",
+      "sentence": "You approve split version 2 of round 2 \"December community clean-up\": 1 person receives 1.2 MEC in total from the pool.",
+      "amounts": [
+        {
+          "label": "Pool so far",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        },
+        {
+          "label": "Split total",
+          "amount": {
+            "denom": "umec",
+            "base": "120000000",
+            "display": "1.2 MEC",
+            "words": "one point two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [
+        {
+          "role": "Payee 1",
+          "address": "me1juzufl0drdpgzaewczrjfp6wecwgnuyfnvhg0n",
+          "amount": {
+            "denom": "umec",
+            "base": "120000000",
+            "display": "1.2 MEC",
+            "words": "one point two MEC",
+            "known": true
+          },
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581094",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": false,
+          "note": null
+        }
+      ],
+      "parties": [
+        {
+          "role": "You (an approver)",
+          "address": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581093",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": null
+        }
+      ],
+      "facts": [
+        {
+          "label": "Round",
+          "value": "2 \"December community clean-up\", sealed, region me_earth, KYC level 1 or more"
+        },
+        {
+          "label": "Split hash you approve",
+          "value": "57ff07e1340e351cf2b18090dadaff55d114d98f26b3732acd5ca94205ddade8"
+        },
+        {
+          "label": "Approvals",
+          "value": "2 of 2 needed, counting yours"
+        }
+      ],
+      "warnings": [
+        {
+          "level": "danger",
+          "code": "LINES_MISMATCH",
+          "message": "The lines on chain do not hash to the hash you approve. Do not approve."
+        }
+      ],
+      "fee": {
+        "payer": "me1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"approve_split\":{\"round_id\":2,\"split_hash\":\"57ff07e1340e351cf2b18090dadaff55d114d98f26b3732acd5ca94205ddade8\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1q4lrxq0rzsuzyd7vuw0yyqdxfrqzusnf7xdtnw\nme1nr5t8uuvm7zcv5evfgr0k0n48tz0l4s6fme27u\n\n{\"approve_split\":{\"round_id\":2,\"split_hash\":\"57ff07e1340e351cf2b18090dadaff55d114d98f26b3732acd5ca94205ddade8\"}}",
+        "message_hash": "78670498d9b49d461e9054f8e5fefa3726f6115a5b7fe7a703b0355259bb9640"
+      }
+    },
     "rounds approve_split with the wrong hash": {
       "status": "explained",
       "contract": "tab-rounds",

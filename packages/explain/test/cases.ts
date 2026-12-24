@@ -932,6 +932,17 @@ const BASE_CASES: readonly Case[] = [
     },
   },
   { name: "rounds approve_split", kind: "tab-rounds", msg: { approve_split: { round_id: 2, split_hash: "" } }, sender: BOB },
+  {
+    name: "rounds approve_split of one line",
+    kind: "tab-rounds",
+    msg: { approve_split: { round_id: 2, split_hash: "" } },
+    sender: BOB,
+    world: (w) => {
+      w.lines[2] = w.lines[2]?.slice(0, 1) ?? [];
+      const round = w.rounds[2];
+      if (round !== undefined) Object.assign(round, { line_count: 1 });
+    },
+  },
   { name: "rounds approve_split with the wrong hash", kind: "tab-rounds", msg: { approve_split: { round_id: 2, split_hash: hash("something else") } }, sender: BOB },
   {
     name: "rounds approve_split when a line changed after sealing",

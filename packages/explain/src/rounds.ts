@@ -785,7 +785,7 @@ export const ROUNDS_EXPLAINERS: Explainers<RoundsMessages> = {
       ? `You approve split version ${round.split_version} of ${roundName(round)}: a Merkle tree of ${plural(split.count, "line", "lines")} paying ${shown.display} in total from the pool, ${
           split.checked ? "rebuilt and checked on this device" : "which this device could not check"
         }.`
-      : `You approve split version ${round.split_version} of ${roundName(round)}: ${plural(split.count, "person", "people")} receive ${shown.display} in total from the pool.`;
+      : `You approve split version ${round.split_version} of ${roundName(round)}: ${plural(split.count, "person receives", "people receive")} ${shown.display} in total from the pool.`;
   },
 
   async revoke_approval(d, m) {
