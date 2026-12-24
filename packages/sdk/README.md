@@ -111,7 +111,7 @@ console.log(`round ${roundId} paid ${paid.length}`);
 ```
 
 `tree` is what `readTreeFile(path)` gives, not the path, and `list` is what `payoutsFrom` or `readPayoutCsv` gives.
-`rounds` also has `plan(round)`, `review(id, tree, { list })`, `planClaim(id, tree)`, `status(id)` and `cancel(id)`; each call reads the chain first and reports what is already done instead of repeating it.
+The client also has `plan(round)`, `review(id, tree, { list })`, `planClaim(id, tree)`, `status(id)` and `cancel(id)`; each call reads the chain first and reports what is already done instead of repeating it.
 `claim(id, tree, { payee })` pays one person, and `close` waits for the payout deadline while somebody is unpaid.
 The client uses Tab's own contract, and reads no environment variable: `TAB_ROUNDS_ADDRESS` is for the `tab` command, and `createRoundsClient({ chain, contract, signing })` names another one here.
 Give every round its own store file: it is what makes `create` safe to call again, and it refuses to carry on if that file pays anything but the list you pass.
