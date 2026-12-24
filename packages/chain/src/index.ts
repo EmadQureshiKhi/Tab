@@ -43,6 +43,7 @@ export * from "./whois.js";
 export * from "./claims.js";
 export * from "./version.js";
 export * from "./consent.js";
+export * from "./webhook-auth.js";
 export * from "./limit/index.js";
 export * from "./explorer.js";
 export * from "./book.js";

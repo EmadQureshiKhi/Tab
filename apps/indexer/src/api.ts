@@ -69,10 +69,12 @@ import { computeCredit } from "./credit.js";
 import { schemaVersion, type Sql } from "./db.js";
 import { keyCursor, page, positionCursor, readKeyCursor, readPageSize, readPositionCursor } from "./paging.js";
 import type { TickReport } from "./ingest.js";
+import { createReads, provenance } from "./reads.js";
 import type { IndexerStatus } from "./service.js";
 import type { CreditChain } from "./source.js";
 import { DEFAULT_STREAM, problemRows, readCursor } from "./store.js";
 import { isSealedMerkle, projectedRound, storedClaim, storedDocumentText, storeTree, treeStored } from "./trees.js";
+import { createV1, type V1Deps } from "./v1/index.js";
 
 export interface ApiDeps {
   readonly sql: Sql;
@@ -88,6 +90,8 @@ export interface ApiDeps {
   readonly tick?: { readonly secret: string; readonly run: () => Promise<TickReport | null> } | undefined;
   /** The clock the keeper feeds default to, unix seconds. */
   readonly now?: () => number;
+  /** The public face at `/v1`; its own settings, with this API's database and network unless it names others. */
+  readonly v1?: Partial<V1Deps> | undefined;
 }
 
 export const ROUTES = [
@@ -237,25 +241,17 @@ const required = (raw: string | undefined, kind: Kind, field: string): string =>
   return value;
 };
 
-const provenance = (network: MeNetwork, row: { height: number; tx_hash: string; tx_index?: number; event_index?: number }) => ({
-  height: row.height,
-  txHash: row.tx_hash,
-  ...(row.tx_index === undefined ? {} : { txIndex: row.tx_index }),
-  ...(row.event_index === undefined ? {} : { eventIndex: row.event_index }),
-  explorer: txLink(network, row.tx_hash),
-});
-
 export function createApi(deps: ApiDeps): Hono {
   const app = new Hono();
   const sql = deps.sql;
   const stream = deps.stream ?? DEFAULT_STREAM;
   const nowSeconds = deps.now ?? (() => Math.floor(Date.now() / 1000));
 
-  const index = async () => {
-    const status = deps.status();
-    const lastHeight = await readCursor(sql, stream);
-    return { lastHeight, head: status.head, lagBlocks: status.head === null || lastHeight === null ? null : Math.max(0, status.head - lastHeight) };
-  };
+  const reads = createReads(deps);
+  const { index, eq, views, columns } = reads;
+
+  // Everything outsiders may build on is under /v1, with its own errors, limits and browser access. Nothing below changes for it.
+  app.route("/v1", createV1({ sql, network: deps.network, status: deps.status, credit: deps.credit, stream, ...deps.v1 }));
 
   app.onError((error, c) => {
     if (error instanceof BadRequest) return fail(c, error.error);
@@ -341,89 +337,19 @@ export function createApi(deps: ApiDeps): Hono {
 
   // -------------------------------------------------------------- services
 
-  const serviceViews = async (ids: readonly string[]) => {
-    if (ids.length === 0) return [];
-    const services = await sql`SELECT * FROM indexer.service WHERE service_id IN ${sql([...ids])} ORDER BY service_id`;
-    const prices = await sql`SELECT service_id, tool, denom, unit_price::text, set_height FROM indexer.price WHERE service_id IN ${sql([...ids])} ORDER BY tool, denom`;
-    const bonds = await sql`SELECT service_id, denom, staked::text, withdrawn::text, taken::text, pending::text, notice_ends, free::text, updated_height
-      FROM indexer.bond WHERE service_id IN ${sql([...ids])} ORDER BY denom`;
-    const outcomes = await sql`SELECT service_id, status, count(*)::int AS n FROM indexer.dispute WHERE service_id IN ${sql([...ids])} GROUP BY service_id, status`;
-    const disputeCount = (serviceId: unknown, ...statuses: string[]) =>
-      outcomes.filter((o) => o["service_id"] === serviceId && statuses.includes(String(o["status"]))).reduce((sum, o) => sum + Number(o["n"]), 0);
-    return services.map((s) => ({
-      serviceId: s["service_id"],
-      owner: s["owner"],
-      ownerDid: s["owner_did"],
-      operator: s["operator"],
-      tier: s["tier"],
-      paused: s["paused"],
-      denoms: s["denoms"],
-      collections: s["collections"],
-      settlementWindowSecs: s["settlement_window_secs"],
-      disputeWindowSecs: s["dispute_window_secs"],
-      registeredAt: s["registered_at"],
-      provenance: provenance(deps.network, { height: s["registered_height"], tx_hash: s["tx_hash"] }),
-      updatedHeight: s["updated_height"],
-      // How its disputes ended: `split` is an escalated dispute curation never ruled on (tab-book 0.6.0).
-      disputes: {
-        open: disputeCount(s["service_id"], "open", "contested", "escalated"),
-        refunded: disputeCount(s["service_id"], "refunded"),
-        upheld: disputeCount(s["service_id"], "upheld"),
-        split: disputeCount(s["service_id"], "split"),
-      },
-      prices: prices
-        .filter((p) => p["service_id"] === s["service_id"])
-        .map((p) => ({ tool: p["tool"], denom: p["denom"], unitPrice: p["unit_price"], setHeight: p["set_height"] })),
-      bonds: bonds
-        .filter((b) => b["service_id"] === s["service_id"])
-        .map((b) => ({
-          denom: b["denom"],
-          deposited: b["staked"],
-          staked: b["staked"],
-          withdrawn: b["withdrawn"],
-          taken: b["taken"],
-          pending: b["pending"],
-          noticeEnds: b["notice_ends"],
-          free: b["free"],
-          updatedHeight: b["updated_height"],
-        })),
-    }));
-  };
-
-  const changeView = (row: Record<string, unknown>) => ({
-    changeId: row["change_id"],
-    target: row["target"],
-    kind: row["kind"],
-    proposer: row["proposer"],
-    eta: row["eta"],
-    body: row["body"],
-    status: row["status"],
-    queuedAt: row["queued_at"],
-    queuedHeight: row["queued_height"],
-    closedHeight: row["closed_height"],
-    cancelledBy: row["cancelled_by"],
-    expiresAt: row["expires_at"],
-    dropReason: row["drop_reason"],
-    supersededBy: row["superseded_by"],
-  });
-
   app.get("/services", async (c) => {
     const size = unwrap(readPageSize(c.req.query("limit")));
     const after = unwrap(readKeyCursor(c.req.query("cursor")));
-    const ids = (
-      await sql<{ service_id: string }[]>`SELECT service_id FROM indexer.service
-        WHERE ${after === null ? sql`true` : sql`service_id > ${after}`} ORDER BY service_id LIMIT ${size + 1}`
-    ).map((row) => row.service_id);
+    const ids = await reads.serviceIds(after, size);
     const cut = page(ids, size, keyCursor);
-    return c.json({ index: await index(), services: await serviceViews(cut.items), nextCursor: cut.nextCursor });
+    return c.json({ index: await index(), services: await reads.services(cut.items), nextCursor: cut.nextCursor });
   });
 
   app.get("/services/:serviceId", async (c) => {
     const id = required(c.req.param("serviceId"), "service", "serviceId");
-    const [service] = await serviceViews([id]);
+    const [service] = await reads.services([id]);
     if (service === undefined) return fail(c, notFound("SERVICE_NOT_FOUND", `no service ${id} has been registered`));
-    const changes = await sql`SELECT * FROM indexer.pending_change WHERE target = ${id} AND status = 'queued' ORDER BY change_id`;
-    return c.json({ index: await index(), service: { ...service, pendingChanges: changes.map(changeView) } });
+    return c.json({ index: await index(), service: { ...service, pendingChanges: await reads.queuedChanges(id) } });
   });
 
   app.get("/changes", async (c) => {
@@ -432,105 +358,38 @@ export function createApi(deps: ApiDeps): Hono {
     const rows = await sql`SELECT * FROM indexer.pending_change
       WHERE ${target === undefined ? sql`true` : sql`target = ${target}`} AND ${status === undefined ? sql`true` : sql`status = ${status}`}
       ORDER BY change_id DESC LIMIT 200`;
-    return c.json({ index: await index(), changes: rows.map(changeView) });
+    return c.json({ index: await index(), changes: rows.map(views.change) });
   });
 
   // ---------------------------------------------------------------- owners
 
-  const ownerView = async (row: Record<string, unknown> | undefined) => {
-    if (row === undefined) return undefined;
-    const agents = await sql<{ n: number }[]>`SELECT count(*)::bigint AS n FROM indexer.agent WHERE did = ${String(row["did"])} AND NOT revoked`;
-    return {
-      did: row["did"],
-      main: row["main"],
-      guardian: row["guardian"],
-      frozen: row["frozen"],
-      frozenBy: row["frozen_by"],
-      registeredAt: row["registered_at"],
-      registeredHeight: row["registered_height"],
-      delinquentTabs: row["delinquent_tabs"],
-      delinquent: Number(row["delinquent_tabs"]) > 0,
-      activeAgents: agents[0]?.n ?? 0,
-    };
-  };
-
   app.get("/owners/by-address/:address", async (c) => {
     const address = required(c.req.param("address"), "address", "address");
-    const owner = await ownerView((await sql`SELECT * FROM indexer.owner WHERE main = ${address}`)[0]);
+    const owner = await reads.owner({ address });
     if (owner === undefined) return fail(c, notFound("OWNER_NOT_FOUND", `${address} is not a registered owner's main address`));
     return c.json({ index: await index(), owner });
   });
 
   app.get("/owners/:did", async (c) => {
     const did = required(c.req.param("did"), "did", "did");
-    const owner = await ownerView((await sql`SELECT * FROM indexer.owner WHERE did = ${did}`)[0]);
+    const owner = await reads.owner({ did });
     if (owner === undefined) return fail(c, notFound("OWNER_NOT_FOUND", `no owner has registered ${did}`));
     return c.json({ index: await index(), owner });
   });
 
-  const agentView = async (row: Record<string, unknown>) => {
-    const agent = String(row["agent"]);
-    const spent = await sql`SELECT denom, spent::text FROM indexer.agent_spent WHERE agent = ${agent}`;
-    const caps = (row["caps"] as { denom: string; maxSpend: string }[]).map((cap) => ({
-      ...cap,
-      spent: (spent.find((s) => s["denom"] === cap.denom)?.["spent"] as string | undefined) ?? "0",
-    }));
-    // `services`: the services it may authorise (tab-book 0.6.0), or null for any service.
-    return { agent, did: row["did"], label: row["label"], expiry: row["expiry"], caps, revoked: row["revoked"], services: row["services"] ?? null, addedAt: row["added_at"], updatedHeight: row["updated_height"] };
-  };
-
   app.get("/owners/:did/agents", async (c) => {
     const did = required(c.req.param("did"), "did", "did");
-    const rows = await sql`SELECT * FROM indexer.agent WHERE did = ${did} ORDER BY agent`;
-    return c.json({ index: await index(), did, agents: await Promise.all(rows.map(agentView)) });
+    return c.json({ index: await index(), did, agents: await reads.agents(did) });
   });
 
   app.get("/agents/:address", async (c) => {
     const address = required(c.req.param("address"), "address", "address");
-    const row = (await sql`SELECT * FROM indexer.agent WHERE agent = ${address}`)[0];
-    if (row === undefined) return fail(c, notFound("AGENT_NOT_FOUND", `${address} is not a registered agent`));
-    const authorisations = await sql`SELECT service_id, denom, max::text, spent::text, expiry, active, updated_height FROM indexer.authorisation
-      WHERE agent = ${address} ORDER BY service_id, denom`;
-    const delegates = await sql`SELECT delegate, expiry, active, updated_height FROM indexer.delegate WHERE agent = ${address} ORDER BY delegate`;
-    return c.json({
-      index: await index(),
-      agent: {
-        ...(await agentView(row)),
-        authorisations: authorisations.map((a) => ({
-          serviceId: a["service_id"],
-          denom: a["denom"],
-          max: a["max"],
-          spent: a["spent"],
-          expiry: a["expiry"],
-          active: a["active"],
-          updatedHeight: a["updated_height"],
-        })),
-        delegates: delegates.map((d) => ({ delegate: d["delegate"], expiry: d["expiry"], active: d["active"], updatedHeight: d["updated_height"] })),
-      },
-    });
+    const agent = await reads.agent(address);
+    if (agent === undefined) return fail(c, notFound("AGENT_NOT_FOUND", `${address} is not a registered agent`));
+    return c.json({ index: await index(), agent });
   });
 
   // ------------------------------------------------------------------ tabs
-
-  const tabView = (t: Record<string, unknown>) => ({
-    did: t["did"],
-    serviceId: t["service_id"],
-    denom: t["denom"],
-    lastSeq: t["last_seq"],
-    settledSeq: t["settled_seq"],
-    openAmount: t["open"],
-    prepaid: t["prepaid"],
-    cumTotal: t["cum_total"],
-    firstDeliveryAt: t["first_delivery_at"],
-    delinquent: t["delinquent_seq"] === null ? null : { seq: t["delinquent_seq"] },
-    financedSeq: t["financed_seq"],
-    // What the cover pool paid on the tab and has not had back (tab-book 0.6.0; zero on every tab before).
-    covered: t["covered"],
-    updatedHeight: t["updated_height"],
-  });
-
-  const TAB_COLUMNS = () => sql`did, service_id, denom, last_seq, settled_seq, open::text, prepaid::text, cum_total::text, first_delivery_at,
-    delinquent_seq, financed_seq, covered::text, updated_height`;
 
   // A service's tabs, or a person's, and whether each is marked overdue: what a service may claim cover for.
   app.get("/tabs", async (c) => {
@@ -540,11 +399,11 @@ export function createApi(deps: ApiDeps): Hono {
     if (delinquent !== undefined && delinquent !== "true" && delinquent !== "false") throw new BadRequest(invalid("delinquent", "delinquent is true or false"));
     if (serviceId === undefined && did === undefined) throw new BadRequest(invalid("serviceId", "name a serviceId or a did"));
     const size = unwrap(readPageSize(c.req.query("limit")));
-    const rows = await sql`SELECT ${TAB_COLUMNS()} FROM indexer.tab
+    const rows = await sql`SELECT ${columns.tab()} FROM indexer.tab
       WHERE ${eq("service_id", serviceId)} AND ${eq("did", did)}
         AND ${delinquent === "true" ? sql`delinquent_seq IS NOT NULL` : delinquent === "false" ? sql`delinquent_seq IS NULL` : sql`true`}
       ORDER BY did, service_id, denom LIMIT ${size}`;
-    return c.json({ index: await index(), tabs: rows.map(tabView) });
+    return c.json({ index: await index(), tabs: rows.map(views.tab) });
   });
 
   // The cover pool per denom as its last event left it, and what covered tabs still owe it. The pool's share of each
@@ -565,41 +424,23 @@ export function createApi(deps: ApiDeps): Hono {
 
   app.get("/owners/:did/tabs", async (c) => {
     const did = required(c.req.param("did"), "did", "did");
-    const rows = await sql`SELECT ${TAB_COLUMNS()} FROM indexer.tab WHERE did = ${did} ORDER BY service_id, denom`;
-    return c.json({ index: await index(), did, tabs: rows.map(tabView) });
+    const rows = await sql`SELECT ${columns.tab()} FROM indexer.tab WHERE did = ${did} ORDER BY service_id, denom`;
+    return c.json({ index: await index(), did, tabs: rows.map(views.tab) });
   });
 
   app.get("/tabs/:did/:serviceId/:denom", async (c) => {
     const did = required(c.req.param("did"), "did", "did");
     const serviceId = required(c.req.param("serviceId"), "service", "serviceId");
     const denom = required(c.req.param("denom"), "denom", "denom");
-    const row = (await sql`SELECT ${TAB_COLUMNS()} FROM indexer.tab WHERE did = ${did} AND service_id = ${serviceId} AND denom = ${denom}`)[0];
-    if (row === undefined) return fail(c, notFound("TAB_NOT_FOUND", `there is no tab for ${did} with ${serviceId} in ${denom}`));
-    return c.json({ index: await index(), tab: tabView(row) });
+    const tab = await reads.tab(did, serviceId, denom);
+    if (tab === undefined) return fail(c, notFound("TAB_NOT_FOUND", `there is no tab for ${did} with ${serviceId} in ${denom}`));
+    return c.json({ index: await index(), tab });
   });
 
   app.get("/owners/:did/history/:denom", async (c) => {
     const did = required(c.req.param("did"), "did", "did");
     const denom = required(c.req.param("denom"), "denom", "denom");
-    const rows = await sql`SELECT ring_index, ordinal, service_id, amount::text, settled_at, first_delivery_at, curated, bonded, on_time, height, tx_hash
-      FROM indexer.history WHERE did = ${did} AND denom = ${denom} ORDER BY ordinal`;
-    return c.json({
-      index: await index(),
-      did,
-      denom,
-      records: rows.map((r) => ({
-        ringIndex: r["ring_index"],
-        ordinal: r["ordinal"],
-        serviceId: r["service_id"],
-        amount: r["amount"],
-        settledAt: r["settled_at"],
-        firstDeliveryAt: r["first_delivery_at"],
-        curated: r["curated"],
-        bonded: r["bonded"],
-        onTime: r["on_time"],
-        provenance: provenance(deps.network, { height: r["height"], tx_hash: r["tx_hash"] }),
-      })),
-    });
+    return c.json({ index: await index(), did, denom, records: await reads.history(did, denom) });
   });
 
   app.get("/owners/:did/credit/:denom", async (c) => {
@@ -614,7 +455,6 @@ export function createApi(deps: ApiDeps): Hono {
     after === null ? sql`true` : sql`(height, tx_index, event_index) < (${after.height}, ${after.txIndex}, ${after.eventIndex})`;
   const cursorOf = (row: Record<string, unknown>) =>
     positionCursor({ height: Number(row["height"]), txIndex: Number(row["tx_index"]), eventIndex: Number(row["event_index"]) });
-  const eq = (column: string, value: string | undefined) => (value === undefined ? sql`true` : sql`${sql(column)} = ${value}`);
 
   app.get("/deliveries", async (c) => {
     const size = unwrap(readPageSize(c.req.query("limit")));
@@ -624,39 +464,8 @@ export function createApi(deps: ApiDeps): Hono {
     const serviceId = param(c.req.query("serviceId"), "service", "serviceId");
     const denom = param(c.req.query("denom"), "denom", "denom");
     const state = param(c.req.query("state"), "state", "state");
-    const rows = await sql`SELECT did, service_id, denom, seq, agent, tool, units, unit_price::text, amount::text, from_prepaid::text, nonce,
-        claim_hash, at, settle_by, dispute_by, cum_total::text, cum_prepaid::text, state, settled, height, tx_index, event_index, tx_hash
-      FROM indexer.delivery
-      WHERE ${eq("did", did)} AND ${eq("agent", agent)} AND ${eq("service_id", serviceId)} AND ${eq("denom", denom)} AND ${eq("state", state)}
-        AND ${positionAfter(after)}
-      ORDER BY height DESC, tx_index DESC, event_index DESC LIMIT ${size + 1}`;
-    const cut = page(rows, size, cursorOf);
-    return c.json({
-      index: await index(),
-      deliveries: cut.items.map((d) => ({
-        did: d["did"],
-        serviceId: d["service_id"],
-        denom: d["denom"],
-        seq: d["seq"],
-        agent: d["agent"],
-        tool: d["tool"],
-        units: d["units"],
-        unitPrice: d["unit_price"],
-        amount: d["amount"],
-        fromPrepaid: d["from_prepaid"],
-        nonce: d["nonce"],
-        claimHash: d["claim_hash"],
-        at: d["at"],
-        settleBy: d["settle_by"],
-        disputeBy: d["dispute_by"],
-        cumTotal: d["cum_total"],
-        cumPrepaid: d["cum_prepaid"],
-        state: d["state"],
-        settled: d["settled"],
-        provenance: provenance(deps.network, d as never),
-      })),
-      nextCursor: cut.nextCursor,
-    });
+    const cut = page(await reads.deliveries({ did, agent, serviceId, denom, state }, after, size), size, cursorOf);
+    return c.json({ index: await index(), deliveries: cut.items.map(reads.deliveryView), nextCursor: cut.nextCursor });
   });
 
   app.get("/settlements", async (c) => {
@@ -666,33 +475,8 @@ export function createApi(deps: ApiDeps): Hono {
     const serviceId = param(c.req.query("serviceId"), "service", "serviceId");
     const denom = param(c.req.query("denom"), "denom", "denom");
     const payer = param(c.req.query("payer"), "address", "payer");
-    const rows = await sql`SELECT height, tx_index, event_index, tx_hash, did, service_id, denom, from_seq, through_seq, due::text, to_service::text,
-        fee::text, to_vault::text, to_prepaid::text, on_time, payer, settled_at
-      FROM indexer.settlement
-      WHERE ${eq("did", did)} AND ${eq("service_id", serviceId)} AND ${eq("denom", denom)} AND ${eq("payer", payer)} AND ${positionAfter(after)}
-      ORDER BY height DESC, tx_index DESC, event_index DESC LIMIT ${size + 1}`;
-    const cut = page(rows, size, cursorOf);
-    return c.json({
-      index: await index(),
-      settlements: cut.items.map((s) => ({
-        did: s["did"],
-        serviceId: s["service_id"],
-        denom: s["denom"],
-        fromSeq: s["from_seq"],
-        throughSeq: s["through_seq"],
-        amount: s["due"],
-        due: s["due"],
-        toService: s["to_service"],
-        fee: s["fee"],
-        toVault: s["to_vault"],
-        toPrepaid: s["to_prepaid"],
-        onTime: s["on_time"],
-        payer: s["payer"],
-        settledAt: s["settled_at"],
-        provenance: provenance(deps.network, s as never),
-      })),
-      nextCursor: cut.nextCursor,
-    });
+    const cut = page(await reads.settlements({ did, serviceId, denom, payer }, after, size), size, cursorOf);
+    return c.json({ index: await index(), settlements: cut.items.map(reads.settlementView), nextCursor: cut.nextCursor });
   });
 
   app.get("/prepayments", async (c) => {
@@ -770,86 +554,18 @@ export function createApi(deps: ApiDeps): Hono {
 
   // -------------------------------------------------------------- disputes
 
-  const disputeView = (d: Record<string, unknown>) => ({
-    did: d["did"],
-    serviceId: d["service_id"],
-    denom: d["denom"],
-    seq: d["seq"],
-    amount: d["amount"],
-    credit: d["credit"],
-    reasonHash: d["reason_hash"],
-    contestHash: d["contest_hash"],
-    status: d["status"],
-    deadline: d["deadline"],
-    openedAt: d["opened_at"],
-    resolvedBy: d["resolved_by"],
-    resolvedAt: d["resolved_at"],
-    paidTo: d["paid_to"],
-    updatedHeight: d["updated_height"],
-    provenance: provenance(deps.network, { height: Number(d["updated_height"]), tx_hash: String(d["tx_hash"]) }),
-  });
-  // A dispute's credit part is its delivery's `from_prepaid` (zero for every dispute before tab-book 0.4.0).
-  const DISPUTE_COLUMNS = () => sql`did, service_id, denom, seq, amount::text,
-    COALESCE((SELECT dl.from_prepaid::text FROM indexer.delivery dl WHERE dl.did = dispute.did AND dl.service_id = dispute.service_id
-      AND dl.denom = dispute.denom AND dl.seq = dispute.seq), '0') AS credit,
-    reason_hash, contest_hash, status, deadline, opened_at, resolved_by, resolved_at, paid_to, tx_hash, updated_height`;
-
   app.get("/disputes", async (c) => {
     const did = param(c.req.query("did"), "did", "did");
     const serviceId = param(c.req.query("serviceId"), "service", "serviceId");
     const status = param(c.req.query("status"), "state", "status");
     const size = unwrap(readPageSize(c.req.query("limit")));
-    const rows = await sql`SELECT ${DISPUTE_COLUMNS()} FROM indexer.dispute
+    const rows = await sql`SELECT ${columns.dispute()} FROM indexer.dispute
       WHERE ${eq("did", did)} AND ${eq("service_id", serviceId)} AND ${eq("status", status)}
       ORDER BY opened_at DESC, did, service_id, denom, seq LIMIT ${size}`;
-    return c.json({ index: await index(), disputes: rows.map(disputeView) });
+    return c.json({ index: await index(), disputes: rows.map(views.dispute) });
   });
 
   // ---------------------------------------------------------------- rounds
-
-  const ROUND_COLUMNS = () => sql`round_id, creator, creator_did, region, min_kyc, denom, pool::text, approvers, quorum, approve_by, pay_by, refund_to, title,
-    purpose_hash, mode, split_version, records_hash, draft_hash, split_hash, root, line_count, total::text, cursor, processed, done, paid::text, skipped::text,
-    refunded::text, returned::text, approvals, status, created_at, created_height, updated_height, tree_version, top_hash, return_rule, funders`;
-  const roundView = (r: Record<string, unknown>) => ({
-    roundId: r["round_id"],
-    creator: r["creator"],
-    creatorDid: r["creator_did"],
-    region: r["region"],
-    minKyc: r["min_kyc"],
-    denom: r["denom"],
-    pool: r["pool"],
-    approvers: r["approvers"],
-    quorum: r["quorum"],
-    approveBy: r["approve_by"],
-    payBy: r["pay_by"],
-    refundTo: r["refund_to"],
-    title: r["title"],
-    purposeHash: r["purpose_hash"],
-    mode: r["mode"],
-    splitVersion: r["split_version"],
-    recordsHash: r["records_hash"],
-    draftHash: r["draft_hash"],
-    splitHash: r["split_hash"],
-    root: r["root"],
-    lineCount: r["line_count"],
-    total: r["total"],
-    cursor: r["cursor"],
-    paid: r["paid"],
-    skipped: r["skipped"],
-    refunded: r["refunded"],
-    approvals: r["approvals"],
-    processed: r["processed"],
-    done: r["done"],
-    returned: r["returned"],
-    status: r["status"],
-    createdAt: r["created_at"],
-    createdHeight: r["created_height"],
-    updatedHeight: r["updated_height"],
-    treeVersion: r["tree_version"],
-    topHash: r["top_hash"],
-    returnRule: r["return_rule"],
-    funders: r["funders"],
-  });
 
   app.get("/rounds", async (c) => {
     const size = unwrap(readPageSize(c.req.query("limit")));
@@ -857,32 +573,18 @@ export function createApi(deps: ApiDeps): Hono {
     const creator = param(c.req.query("creator"), "address", "creator");
     const after = unwrap(readKeyCursor(c.req.query("cursor")));
     if (after !== null && !/^\d{1,15}$/.test(after)) throw new BadRequest(invalid("cursor", "the cursor does not name a round"));
-    const rows = await sql`SELECT ${ROUND_COLUMNS()} FROM indexer.round
-      WHERE ${eq("status", status)} AND ${eq("creator", creator)} AND ${after === null ? sql`true` : sql`round_id < ${Number(after)}`}
-      ORDER BY round_id DESC LIMIT ${size + 1}`;
+    const rows = await reads.rounds({ status, creator }, after === null ? null : Number(after), size);
     const cut = page(rows, size, (row) => keyCursor(String(row["round_id"])));
-    return c.json({ index: await index(), rounds: cut.items.map(roundView), nextCursor: cut.nextCursor });
+    return c.json({ index: await index(), rounds: cut.items.map(views.round), nextCursor: cut.nextCursor });
   });
 
   const roundId = (c: Context): number => Number(required(c.req.param("roundId"), "uint", "roundId"));
 
   app.get("/rounds/:roundId", async (c) => {
     const id = roundId(c);
-    const row = (await sql`SELECT ${ROUND_COLUMNS()} FROM indexer.round WHERE round_id = ${id}`)[0];
-    if (row === undefined) return fail(c, notFound("ROUND_NOT_FOUND", `there is no round ${id}`));
-    const approvals = await sql`SELECT approver, did, approved_at, revoked, dropped_reason, height FROM indexer.approval
-      WHERE round_id = ${id} AND split_version = ${Number(row["split_version"])} ORDER BY approved_at, approver`;
-    // A pro rata round has at most 50 contributors, the creator included.
-    const contributions = await sql`SELECT funder, amount::text, returned::text, returned_to, height FROM indexer.round_contribution
-      WHERE round_id = ${id} ORDER BY funder LIMIT 50`;
-    return c.json({
-      index: await index(),
-      round: {
-        ...roundView(row),
-        approvalsList: approvals.map((a) => ({ approver: a["approver"], did: a["did"], approvedAt: a["approved_at"], revoked: a["revoked"], droppedReason: a["dropped_reason"], height: a["height"] })),
-        contributions: contributions.map((k) => ({ funder: k["funder"], amount: k["amount"], returned: k["returned"], returnedTo: k["returned_to"], height: k["height"] })),
-      },
-    });
+    const round = await reads.round(id);
+    if (round === undefined) return fail(c, notFound("ROUND_NOT_FOUND", `there is no round ${id}`));
+    return c.json({ index: await index(), round });
   });
 
   app.get("/rounds/:roundId/lines", async (c) => {
@@ -1051,56 +753,19 @@ export function createApi(deps: ApiDeps): Hono {
 
   // ------------------------------------------------------ receipts by payee
 
-  /**
-   * Every line of a round's current split that names `address`, in both
-   * modes, newest round first: lines-mode lines in any state, Merkle leaves
-   * already paid or skipped (their rows come from the leaf events), and the
-   * leaves of a stored tree for the round's current root that no claim has
-   * reached yet (`pending`). A Merkle round whose tree is not stored here
-   * shows only its processed leaves. `provenance` is the transaction that
-   * paid the line, or the one that last skipped it; a waiting line has none.
-   */
   app.get("/payees/:address/receipts", async (c) => {
     const address = required(c.req.param("address"), "address", "address");
     const size = unwrap(readPageSize(c.req.query("limit")));
     const after = unwrap(readKeyCursor(c.req.query("cursor")));
     const position = after === null ? null : /^(\d{1,15}):(\d{1,9})$/.exec(after);
     if (after !== null && position === null) throw new BadRequest(invalid("cursor", "the cursor does not name a receipt"));
-    const [afterRound, afterIndex] = position === null ? [null, null] : [Number(position[1]), Number(position[2])];
-    const rows = await sql`SELECT x.round_id, x.line_index, x.amount::text AS amount, x.state, x.skip_reason, x.skip_count, x.height, x.tx_hash,
-        r.split_version, r.mode, r.status, r.title, r.denom, r.pay_by
-      FROM (
-        SELECT l.round_id, l.line_index, l.amount, l.state, l.skip_reason, l.skip_count, l.settled_height AS height, l.tx_hash
-          FROM indexer.round_line l JOIN indexer.round r ON r.round_id = l.round_id AND r.split_version = l.split_version
-          WHERE l.address = ${address}
-        UNION ALL
-        SELECT t.round_id, t.leaf_index, t.amount, 'pending', NULL, 0, NULL, NULL
-          FROM indexer.round_tree_leaf t
-          JOIN indexer.round r ON r.round_id = t.round_id AND r.split_version = t.split_version AND r.root = t.root AND r.mode = 'merkle'
-          WHERE t.address = ${address} AND NOT EXISTS (
-            SELECT 1 FROM indexer.round_line l WHERE l.round_id = t.round_id AND l.split_version = t.split_version AND l.line_index = t.leaf_index)
-      ) x JOIN indexer.round r ON r.round_id = x.round_id
-      WHERE ${afterRound === null ? sql`true` : sql`(x.round_id < ${afterRound} OR (x.round_id = ${afterRound} AND x.line_index > ${afterIndex}))`}
-      ORDER BY x.round_id DESC, x.line_index ASC LIMIT ${size + 1}`;
+    const afterReceipt = position === null ? null : { round: Number(position[1]), index: Number(position[2]) };
+    const rows = await reads.receipts(address, afterReceipt, size);
     const cut = page(rows, size, (row) => keyCursor(`${String(row["round_id"])}:${String(row["line_index"])}`));
     return c.json({
       index: await index(),
       address,
-      receipts: cut.items.map((r) => ({
-        roundId: Number(r["round_id"]),
-        title: r["title"],
-        mode: r["mode"],
-        status: r["status"],
-        denom: r["denom"],
-        payBy: Number(r["pay_by"]),
-        splitVersion: r["split_version"],
-        index: r["line_index"],
-        amount: r["amount"],
-        state: r["state"],
-        skipReason: r["state"] === "skipped" ? r["skip_reason"] : null,
-        skipCount: r["skip_count"],
-        provenance: r["state"] === "pending" || r["tx_hash"] === null || r["height"] === null ? null : provenance(deps.network, r as never),
-      })),
+      receipts: cut.items.map(reads.receiptView),
       nextCursor: cut.nextCursor,
     });
   });
@@ -1210,14 +875,14 @@ export function createApi(deps: ApiDeps): Hono {
   app.get("/keeper/disputes", async (c) => {
     const at = before(c);
     const size = unwrap(readPageSize(c.req.query("limit")));
-    const rows = await sql`SELECT ${DISPUTE_COLUMNS()} FROM indexer.dispute
+    const rows = await sql`SELECT ${columns.dispute()} FROM indexer.dispute
       WHERE status IN ('open', 'contested', 'escalated') AND deadline < ${at} ORDER BY deadline LIMIT ${size}`;
-    return c.json({ index: await index(), before: at, disputes: rows.map(disputeView) });
+    return c.json({ index: await index(), before: at, disputes: rows.map(views.dispute) });
   });
 
   app.get("/keeper/rounds", async (c) => {
-    const rows = await sql`SELECT ${ROUND_COLUMNS()} FROM indexer.round WHERE status IN ('open', 'drafting', 'sealed', 'approved') ORDER BY round_id LIMIT 200`;
-    return c.json({ index: await index(), rounds: rows.map(roundView) });
+    const rows = await sql`SELECT ${columns.round()} FROM indexer.round WHERE status IN ('open', 'drafting', 'sealed', 'approved') ORDER BY round_id LIMIT 200`;
+    return c.json({ index: await index(), rounds: rows.map(views.round) });
   });
 
   // Tab Vault (phase two). Money tab-book holds after a failed vault hook.

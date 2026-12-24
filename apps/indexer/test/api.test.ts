@@ -4,47 +4,16 @@ import test from "node:test";
 import { ME_TESTNET } from "@tabai/shared";
 
 import { createApi } from "../src/api.js";
+import { migrations } from "../src/db.js";
 import { computeCredit, historyDifference } from "../src/credit.js";
-import type { Sql } from "../src/db.js";
 import { runTick } from "../src/ingest.js";
-import type { IndexerStatus } from "../src/service.js";
 import { CONTRACTS, FakeChain } from "./fake-chain.js";
 import { freshDatabase, postgresSkip } from "./pg.js";
-import { A, ACTORS, B, DID, MERKLE_ROUND, merkleStoryTree, playStory } from "./story.js";
+import { A, ACTORS, B, DID, MERKLE_ROUND, merkleStoryTree } from "./story.js";
+import { indexed, status } from "./world.js";
 
 const skip = await postgresSkip();
 if (skip !== false) console.log(`# indexer database tests skipped: ${skip}`);
-
-const status = (head: number): IndexerStatus => ({
-  running: true,
-  primed: true,
-  lastHeight: null,
-  head,
-  headTime: null,
-  lagBlocks: null,
-  headAgeSeconds: 0,
-  chain: "ok",
-  caughtUp: true,
-  ticks: 1,
-  eventsInserted: 0,
-  rebuilds: 0,
-  consecutiveFailures: 0,
-  lastError: null,
-  lastTickAt: null,
-  live: { state: "off", reconnects: 0, lastBlock: null, lastTx: null },
-});
-
-async function indexed(): Promise<{ sql: Sql; chain: FakeChain; at: Record<string, number> }> {
-  const sql = await freshDatabase();
-  const chain = new FakeChain(100);
-  const at = playStory(chain);
-  chain.idle(2);
-  for (;;) {
-    const report = await runTick({ sql, source: chain, state: chain, contracts: CONTRACTS }, { startHeight: 101, chunkHeights: 1000, confirmations: 1 });
-    if (report.caughtUp) break;
-  }
-  return { sql, chain, at };
-}
 
 const CONFIG = {
   credit: [{ denom: "umec", tier_two: { baseline: "200", ceiling: "2000" }, min_counterparty_contribution: null }],
@@ -132,6 +101,35 @@ test("from tab-book 0.6.0 the cross-check counts owners, and old records take th
   }
 });
 
+test("a Bond under notice counts toward the limit until its credit grace ends, as the book reads it", { skip }, async () => {
+  const { sql, chain } = await indexed();
+  try {
+    const old = chain.timeAt(chain.height - 1) - 10_000;
+    chain.credit = {
+      config: CONFIG,
+      limit: limit("400", "400"),
+      history: [A, B, "tab.demo.c"].map((id, index) => ({ index, record: record(id, old) })),
+      // Both services asked for their whole Bond back a moment ago: nothing is free, all of it still counts.
+      free: new Map([[A, "0"], [B, "0"]]),
+      counted: new Map([[A, "900"], [B, "4950"]]),
+    };
+    const during = await computeCredit(sql, chain, DID, "umec");
+    assert.equal(during.unavailable, null, JSON.stringify(during.unavailable));
+    assert.equal(during.limit, "400");
+    assert.equal(during.bondCap, String(((900n + 4950n) * 9500n) / 10000n));
+    assert.deepEqual(during.counterparties, [{ serviceId: A, freeBond: "0" }, { serviceId: B, freeBond: "0" }]);
+
+    // The grace is over: the book answers nothing, and so does the recomputation.
+    chain.credit.counted = new Map([[A, "0"], [B, "0"]]);
+    chain.credit.limit = limit("0", "0");
+    const after = await computeCredit(sql, chain, DID, "umec");
+    assert.equal(after.unavailable, null, JSON.stringify(after.unavailable));
+    assert.equal(after.limit, "0");
+  } finally {
+    await sql.end();
+  }
+});
+
 test("the credit limit is withheld, with both figures, when the book disagrees", { skip }, async () => {
   const { sql, chain } = await indexed();
   try {
@@ -212,7 +210,7 @@ test("the read API serves every view with provenance, in the shapes the SDK read
     assert.equal(health["status"], "ok");
     assert.equal(health["index"].lastHeight, chain.height - 1);
     assert.equal(health["index"].lagBlocks, 1);
-    assert.equal(health["schemaVersion"], 8);
+    assert.equal(health["schemaVersion"], (await migrations()).length);
     assert.equal((await get("/health"))["index"].lastHeight, health["index"].lastHeight);
     assert.equal((await get("/readyz"))["ready"], true);
 

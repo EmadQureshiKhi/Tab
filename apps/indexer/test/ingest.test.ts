@@ -4,7 +4,7 @@ import test from "node:test";
 import { TAB_EVENTS } from "@tabai/chain";
 
 import { EVENT_NAMES } from "../src/decode.js";
-import { schemaVersion, migrate, type Sql } from "../src/db.js";
+import { migrate, migrations, schemaVersion, type Sql } from "../src/db.js";
 import { runTick, readBatch, TickFailed } from "../src/ingest.js";
 import { rescanFrom } from "../src/rescan.js";
 import { applyBatch, readCursor, rebuild, rewindCursor } from "../src/store.js";
@@ -36,11 +36,11 @@ const one = async <T>(sql: Sql, query: Promise<T[]>): Promise<T> => {
 test("migrations run up from an empty database once, and again changes nothing", { skip }, async () => {
   const sql = await freshDatabase();
   try {
-    assert.equal(await schemaVersion(sql), 8);
+    assert.equal(await schemaVersion(sql), (await migrations()).length);
     assert.deepEqual(await migrate(sql), []);
     await sql`DROP SCHEMA indexer CASCADE`;
     assert.equal(await schemaVersion(sql), 0);
-    assert.deepEqual(await migrate(sql), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(await migrate(sql), (await migrations()).map((migration) => migration.version));
     const tables = await sql<{ n: number }[]>`SELECT count(*)::bigint AS n FROM information_schema.tables WHERE table_schema = 'indexer'`;
     assert.ok((tables[0]?.n ?? 0) >= 28);
   } finally {

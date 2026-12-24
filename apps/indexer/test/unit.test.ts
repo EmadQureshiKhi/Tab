@@ -133,7 +133,21 @@ test("the configuration needs a database, a start height and a trusted contract,
   const onRequest = loadConfig({ ...env, INDEXER_INGEST: "request", INDEXER_TICK_SECRET: "a-tick-secret-of-24-chars" });
   assert.equal(onRequest.ingest, "request");
   assert.equal(onRequest.tickSecret, "a-tick-secret-of-24-chars");
+  // The public API: 120 points a minute, nobody's header believed, no webhooks, unless told otherwise.
+  assert.deepEqual([config.apiPerMinute, config.trustProxy, config.webhooks], [120, false, undefined]);
+  const key = "a webhook key of 32 characters or more";
+  const hooks = { INDEXER_WEBHOOK_KEY: key, INDEXER_PUBLIC_URL: "https://api.example" };
+  assert.deepEqual(loadConfig({ ...env, ...hooks, INDEXER_TRUST_PROXY: "1", INDEXER_API_PER_MINUTE: "300" }).webhooks, { masterKey: key, audience: "https://api.example", allowLocal: false });
+  assert.equal(loadConfig({ ...env, ...hooks, INDEXER_WEBHOOK_ALLOW_LOCAL: "1" }).webhooks?.allowLocal, true);
+  // Without a key the origin alone turns nothing on.
+  assert.equal(loadConfig({ ...env, INDEXER_PUBLIC_URL: "https://api.example" }).webhooks, undefined);
   const bad: [Record<string, string>, string][] = [
+    [{ ...env, ...hooks, INDEXER_WEBHOOK_KEY: "short" }, "INDEXER_WEBHOOK_KEY"],
+    [{ ...env, INDEXER_WEBHOOK_KEY: key }, "INDEXER_PUBLIC_URL"],
+    ...["https://api.example/", "https://api.example/v1", "api.example", "ftp://api.example"].map((url): [Record<string, string>, string] => [{ ...env, ...hooks, INDEXER_PUBLIC_URL: url }, "INDEXER_PUBLIC_URL"]),
+    [{ ...env, ...hooks, ME_CHAIN_ID: "me-chain", INDEXER_WEBHOOK_ALLOW_LOCAL: "1" }, "INDEXER_WEBHOOK_ALLOW_LOCAL"],
+    [{ ...env, INDEXER_TRUST_PROXY: "yes" }, "INDEXER_TRUST_PROXY"],
+    [{ ...env, INDEXER_API_PER_MINUTE: "19" }, "INDEXER_API_PER_MINUTE"],
     [{ ...env, DATABASE_URL: "mysql://x" }, "DATABASE_URL"],
     [{ ...env, INDEXER_START_HEIGHT: "" }, "INDEXER_START_HEIGHT"],
     [{ ...env, TAB_BOOK_ADDRESS: "" }, "TAB_BOOK_ADDRESS"],

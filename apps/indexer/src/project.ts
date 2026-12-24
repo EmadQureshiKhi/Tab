@@ -46,7 +46,9 @@ export async function applyEvent(tx: Tx, event: Applied): Promise<void> {
 /**
  * Every projection table, in an order a truncate accepts. A refold truncates
  * these, so `round_tree` and `round_tree_leaf` (published Merkle trees, which
- * the log does not carry; see `trees.ts`) must never be listed here.
+ * the log does not carry; see `trees.ts`), the events feed (whose numbering is
+ * the order events became known; see `feed.ts`) and the webhook tables must
+ * never be listed here.
  */
 export const PROJECTION_TABLES = [
   "service",

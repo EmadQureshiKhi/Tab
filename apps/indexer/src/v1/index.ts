@@ -1,0 +1,191 @@
+/**
+ * `/v1`: the public face of the index, for projects that are not Tab.
+ *
+ * Mounted beside the unversioned routes, which belong to Tab's own app, keeper
+ * and published SDK and keep their shapes. Browser access, the rate limit,
+ * the caching rules and the one error shape live here and touch nothing
+ * outside `/v1`.
+ *
+ * Reads run on the pool the caller gives; `main.ts` gives one of its own with
+ * a statement timeout, so the outside world can neither hold the connections
+ * the ingest needs nor run a query for long.
+ */
+
+import type { MeNetwork } from "@tabai/shared";
+import { Hono, type Context } from "hono";
+
+import type { ContractSet } from "../config.js";
+import { computeCredit } from "../credit.js";
+import type { Sql } from "../db.js";
+import type { IndexView } from "../reads.js";
+import { createReads } from "../reads.js";
+import type { IndexerStatus } from "../service.js";
+import type { CreditChain } from "../source.js";
+import type { WebhookApi } from "../webhooks/api.js";
+import { busy, check, failure, missing, readParameters, Refusal, Remembered } from "./http.js";
+import { clientOf, DEFAULT_PER_MINUTE, RateLimiter } from "./limit.js";
+import { openApiDocument } from "./openapi.js";
+import { htmlPage, readSample } from "./page.js";
+import { createRoutes, type Sample, type V1Context } from "./routes.js";
+import { WEBHOOK_ROUTES } from "./webhook-routes.js";
+
+export interface V1Deps {
+  readonly sql: Sql;
+  readonly network: MeNetwork;
+  readonly status: () => IndexerStatus;
+  readonly credit?: CreditChain | undefined;
+  readonly stream?: string | undefined;
+  readonly contracts?: ContractSet | undefined;
+  /** Points per client per minute. */
+  readonly perMinute?: number | undefined;
+  /** Behind a proxy that appends the caller to `X-Forwarded-For` (Cloud Run does). */
+  readonly trustProxy?: boolean | undefined;
+  /** Absent, the webhook routes answer 503 and the rest is unchanged. */
+  readonly webhooks?: WebhookApi | undefined;
+  /** The clock the limiter and the caches use, milliseconds. */
+  readonly nowMs?: (() => number) | undefined;
+  /** Where an unexpected failure is reported; the caller only learns that there was one. */
+  readonly report?: (error: unknown, path: string) => void;
+}
+
+/** Each webhook request reads several tables, and two of them send a request of their own. */
+export const WEBHOOK_COST = 10;
+/** The largest body a webhook request may have. */
+const MAX_BODY_BYTES = 8 * 1024;
+
+const reportLine = (error: unknown, path: string): void => {
+  process.stderr.write(`${JSON.stringify({ level: "error", event: "v1_failed", path, message: error instanceof Error ? error.message.slice(0, 500) : String(error) })}\n`);
+};
+
+/** Postgres stopped the statement at the pool's limit. */
+const timedOut = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === "57014";
+
+async function readBody(c: Context): Promise<unknown> {
+  const reader = c.req.raw.body?.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (reader !== undefined) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new Refusal({ category: "VALIDATION", code: "BODY_TOO_LARGE", message: `a request body is at most ${MAX_BODY_BYTES} bytes`, retryable: false, details: { field: "body" } }, { status: 413 });
+    }
+    chunks.push(value);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+  } catch {
+    throw new Refusal({ category: "VALIDATION", code: "BODY_INVALID", message: "the body is not JSON", retryable: false, details: { field: "body" } });
+  }
+}
+
+export function createV1(deps: V1Deps): Hono {
+  const app = new Hono();
+  const { sql, network } = deps;
+  const reads = createReads({ sql, network, status: deps.status, ...(deps.stream === undefined ? {} : { stream: deps.stream }) });
+  const limiter = new RateLimiter(deps.perMinute ?? DEFAULT_PER_MINUTE, deps.nowMs);
+  const report = deps.report ?? reportLine;
+  const routes = createRoutes();
+  const samples = new Remembered<Sample>(60_000, deps.nowMs === undefined ? {} : { now: deps.nowMs });
+  const context: V1Context = {
+    reads,
+    contracts: deps.contracts ?? {},
+    credit: (did, denom) => computeCredit(sql, deps.credit, did, denom, reads.stream),
+    webhooks: { enabled: deps.webhooks !== undefined, audience: deps.webhooks?.audience ?? null },
+  };
+  const document = JSON.stringify(openApiDocument({ routes, chainId: network.chainId, perMinute: limiter.perMinute, webhookCost: WEBHOOK_COST }));
+
+  const isWebhook = (c: Context): boolean => /\/webhooks(\/|$)/.test(c.req.path);
+
+  // Any page may read; nothing here depends on who is asking, and no cookie is ever read. Webhook requests are not for browsers.
+  app.use("*", async (c, next) => {
+    if (!isWebhook(c)) {
+      c.header("Access-Control-Allow-Origin", "*");
+      c.header("Access-Control-Expose-Headers", "RateLimit, RateLimit-Policy, Retry-After");
+      if (c.req.method === "OPTIONS") {
+        c.header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+        c.header("Access-Control-Allow-Headers", "*");
+        c.header("Access-Control-Max-Age", "86400");
+        return c.body(null, 204);
+      }
+    }
+    await next();
+  });
+
+  /** Takes the request's points, or refuses it. */
+  const spend = (c: Context, cost: number): void => {
+    const allowance = limiter.take(clientOf(c, deps.trustProxy ?? false), cost);
+    for (const [name, value] of Object.entries(limiter.headers(allowance))) c.header(name, value);
+    if (allowance.allowed) return;
+    throw new Refusal(
+      { category: "LIMIT", code: "RATE_LIMITED", message: `this client may use ${limiter.perMinute} points a minute, and this request costs ${cost}`, retryable: true },
+      { status: 429, retryAfterSeconds: allowance.resetSeconds },
+    );
+  };
+  const cacheFor = (c: Context, seconds: number): void => c.header("Cache-Control", seconds === 0 ? "no-store" : `public, max-age=${seconds}`);
+  const envelope = ({ lastHeight, head, lagBlocks }: IndexView) => ({ chainId: network.chainId, height: lastHeight, head, lagBlocks });
+
+  app.onError((error, c) => {
+    if (error instanceof Refusal) return failure(c, error);
+    report(error, c.req.path);
+    if (timedOut(error)) return failure(c, busy("READ_TIMED_OUT", "the read took too long; ask for less at a time, or again later", 5));
+    return failure(c, new Refusal({ category: "INTERNAL", code: "READ_FAILED", message: "this service failed to answer; try again", retryable: true }));
+  });
+
+  app.get("/", async (c) => {
+    spend(c, 1);
+    const sample = await samples.get("sample", () => readSample(sql));
+    cacheFor(c, 60);
+    c.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+    return c.html(htmlPage({ routes, sample, network: network.name, chainId: network.chainId, perMinute: limiter.perMinute, webhooks: deps.webhooks !== undefined }));
+  });
+
+  app.get("/openapi.json", (c) => {
+    spend(c, 1);
+    cacheFor(c, 300);
+    return c.body(document, 200, { "content-type": "application/json; charset=utf-8" });
+  });
+
+  for (const route of routes) {
+    app.get(route.path.replace(/\{(\w+)\}/g, ":$1"), async (c) => {
+      spend(c, route.cost);
+      const params = readParameters(route.params, c.req.param() as Record<string, string>);
+      const query = readParameters(route.query, c.req.queries());
+      // Read first: what the answer holds is then never older than the height it names.
+      const index = envelope(await reads.index());
+      const { data, nextCursor, hasMore } = await route.handle(params as never, query as never, context);
+      cacheFor(c, route.maxAge);
+      return c.json({ index, data, ...(nextCursor === undefined ? {} : { nextCursor }), ...(hasMore === undefined ? {} : { hasMore }) });
+    });
+  }
+
+  for (const route of WEBHOOK_ROUTES) {
+    app.post(route.path.replace(/\{(\w+)\}/g, ":$1"), async (c) => {
+      spend(c, WEBHOOK_COST);
+      c.header("Cache-Control", "no-store");
+      if (deps.webhooks === undefined) {
+        throw new Refusal({ category: "UNAVAILABLE", code: "WEBHOOKS_OFF", message: "this deployment does not send webhooks; poll /v1/events instead", retryable: false });
+      }
+      const params = readParameters(route.params, c.req.param() as Record<string, string>);
+      const body = check(route.body, await readBody(c));
+      const data = await deps.webhooks.handle(route.operation, (params as { id?: string }).id ?? null, body as never);
+      return c.json({ data }, route.status);
+    });
+  }
+
+  app.all("*", (c) => {
+    spend(c, 1);
+    if (c.req.path === "/v1/") return c.redirect("/v1", 308);
+    const known = [...routes.map((route) => ["GET", route.path] as const), ...WEBHOOK_ROUTES.map((route) => ["POST", route.path] as const)].find(([method, path]) =>
+      method !== c.req.method && new RegExp(`/v1${path.replace(/\{\w+\}/g, "[^/]+")}$`).test(c.req.path),
+    );
+    if (known !== undefined) {
+      c.header("Allow", known[0]);
+      throw new Refusal({ category: "VALIDATION", code: "METHOD_NOT_ALLOWED", message: `this route answers ${known[0]} only`, retryable: false }, { status: 405 });
+    }
+    throw missing("ROUTE_NOT_FOUND", "there is no such route; /v1 lists them");
+  });
+  return app;
+}

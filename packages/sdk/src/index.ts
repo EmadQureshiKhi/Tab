@@ -2,7 +2,7 @@
  * `@trytabai/sdk` is the client surface. It may draw on `@tabai/chain` (the ME
  * chain layer) and `@tabai/shared`, and on nothing else inside the workspace.
  *
- * Seven surfaces, and the shape of the product is visible in how they relate:
+ * Nine surfaces, and the shape of the product is visible in how they relate:
  *
  * - **`payments/`** - the strategy seam. The interface a settlement goes
  *   through, the registry strategies resolve from, the `tab.config` loader that
@@ -21,6 +21,10 @@
  *   upstream under the metering plugin and runs hooks around it.
  * - **`x402/`** - the prepaid fallback beside the credit: the offer a credit
  *   refusal can carry and the proof that pays it.
+ * - **`rounds/`** - payouts: a list checked against live ME IDs, approved, paid
+ *   and closed through tab-rounds, with a record that makes creating one safe to
+ *   run again.
+ * - **`api/`** - the data API's typed client, and webhooks from both ends.
  * - **`mcp/`** and **`cli/`** - the four MCP tools, their server, and the `tab`
  *   executable with `connect` and `doctor`.
  *
@@ -60,3 +64,4 @@ export * from "./mcp/index.js";
 export * from "./cli/index.js";
 export * from "./me/index.js";
 export * from "./rounds/index.js";
+export * from "./api/index.js";
