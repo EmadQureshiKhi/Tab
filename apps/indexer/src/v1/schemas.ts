@@ -573,11 +573,19 @@ export const WebhookTest = z
 
 export const WebhookRemoved = z.strictObject({ id: z.string(), removed: z.literal(true) }).meta({ id: "WebhookRemoved" });
 
+/** The two messages an endpoint receives that are not events. */
+export const WebhookChallengeMessage = z
+  .strictObject({ type: z.literal("webhook.challenge"), timestamp: z.iso.datetime(), data: z.strictObject({ challenge: z.string().describe("Answer 200 with this text alone, or as `{\"challenge\": ...}`.") }) })
+  .meta({ id: "WebhookChallengeMessage", description: "Sent once, unsigned, before a subscription exists: it proves the endpoint wants one." });
+export const WebhookTestMessage = z
+  .strictObject({ id: z.string(), type: z.literal("webhook.test"), timestamp: z.iso.datetime(), data: z.strictObject({ webhookId: z.string() }) })
+  .meta({ id: "WebhookTestMessage", description: "Sent, signed, when the subscription's owner asks for a test." });
+
 /** What every signed request carries beside its own fields. */
 export const SIGNED = {
   address: Address.describe("Who is asking."),
   publicKey: z.string().regex(/^0[23][0-9a-f]{64}$/).describe("Their compressed secp256k1 public key, lower-case hex."),
-  signature: z.string().regex(/^[0-9a-f]{128}$/).describe("64 bytes, lower-case hex, over the request's text (see the webhooks guide)."),
+  signature: z.string().regex(/^[0-9a-f]{128}$/).describe("64 bytes, lower-case hex, over the request's text. `signWebhookRequest` in `@trytabai/sdk` makes it."),
   expiresAt: z.int().min(1).describe("When the signature stops working, unix seconds; at most 10 minutes ahead."),
   nonce: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).describe("Random. A signed request is taken once."),
 };

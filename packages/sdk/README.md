@@ -43,6 +43,81 @@ tab doctor                         # checks the key, the network, the contracts 
 The owner adds the agent by pasting what `tab agent new` prints into the Agents page of the [Tab app](https://tabai.tech/agents), with the caps and expiry they choose; the app explains what they sign before they sign it ([consent and claims](https://docs.tabai.tech/agents/consent)).
 Every command is in the [CLI reference](https://docs.tabai.tech/agents/cli).
 
+## Read Tab's data
+
+Everything Tab's contracts record is readable without a key, over HTTP and from any web page: services, people, tabs, deliveries, settlements, disputes and payout rounds.
+`GET /v1` on the API is a page that lists every route with an example, and `/v1/openapi.json` describes them for a tool or another language.
+
+```ts
+import { createTabApi } from "@trytabai/sdk";
+
+const api = createTabApi({ network: "testnet" });   // or "mainnet", or { baseUrl } for a deployment of your own
+const rounds = await api.listRounds({ status: "closed", limit: 20 });
+if (!rounds.ok) throw new Error(rounds.error.message);
+for (const round of rounds.value.data) console.log(round.roundId, round.title);
+```
+
+There is one method per route, named as in the OpenAPI document, taking its parameters in one object.
+Amounts are decimal strings in base units, a list's `nextCursor` is the next page's `after`, and `index.height` says how far the chain had been read.
+Nothing here throws: every call answers `{ ok: true, value }` or `{ ok: false, error }`, and `error.retryable` says whether asking again may help.
+The answers' types are under `TabApi`, for example `TabApi.Settlement`.
+
+`api.events` goes through everything that happened, oldest first, and then waits for more:
+
+```ts
+for await (const next of api.events({ after: await load(), types: ["round.*"], onCursor: save })) {
+  if (!next.ok) throw new Error(next.error.message);
+  await handle(next.value);   // { id, type: "round.closed", data: { ... }, txHash, height, ... }
+}
+```
+
+`onCursor` gets the place reached once everything before it was handled: save it, pass it as `after` when you start again, and you miss nothing.
+If your process dies between handling an event and saving the place, that event comes once more with the same `id`.
+
+## Get told: webhooks
+
+Tab can send the same events to an endpoint of yours.
+A subscription belongs to an ME address with a part in Tab: a service's owner or operator, a registered owner, an agent, or a round's creator or approver.
+It is made by a signed text, so it costs nothing and nothing goes on chain:
+
+```bash
+tab webhook add https://example.com/tab --types round.*,settlement.recorded --key-file ./owner.mnemonic
+tab webhook list --key-file ./owner.mnemonic      # each with its state, and why one is paused
+tab webhook test <id> --key-file ./owner.mnemonic
+tab webhook rotate <id> --key-file ./owner.mnemonic   # a new secret; the old one works for another day
+tab webhook remove <id> --key-file ./owner.mnemonic
+```
+
+`add` prints the signing secret once.
+From code, `createTabWebhooks({ network, key })` does the same with `add`, `list`, `test`, `rotate` and `remove`.
+
+The endpoint must be https on port 443, and it answers one challenge before anything is sent to it:
+
+```ts
+import { createServer } from "node:http";
+import { tabWebhookChallenge, verifyTabWebhook } from "@trytabai/sdk";
+
+createServer(async (request, response) => {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const body = Buffer.concat(chunks);               // the body as it arrived, not parsed JSON
+
+  const challenge = tabWebhookChallenge(body);
+  if (challenge !== undefined) return response.end(challenge);
+
+  const message = verifyTabWebhook(body, request.headers, process.env.TAB_WEBHOOK_SECRET);
+  if (!message.ok) return response.writeHead(400).end();
+  await queue(message.value);                       // your own queue; skip an id you already have
+  response.writeHead(204).end();
+}).listen(8080);
+```
+
+Answer 2xx within five seconds; anything else is tried again with growing waits for a day, and then the webhook is paused with its reason in `tab webhook list`.
+A `tab webhook test <id>` that is taken starts it again from where it stopped, so nothing is lost.
+Messages come in order, and rarely one comes twice, always with the same `id`.
+A message your endpoint can never handle should be answered 2xx too, because the ones after it wait for it.
+They follow the [Standard Webhooks](https://www.standardwebhooks.com) specification, so any of its libraries can check them in place of `verifyTabWebhook`.
+
 ## What the package exports
 
 Everything is exported from the package root, and the ME Network chain layer ships inside the package.
@@ -54,7 +129,8 @@ Everything is exported from the package root, and the ME Network chain layer shi
 - x402: the offer a credit refusal can carry and the prepay proof that pays it, with the `PrepayPayer` and `PrepayVerifier` seams.
 - Payments: the `PaymentStrategy` seam, the strategy registry, the `tab.config` loader and the auto-settle policy.
 - MCP: `createTabToolset` and the four tools `tab_discover`, `tab_status`, `tab_call` and `tab_settle`, which never throw and answer `{ ok: false, error: { category, code, message } }` on failure.
-- CLI: `runCli`, behind the `tab` executable with `mcp`, `agent new`, `agent update`, `connect`, `authorise`, `doctor`, `status`, `settle`, `cover`, `delegate` and `key`.
+- Data API: `createTabApi`, `createTabWebhooks`, `verifyTabWebhook` and `tabWebhookChallenge`; `signWebhookRequest` signs a subscription request for a client of your own.
+- CLI: `runCli`, behind the `tab` executable with `mcp`, `agent new`, `agent update`, `connect`, `authorise`, `doctor`, `status`, `settle`, `cover`, `delegate`, `webhook` and `key`.
 
 ## The wire format
 
@@ -86,6 +162,7 @@ The environment carries everything; every name is in the repository's [`.env.exa
 - `TAB_SERVICE_DIRECTORY`: where services are called, a JSON file or a gateway's `/services` URL, such as Tab's hosted testnet gateway at `https://tab-gateway-636748575515.asia-southeast1.run.app/services`; the chain records no URL.
 - `TAB_PREPAY_MAX_BASE_UNITS`: prepay one call on a 402 up to this much; unset never prepays.
 - `NEXT_PUBLIC_APP_URL`: the web app, for the owner's settle link.
+- `INDEXER_API_URL`: the data API `tab webhook` and `tab doctor` ask; without it `tab webhook` asks Tab's own on the network.
 - `TAB_AUTO_SETTLE_AT`, `TAB_OWNER_DID`, `TAB_AGENT_ADDRESS`: optional.
 - `TAB_CONFIG`: the path of a `tab.config.mjs` (or `.ts`) that declares service endpoints and factories for a claim signer, a prepay payer and payment strategies.
   It is code and runs beside the agent's key, so it loads only when you name it here, never because it is in the working directory.

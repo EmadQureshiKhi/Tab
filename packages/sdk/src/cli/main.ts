@@ -58,6 +58,7 @@ import {
 import type { TabToolsetOptions } from "../mcp/toolset.js";
 import { runDelegate, runSettleAs, type DelegateOptions } from "./delegate.js";
 import { describeServices, parseServices, runAgentUpdate, runCover } from "./book-v2.js";
+import { runWebhook } from "./webhook.js";
 
 /** The name the help text uses: the package's `bin` entry. */
 export const CLI_NAME = "tab";
@@ -189,6 +190,8 @@ Commands
   delegate           Delegated settlement through authz: grant <me1..> lets an address settle your tabs on tab-book
                      with your funds (settle_own and settle_batch_own only, which pay only your tabs; a budget, an expiry; signed with your own key,
                      never the agent key); revoke <me1..> ends it; list shows grants.
+  webhook            Tab's events sent to an endpoint of yours: add <url>, list, test <id>, rotate <id>, remove <id>.
+                     Signed with the key of a service, an owner, an agent or a round's creator or approver; no transaction.
 
 Options
   mcp        --http [--port <n>] [--host <h>] [--endpoint <p>]   serve streamable HTTP instead of stdio
@@ -220,6 +223,8 @@ Options
              [--keys settle_own,settle_batch_own] [--key-file <path>] [--key-style standard|evm] [--dry-run] [--json]
              revoke <me1..> [--key-file <path>] [--key-style standard|evm] [--dry-run] [--json]
              list --owner <me1..> | --delegate <me1..> [--denom <d>] [--json]
+  webhook    add <https url> [--types round.*,settlement.recorded] [--service <id>] [--did <id>] [--round <n>]
+             all of them: [--key-file <path>] [--key-style standard|evm] [--indexer-url <url>] [--json]
 
 Environment
   ME_CHAIN_ID                 mechain_400-1 for testnet (the default), me-chain for mainnet
@@ -826,6 +831,8 @@ export async function runCli(argv: readonly string[], options: CliOptions = {}):
         return await runDelegate(flags, await delegateOptions(flags, options));
       case "cover":
         return await runCover(flags, await delegateOptions(flags, options));
+      case "webhook":
+        return await runWebhook(flags, await delegateOptions(flags, options));
       default:
         io.err(`tab: \`${command}\` is not a command. Run \`${CLI_NAME} help\` for the list.`);
         return 1;

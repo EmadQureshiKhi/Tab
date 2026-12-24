@@ -168,7 +168,21 @@ export function openApiDocument({ routes, chainId, perMinute, webhookCost }: Doc
             "Signed as the Standard Webhooks specification describes: check `webhook-signature` over `webhook-id`, `webhook-timestamp` and the exact body. " +
             "`webhook-id` is the event's `id`, the same on every attempt.",
           requestBody: { required: true, content: { "application/json": { schema: ref("Event") } } },
-          responses: { "2XX": { description: "Taken. Anything else, or no answer in five seconds, is tried again." } },
+          responses: { "2XX": { description: "Taken. Anything else, or no answer in five seconds, is tried again; `410` pauses the subscription at once." } },
+        },
+      },
+      test: {
+        post: {
+          summary: "What the endpoint receives when its owner asks for a test; signed as an event is.",
+          requestBody: { required: true, content: { "application/json": { schema: ref("WebhookTestMessage") } } },
+          responses: { "2XX": { description: "Taken." } },
+        },
+      },
+      challenge: {
+        post: {
+          summary: "What an endpoint receives before a subscription is made.",
+          requestBody: { required: true, content: { "application/json": { schema: ref("WebhookChallengeMessage") } } },
+          responses: { "2XX": { description: "The challenge, as text or as `{\"challenge\": ...}` and nothing else.", content: { "text/plain": { schema: { type: "string" } } } } },
         },
       },
     },
