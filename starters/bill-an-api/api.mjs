@@ -4,8 +4,8 @@ import { BadRequest } from "./tools.mjs";
 
 const MAX_BODY = 64 * 1024;
 
-/** The tool a path asks for: `/meter/forecast` asks for `forecast`. */
-export const toolOf = (url) => /^\/meter\/([^/]+)$/.exec(new URL(url, "http://localhost").pathname)?.[1];
+/** The tool a path asks for: `/meter/forecast` asks for `forecast`. A caller can send what is no address at all, which asks for none. */
+export const toolOf = (url) => /^\/meter\/([^/]+)$/.exec(URL.parse(url, "http://localhost")?.pathname ?? "")?.[1];
 
 const answer = (response, status, body) => {
   response.writeHead(status, { "content-type": "application/json" });
@@ -31,13 +31,20 @@ async function bodyOf(request) {
 
 /** The server. `billed` runs first for every tool: it lets a call through only when its caller can be charged. */
 export function createApi({ billed, tools }) {
-  return createServer((request, response) => {
+  return createServer(async (request, response) => {
     if (request.url === "/health") return answer(response, 200, { ok: true });
     const name = toolOf(request.url);
     if (request.method !== "POST" || name === undefined || !Object.hasOwn(tools, name)) return answer(response, 404, { error: "POST /meter/<tool>", tools: Object.keys(tools) });
+    let body;
+    try {
+      // Before billing: a caller's signature is good for a few minutes, and a slow upload must not use them up.
+      body = await bodyOf(request);
+    } catch (error) {
+      return answer(response, 400, { error: error instanceof BadRequest ? error.message : "the request was cut off" });
+    }
     return billed(request, response, async () => {
       try {
-        answer(response, 200, await tools[name](await bodyOf(request)));
+        answer(response, 200, await tools[name](body));
       } catch (error) {
         if (error instanceof BadRequest) return answer(response, 400, { error: error.message });
         console.error(error);
