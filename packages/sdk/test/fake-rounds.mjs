@@ -13,6 +13,7 @@
  * - `die-before`: the process dies after recording the hash, before broadcasting;
  * - `die-after`: it dies after broadcasting; the transaction lands at the next `mine()`;
  * - `lose`: accepted by the node, answered as a timeout, and never included.
+ * - `refuse`: refused in a block for its fee, which takes no sequence: an earlier copy may still land.
  */
 import { createHash } from "node:crypto";
 
@@ -143,6 +144,7 @@ export class FakeRoundsChain {
         const step = client.next.shift() ?? "land";
         if (step === "die-before") throw new Died(hash);
         chain.broadcasts += 1;
+        if (step === "refuse") return err(chainTabError("CHAIN", CHAIN_ERROR.insufficientFunds, "the transaction failed in a block: the payer cannot cover the fee", { details: { stage: "deliver", txHash: hash } }));
         if (chain.pool.some((tx) => tx.address === address && tx.sequence === at)) {
           if (options.atSequence === undefined) {
             // What `MeSigningClient` does unless it is told a sequence: wait a block, and sign again at the next one.

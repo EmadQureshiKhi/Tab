@@ -290,7 +290,8 @@ export async function runRound(context: RoundsContext, record: RoundRecord, opti
   };
 
   // ---------------------------------------------------------- the round and its pool
-  if (record.round_id === undefined) {
+  let roundId = record.round_id;
+  if (roundId === undefined) {
     const funds = normaliseFunds([{ denom: terms.denom, amount: terms.pool }]);
     if (!funds.ok) return funds;
     const message: Rounds.ExecuteMsg = {
@@ -320,6 +321,9 @@ export async function runRound(context: RoundsContext, record: RoundRecord, opti
         const id = Number(event?.attributes.round_id);
         return Number.isSafeInteger(id) && id >= 0 ? ok(id) : fail("UPSTREAM", "ROUND_ID_UNREAD", `transaction ${tx.hash} landed, but its events name no round`);
       },
+      keep: (id) => {
+        record.round_id = id;
+      },
       fromState: async () => {
         const rounds = await readRoundsAfter(context, record.create.after_round);
         return rounds.ok ? ok(rounds.value.find((round) => isTheRound(round, record))?.id) : rounds;
@@ -342,11 +346,8 @@ export async function runRound(context: RoundsContext, record: RoundRecord, opti
       onHash: heard("create"),
     });
     if (!created.ok) return created;
-    record.round_id = created.value.value;
-    const saved = await save();
-    if (!saved.ok) return saved;
+    roundId = created.value.value;
   }
-  const roundId = record.round_id;
 
   // ---------------------------------------------------------- the split
   const read = await readRound(context, roundId);

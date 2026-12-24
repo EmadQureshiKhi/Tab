@@ -282,6 +282,83 @@ test("a create that never reached a block, whose sequence another transaction to
   assert.deepEqual(done.record.create.attempts.map((attempt) => [attempt.sequence, attempt.outcome]), [[0, "replaced"], [1, "landed"]]);
 });
 
+/** The record at `path` as a process leaves it that stopped right after `step` landed, and a node that cannot show the transaction. */
+function stoppedAfter(step, path, { chain, creator }) {
+  const { round_id, seal, ...record } = JSON.parse(readFileSync(path, "utf8"));
+  const { done: _, ...sealing } = seal;
+  writeFileSync(path, JSON.stringify(step === "create" ? record : { ...record, round_id, seal: sealing }));
+  const attempts = step === "create" ? record.create.attempts : seal.attempts;
+  assert.deepEqual(attempts.map((attempt) => attempt.outcome), ["landed"]);
+  chain.unindexed.add(attempts[0].hash);
+  chain.rounds[0] = { ...chain.rounds[0], status: "open", split_version: 0, root: null, split_hash: null, line_count: 0, total: "0" };
+  if (step === "create") chain.sequences.set(creator, 1);
+  return attempts[0].hash;
+}
+
+test("a create on record as landed is found by its round, and never sent again when neither can be seen", async () => {
+  const world = community();
+  const { chain, creator, client, signing } = world;
+  const path = join(folder(), "r.json");
+  const store = fileRoundStore(path);
+  const input = world.round();
+  value(await client().create(input, { store }));
+  const hash = stoppedAfter("create", path, world);
+
+  // A node that shows neither the transaction nor the round: nothing can be known, so nothing is sent.
+  const rounds = chain.rounds.splice(0);
+  const sent = signing.sent.length;
+  const error = refused(await client().create(input, { store }), "STEP_LANDED_UNSEEN", /nothing was sent again\. Look that transaction up in a block explorer/);
+  assert.ok(error.message.includes(hash) && error.retryable);
+  assert.equal(signing.sent.length, sent);
+
+  // One that shows the round: it is carried on from, and its pool is taken once.
+  chain.rounds.push(...rounds);
+  assert.equal(value(await client().create(input, { store })).roundId, 1);
+  assert.equal(chain.rounds.length, 1, "never a second round");
+  assert.equal(chain.balances.get(`${creator} umec`), 10_000_000n - 6_000n);
+});
+
+test("a seal on record as landed is not sent again to a node that does not show it", async () => {
+  const world = community();
+  const { chain, client, signing } = world;
+  const path = join(folder(), "r.json");
+  const store = fileRoundStore(path);
+  value(await client().create(world.round(), { store }));
+  const sealed = chain.rounds[0];
+  stoppedAfter("seal", path, world);
+  refused(await client().create(undefined, { store }), "STEP_LANDED_UNSEEN", /to seal the split landed/);
+  assert.deepEqual([signing.sent.length, chain.rounds[0].split_version], [2, 0], "a second split would drop the approvals of the first");
+  chain.rounds[0] = sealed;
+  assert.equal(value(await client().create(undefined, { store })).sent, false);
+});
+
+test("the round's number reaches the disk in the same write as the news that it landed", async () => {
+  for (const fate of ["land", "die-after"]) {
+    const world = community();
+    world.signing.next.push(fate);
+    const file = fileRoundStore(join(folder(), "r.json"));
+    const seen = [];
+    const store = { ...file, save: async (record) => (seen.push([record.create.attempts.some((attempt) => attempt.outcome === "landed"), record.round_id]), file.save(record)) };
+    await persist(world, store, { between: (chain) => chain.mine() });
+    assert.ok(seen.some(([landed]) => landed));
+    for (const [landed, id] of seen) assert.equal(id, landed ? 1 : undefined);
+  }
+});
+
+test("a copy a block refused says nothing about an earlier one, which may have landed", async () => {
+  const world = community();
+  const { chain, client, signing } = world;
+  const store = fileRoundStore(join(folder(), "r.json"));
+  const input = world.round();
+  signing.next.push("hold", "refuse");
+  refused(await client().create(input, { store }), "TX_TIMEOUT");
+  refused(await client().create(input, { store }), "INSUFFICIENT_FUNDS");
+  chain.mine();
+  chain.unindexed.add(signing.sent[0].hash);
+  assert.equal(value(await client().create(input, { store })).roundId, 1);
+  assert.equal(chain.rounds.length, 1, "never a second round");
+});
+
 test("while the first create may still land, it is sent again only at its own sequence", async () => {
   const world = community();
   const { chain, client, signing, round } = world;
