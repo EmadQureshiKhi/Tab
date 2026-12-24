@@ -5,6 +5,7 @@
  * The package is packed as npm would pack it and installed into an empty
  * project outside the repository. The README's own files are written there and
  * its own commands run, and a real browser opens the page its server hands out.
+ * A file it does not have is asked for first, and must not end it.
  * Then each wallet connects, reads an ME ID and signs a `whoami` that lands:
  *
  * - ME Pass, answering as version 4.6.9 did on an iPhone (the signed
@@ -197,6 +198,9 @@ async function main() {
   const mainnet = fakeNode("me-chain", { [FIELD.sender]: 2 });
   await listen(mainnet);
   await serve(project, command);
+  // A name that is not there is a 404 and no more: the server is still up for everything below.
+  assert.equal((await fetch(`${PAGE}/missing.js`)).status, 404);
+  assert.equal((await fetch(PAGE)).status, 200);
 
   const keys = {};
   for (const [style, kind] of [["evm", "ethsecp256k1"], ["standard", "secp256k1"]]) keys[style] = (await MeKey.fromMnemonic(MNEMONIC, { kind })).value;

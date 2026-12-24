@@ -89,7 +89,8 @@ createServer(async (request, response) => {
   // Only the page and its bundle: a flat list of names, so no path can climb out.
   if (!/^[\w-]+\.(js|html)$/.test(file)) return response.writeHead(404).end();
   try {
-    response.writeHead(200, { "content-type": type }).end(await readFile(`public/${file}`));
+    const body = await readFile(`public/${file}`); // read before the 200: a head can be written only once
+    response.writeHead(200, { "content-type": type }).end(body);
   } catch {
     response.writeHead(404).end();
   }
@@ -248,7 +249,8 @@ export const server = createServer(nodeListener(createChainProxy({ basePath: "/a
 
 It is not an open relay.
 It passes the reads a wallet page makes and the one call that sends a transaction, and nothing else.
-It caps sizes, and limits each client to 240 reads and 12 broadcasts a minute.
+It caps sizes, and limits each client to 240 reads and 12 broadcasts a minute; a request it refuses counts as a read.
+Every answer is JSON, and a node's redirect is not followed.
 `client` names the header your host writes the visitor's address in.
 Name one only when your own infrastructure writes it: on Vercel that is `x-forwarded-for`.
 With none, the connection's own address counts, which is right for a server with nothing in front of it.
