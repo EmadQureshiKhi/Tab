@@ -46,7 +46,7 @@ export interface AssembleOptions {
   /** The operator key's daily fee budget (mainnet); the signing client must carry its guard too. */
   readonly feeBudget?: GatewayFeeBudget & { status(): FeeBudgetStatus };
   readonly ledger?: PrepayLedger;
-  /** Keeps served, unrecorded calls on disk; {@link Gateway.restore} queues what an earlier process left. */
+  /** Keeps served, unrecorded calls on disk; {@link Gateway.restore} queues what earlier processes left. */
   readonly journal?: DeliveryJournal;
   readonly flushIntervalMs: number;
   readonly flushMaxItems: number;
@@ -175,7 +175,8 @@ export function assembleGateway(options: AssembleOptions): Gateway {
     now: localNow,
     onRecorded: (batch, items) =>
       log.info("recorded", { tx: batch.txHash, items: items.length, recorded: batch.recorded.length, rejected: batch.rejected.length }),
-    ...(options.journal === undefined ? {} : { onQueued: options.journal.save }),
+    onAlreadyRecorded: (items, txHash) => log.info("already_recorded", { tx: txHash, items: items.length, note: "an earlier transaction had recorded them" }),
+    ...(options.journal === undefined ? {} : { journal: options.journal }),
     onFlushFailed: (error, items) => log.warn("flush_failed", { code: error.code, items, retryable: error.retryable, message: error.message.slice(0, 200) }),
     onUnrecorded: (entries) => {
       for (const entry of entries) {
@@ -249,12 +250,15 @@ export function assembleGateway(options: AssembleOptions): Gateway {
     for (const item of journal.found) {
       // Seeded from the book first: a nonce it already has was recorded before the restart, or by the
       // old process during it. Accepting the rest keeps a claim that was served from being served again.
+      // A book that cannot be read just now is no reason to drop a call: it is queued, and the book decides.
       await nonces.seed(item.agent, item.serviceId);
-      if (!nonces.accept(item.agent, item.serviceId, item.nonce).ok) continue;
-      queue.commit(queue.reserve(item));
-      queued += 1;
+      if (nonces.accept(item.agent, item.serviceId, item.nonce).ok) {
+        queue.restore(item);
+        queued += 1;
+      } else {
+        journal.forget([item]);
+      }
     }
-    await journal.adopted();
     log.info("restored", { found: journal.found.length, queued });
     return queued;
   };

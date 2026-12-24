@@ -70,12 +70,12 @@ Already on chain from the team's keys ([run records](../RUN_RECORDS.md#testnet-m
 3. Do: open `/identity`; see: your ME ID read live, for example "Verified human, KYC level 2, region ME Earth (me_earth)", with your tier.
 4. Do: the same with an address that has no ME ID; see: the exact refusal ("This address has no ME ID; use your main ME Pass address"), and no register button.
 5. Do: press "Register as an owner"; see: the explain sheet with one sentence of what happens, who pays the fee and the message hash, then the transaction moving from pending to included to final with its hash.
-6. Do: on a computer, run `node packages/sdk/bin/tab.mjs agent new --owner-did <your DID> --network testnet` (see [B](#b-the-agent-through-mcp)); paste its output into `/agents/new`, name the agent and set a cap; see: the key checked against its address, then `add_agent` explained with the cap and expiry.
+6. Do: on a computer, after `pnpm install && pnpm build` in a checkout, run `node packages/sdk/bin/tab.mjs agent new --owner-did <your DID> --network testnet` (see [B](#b-the-agent-through-mcp)); paste its output into `/agents/new`, name the agent and set a cap; see: the key checked against its address, then `add_agent` explained with the cap and expiry.
 7. Do: tick gas sponsorship on a wallet that supports it (Keplr); see: a second, separate sheet for the fee grant, which pays only for contract calls.
 8. Do: open `/home`; see: tier, credit limit, headroom per denom, open tabs per service and your agents.
 9. Do: open `/charges` after the agent has made calls; see: every delivery in plain words, with a "Dispute this charge" button while its window is open.
 10. Do: open `/settle` for a tab and press settle; see: the deliveries paid, the protocol fee as a rate, and each recipient with their ME ID status, KYC level and region, before you sign.
-    The sheet adds one paragraph labelled as AI-written, shown only when it explains the same message hash and the explainer's check finds no number it did not already state.
+    The sheet adds one paragraph labelled as AI-written, shown only when it explains the same message hash and the explainer's check finds no number it did not already state; the check is on the figures, not on the wording.
 11. Do: on `/home`, press "Settle everything due"; see: one `settle_batch` for every tab with something due, carrying exactly one coin per denom.
 12. Do: open the agent's page and revoke it; see: `revoke_agent` explained; the agent's next call is refused (`agent_revoked`).
 13. Do: freeze from `/home`; see: every agent stopped at once; only you can unfreeze.
@@ -83,7 +83,7 @@ Already on chain from the team's keys ([run records](../RUN_RECORDS.md#testnet-m
 ## B. The agent through MCP
 
 Before you start: the owner is registered at KYC level 2 (credit starts there); Tab's paid services (`tab.explain`, `tab.watch`, `tab.demo.c`, `tab.grants`; see the README's [Paid services](../README.md#paid-services)) are already registered, curated and bonded on testnet, and the hosted gateway serves them, so set `TAB_SERVICE_DIRECTORY=https://tab-gateway-636748575515.asia-southeast1.run.app/services` (or run the gateway locally, see [C](#c-a-service)).
-The steps run the SDK from a checkout; `npx -y @trytabai/sdk` in place of `node packages/sdk/bin/tab.mjs` runs the same commands from npm.
+The steps run the SDK from a checkout after `pnpm install && pnpm build`; `npx -y @trytabai/sdk` in place of `node packages/sdk/bin/tab.mjs` runs the same commands from npm.
 Already on chain: the end-to-end run ran this journey with `scripts/demo-agent.mjs` as agent a1 of owner-a; its calls were recorded by the gateway's operator key and its prepay was sent from [agent a1](https://www.explorer-testnet.me/en-US/accountDetails/me15mq92jfqa2d0gp578aed2wpjrdpnw006q4cl7n).
 
 1. Do: `pnpm build`, then `node packages/sdk/bin/tab.mjs agent new --owner-did <DID> --network testnet`; see: the key written to a mode 600 file and the address, public key and consent printed (the key itself never is).
@@ -228,10 +228,10 @@ On chain ([run records](../RUN_RECORDS.md#testnet-mechain_400-1)): `register_own
 
 | Claim | Evidence |
 |---|---|
-| Read before you sign | The explain sheet (`packages/explain`, `apps/app/components/app/sign-sheet.tsx`), with an AI-written paragraph only when the explainer's check accepts it |
+| Read before you sign | The explain sheet (`packages/explain`, `apps/app/components/app/sign-sheet.tsx`), with an AI-written paragraph only when every number in it already stands in the explanation |
 | Each recipient's ME ID shown before paying | The settle and round sheets |
 | Transactions tracked to final | `packages/me/src/tx.ts` |
-| One-line agent start | `npx -y @trytabai/sdk mcp`, or `node packages/sdk/bin/tab.mjs mcp` from a checkout |
+| One-line agent start | `npx -y @trytabai/sdk mcp`, or `node packages/sdk/bin/tab.mjs mcp` from a built checkout |
 | Mobile first | Every screen at 375 px; the same build detects the ME Pass container to run as a mini program |
 
 ## ME access methods

@@ -13,6 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { TabRoundsContractTypes as Rounds } from "@tabai/chain";
 import { ok, type Result } from "@tabai/shared";
 
+import { addressProblem, typedAddress } from "../src/screens/address-input";
 import { ReceiptsView, receiptsFromNode, receiptWords, type Receipt, type TxSearch } from "../components/app/screens/rounds";
 import { IndexerClient, type IndexerFetch } from "../src/indexer/client";
 import { indexerAllowed } from "../src/proxy/indexer";
@@ -210,4 +211,26 @@ test("the page lists a paid Merkle leaf with its round, amount and claim transac
   assert.equal((page.match(/data-testid="receipt-tx"/g) ?? []).length, 2);
   const empty = html(<ReceiptsView networkName="T" explorerUrl="x" address={PAYEE} receipts={{ state: "ready", value: { receipts: [], source: { kind: "indexer", lagBlocks: 0 } } }} nowSeconds={NOW} onRetry={noop} />);
   assert.match(empty, /No round has named this address on T\./);
+});
+
+test("a typed address: spaces from a copy are dropped, and each kind of mistake gets its own words", () => {
+  assert.equal(typedAddress(` ${PAYEE.slice(0, 10)}\n${PAYEE.slice(10)}\t`), PAYEE);
+  assert.equal(addressProblem(` ${PAYEE} `), undefined);
+  assert.match(addressProblem("  ") ?? "", /^Paste the address/);
+  assert.match(addressProblem("cosmos1abc") ?? "", /starts with me1/);
+  assert.match(addressProblem("0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B") ?? "", /0x form/);
+  assert.match(addressProblem(PAYEE.slice(0, -1)) ?? "", /Copy it again, whole/);
+  assert.match(addressProblem(PAYEE.toUpperCase()) ?? "", /starts with me1/);
+});
+
+test("your own receipts are called yours, and a wrong address is named once with nothing else claimed about it", () => {
+  const none = { state: "ready" as const, value: { receipts: [], source: { kind: "indexer" as const, lagBlocks: 0 } } };
+  const own = html(<ReceiptsView own networkName="T" explorerUrl="x" address={PAYEE} receipts={none} nowSeconds={NOW} onRetry={noop} />);
+  assert.match(own, /Your receipts/);
+  assert.match(own, /named your address, /);
+  assert.match(own, /No round has named your address on T\. Each network keeps its own rounds/);
+  const bad = html(<ReceiptsView networkName="T" explorerUrl="x" address="me1nope" receipts="bad-address" nowSeconds={NOW} onRetry={noop} lookup={<p>the field</p>} />);
+  assert.equal((bad.match(/me1nope/g) ?? []).length, 1);
+  assert.doesNotMatch(bad, /Payout rounds that named/);
+  assert.match(bad, /the field/);
 });

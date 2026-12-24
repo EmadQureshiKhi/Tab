@@ -6,8 +6,9 @@ description: "Every economic and timing value Tab deploys with, its bound, why i
 Tab's credit, Bonds, windows, fees and vault run on numbers fixed when the contracts are instantiated.
 This page gives each value for mainnet and testnet, the bound the contracts enforce on it, the reason for it, and the simulation result that chose it.
 
-Most values cannot change after deployment: tab-book's terms and windows and the Bond notice are fixed at instantiation, so changing one needs a migration, which waits the 35-day migrate delay.
-Curation can change only the registry's timelock and maximum settlement window (behind the timelock) and the vault's rates and caps (`propose_params`, behind the timelock).
+On version 1, which mainnet runs, most values cannot change after deployment: tab-book's terms and windows and the Bond notice are fixed at instantiation, so changing one needs a migration, which waits the 35-day migrate delay.
+Curation can change only the registry's timelock and maximum settlement window, behind the timelock.
+On version 2, which testnet runs, curation can also change tab-book's terms and windows behind the timelock, without a migration ([Book terms](/contracts/version-2#governance)), and the vault's rates and caps (`propose_params`); the Bond notice still needs a migration.
 That is why the simulation errs toward values that need no change.
 
 The Basis column says where each value comes from: **simulated** values were chosen from a trade-off the tables below measure, **rule** values follow from a stated rule (most from the reaction times assumed below), and **kept** values are the launch values, which nothing simulated argues against.
@@ -19,8 +20,8 @@ The Basis column says where each value comes from: **simulated** values were cho
 | Parameter | Mainnet | Testnet | Bound | Basis | Why |
 | --- | --- | --- | --- | --- | --- |
 | Registry timelock | 2 d (1 h at launch) | 2 min | 1 s to 30 d | kept | Time for anyone to see a queued change and leave. One hour at launch so fixes landed quickly, then the launch's `harden` batch raised it to 48 hours. Curation can change it. |
-| Registry timelock floor | 1 d (1 h for a fresh deploy, which starts at the launch timelock) | 1 min | 1 s to the timelock, fixed for good | rule | No change can set the timelock lower, so even a curation that lowers it as far as it can still gives a day's warning of every later change. The live mainnet registry gets it at its migration to tab-registry 0.3.0. |
-| Migrate delay | 35 d | 30 min | 1 s to 120 d, fixed at instantiation, never lowered | rule | Longer than every exit (table below), so whoever starts leaving when a migration is queued is out before it lands. |
+| Registry timelock floor | 1 d (1 h for a fresh deploy, which starts at the launch timelock) | 1 min | 1 s to the timelock, fixed at instantiation or by the migration that adds it | rule | No timelock change can go lower, so even a curation that lowers it as far as it can still gives a day's warning of every later change. The live mainnet registry gets it at its migration to tab-registry 0.3.0. |
+| Migrate delay | 35 d | 30 min | 1 s to 120 d, fixed at instantiation; only new registry code, after this same wait, could change it | rule | Longer than every exit (table below), so whoever starts leaving when a migration is queued is out before it lands. |
 | Maximum settlement window | 3 d | 5 min | 1 s to 30 d; within the Bond notice | rule | A day of room above the 48 h window services register, for services whose payers pay less often; the Bond notice is sized to it. Curation can change it, keeping it within the notice. |
 | Settlement window services register | 2 d | 5 min | at least the book's minimum, at most the maximum | simulated | The shortest window where one skipped day of a person who pays by hand is not a default: about 0.2% of honest calls refused while delinquent, against about 2.4% at 24 h and 22% at 6 h, and almost no person's 512-record history wraps. The cost is a service waiting about 14 h to be paid instead of 9.5 h. If people who pay by hand look twice a day, 24 h refuses as few calls but wraps one person's history in six. |
 | Dispute window services register | 2 d | 4 min | above zero, at most the settlement window | kept | Equal to the settlement window: a person can dispute anything they have not yet had to pay. |
@@ -259,7 +260,7 @@ A rounds pool may still wait 28 days, under 35 on mainnet only because of these 
 ## Testnet
 
 The live testnet keeps its demonstration values: they let the life of a tab fit in a demonstration, and the simulation finds nothing in them wrong for that.
-No live testnet change is needed: the registry's timelock (120 s), its maximum settlement window (300 s) and the vault's rates are the only values curation could change there, and all three fit the demonstration.
+No live testnet change is needed: every value curation could change there, the registry's timelock (120 s) and maximum settlement window (300 s), tab-book's terms and the vault's rates, fits the demonstration.
 The testnet vault (code 236) runs with the mainnet rates and caps, except a 300-second hold (one testnet settlement window) and three write-down windows; in the simulated demonstration the 5% per-person cap refused no advance.
 
 ## Run it again

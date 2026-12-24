@@ -11,6 +11,7 @@ The AI never decides who is paid, and the contract never judges whether the work
 
 1. **Create.** `create_round` with the pool as funds names the region, the minimum KYC level, the denom, 2 to 9 approvers and a quorum of 2 or more, the `approve_by` (at most 21 days away) and `pay_by` (60 seconds to 7 days after `approve_by`) deadlines and a `refund_to` address, so no pool is held past 28 days.
    The creator and every approver need an active ME ID at level 1 or more, in any region, and each approver is pinned to the DID read then.
+   The creator chooses the approvers and may be one of them, and the contract does not refuse an approver who is also a payee: a quorum shows that these named, verified people agreed to this exact split, not that they are independent of the creator, so a community should look at who they are.
 2. **Fund.** Anyone may add to the pool with `fund` before quorum.
    A round created from tab-rounds 0.4.0 on records each contribution, the creator's pool included, for up to 50 contributors; whatever is not paid goes back to them in proportion to what each added.
    A round created before 0.4.0 sends whatever is not paid to `refund_to`, including what others added.
@@ -80,11 +81,12 @@ On tab-rounds 0.4.0, `scripts/v2-testnet.mjs` runs a Merkle round with a second 
 
 Round 1 on mainnet (`tab-rounds` code 10) is a Merkle round in region `pak` with a 0.002 MEC pool and two approvers, Tab's owner and service owner, quorum 2.
 The owner created it, proposed the split drafted by Tab's mainnet AI service, sealed the tree of two lines and gave the first approval, all inside the ME Pass mini program; the service owner gave the second from another phone, each after the phone rebuilt the published tree and checked it against the root.
+The two approvers were also the round's two payees, both of the team: the round shows the machinery working with real money, not an independent review.
 One `claim` paid both leaves 0.001 MEC each, and `close_round` closed the round with every leaf paid, nothing skipped and nothing left to return ([Status](/status#on-chain)).
 
 ## Receipts
 
 A payee does nothing.
-They can open `/receipts/` followed by their address in the app to see each payment and the round it came from.
+They can open `/receipts` in the app to see each payment and the round it came from: with a wallet connected it opens on their own address, and any address can be looked up there without one.
 The page lists lines-mode lines and Merkle leaves alike: paid with the transaction that paid it, skipped with the reason and whether it can still be paid before `pay_by`, or waiting to be paid or claimed.
 It reads the indexer, which also knows a Merkle leaf no claim has reached yet from the round's published tree; when the indexer is unavailable it reads the node and says so, and then lists the Merkle leaves a claim has already paid or skipped.

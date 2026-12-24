@@ -76,12 +76,14 @@ The probe, stored before the launch from the same reproducible artifact as testn
 ## Who controls what
 
 - **Curation** (the 2 of 3 multisig) can queue a service's tier and pause, the registry's timelock and maximum settlement window, a curation handover, the list of Tab contracts and migrations, and from version 2 tab-book's terms (`set_book_terms`); it rules escalated disputes and proposes the vault.
-  Every curation change waits the same timelock as everyone else's.
+  Every curation change waits the same timelock as everyone else's, and curation may cancel any queued change at once, a service owner's included.
+  Its reach is wide: on version 2 one queued change can alter the protocol fee (up to 5%), the credit limits, the claim age and the dispute windows for everyone once the timelock has passed, while on version 1, which mainnet runs, those terms change only by a migration, 35 days after it is queued.
   The wait is there so that nothing changes by surprise: each change is public on chain for 48 hours on mainnet before it applies, so people and services have time to react, and curation can tune the wait itself through the same queue.
-  From version 2 the wait never goes below a floor no change can lower: one day on mainnet after its migration, 60 seconds on testnet.
+  From version 2 the wait never goes below a floor that no timelock change can lower: one day on mainnet after its migration, 60 seconds on testnet.
 - **The registry is the wasm admin** of itself, tab-book, tab-bond, tab-rounds and, on testnet, tab-vault, so a migration is a `migrate` change in its queue, visible to everyone before it can apply.
   Curation has no admin, and the probe's admin is the deployer key.
   A migration waits the registry's migrate delay, fixed at instantiation (35 days on mainnet, 1,800 s on testnet); lowering the timelock never shortens it.
+  New registry code could change that delay or the timelock's floor, and it waits the delay in force like any other migration, so on mainnet these rules can change only after 35 days of public notice.
   The bond refuses a withdrawal notice and the book dispute windows that do not fit under it, and a round holds its pool at most 28 days, under the mainnet delay, so whoever starts leaving when a migration is queued is out before it lands (on testnet a round can outlast the short delay).
 - **Upgrades can be renounced for good.** Curation's timelocked `renounce_upgrades` clears the wasm admin of every Tab contract the registry lists and of the registry itself; from then on nothing can migrate them, and every exit keeps working.
 - **Coins reach a Tab contract only as the funds of one of its messages.** A plain bank send to a Tab contract is not recoverable: no message returns it, and there is deliberately no sweep.

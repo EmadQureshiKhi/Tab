@@ -12,7 +12,6 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readMeId, restGet, type MeChainConfig, type MeIdLookup, type TabBookContractTypes } from "@tabai/chain";
-import type { ExplainHost } from "@trytabai/explain";
 import { ok } from "@tabai/shared";
 import { detectWallets, followTx, type DetectedWallet, type KeyStyle, type MeError, type MeWallet, type TxStatus, type WalletKind } from "@trytabai/me";
 

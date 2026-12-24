@@ -39,7 +39,6 @@ import {
   FactRow,
   Field,
   Loading,
-  NotDeployed,
   Notice,
   Panel,
   ReadError,

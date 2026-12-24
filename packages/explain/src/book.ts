@@ -1494,7 +1494,7 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     }
     const live = now === undefined ? (agents?.agents.filter((agent) => !agent.revoked) ?? []) : (agents?.agents.filter((agent) => !agent.revoked && now < agent.expiry) ?? []);
     const authorisations = await Promise.all(live.map((agent) => d.read(`the authorisations of agent ${agent.address}`, d.queries.authorisations(agent.address))));
-    const holders = live.filter((agent, index) =>
+    const holders = live.filter((_, index) =>
       (authorisations[index]?.authorisations ?? []).some(
         (item) => item.service_id === m.service_id && item.denom === m.denom && (now === undefined || now < item.expiry),
       ),

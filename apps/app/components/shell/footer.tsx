@@ -50,10 +50,11 @@ export function Footer({ docsUrl, explorerUrl, networkKind, networkName }: Foote
   return (
     <footer className="w-full border-t border-gray-200 bg-white/95 dark:border-gray-800 dark:bg-black/95">
       <div className="w-full px-2">
-        <div className="flex flex-col gap-2 py-3 lg:flex-row lg:items-center lg:justify-between lg:py-2">
+        {/* From `lg` one row, or two where the links do not all fit: they move down together, never in part. */}
+        <div className="flex flex-col gap-2 py-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-y-1 lg:py-2">
           <div className="flex items-center gap-2 px-2 lg:px-0">
             <img src="/logo.png" alt="" width={30} height={30} className="rounded-sm" />
-            <p className="text-[13px] font-semibold text-muted-foreground">
+            <p className="text-[13px] font-semibold text-muted-foreground lg:whitespace-nowrap">
               <span className="font-mono font-medium tracking-wide">
                 {year}{" "}
                 <span className={brandColor}>Tab</span>
@@ -74,7 +75,7 @@ export function Footer({ docsUrl, explorerUrl, networkKind, networkName }: Foote
             <NetworkSwitch networkKind={networkKind} size="comfortable" />
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-1 sm:gap-x-2">
+          <div className="flex flex-wrap items-center gap-x-1 sm:gap-x-2 lg:flex-nowrap">
             <Button
               variant="link"
               size="icon"
@@ -99,6 +100,10 @@ export function Footer({ docsUrl, explorerUrl, networkKind, networkName }: Foote
             </a>
             <a href="/rounds" className={LINK_CLASSES}>
               ROUNDS
+            </a>
+            {/* On a phone the menu has it, and a ninth link here would sit on a row of its own. */}
+            <a href="/receipts" className={cn(LINK_CLASSES, "hidden sm:inline-flex")}>
+              RECEIPTS
             </a>
             <a href="/records" className={LINK_CLASSES}>
               RECORDS

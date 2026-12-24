@@ -22,7 +22,7 @@ import { isMeAddress, networkFor, type Result } from "@tabai/shared";
 import { blockedModuleAccount } from "./accounts.js";
 import { amountOf, symbolOf, timeText, type Amount } from "./amounts.js";
 import type { Coin } from "./canonical.js";
-import { didText, keyLine } from "./checks.js";
+import { keyLine } from "./checks.js";
 import { explain, type ExplainHost } from "./explain.js";
 import {
   CANNOT_EXPLAIN_SENTENCE,

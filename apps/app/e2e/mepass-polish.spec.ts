@@ -313,7 +313,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(footer).not.toContainText("money");
     const halves = await footer.getByRole("radio").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
     expect(halves).toEqual([44, 44]);
-    const links = await footer.locator("a").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+    const links = await footer.locator("a:visible").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
     expect(Math.min(...links)).toBeGreaterThanOrEqual(44);
     await footer.scrollIntoViewIfNeeded();
     const path = shotPath(`footer-375-${theme}.png`);

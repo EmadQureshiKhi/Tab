@@ -15,9 +15,11 @@
  *    `-Asset`, `-Service`, `-Tool`, `Tab-Open-Tab`, `Tab-Headroom`) and an x402
  *    `PAYMENT-REQUIRED` offer to prepay this one call to tab-book;
  * 5. otherwise the charge is reserved, the service does the work, and the
- *    delivery is queued for the next batched `record_deliveries` (or the
- *    reservation is dropped when the service failed: nothing delivered,
- *    nothing charged). The response carries the charge headers.
+ *    delivery is written to disk and queued for the next batched
+ *    `record_deliveries` (or the reservation is dropped when the service
+ *    failed: nothing delivered, nothing charged). Only then does the response
+ *    leave, with the charge headers, so a call its caller has the result of is
+ *    still billed when the gateway dies the next moment (`journal.ts`).
  *
  * A claim bound to its request (`Tab-Claim-Request-Hash`, tab-book 0.6.0 on)
  * is served only when the book takes bound claims and the hash is that of this
@@ -62,6 +64,7 @@ import { checkFreshness, readClaim, type NonceGuard } from "./authorisation.js";
 import type { ChainClock, ClaimWindow } from "./clock.js";
 import type { ServiceConfig, ToolConfig } from "./config.js";
 import type { DenyList } from "./deny.js";
+import { JOURNAL_RETRY_MS } from "./journal.js";
 import type { PrepayLedger } from "./ledger.js";
 import type { Logger } from "./log.js";
 import { createMinuteLimiter, type MinuteLimiter } from "./limiter.js";
@@ -405,6 +408,14 @@ export function createGatewayApp(options: GatewayOptions): Hono {
         tabError("UNAVAILABLE", "RECORDING_FAILING", "this gateway could not record its last calls on chain, so it takes none on credit for a minute; nothing was charged", { retryable: true, retryAfterMs: 60_000 }),
       );
     }
+    if (!queue.keeping()) {
+      return fail(
+        tabError("UNAVAILABLE", "CALLS_NOT_KEPT", "this gateway cannot write down the calls it serves right now, so it takes none on credit for a few seconds; nothing was charged", {
+          retryable: true,
+          retryAfterMs: JOURNAL_RETRY_MS,
+        }),
+      );
+    }
     const read = readClaim(c.req.raw.headers);
     if (!read.ok) return fail(read.error);
     const { agent, claim } = read.value;
@@ -486,8 +497,10 @@ export function createGatewayApp(options: GatewayOptions): Hono {
       reads.headroom(did, denom),
       reads.book.tab(did, service.serviceId, denom),
     ]);
-    for (const answer of [owner, auths, headroom, tab]) if (!answer.ok) return fail({ ...answer.error, retryable: true });
-    if (!owner.ok || !auths.ok || !headroom.ok || !tab.ok) return fail(tabError("INTERNAL", "UNREACHABLE", "unreachable"));
+    if (!owner.ok) return fail({ ...owner.error, retryable: true });
+    if (!auths.ok) return fail({ ...auths.error, retryable: true });
+    if (!headroom.ok) return fail({ ...headroom.error, retryable: true });
+    if (!tab.ok) return fail({ ...tab.error, retryable: true });
     if (owner.value === null || owner.value.frozen) return fail(rejection("owner_frozen"));
     if (headroom.value.delinquent) return fail(rejection("person_delinquent"));
 
@@ -537,7 +550,11 @@ export function createGatewayApp(options: GatewayOptions): Hono {
       log.info("not_charged", { service: service.serviceId, tool: tool.tool, agent, status: response.status });
       return response;
     }
-    queue.commit(reservation);
+    const kept = await queue.commit(reservation);
+    if (!kept.ok) {
+      log.error("call_not_kept", { service: service.serviceId, tool: tool.tool, agent, nonce: claim.nonce.toString(10) });
+      return fail(kept.error);
+    }
     const headroomAfter = available - (amount - fromPrepaid);
     const headers = formatChargeHeaders({
       amount,

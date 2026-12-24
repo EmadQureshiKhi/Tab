@@ -25,7 +25,7 @@ A message type it does not know is listed field by field with a caution, never g
 Before signing it predicts refusals by reading the chain: a balance too small for what the message sends, a recipient the bank refuses (a module account), an unknown or jailed validator, a proposal not in its voting period, a missing authz grant for a `MsgExec`, an existing fee allowance, a closed IBC channel, a bridge chain or token that does not exist.
 A read that fails is reported as unread, never as a pass.
 
-With `"summary": true` and an Anthropic key on the service, it adds a short AI-written paragraph, kept only when every number, address and hash in it is copied from the explanation; without a key the answer says the summary is unavailable, and the explanation is complete on its own.
+With `"summary": true` and an Anthropic key on the service, it adds a short AI-written paragraph, kept only when every number, address and hash in it is copied from the explanation (a check on the figures, not on the wording); without a key the answer says the summary is unavailable, and the explanation is complete on its own.
 
 ## `tab.watch`: transaction and bridge watcher
 

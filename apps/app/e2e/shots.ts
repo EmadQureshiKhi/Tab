@@ -252,6 +252,7 @@ const SHOTS: readonly Shot[] = [
     },
   },
   { name: "receipts", path: "RECEIPTS" },
+  { name: "receipts-lookup", path: "/receipts" },
   { name: "vault", path: "/vault" },
   { name: "vault-disconnected", path: "/vault", connected: false },
   {

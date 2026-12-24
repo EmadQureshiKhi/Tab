@@ -60,7 +60,9 @@ export function SplitHeading({
       const run = () => {
         split?.revert();
         tween?.kill();
-        split = new SplitText(element, { type: "lines", linesClass: "overflow-hidden" });
+        // The lines are not clipped: each moves as a whole, so a clip would hide nothing on the way
+        // in, and at this line height it would cut the tails off every g, p and y for good.
+        split = new SplitText(element, { type: "lines" });
         tween = gsap.from(split.lines, {
           yPercent: 110,
           opacity: 0,

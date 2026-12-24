@@ -38,6 +38,8 @@ export interface HeroProps {
 export function Hero({ eyebrow, heading, body, stats, docsUrl }: HeroProps) {
   const reduced = useReducedMotion() === true;
   const fade = {
+    // The mark the stylesheet looks for: with no script, or with less motion asked for, it is simply there.
+    "data-reveal": "",
     initial: { opacity: 0, y: 10 },
     animate: { opacity: 1, y: 0 },
     transition: { duration: reduced ? 0 : 0.5, ease: [0.22, 1, 0.36, 1] as const },

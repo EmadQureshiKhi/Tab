@@ -38,9 +38,11 @@ This file is the overview; the doc comments are the detail.
 
 - One queue holds every change: `PendingChange { id, target: Service(service_id) | Config, change, proposer, queued_at, eta, expires_at }`.
 - A change waits the timelock in force when it was queued (48 h in production, 1 h at mainnet launch, 120 s on testnet), from 1 s to 30 days.
-- The timelock never goes below `min_timelock_secs`, a floor fixed at instantiation (from 1 s to the timelock) or by the migration to 0.3.0, which no change can lower: `set_timelock` below it is refused when queued and when applied (`timelock_below_floor`), so a change queued before the floor existed cannot go under it either.
+- The timelock never goes below `min_timelock_secs`, a floor fixed at instantiation (from 1 s to the timelock) or by the migration to 0.3.0, which no `set_timelock` can lower: `set_timelock` below it is refused when queued and when applied (`timelock_below_floor`), so a change queued before the floor existed cannot go under it either.
   So even a curation that sets the timelock as low as it can still announces every later change at least that far ahead: 24 h on mainnet, 60 s on testnet.
-- A `migrate` waits the longer of the timelock and `migrate_delay_secs`, which is fixed at instantiation (1 s to 120 days) and which no change can lower, so lowering the timelock first never shortens a migration.
+- A `migrate` waits the longer of the timelock and `migrate_delay_secs`, which is fixed at instantiation (1 s to 120 days) and which this code gives no message to lower, so lowering the timelock first never shortens a migration.
+  Both the delay and the floor are rules of the registry's code, and the registry can itself be migrated: new code could change either, and every wait after it could then be shorter.
+  That migration waits the delay in force like any other, so the guarantee is one full migrate delay of public notice (35 days on mainnet), with the new code's hash on chain, before any of these rules can change.
   It is meant to be longer than every exit a Tab contract allows, so whoever starts leaving when a migration is queued is out before it can land.
   Enforced in code: tab-bond refuses a withdrawal notice whose slowest exit (twice the notice plus one second, a withdrawal while the vault does not answer) is not shorter than the delay, and tab-book refuses dispute windows that add up to the delay or more (both at instantiation, reading the registry).
   The reaction time is the delay minus the exit: on testnet 1,800 s against an 840 s notice leaves 960 s to start a Bond withdrawal, and 119 s on the slow path (1,681 s).
@@ -54,6 +56,7 @@ This file is the overview; the doc comments are the detail.
 - Every change is validated when queued and again when applied; a change that fails at apply stays queued until it is cancelled or expires.
 - A change queued by curation applies only while its proposer is still the curation in the config, so a handover retires everything the previous multisig queued.
 - Every change waits the full timelock, `set_paused` and `set_curation` included: there is no emergency path.
+  Cancelling is not a change and waits nothing: curation may cancel any queued change at once, one a service's owner queued included.
 - A handover that will not be used (two queued, or a successor abandoned) must be cancelled by curation: until it expires anyone may apply it.
 - `set_tier` names the owner DID it is meant for and is refused if the service's recorded owner DID differs, so a tier never lands on a service someone else registered under the same id.
 - `set_paused` (curation) sets `paused`, which `service` and `billing` report; tab-book refuses new deliveries for a paused service while settlement and Bond withdrawals keep working.
@@ -205,7 +208,7 @@ This file is the overview; the doc comments are the detail.
   So a service anyone can register, such as one a person registers to pay themselves, never draws on the pool, and a person who colludes with a curated service can make the pool pay at most what they were allowed to owe (their limit; with no history, the baseline), at most the baseline per tab, and then stays delinquent; no Bond is taken (`tests/collusion.rs`, `a_ring_takes_from_the_cover_pool_at_most_what_the_person_could_owe`; `tests/cover.rs`, `only_a_curated_service_may_claim_and_a_paused_one_may`).
 - `authorise` refuses a paused service; settling and disputes still work while it is paused. It reads the agent's owner on chain before it checks the service id, denom and expiry, so a malformed request costs one ME ID read and changes nothing.
 - An owner's `main` address is fixed at registration.
-  If the person's ME ID moves to another main address, owner actions that read ME ID are refused while agents keep working within their caps until they expire, the guardian can still freeze and anyone can still settle; moving an owner record needs a migration.
+  If the person's ME ID moves to another main address, the old one no longer reads as theirs: owner actions that read ME ID are refused, and so is every new delivery of the person's agents (`owner_no_me_id`), while the guardian can still freeze and anyone can still settle; moving an owner record needs a migration.
 - Agents are 33-byte compressed secp256k1 keys; the book derives the address (`bech32("me", RIPEMD-160(SHA-256(pubkey)))`) and refuses a mismatch; an address is an agent of one DID only, ever, and revocation is final.
 - An owner may name the services an agent may authorise (since 0.6.0): `services` on `add_agent` and `update_agent` is a list of 1 to 32 distinct service ids, or `["*"]` for any service (also what leaving it out of `add_agent` means); on `update_agent`, leaving it out keeps the list and `["*"]` clears it.
   An empty list is refused, so it never widens an agent by mistake.
@@ -290,6 +293,7 @@ This file is the overview; the doc comments are the detail.
 - Creators and approvers need an active ME ID at KYC level 1 or more, in any region.
   A round has 2 to 9 approvers, fixed at creation and each pinned to the DID read then, each DID once, and a quorum of 2 or more.
   An approval must come from the recorded DID.
+  The creator chooses the approvers and may be one of them, so a quorum shows that these named, verified people agreed to this exact split, not that they are independent of the creator or of each other.
   The approval that reaches quorum re-reads every earlier approver; a stale approval (`no_id`, `inactive`, `kyc`, `other_did`) is removed with `tab_approval_dropped`, the new approval stands, and the round is approved only if the approvals left reach quorum.
 - Payees need an active ME ID in the round's region (compared exactly) at `min_kyc` or more, when appended and again when paid.
   A split holds each address and each DID once, and a line stays pinned to the DID its address held when appended.

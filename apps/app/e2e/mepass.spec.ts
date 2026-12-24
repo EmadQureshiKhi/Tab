@@ -682,6 +682,11 @@ test("a ME Pass channel injected after the first paint still switches Tab to lig
   await expect(page.locator("html")).toHaveAttribute("data-host", "mepass");
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
   await expect(page.getByRole("button", { name: "Switch to the light theme" })).toHaveCount(0);
+  // Nor does a phone that turns dark while Tab is open take the page with it.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.locator("html")).toHaveAttribute("data-tab-theme", "light");
   const paddingRight = await page.evaluate(() => getComputedStyle(document.querySelector("[data-shell='masthead']") as Element).paddingRight);
   expect(paddingRight).toBe("91px");
 });

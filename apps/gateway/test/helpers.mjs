@@ -52,8 +52,8 @@ after(async () => {
 export const tempDir = () => mkdtempSync(join(tmpdir(), "tab-gateway-test-"));
 
 /** Builds the chain, the people and a gateway. `limit` is the person's credit limit in umec. */
-export async function world({ limit = 10_000_000n, dataDir = tempDir(), deliver, flushMaxItems = 20, chain: given, services = SERVICES, wrapSigning = (signing) => signing, feeBudget, clientLimiter, agentLimiter, bookVersion } = {}) {
-  const chain = given ?? new FakeMeChain(bookVersion === undefined ? {} : { bookVersion });
+export async function world({ limit = 10_000_000n, dataDir = tempDir(), deliver, flushMaxItems = 20, chain: given, services = SERVICES, wrapSigning = (signing) => signing, feeBudget, clientLimiter, agentLimiter, bookVersion, time, journalFiles } = {}) {
+  const chain = given ?? new FakeMeChain({ ...(bookVersion === undefined ? {} : { bookVersion }), ...(time === undefined ? {} : { time }) });
   const key = async (index) => value(await MeKey.fromMnemonic(MNEMONIC, { index }));
   const operator = await key(1);
   const owner = await key(2);
@@ -86,7 +86,7 @@ export async function world({ limit = 10_000_000n, dataDir = tempDir(), deliver,
   const ledger = await openPrepayLedger(dataDir, () => clock.ms);
   openLedgers.push(ledger);
   journals += 1;
-  const journal = await openDeliveryJournal(dataDir, { id: `test-${journals}` });
+  const journal = await openDeliveryJournal(dataDir, { id: `test-${journals}`, now: () => clock.ms, ...(journalFiles === undefined ? {} : { files: journalFiles }) });
   const gateway = assembleGateway({
     network: chain.config.network,
     denom: "umec",

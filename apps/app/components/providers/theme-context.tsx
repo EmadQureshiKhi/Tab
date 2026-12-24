@@ -15,7 +15,7 @@
  * recovery from one is a full client re-render of the tree.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { HOST_COOKIE, HOST_COOKIE_VALUE, HOST_FOUND_ATTRIBUTE, HOST_QUERY_PATTERN, HOST_USER_AGENT_PATTERN, hostCookieAssignment } from "../../src/host";
@@ -24,6 +24,12 @@ export const THEME_STORAGE_KEY = "tab-theme";
 
 /** Where the boot script keeps the theme a host asked for with `?theme=`, for the session. */
 export const HOST_THEME_KEY = `${THEME_STORAGE_KEY}-host`;
+
+/** The theme an embedding app asks for in the address it opens. */
+const THEME_QUERY = /[?&]theme=(light|dark)(?:&|$)/;
+
+/** Matches while the reader's system asks for a dark page. */
+const SYSTEM_DARK = "(prefers-color-scheme: dark)";
 
 interface ThemeState {
   readonly isDark: boolean;
@@ -57,10 +63,10 @@ const ThemeContext = createContext<ThemeState>({
  * `?theme=light` or `?theme=dark` (an app that embeds Tab, such as ME Pass, can
  * put it in the address it opens; kept for the session so later pages follow),
  * then light inside ME Pass (its own capsule at the top right is drawn for a
- * light page and cannot be seen on a dark one), then dark. A first visit opens
- * dark whatever the system preference says, because dark is how Tab is meant to
- * be seen; the toggle in the masthead stores a light choice for a reader who
- * wants one. Neither default is stored, so the reader's own later choice wins.
+ * light page and cannot be seen on a dark one), then what the reader's system
+ * asks for, and light where it cannot be asked, as the stylesheets do. Neither
+ * default is stored, so the page keeps following the system until the reader
+ * presses the toggle, and that choice wins from then on.
  *
  * ME Pass is found before the first paint by, in order: one of its bridge
  * channels already present, the query it opens Tab with (`isPreApp`,
@@ -83,11 +89,12 @@ try { if (!how && /(?:^|;\\s*)${HOST_COOKIE}=${HOST_COOKIE_VALUE}(?:;|$)/.test(d
 try { if (!how && new RegExp(${JSON.stringify(HOST_USER_AGENT_PATTERN.source)}, "i").test(navigator.userAgent)) how = "user agent"; } catch (e) {}
 var host = how !== "";
 if (host) { d.setAttribute("data-host", "mepass"); d.setAttribute(${JSON.stringify(HOST_FOUND_ATTRIBUTE)}, how); try { if (/Android/i.test(navigator.userAgent)) d.setAttribute("data-host-os", "android"); } catch (e) {} try { document.cookie = ${JSON.stringify(hostCookieAssignment())}; } catch (e) {} }
-var saved = null, asked;
+var saved = null, asked, system = false;
 try { saved = localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)}); } catch (e) {}
-try { asked = (/[?&]theme=(light|dark)(?:&|$)/.exec(location.search) || [])[1]; } catch (e) {}
+try { asked = (${THEME_QUERY}.exec(location.search) || [])[1]; } catch (e) {}
 try { if (asked) sessionStorage.setItem(${JSON.stringify(HOST_THEME_KEY)}, asked); else asked = sessionStorage.getItem(${JSON.stringify(HOST_THEME_KEY)}); } catch (e) {}
-var dark = saved === "dark" || (saved !== "light" && (asked === "dark" || (asked !== "light" && !host)));
+try { system = matchMedia(${JSON.stringify(SYSTEM_DARK)}).matches; } catch (e) {}
+var dark = saved === "dark" || (saved !== "light" && (asked === "dark" || (asked !== "light" && !host && system)));
 d.classList.toggle("dark", dark);
 d.setAttribute("data-tab-theme", dark ? "dark" : "light");
 d.classList.add("js");})();`;
@@ -95,8 +102,8 @@ d.classList.add("js");})();`;
 
 /**
  * Whether the reader (`localStorage`) or the host page (`?theme=`, kept in
- * `sessionStorage`) has chosen a theme. Without either, a host default such as
- * ME Pass's light one may apply.
+ * `sessionStorage`) has chosen a theme. Without either, a default applies: ME
+ * Pass's light one inside it, the system's anywhere else.
  */
 export function themeChosen(): boolean {
   try {
@@ -105,10 +112,11 @@ export function themeChosen(): boolean {
     // Storage may be off inside a container.
   }
   try {
-    return sessionStorage.getItem(HOST_THEME_KEY) !== null;
+    if (sessionStorage.getItem(HOST_THEME_KEY) !== null) return true;
   } catch {
-    return false;
+    // As above: the page's own address still says what was asked for.
   }
+  return THEME_QUERY.test(window.location.search);
 }
 
 /**
@@ -129,6 +137,8 @@ function applyTheme(dark: boolean): void {
 export function ThemeProvider({ children }: { readonly children: ReactNode }) {
   const [isDark, setIsDark] = useState(false);
   const [mounted, setMounted] = useState(false);
+  // Pressed on this page: it holds here even where storage is off and cannot say so.
+  const pressed = useRef(false);
 
   useEffect(() => {
     const dark = document.documentElement.classList.contains("dark");
@@ -139,7 +149,22 @@ export function ThemeProvider({ children }: { readonly children: ReactNode }) {
     setMounted(true);
   }, []);
 
+  // A system that changes while the page is open (many turn dark in the evening) takes the page with it.
+  useEffect(() => {
+    const system = window.matchMedia(SYSTEM_DARK);
+    const follow = () => {
+      if (pressed.current || themeChosen() || document.documentElement.hasAttribute("data-host")) return;
+      applyTheme(system.matches);
+      setIsDark(system.matches);
+    };
+    system.addEventListener("change", follow);
+    // It may also have changed since the boot script read it, before anything here was listening.
+    follow();
+    return () => system.removeEventListener("change", follow);
+  }, []);
+
   const toggleTheme = useCallback(() => {
+    pressed.current = true;
     setIsDark((current) => {
       const next = !current;
       applyTheme(next);
@@ -155,7 +180,7 @@ export function ThemeProvider({ children }: { readonly children: ReactNode }) {
   }, []);
 
   const lightUnlessChosen = useCallback(() => {
-    if (themeChosen()) return;
+    if (pressed.current || themeChosen()) return;
     applyTheme(false);
     setIsDark(false);
   }, []);

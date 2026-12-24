@@ -30,7 +30,8 @@ A cover pool in tab-book pays a service for a tab its person left unpaid.
 
 - The protocol fee stays 0.5% of the service's share, on settlements, dispute releases and prepaid calls; version 2 keeps half of it in the cover pool and pays the other half to the treasury.
 - The migration to version 2 makes the curation multisig the treasury, on both networks.
-  On version 1 the fee goes to a team address set at instantiation, because that is where the team's promise to the first outside services is paid from: a tab still unpaid after its settlement window is made good from the fees first, up to one person's starting limit.
+  On version 1 the fee goes to the address set at instantiation: on mainnet that is a team member's own wallet, the same one that is the owner in the mainnet run.
+  The team's promise to the first outside services is paid from there: a tab still unpaid after its settlement window is made good from the fees first, up to one person's starting limit.
   Version 2 does the same job on chain, through the cover pool.
 - After the migration the treasury, like every other term of tab-book, changes through the registry's timelock (`set_book_terms`, below), not by an upgrade.
 
@@ -70,9 +71,10 @@ A cover pool in tab-book pays a service for a tab its person left unpaid.
 
 ## Governance
 
-- **A timelock floor.** The registry's timelock never goes below `min_timelock_secs`, fixed by the migration to tab-registry 0.3.0 and lowered by no change: one day on mainnet after its migration, 60 seconds on testnet.
-  `set_timelock` below it is refused when it is queued and when it would apply.
+- **A timelock floor.** The registry's timelock never goes below `min_timelock_secs`, fixed by the migration to tab-registry 0.3.0: one day on mainnet after its migration, 60 seconds on testnet.
+  `set_timelock` below it is refused when it is queued and when it would apply, so only new registry code, which waits the migrate delay, could lower it.
 - **Book terms through the timelock.** Curation's `set_book_terms` changes tab-book's terms without a code upgrade, after the registry's timelock: the treasury, the fee and the pool's share, the claim age, the dispute windows and cap, the cooldown and the credit terms.
+  So once the timelock has passed (48 hours on mainnet today, and never under its one-day floor) curation can change the terms every tab runs on, where version 1 needs a migration and its 35 days.
   The protocol fee is capped at 500 basis points (5%), and the claim age at one hour; a higher value needs a code upgrade, which waits the migrate delay.
 - **A vault waits as long as an upgrade.** A vault proposed to tab-bond or tab-book can be accepted only after the registry's migrate delay (35 days on mainnet, 1,800 seconds on testnet), or later still where twice the Bond notice plus one second (or, for tab-book, the timelock) is longer, because a vault can take from Bonds and must never arrive sooner than new code could.
   The migration drops a proposal still waiting under the old, shorter wait (none was pending on either network).
@@ -96,7 +98,7 @@ When the version cannot be read, the sheet says so, marks itself incomplete and 
 |---|---|---|
 | Cover pool's share of each protocol fee | 50% | 50% |
 | Most cover per tab | The tier-two baseline: 0.2 MEC | The tier-two baseline: 0.05 MEC, 0.5 USDT |
-| Treasury | The curation multisig | The curation multisig (until then, the team address) |
+| Treasury | The curation multisig | The curation multisig (until then, a team member's own wallet) |
 | Lost-dispute cooldown | 600 s | 30 days |
 | Bond credit grace | 300 s | 72 hours |
 | Registry timelock floor | 60 s | 24 hours |

@@ -1,27 +1,54 @@
 /**
- * The unbilled calls on disk, so a gateway that dies between serving a call
- * and recording it still bills the call when it starts again.
+ * The served calls the book has not recorded yet, on disk.
  *
- * The queue holds a served call for one flush interval (10 seconds by default),
- * or up to a minute longer when a daily fee budget is set and a quarter of it
- * is spent (`holdFor` in assemble.ts). Every time the queue changes, the whole
- * of it is written to this process's own file under the data directory: it is
- * small (a batch or two), so one short write
- * is simpler than a log to compact, and a torn write leaves the last good file
- * in place (written aside, then renamed).
+ * ## The guarantee
  *
- * At start the gateway takes over the files earlier processes left. Taking one
- * over twice, or while the old process is still flushing it during a
- * deployment, cannot bill a call twice: the book records each nonce once.
- * A claim is good for five minutes, so an older call is dropped and reported
- * by the queue, as any claim that waited too long is.
+ * Once a caller has the result of a call on credit, that call is on disk: the
+ * gateway holds the answer back until it is. A gateway that dies at any moment
+ * after that queues the call again when it starts on the same data directory,
+ * and the book records it once however often it is sent, because it takes each
+ * nonce of an agent and a service once. So a call the caller has the result of
+ * is billed exactly once, as long as a gateway is back before its claim is five
+ * minutes old; an older call is dropped and reported by the queue, as any claim
+ * that waited too long is.
  *
- * Writes never hold up an answer, and a failed one is reported and tried again
- * at the next change: the copy in memory is still what the next flush records.
+ * A gateway that dies before the call is on disk has answered nothing and bills
+ * nothing. Between the two is one moment no order of steps removes: the call is
+ * on disk and the process dies before the answer has left. That call was
+ * delivered and is billed, though its caller never saw the result, exactly as
+ * when a caller's connection drops while it waits.
+ *
+ * When a call cannot be written, its caller gets an error instead of the result
+ * and is charged nothing, and the gateway takes no calls on credit for a few
+ * seconds ({@link DeliveryJournal.working}).
+ *
+ * ## The files
+ *
+ * A file is written once, never added to or renamed: the calls it holds are
+ * written, synced and closed, and it is removed when none of them is waiting to
+ * be recorded any more. One write runs at a time, and every call that arrives
+ * meanwhile goes into the next one together, so a call waits for two writes at
+ * most and a busy gateway writes no more often than a quiet one.
+ *
+ * That holds on a local disk and on a mounted Cloud Storage bucket, which is
+ * where the hosted gateways keep theirs. There, by its documentation, a new
+ * object is stored when the file is *closed* (a sync alone does not store it),
+ * a rename is not promised to be atomic, one name takes one write a second, and
+ * each file open for writing costs tens of megabytes of memory. So the close is
+ * part of the write and its error counts, nothing is renamed, no name is
+ * written twice, and one file is open at a time.
+ *
+ * ## Taking over
+ *
+ * At start the gateway takes over the files earlier processes left and removes
+ * each once its calls are recorded, so there is no moment at which they are on
+ * no disk. A process still running beside it, as during a deployment, may send
+ * the same calls too, which the nonces make harmless; what it adds from then on
+ * is under names of its own, for it to record and remove.
  */
 
 import { mkdirSync } from "node:fs";
-import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import * as nodeFiles from "node:fs/promises";
 import { join } from "node:path";
 
 import type { DeliveryTerms } from "./queue.js";
@@ -29,24 +56,44 @@ import type { DeliveryTerms } from "./queue.js";
 const PREFIX = "unbilled-";
 const SUFFIX = ".json";
 
+/** How long after a failed write the gateway takes no calls on credit. */
+export const JOURNAL_RETRY_MS = 15_000;
+/** A write that has been going for longer than this counts as failing, so no more calls join the wait. */
+export const SLOW_WRITE_MS = 5_000;
+
 export interface DeliveryJournal {
-  /** The unbilled calls earlier processes left, oldest first. */
+  /** The unbilled calls earlier processes left, each once, oldest first. */
   readonly found: readonly DeliveryTerms[];
-  /** Writes `items` as everything now unbilled; returns at once. */
-  save(items: readonly DeliveryTerms[]): void;
-  /** Removes the files `found` came from, once this process's own file holds what they held. */
-  adopted(): Promise<void>;
-  /** Resolves when nothing is waiting to be written. */
+  /** Resolves once the call is on disk. Rejects when it could not be written: then it is not on disk. */
+  keep(item: DeliveryTerms): Promise<void>;
+  /** These calls need no billing any more, so a file that holds nothing else is removed. Returns at once. */
+  forget(items: readonly DeliveryTerms[]): void;
+  /** False while calls cannot be written: a write failed in the last {@link JOURNAL_RETRY_MS}, or one is stuck. */
+  working(): boolean;
+  /** Resolves when nothing is being written or removed. */
   settled(): Promise<void>;
-  /** Waits for the last write, and removes this process's file when nothing is left unbilled. */
-  close(): Promise<void>;
 }
 
+/** The file calls the journal makes. */
+export type JournalFiles = Pick<typeof nodeFiles, "open" | "readdir" | "readFile" | "rm">;
+
 export interface JournalOptions {
-  /** Names this process's file; unique per process. */
+  /** Names this process's files; unique per process. */
   readonly id?: string;
-  readonly onError?: (stage: "read" | "write", error: unknown) => void;
+  readonly onError?: (stage: "read" | "write" | "remove", error: unknown) => void;
+  readonly now?: () => number;
+  /** For tests: node's own by default. */
+  readonly files?: JournalFiles;
 }
+
+/** One file, and which of the calls in it are still unbilled. */
+interface Segment {
+  readonly path: string;
+  readonly unbilled: Set<string>;
+}
+
+/** What makes a call one call: the book takes each nonce of an agent and a service once. */
+const keyOf = (item: DeliveryTerms): string => `${item.agent} ${item.serviceId} ${item.nonce.toString(10)}`;
 
 /** A delivery as the file holds it: big numbers as decimal text, bytes as base64. */
 const toFile = (item: DeliveryTerms) => ({
@@ -103,64 +150,147 @@ function hexBytes(hex: string): Uint8Array {
   return new Uint8Array(Buffer.from(hex, "hex"));
 }
 
+/** Answers of a file system that cannot sync a directory and has no need to. */
+const NO_DIRECTORY_SYNC = new Set(["EINVAL", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"]);
+
 /** Opens the journal under `dataDir` and reads what earlier processes left. A file that cannot be read is reported and left in place. */
 export async function openDeliveryJournal(dataDir: string, options: JournalOptions = {}): Promise<DeliveryJournal> {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  const files = options.files ?? nodeFiles;
+  const now = options.now ?? Date.now;
   const report = options.onError ?? (() => undefined);
-  const own = join(dataDir, `${PREFIX}${options.id ?? `${Date.now()}-${process.pid}`}${SUFFIX}`);
+  const own = `${PREFIX}${options.id ?? `${Date.now()}-${process.pid}`}`;
+
+  /** The files that hold each unbilled call: usually one. */
+  const holders = new Map<string, Segment[]>();
+  const hold = (path: string, items: readonly DeliveryTerms[]): void => {
+    const segment: Segment = { path, unbilled: new Set(items.map(keyOf)) };
+    for (const key of segment.unbilled) holders.set(key, [...(holders.get(key) ?? []), segment]);
+  };
+
+  /** Files with nothing left to bill. One that cannot be removed is tried again with the next. */
+  const spent = new Set<string>();
+  let removing: Promise<void> = Promise.resolve();
+  const removeSpent = (): void => {
+    removing = removing.then(async () => {
+      for (const path of [...spent]) {
+        try {
+          await files.rm(path, { force: true });
+          spent.delete(path);
+        } catch (error) {
+          report("remove", error);
+        }
+      }
+    });
+  };
 
   const found: DeliveryTerms[] = [];
-  const sources: string[] = [];
-  const names = (await readdir(dataDir)).filter((name) => name.startsWith(PREFIX) && name.endsWith(SUFFIX)).sort();
+  const names = (await files.readdir(dataDir)).filter((name) => name.startsWith(PREFIX) && name.endsWith(SUFFIX)).sort();
   for (const name of names) {
     const path = join(dataDir, name);
-    if (path === own) continue;
     try {
-      const parsed = JSON.parse(await readFile(path, "utf8")) as { items?: unknown };
+      const text = await files.readFile(path, "utf8");
+      if (text === "") {
+        // Its process died before the first byte, so nobody has a result from it.
+        spent.add(path);
+        continue;
+      }
+      const parsed = JSON.parse(text) as { items?: unknown };
       if (!Array.isArray(parsed.items)) throw new Error("it holds no list of items");
-      found.push(...parsed.items.map(fromFile));
-      sources.push(path);
+      const items = parsed.items.map(fromFile);
+      found.push(...items.filter((item) => !holders.has(keyOf(item))));
+      if (items.length === 0) spent.add(path);
+      else hold(path, items);
     } catch (error) {
       report("read", error);
     }
   }
   found.sort((a, b) => (a.nonce < b.nonce ? -1 : a.nonce > b.nonce ? 1 : 0));
+  if (spent.size > 0) removeSpent();
 
-  let waiting: readonly DeliveryTerms[] | undefined;
-  let writing: Promise<void> | undefined;
-  let empty = true;
-  const write = async (): Promise<void> => {
-    while (waiting !== undefined) {
-      const items = waiting;
-      waiting = undefined;
+  /** Makes the names in the directory durable too; without it a power cut could lose a file that was itself synced. */
+  const syncDirectory = async (): Promise<void> => {
+    try {
+      const directory = await files.open(dataDir, "r");
       try {
-        await writeFile(`${own}.tmp`, JSON.stringify({ items: items.map(toFile) }), { encoding: "utf8", mode: 0o600 });
-        await rename(`${own}.tmp`, own);
-        empty = items.length === 0;
-      } catch (error) {
-        report("write", error);
+        await directory.sync();
+      } finally {
+        await directory.close();
       }
+    } catch (error) {
+      if (!NO_DIRECTORY_SYNC.has((error as NodeJS.ErrnoException).code ?? "")) throw error;
+    }
+  };
+
+  const write = async (path: string, items: readonly DeliveryTerms[]): Promise<void> => {
+    const file = await files.open(path, "wx", 0o600);
+    try {
+      await file.writeFile(JSON.stringify({ items: items.map(toFile) }), "utf8");
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await syncDirectory();
+  };
+
+  interface Waiting {
+    readonly item: DeliveryTerms;
+    readonly done: () => void;
+    readonly failed: (error: unknown) => void;
+  }
+  let waiting: Waiting[] = [];
+  let writing: Promise<void> | undefined;
+  let writeStartedAt: number | undefined;
+  let failedAt = Number.NEGATIVE_INFINITY;
+  let written = 0;
+  const writeWaiting = async (): Promise<void> => {
+    while (waiting.length > 0) {
+      const batch = waiting;
+      waiting = [];
+      const items = batch.map((entry) => entry.item);
+      const path = join(dataDir, `${own}-${++written}${SUFFIX}`);
+      writeStartedAt = now();
+      try {
+        await write(path, items);
+        failedAt = Number.NEGATIVE_INFINITY;
+        hold(path, items);
+        for (const entry of batch) entry.done();
+      } catch (error) {
+        failedAt = now();
+        report("write", error);
+        // Part of it, or all of it, may be there, and these callers are told they are charged nothing.
+        spent.add(path);
+        removeSpent();
+        for (const entry of batch) entry.failed(error);
+      }
+      writeStartedAt = undefined;
     }
     writing = undefined;
-  };
-  const settled = async (): Promise<void> => {
-    while (writing !== undefined) await writing;
   };
 
   return {
     found,
-    save(items) {
-      waiting = [...items];
-      writing ??= write();
+    keep(item) {
+      return new Promise<void>((done, failed) => {
+        waiting.push({ item, done, failed });
+        writing ??= writeWaiting();
+      });
     },
-    async adopted() {
-      await settled();
-      for (const path of sources.splice(0)) await rm(path, { force: true }).catch((error: unknown) => report("write", error));
+    forget(items) {
+      const before = spent.size;
+      for (const key of items.map(keyOf)) {
+        for (const segment of holders.get(key) ?? []) {
+          segment.unbilled.delete(key);
+          if (segment.unbilled.size === 0) spent.add(segment.path);
+        }
+        holders.delete(key);
+      }
+      if (spent.size > before) removeSpent();
     },
-    settled,
-    async close() {
-      await settled();
-      if (empty) await rm(own, { force: true }).catch((error: unknown) => report("write", error));
+    working: () => now() - failedAt >= JOURNAL_RETRY_MS && (writeStartedAt === undefined || now() - writeStartedAt < SLOW_WRITE_MS),
+    async settled() {
+      while (writing !== undefined) await writing;
+      await removing;
     },
   };
 }

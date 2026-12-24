@@ -31,14 +31,14 @@
  *
  * ## The menu
  *
- * The wallet comes first: Connect (or the connected address), the ME ID, and
- * inside ME Pass the wallet test and the ME Pass check, so a person finds
+ * The wallet comes first: Connect (or the connected address), the ME ID, the
+ * receipts of payout rounds, and inside ME Pass the wallet test and the ME Pass check, so a person finds
  * them without scrolling to the footer. The list scrolls on a short phone and
  * the network switch stays pinned at the bottom.
  */
 
 import { useEffect, useState } from "react";
-import { BadgeCheck, FlaskConical, Menu, Moon, Stethoscope, Sun, Wallet, X } from "lucide-react";
+import { BadgeCheck, FlaskConical, Menu, Moon, ReceiptText, Stethoscope, Sun, Wallet, X } from "lucide-react";
 
 import { cn } from "../ui/cn";
 import { FOCUS_RING } from "../ui/focus-ring";
@@ -248,6 +248,16 @@ export function Navbar({ pathname, networkKind, docsUrl }: NavbarProps) {
               >
                 <BadgeCheck aria-hidden="true" className="size-5" />
                 Your ME ID
+              </a>
+              <a
+                href="/receipts"
+                onClick={() => setMenuOpen(false)}
+                data-testid="menu-receipts"
+                aria-current={pathname === "/receipts" ? "page" : undefined}
+                className={cn(MENU_ROW, pathname === "/receipts" && "text-foreground", FOCUS_RING)}
+              >
+                <ReceiptText aria-hidden="true" className="size-5" />
+                Your receipts
               </a>
               {inMePass ? (
                 <>
