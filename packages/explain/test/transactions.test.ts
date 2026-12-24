@@ -194,7 +194,7 @@ const txAt = (body: unknown, status = 200): Record<string, Answer> => ({ [`/cosm
 const landed = (code: number, messages: unknown[]): unknown => ({
   tx: { body: { messages, memo: "rent" }, auth_info: { fee: { amount: [{ denom: "umec", amount: "10000" }], payer: "", granter: carol } } },
   tx_response: {
-    height: "6019510", code, gas_wanted: "200000", gas_used: "91000", timestamp: "2026-12-24T15:00:00Z", raw_log: code === 0 ? "" : "insufficient funds",
+    txhash: HASH, height: "6019510", code, gas_wanted: "200000", gas_used: "91000", timestamp: "2026-12-24T15:00:00Z", raw_log: code === 0 ? "" : "insufficient funds",
     events: [{ type: "transfer", attributes: [{ key: "sender", value: alice }, { key: "recipient", value: bob }, { key: "amount", value: "5000000umec" }] }],
   },
 });
@@ -221,6 +221,13 @@ test("a failed transaction says nothing took effect; an absent one and a failed 
   assert.equal(await code(txAt({ code: 5, message: "tx not found" }, 404)), "TX_NOT_FOUND");
   assert.equal(await code({}), "CHAIN_READ_FAILED");
   assert.equal(await code(txAt({ surprise: true })), "CHAIN_READ_FAILED");
+  // An answer with no result, or about another transaction, is never a success.
+  const altered = (change: Record<string, unknown>) => {
+    const body = landed(0, [send(alice, bob)]) as { tx_response: Record<string, unknown> };
+    return code(txAt({ ...body, tx_response: { ...body.tx_response, ...change } }));
+  };
+  assert.equal(await altered({ txhash: HASH.toLowerCase() }), "ok");
+  for (const change of [{ code: undefined }, { code: null }, { code: "0" }, { txhash: undefined }, { txhash: "CD".repeat(32) }]) assert.equal(await altered(change), "CHAIN_READ_FAILED", JSON.stringify(change));
   assert.equal(await code({}, "nope"), "HASH_INVALID");
 });
 

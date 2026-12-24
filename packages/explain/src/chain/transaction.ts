@@ -126,8 +126,11 @@ export async function explainTransaction(hash: string, options: ExplainOptions):
   const tx = recordOf(document["tx"]);
   const body = recordOf(tx["body"]);
   const fee = recordOf(recordOf(tx["auth_info"])["fee"]);
-  if (response["height"] === undefined) return err({ category: "UPSTREAM", code: "CHAIN_READ_FAILED", message: `${network.name} answered for ${id} without a transaction`, retryable: true });
-  const code = Number(response["code"] ?? 0);
+  const code = response["code"];
+  // Without a result code, or about another transaction, the answer says nothing about this one: never a success.
+  if (response["height"] === undefined || typeof code !== "number" || txHashOf(response["txhash"]) !== id) {
+    return err({ category: "UPSTREAM", code: "CHAIN_READ_FAILED", message: `${network.name} answered for ${id} without that transaction and its result`, retryable: true });
+  }
 
   const raw = Array.isArray(body["messages"]) ? body["messages"] : [];
   const messages: MessageExplanation[] = [];
