@@ -239,9 +239,22 @@ for (const createFate of FATES) {
       assert.equal(chain.balances.get(`${creator} umec`), 10_000_000n - 6_000n, "the pool was taken once");
       assert.ok(treeMatchesRound(done.tree, chain.rounds[0]));
       assert.equal(value(checkTree(value(await readTreeFile(done.treeFile)), chain.rounds[0])).rootHex, chain.rounds[0].root);
+      for (const hash of [done.createTx, done.sealTx]) assert.equal(chain.blocks.get(hash)?.code, 0, "both transactions are named, however they were learnt of");
     });
   }
 }
+
+test("a seal that landed while nobody was looking is found, and its transaction is named", async () => {
+  const world = community();
+  const { chain, client, signing } = world;
+  signing.next.push("land", "die-after");
+  const store = fileRoundStore(join(folder(), "r.json"));
+  await assert.rejects(client().create(world.round(), { store }), Died);
+  chain.mine();
+  const done = value(await client().create(undefined, { store }));
+  assert.deepEqual([done.sent, done.sealTx], [false, signing.sent[1].hash]);
+  assert.equal(signing.sent.length, 2);
+});
 
 test("a landed create the node has not indexed is found by the round it made", async () => {
   const world = community();
@@ -458,7 +471,7 @@ test("claims pay everyone once, record who was skipped, pay them if they qualify
   const status = value(await client(null).status(1, document));
   assert.deepEqual([status.next, status.paid, status.skipped, status.left, status.paidLines], ["wait", 4_000n, 2_000n, 3_000n, 2]);
   assert.deepEqual(status.skippedLines.map((line) => [line.address, line.reason, line.amount]), [[low, "kyc", "2000"]]);
-  refused(await client().close(1), "ROUND_CANNOT_CLOSE_YET", /1 were skipped and may still come to qualify/);
+  refused(await client().close(1), "ROUND_CANNOT_CLOSE_YET", /cannot close before \S+: 1 person was skipped and may still come to qualify/);
 
   const nothing = value(await client(helper).claim(1, document));
   assert.deepEqual([nothing.paid, nothing.txs], [[], []], "no fee is spent to skip the same person again");

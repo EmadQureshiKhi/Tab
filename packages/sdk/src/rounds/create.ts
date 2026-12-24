@@ -12,7 +12,7 @@ import { eventsNamed, executeMessage, normaliseFunds, readTabEvents, type TabRou
 import { buildMerkleTree, isDenom, isMeAddress, ok, sealTreeMessage, UINT128_MAX, type MerkleTree, type Result, type TreeVersion } from "@tabai/shared";
 
 import { fail, validationError } from "../errors.js";
-import { sendOnce, type RoundsSigner } from "./once.js";
+import { findLanded, sendOnce, type RoundsSigner } from "./once.js";
 import { payoutWords, sha256Hex, type PayoutList } from "./payouts.js";
 import { readConfig, readRound, readRoundsAfter, type RoundsContext } from "./reads.js";
 import { ROUND_RECORD_VERSION, type RoundPayeeRecord, type RoundRecord, type RoundStore } from "./record.js";
@@ -416,6 +416,11 @@ export async function runRound(context: RoundsContext, record: RoundRecord, opti
     if (!after.ok) return after;
     if (!ours(after.value.round)) return fail("CONFLICT", "ROUND_HAS_ANOTHER_SPLIT", `the seal landed, but round ${roundId} does not hold this record's tree; do not have it approved, and ${ending}`);
     seal.done = true;
+    const saved = await save();
+    if (!saved.ok) return saved;
+  }
+  const learnt = [await findLanded(context, record.create.attempts), await findLanded(context, seal.attempts)];
+  if (learnt.includes(true)) {
     const saved = await save();
     if (!saved.ok) return saved;
   }

@@ -228,10 +228,12 @@ export function createRoundsClient(options: RoundsClientOptions): Result<RoundsC
       if (status.value.next === "done") return ok({ round });
       if (status.value.next !== "close") {
         const from = round.status === "approved" ? round.pay_by : round.approve_by;
-        const why =
-          round.status === "approved"
-            ? `${status.value.waitingLines} of its ${round.line_count} lines have not been paid or skipped yet, and ${status.value.skippedLines.length} were skipped and may still come to qualify`
-            : "its approvers still have time";
+        const { waitingLines, skippedLines } = status.value;
+        const held = [
+          ...(waitingLines > 0 ? [`${waitingLines === 1 ? "1 person has" : `${waitingLines} people have`} not been paid yet`] : []),
+          ...(skippedLines.length > 0 ? [`${skippedLines.length === 1 ? "1 person was" : `${skippedLines.length} people were`} skipped and may still come to qualify`] : []),
+        ];
+        const why = round.status === "approved" ? held.join(", and ") : "its approvers still have time";
         return fail("CONFLICT", "ROUND_CANNOT_CLOSE_YET", `round ${roundId} cannot close before ${seconds(from)}: ${why}`);
       }
       return send(roundId, { close_round: { round_id: roundId } });

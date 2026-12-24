@@ -99,6 +99,8 @@ test("tab round takes a list from check to close, and says what is next at every
   const two = JSON.parse((await w.run("second", ["approve", "1", "--tree", tree, "--broadcast", "--json"])).out);
   assert.deepEqual([two.action, two.status, two.total], ["approved", "approved", "750000000"]);
 
+  assert.match((await w.run("first", ["approve", "1", "--tree", tree])).err, /The round is approved: there is nothing left to approve/);
+
   const before = await w.run("stranger", ["claim", "1", "--tree", tree]);
   assert.match(before.err, /Can pay {4}3 people, 7\.5 MEC/);
   const paid = await w.run("stranger", ["claim", "1", "--tree", tree, "--payee", w.payees[1], "--broadcast"]);

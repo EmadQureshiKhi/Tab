@@ -152,3 +152,19 @@ export async function sendOnce<T>(options: OnceOptions<T>): Promise<Result<OnceO
   }
   return fail("UPSTREAM", "STEP_UNSETTLED", `whether the transaction to ${what} has landed is not known yet${last === undefined ? "" : ` (${last.message})`}; run this again in a minute, and it will look before it sends`, { retryable: true });
 }
+
+/**
+ * For a step the contract's state shows is done: finds which recorded
+ * transaction did it, so a person can be shown it. Answers whether anything
+ * was learnt. A node that does not know one yet changes nothing.
+ */
+export async function findLanded(context: Pick<RoundsContext, "chain">, attempts: RoundAttempt[]): Promise<boolean> {
+  if (attempts.some((attempt) => attempt.outcome === "landed")) return false;
+  for (const attempt of attempts.filter((candidate) => candidate.outcome === undefined)) {
+    const tx = await context.chain.getTx(attempt.hash);
+    if (!tx.ok || tx.value === null || tx.value.code !== 0) continue;
+    attempt.outcome = "landed";
+    return true;
+  }
+  return false;
+}

@@ -426,8 +426,10 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     say(`Approvals  ${round.approvals} of the ${round.quorum} needed, by ${time(round.approve_by)}`);
     const base = { chainId, contract: rounds.contract, roundId: round.id, root: tree.rootHex, splitHash: tree.splitHashHex, total: tree.total, denom: round.denom, quorum: round.quorum };
     if (!broadcast) {
-      say("Dry run. Nothing was signed. If this is the split you agreed, add --broadcast to approve it.");
-      return report({ action: "dry_run", ...base, approvals: round.approvals, lines: tree.lines });
+      if (round.status !== "sealed") say(`The round is ${round.status}: there is nothing left to approve.`);
+      else if (now() >= round.approve_by) say("The approval deadline has passed: it can no longer be approved.");
+      else say("Dry run. Nothing was signed. If this is the split you agreed, add --broadcast to approve it.");
+      return report({ action: "dry_run", ...base, status: round.status, approvals: round.approvals, lines: tree.lines });
     }
     const signing = await signingClient();
     if (!signing.ok) return stop(signing.error.message);
@@ -553,7 +555,7 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     say(`Returns    ${payoutWords(s.next === "done" ? s.returned : s.left, s.denom)} ${s.returnRule === "pro_rata" ? `to those who funded it, in proportion; the creator's share to ${s.refundTo}` : `to ${s.refundTo}`}`);
     const base = { chainId, contract: rounds.contract, roundId: s.roundId, denom: s.denom };
     if (!broadcast) {
-      if (action === "close" && s.next !== "close" && s.next !== "done") say(`It cannot close yet: ${s.state === "approved" ? `${s.waitingLines} waiting and ${s.skippedLines.length} skipped until ${time(s.payBy)}` : `its approvers have until ${time(s.approveBy)}`}.`);
+      if (action === "close" && s.next !== "close" && s.next !== "done") say(`It cannot close yet: ${s.state === "approved" ? `${people(s.waitingLines)} waiting and ${s.skippedLines.length} skipped, until ${time(s.payBy)}` : `its approvers have until ${time(s.approveBy)}`}.`);
       if (action === "cancel" && (s.state === "approved" || s.state === "closed")) say("It cannot be cancelled: a round is cancelled only before it is approved.");
       say(`Dry run. Nothing was sent. Add --broadcast to ${action} it.`);
       return report({ action: "dry_run", ...base, status: s.state, next: s.next, left: s.left });
