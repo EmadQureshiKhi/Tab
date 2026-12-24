@@ -137,6 +137,93 @@ test("the queue flushes by itself at its size bound and never sends more than 50
   assert.equal(sizes[0], 50);
 });
 
+/** The contract refusing a whole message: nothing was sent, or nothing it did was kept. */
+const wholeRefused = { ok: false, error: { category: "CHAIN", code: "CONTRACT_ERROR", message: "the contract refused the message", retryable: false } };
+
+/** A queue whose book fails the whole message for any item `bad` names, and records the rest. */
+function pickyQueue(bad, options = {}) {
+  const seen = { sent: [], billed: [], lost: [], failed: 0 };
+  const clock = { at: 1_000_000 };
+  const queue = createDeliveryQueue({
+    maxItems: 20,
+    flushIntervalMs: 10_000,
+    now: () => clock.at,
+    chainNowSeconds: () => Math.floor(clock.at / 1000),
+    record: async (items) => {
+      seen.sent.push(items.map((item) => Number(item.nonce)));
+      if (items.some(bad)) return wholeRefused;
+      seen.billed.push(...items.map((item) => Number(item.nonce)));
+      return { ok: true, value: { txHash: "A", recorded: items.map((_, index) => ({ index, seq: 1n })), rejected: [] } };
+    },
+    onUnrecorded: (entries) => seen.lost.push(...entries.map((entry) => [Number(entry.item.nonce), entry.reason])),
+    onFlushFailed: () => (seen.failed += 1),
+    ...options,
+  });
+  const serve = (nonce, overrides = {}) => queue.commit(queue.reserve(terms(nonce, { issuedAt: BigInt(Math.floor(clock.at / 1000)), ...overrides })));
+  return { queue, seen, clock, serve };
+}
+
+test("an item the contract fails a whole message for costs the ones beside it nothing, and does not stop the gateway", async () => {
+  const { queue, seen, clock, serve } = pickyQueue((item) => item.nonce === 3n);
+  for (let n = 1; n <= 8; n += 1) await serve(n, { agent: `me1agent${n}` });
+  assert.equal((await queue.flush()).ok, true);
+  assert.deepEqual(seen.billed, [1, 2, 4, 5, 6, 7, 8], "each once, in order");
+  assert.deepEqual([queue.size(), seen.failed, queue.failing()], [1, 1, false]);
+
+  // It is left alone for a minute, so it does not cost every flush a search; then it is tried again.
+  const before = seen.sent.length;
+  for (let n = 9; n <= 12; n += 1) {
+    clock.at += 10_000;
+    await serve(n, { agent: `me1agent${n}` });
+    assert.equal((await queue.flush()).ok, true);
+  }
+  assert.deepEqual(seen.sent.slice(before), [[9], [10], [11], [12]]);
+  for (let minutes = 0; minutes < 3; minutes += 1) {
+    clock.at += 60_000;
+    await queue.flush();
+    assert.deepEqual([seen.sent.at(-1), queue.failing()], [[3], false], "alone, and one known bad item is not a book that cannot be reached");
+  }
+  clock.at += 70_000;
+  await queue.flush();
+  assert.deepEqual([queue.size(), seen.lost], [0, [[3, "CLAIM_EXPIRED_IN_QUEUE"]]]);
+});
+
+test("when the contract takes nothing at all, everything stays queued and the gateway stops taking calls, as with any failure", async () => {
+  let closed = true;
+  const { queue, seen, clock, serve } = pickyQueue(() => closed);
+  for (let n = 1; n <= 3; n += 1) {
+    await serve(2 * n - 1);
+    await serve(2 * n);
+    assert.equal((await queue.flush()).ok, false);
+    assert.equal(queue.failing(), n === 3);
+    clock.at += 10_000;
+  }
+  assert.deepEqual([queue.size(), seen.lost], [6, []]);
+  closed = false;
+  clock.at += 60_000;
+  assert.equal((await queue.flush()).ok, true);
+  assert.deepEqual(seen.billed, [1, 2, 3, 4, 5, 6], "in the order of their nonces");
+});
+
+test("a search for the bad item stops at the first failure of another kind, so nothing is sent past an unknown outcome", async () => {
+  let calls = 0;
+  const looked = [];
+  const { queue, seen, serve } = pickyQueue(() => false, {
+    record: async (items) => {
+      calls += 1;
+      if (calls === 1) return wholeRefused;
+      seen.sent.push(items.map((item) => Number(item.nonce)));
+      return { ok: false, error: { category: "UPSTREAM", code: "TX_TIMEOUT", message: "not seen", retryable: true, details: { txHash: "AB" } } };
+    },
+    lookup: async (hash, items) => (looked.push([hash, items.map((item) => Number(item.nonce))]), { ok: true, value: { txHash: hash, recorded: items.map((_, index) => ({ index, seq: 1n })), rejected: [] } }),
+  });
+  for (let n = 1; n <= 4; n += 1) await serve(n);
+  assert.equal((await queue.flush()).ok, false);
+  assert.deepEqual(seen.sent, [[1, 2]], "the second half waits");
+  assert.equal((await queue.flush()).ok, true);
+  assert.deepEqual([looked, queue.size()], [[["AB", [1, 2]]], 2]);
+});
+
 // ---------------------------------------------------------------- sender
 
 test("the operator sender runs one send at a time, in order", async () => {

@@ -154,6 +154,19 @@ test("a failed flush keeps the batch and sends it again, smaller", async () => {
   assert.equal(value(await w.gateway.reads.book.tab(DID, "tab.demo.a", "umec")).last_seq, 4);
 });
 
+test("a service handed to another operator with a call queued does not cost the other services their billing", async () => {
+  const w = await world();
+  assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);
+  for (let i = 0; i < 3; i += 1) assert.equal((await w.call("tab.demo.b", "text.stats", await w.signed("tab.demo.b", "text.stats"))).status, 200);
+  w.chain.setOperator("tab.demo.a", w.stranger.address);
+  assert.equal((await w.gateway.queue.flush()).ok, true);
+  assert.equal(value(await w.gateway.reads.book.tab(DID, "tab.demo.b", "umec")).last_seq, 3);
+  assert.equal(w.gateway.queue.size(), 1);
+  assert.equal((await w.call("tab.demo.b", "text.stats", await w.signed("tab.demo.b", "text.stats"))).status, 200, "and the gateway goes on");
+  value(await w.gateway.queue.drain());
+  assert.equal(value(await w.gateway.reads.book.tab(DID, "tab.demo.b", "umec")).last_seq, 4);
+});
+
 test("no headroom is a 402 with the six charge headers and a prepay offer to tab-book", async () => {
   const w = await world({ limit: 1_500_000n });
   assert.equal((await w.call("tab.demo.a", "quote.generate", await w.signed())).status, 200);

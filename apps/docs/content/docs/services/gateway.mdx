@@ -49,6 +49,7 @@ The queue is flushed with `record_deliveries` every 10 seconds or 20 items (`GAT
 Items the contract rejects are logged with their reject code; the service carries those deliveries, bounded by what was queued for the next flush.
 On shutdown the gateway stops taking calls and records what is queued.
 When the operator key has a daily fee budget and a quarter of it is gone, a small batch waits up to a minute so that more calls share its fee.
+The book refuses a whole message for one item it cannot take, for example of a service that was handed to another operator; the gateway then halves the batch until it finds that item, records the others at once and tries that one again a minute later, until its claim expires.
 If three flushes in a row fail, the gateway takes no calls on credit for a minute, since it could not bill them, and says so on `/status`.
 One address may send 600 requests a minute and one agent 120 signed calls; past that the answer is a 429 and nothing is charged.
 Every served call is written to disk under `GATEWAY_DATA_DIR` before its answer leaves, and stays there until it is recorded, so a gateway that stops without warning bills it at its next start; the book records each claim's nonce once, so a call is never billed twice.

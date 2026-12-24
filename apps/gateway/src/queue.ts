@@ -19,8 +19,14 @@
  * - Landed: recorded items leave the queue; items the book rejected leave it
  *   too and are reported through `onUnrecorded` (the service carries them,
  *   bounded by one flush).
- * - Failed: the batch stays queued, and the next flush tries half as many items
- *   (down to one), so one bad item cannot hold the rest forever.
+ * - Refused whole: the book fails the whole message for one item it cannot take
+ *   (a service handed to another operator, for one) and records nothing. The
+ *   flush halves the batch until it has found that item, so the others are
+ *   recorded at once; the item is tried again a minute later, until its claim
+ *   expires. When the book takes no item at all, none of them is to blame:
+ *   everything stays queued, as after any other failure.
+ * - Failed for another reason (the node, the fee, the key): the batch stays
+ *   queued, and the next flush tries half as many items (down to one).
  * - Unknown (the broadcast was accepted or may have been, but the transaction
  *   was not seen in time): the batch stays queued with the hash, and the next
  *   flush looks that hash up before anything is sent again. If the first copy
@@ -37,6 +43,7 @@
  *   then is reported like any rejection.
  */
 
+import { CHAIN_ERROR } from "@tabai/chain";
 import { causeOf, err, ok, type Result, type TabError } from "@tabai/shared";
 
 import { CLAIM_MAX_AGE_SECS, RECORD_SLACK_SECS } from "./clock.js";
@@ -146,9 +153,9 @@ export interface DeliveryQueue {
   failing(): boolean;
   /** Whether served calls can be put on disk right now; while they cannot, the gateway takes none on credit. */
   keeping(): boolean;
-  /** Records up to one batch now. */
+  /** Records up to one batch now; the value is its last transaction. Items the book fails a whole message for stay queued and fail the flush only when nothing else was recorded. */
   flush(): Promise<Result<RecordedBatch | undefined>>;
-  /** Records until nothing is queued or a flush fails. */
+  /** Records until nothing is queued that may go now, or a flush fails. */
   drain(): Promise<Result<void>>;
   start(): void;
   stop(): void;
@@ -168,7 +175,7 @@ export const NONCE_USED_REASON = "nonce_not_increasing";
 
 /** Failed flushes in a row after which the gateway stops serving on credit. */
 export const FAILURES_TO_STOP = 3;
-/** How long after the last failed flush it stays stopped. */
+/** How long after the last failed flush it stays stopped, and how long an item the book fails a message for waits for its next try. */
 export const RETRY_AFTER_FAILURE_MS = 60_000;
 
 export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueue {
@@ -196,11 +203,14 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
   const retries = new Map<number, number>();
   /** Items that may be in a transaction sent before: their batch's outcome was never seen, or another process queued them. */
   const maybeSent = new Set<number>();
+  /** Items the book failed a message for when they were alone in it, and when each may go again. */
+  const refusedAlone = new Map<number, number>();
   /** The queue is done with these items: nothing more is known or kept about them. */
   const finish = (items: readonly QueuedDelivery[]): void => {
     for (const item of items) {
       retries.delete(item.id);
       maybeSent.delete(item.id);
+      refusedAlone.delete(item.id);
     }
     options.journal?.forget(items);
   };
@@ -243,12 +253,56 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
     options.onRecorded?.(batch, items);
   };
 
-  const failed = (error: TabError, items: number): Result<never> => {
-    batchSize = Math.max(1, Math.floor(batchSize / 2));
+  const countFailure = (): void => {
     failures += 1;
     lastFailureAt = now();
+  };
+
+  const failed = (error: TabError, items: number): Result<never> => {
+    batchSize = Math.max(1, Math.floor(batchSize / 2));
+    countFailure();
     options.onFlushFailed?.(error, items);
     return err(error);
+  };
+
+  /** Records a batch, in as many messages as it takes to leave out the items the book fails a whole message for. */
+  const send = async (batch: readonly QueuedDelivery[]): Promise<Result<RecordedBatch>> => {
+    const parts: (readonly QueuedDelivery[])[] = [batch];
+    const alone: QueuedDelivery[] = [];
+    let last: Result<RecordedBatch> | undefined;
+    let refusal: Result<never> | undefined;
+    for (let part = parts.shift(); part !== undefined; part = parts.shift()) {
+      const items = part;
+      sending = items;
+      const sent = await guard(() => options.record(items));
+      sending = [];
+      if (sent.ok) {
+        landed(sent.value, items);
+        last = sent;
+      } else if (sent.error.code !== CHAIN_ERROR.contractError) {
+        const hash = sent.error.details?.["txHash"];
+        if (sent.error.code === "TX_TIMEOUT" && typeof hash === "string") {
+          unknown = { txHash: hash, items };
+          for (const item of items) maybeSent.add(item.id);
+        }
+        // Not about an item: what is left of the batch would fail the same way, or overtake this part.
+        return failed(sent.error, items.length);
+      } else if (items.length > 1) {
+        const half = Math.ceil(items.length / 2);
+        parts.unshift(items.slice(0, half), items.slice(half));
+      } else {
+        alone.push(...items);
+        refusal = sent;
+        options.onFlushFailed?.(sent.error, 1);
+      }
+    }
+    // That others were taken is what shows the item is to blame and not the book.
+    const news = alone.some((item) => !refusedAlone.has(item.id));
+    for (const item of alone) refusedAlone.set(item.id, last === undefined ? now() : now() + RETRY_AFTER_FAILURE_MS);
+    if (last !== undefined) return last;
+    // An item that was refused before says nothing new about whether calls can be billed.
+    if (news) countFailure();
+    return refusal as Result<never>;
   };
 
   const flushOnce = async (): Promise<Result<RecordedBatch | undefined>> => {
@@ -280,23 +334,10 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
       .sort((a, b) => a.id - b.id)
       .filter((item) => {
         const blocker = earliestReserved.get(`${item.agent} ${item.serviceId}`);
-        return blocker === undefined || item.id < blocker;
+        return (blocker === undefined || item.id < blocker) && (refusedAlone.get(item.id) ?? 0) <= now();
       });
     const batch = eligible.slice(0, batchSize);
-    if (batch.length === 0) return ok(undefined);
-    sending = batch;
-    const sent = await guard(() => options.record(batch));
-    sending = [];
-    if (!sent.ok) {
-      const hash = sent.error.details?.["txHash"];
-      if (sent.error.code === "TX_TIMEOUT" && typeof hash === "string") {
-        unknown = { txHash: hash, items: batch };
-        for (const item of batch) maybeSent.add(item.id);
-      }
-      return failed(sent.error, batch.length);
-    }
-    landed(sent.value, batch);
-    return ok(sent.value);
+    return batch.length === 0 ? ok(undefined) : send(batch);
   };
 
   const flush = (): Promise<Result<RecordedBatch | undefined>> => {
@@ -358,6 +399,8 @@ export function createDeliveryQueue(options: DeliveryQueueOptions): DeliveryQueu
       for (let round = 0; round < 100 && queued.length > 0; round += 1) {
         const result = await flush();
         if (!result.ok) return result;
+        // Nothing that is left may go now.
+        if (result.value === undefined) break;
       }
       return ok(undefined);
     },
