@@ -180,15 +180,25 @@ export function clientKey(request: Request, source?: ClientSource, connection?: 
   return addressIn(hops[hops.length - (source.hop ?? 1)]) ?? SHARED_CLIENT;
 }
 
-/** Clients a limiter remembers at once; past it, the ones whose windows began first are forgotten. */
+/** Clients a limiter remembers at once; past it, the ones that came first are forgotten. */
 const MAX_CLIENTS = 50_000;
 
-/** A fixed-window limiter per client key. In memory, so per server instance. */
+type Windows = Map<string, { count: number; readonly resetAt: number }>;
+
+/**
+ * A fixed-window limiter per client key. In memory, so per server instance.
+ *
+ * Clients are kept in two halves, and the older half is dropped whole once
+ * every window in it has ended, or the newer one is full. Nothing is deleted
+ * one by one, so a new client costs the same however many there are.
+ */
 export class RateLimiter {
   readonly #limit: number;
   readonly #windowMs: number;
-  /** In the order the windows began, so the ones that end first are at the front. */
-  readonly #hits = new Map<string, { count: number; resetAt: number }>();
+  #newer: Windows = new Map();
+  #older: Windows = new Map();
+  /** When the newer half was begun. */
+  #begun = 0;
 
   constructor(limit: number, windowMs: number) {
     this.#limit = limit;
@@ -197,19 +207,19 @@ export class RateLimiter {
 
   /** How many clients are remembered now. */
   get clients(): number {
-    return this.#hits.size;
+    return this.#newer.size + this.#older.size;
   }
 
   /** `0` when the hit is allowed, else the milliseconds until the window resets. */
   take(key: string, now: number): number {
-    const entry = this.#hits.get(key);
+    const entry = this.#newer.get(key) ?? this.#older.get(key);
     if (entry === undefined || entry.resetAt <= now) {
-      this.#hits.delete(key);
-      this.#hits.set(key, { count: 1, resetAt: now + this.#windowMs });
-      for (const [client, window] of this.#hits) {
-        if (window.resetAt > now && this.#hits.size <= MAX_CLIENTS) break;
-        this.#hits.delete(client);
+      if (now - this.#begun >= this.#windowMs || this.#newer.size >= MAX_CLIENTS / 2) {
+        this.#older = this.#newer;
+        this.#newer = new Map();
+        this.#begun = now;
       }
+      this.#newer.set(key, { count: 1, resetAt: now + this.#windowMs });
       return 0;
     }
     if (entry.count >= this.#limit) return entry.resetAt - now;
