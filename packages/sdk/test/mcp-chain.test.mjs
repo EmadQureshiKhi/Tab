@@ -611,6 +611,22 @@ test("tab agent new creates the key under ~/.tab/keys, never prints it, and sign
   assert.equal(await runCli(["agent", "list"], { io, cwd: dir, env }), 1);
 });
 
+test("a key directory that is a symbolic link is refused, and what it leads to is left as it was", async () => {
+  const { runCli } = await import("../dist/index.js");
+  const { chmodSync, mkdirSync, readdirSync, statSync, symlinkSync } = await import("node:fs");
+  const home = mkdtempSync(join(tmpdir(), "tab-home-"));
+  const target = mkdtempSync(join(tmpdir(), "tab-elsewhere-"));
+  chmodSync(target, 0o755);
+  mkdirSync(join(home, ".tab"));
+  symlinkSync(target, join(home, ".tab", "keys"));
+  const err = [];
+  const run = (...argv) => runCli(["agent", "new", "--owner-did", DID, ...argv], { io: { out: () => {}, err: (line) => err.push(line) }, cwd: home, env: { HOME: home } });
+  assert.equal(await run(), 1);
+  assert.match(err.join("\n"), /is a symbolic link, so nothing was written or changed; name the key's file with --out <path>/);
+  assert.deepEqual([statSync(target).mode & 0o777, readdirSync(target)], [0o755, []]);
+  assert.equal(await run("--out", "agent.mnemonic"), 0, err.join("\n"));
+});
+
 test("a key file inside a git work tree that does not ignore it is warned about, and only then", async () => {
   const { runCli, commitWarning } = await import("../dist/index.js");
   const { execFileSync } = await import("node:child_process");
