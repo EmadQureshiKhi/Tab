@@ -22,7 +22,7 @@ after(() => rmSync(files, { recursive: true, force: true }));
 test("every block but a shell command names its file, so none is left out below", () => {
   const blocks = readmeBlocks();
   assert.deepEqual(blocks.filter(({ language, file }) => language !== "sh" && file === ""), []);
-  assert.deepEqual(blocks.map(({ file }) => file).filter(Boolean), ["index.html", "app.js", "server.js", "use-me-wallet.jsx", "whoami.js", "in-me-pass.js", "app/api/me-chain/[...path]/route.ts", "node-proxy.js"]);
+  assert.deepEqual(blocks.map(({ file }) => file).filter(Boolean), ["index.html", "app.js", "server.js", "use-me-wallet.jsx", "whoami.js", "send.js", "in-me-pass.js", "app/api/me-chain/[...path]/route.ts", "node-proxy.js"]);
 });
 
 /** Untyped JavaScript cannot say these are safe; TypeScript would make the author say so. */
@@ -30,6 +30,7 @@ const ALLOWED = [
   ["app.js", /Object is possibly 'null'/],
   ["server.js", /'request\.url' is possibly 'undefined'/],
   ["whoami.js", /'string \| undefined' is not assignable to parameter of type 'PathLike/],
+  ["send.js", /'string \| undefined' is not assignable to parameter of type 'PathLike/],
   ["use-me-wallet.jsx", /'(wallet|error)' does not exist in type/],
 ];
 

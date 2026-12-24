@@ -130,6 +130,45 @@ test("the check names who would be skipped and why, before any money moves", asy
   assert.equal(error.retryable, true);
 });
 
+test("a region nobody is in is named as such, and one the network does not have is refused with the ones it has", async () => {
+  const { chain, creator, payees, client, list, round } = community();
+  const check = async (region, people = payees) => value(await client(null).check(list(people), { region, minKyc: 1 }));
+  assert.equal((await check("me_earth")).regionProblem, undefined);
+  assert.equal(chain.regionReads, 0, "somebody in the region proves there is one");
+
+  const unknown = (await check("kenya")).regionProblem;
+  assert.deepEqual([unknown.code, unknown.message], ["REGION_UNKNOWN", 'ME Network Testnet has no region "kenya"; its regions are ind, ken, me_earth']);
+  const empty = (await check("ken")).regionProblem;
+  assert.deepEqual([empty.code, empty.message], ["REGION_EMPTY", "nobody on the list has an ME ID in region ken; theirs are in me_earth. ME Network Testnet lists its regions at https://rest.example/metaearth/wstaking/all-region"]);
+  // Without a single ME ID among them the region is not what is wrong, unless there is no such region.
+  assert.equal((await check("ken", [meAddress(70)])).regionProblem, undefined);
+  assert.equal((await check("kenya", [meAddress(70)])).regionProblem.code, "REGION_UNKNOWN");
+
+  // An answer that is not the whole list is never read as "no such region".
+  for (const answer of [
+    { status: 501, body: { code: 12, message: "Not Implemented" } },
+    { status: 200, body: { region: [{ regionId: "ind" }], pagination: { next_key: "aW5k", total: "3" } } },
+    { status: 200, body: { region: [] } },
+    { status: 200, body: { region: [{ regionId: "ind" }, {}] } },
+    { status: 200, body: null },
+  ]) {
+    chain.regions = answer;
+    assert.equal((await check("kenya")).regionProblem.code, "REGION_EMPTY", JSON.stringify(answer));
+  }
+  chain.regions = ["me_earth", "ken", "ind"];
+
+  // Creating one: refused whatever is to be done about the people skipped, and an approver in the region counts.
+  for (const skips of ["refuse", "leave-out", "keep"]) refused(await client().plan(round({ region: "kenya", skips })), "REGION_UNKNOWN", /its regions are ind, ken, me_earth$/);
+  refused(await client().plan(round({ region: "ken" })), "PAYEES_WOULD_BE_SKIPPED", /skip 3 of 3 people: nobody on the list, and no approver, has an ME ID in region ken; theirs are in me_earth\..*\n {2}line 1: /);
+  refused(await client().plan(round({ region: "ken", skips: "leave-out" })), "NOBODY_TO_PAY", /no approver, has an ME ID in region ken/);
+  assert.equal(value(await client().plan(round({ region: "ken", skips: "keep" }))).check.regionProblem.code, "REGION_EMPTY", "they may still come to qualify, and the plan says how it stands");
+  const local = [chain.person(71, { regionId: "ken" }), chain.person(72)];
+  const error = refused(await client().plan(round({ region: "ken", approvers: local })), "PAYEES_WOULD_BE_SKIPPED");
+  assert.doesNotMatch(error.message, /nobody on the list/);
+  assert.equal(chain.balances.get(`${creator} umec`), 10_000_000n);
+  assert.equal(chain.broadcasts, 0);
+});
+
 test("a plan refuses what the contract would, in words, with nothing sent or written", async () => {
   const { chain, creator, first, second, payees, low, nobody, client, list, round } = community();
   const plan = (changes) => client().plan(round(changes));
@@ -545,6 +584,7 @@ test("an approver signs only the tree the chain holds", async () => {
   refused(await client(signer).approve(1, treeDocument(value(buildMerkleTree({ roundId: 2n, splitVersion: 1n, lines: document.lines, version: 2 })))), "TREE_MISMATCH", /it is for round 2, not round 1/);
   refused(await client(signer).approve(1, treeDocument(value(buildMerkleTree({ roundId: 1n, splitVersion: 1n, lines: document.lines, version: 1 })))), "TREE_MISMATCH", /version 1 tree/);
   refused(await client(signer).approve(1, { hello: 1 }), "TREE_MISMATCH");
+  for (const text of ["tab-round-1-split-1-tree-1415a344.json", JSON.stringify(document)]) refused(await client(signer).approve(1, text), "TREE_INVALID", /readTreeFile\(path\)/);
   assert.equal(signer.sent.length, 0, "nothing was signed");
 
   refused(await client(chain.signer(payees[0])).approve(1, document), "NOT_AN_APPROVER");
@@ -559,6 +599,53 @@ test("an approver signs only the tree the chain holds", async () => {
   const open = await sealed(late);
   late.chain.time += 3_600;
   refused(await late.client(late.chain.signer(late.first)).approve(1, open.document), "APPROVAL_WINDOW_CLOSED");
+});
+
+test("an approver reads the notes on the creator's list, and signs nothing when any of it is not what was sealed", async () => {
+  const world = community();
+  const { chain, first, payees, client, list } = world;
+  const { document } = await sealed(world);
+  assert.ok(!JSON.stringify(document).includes("job"), "the tree file holds no note");
+  const signer = chain.signer(first);
+  const approver = client(signer);
+  const handed = list(payees);
+
+  const { notes, tree } = value(await approver.review(1, document, { list: handed }));
+  assert.deepEqual(tree.lines.map((line, index) => [line.address, notes.notes[index]]).sort(), payees.map((address, index) => [address, `job ${index + 1}`]).sort());
+  assert.deepEqual(notes.notPaid, []);
+  assert.equal(value(await approver.review(1, document)).notes, undefined, "without the list nothing is said about notes");
+
+  const rows = payees.map((address, index) => ({ address, baseAmount: BigInt(1_000 * (index + 1)), note: `job ${index + 1}` }));
+  const changed = (change) => ({ list: value(payoutsFrom(change(rows.map((row) => ({ ...row }))))) });
+  const cases = [
+    [([a, ...rest]) => [{ ...a, note: "job 9" }, ...rest], new RegExp(`the note for ${payees[0]} is "job 9" on the list, which is not the note the round sealed`)],
+    [([a, ...rest]) => [{ ...a, note: "" }, ...rest], new RegExp(`the note for ${payees[0]} is "" on the list`)],
+    [([a, ...rest]) => [{ ...a, baseAmount: 1_001n }, ...rest], new RegExp(`the list pays ${payees[0]} 0\\.00001001 MEC \\(1001 umec\\), and the round 0\\.00001 MEC \\(1000 umec\\)`)],
+    [([, ...rest]) => rest, new RegExp(`the round pays ${payees[0]} .*, who is not on the list`)],
+    [([a, ...rest]) => [{ ...a, address: meAddress(80) }, ...rest], new RegExp(`the round pays ${payees[0]} .*, who is not on the list`)],
+  ];
+  for (const [change, words] of cases) {
+    const error = refused(await approver.approve(1, document, changed(change)), "LIST_MISMATCH", words);
+    assert.equal(error.message.split("; ").length, 1, "only what differs is named");
+  }
+  refused(await approver.approve(1, document, { list: { ...handed, denom: "uusdt" } }), "LIST_MISMATCH", /the list is in uusdt, and the round pays umec/);
+  refused(await approver.approve(1, { ...document, lines: document.lines.slice(1) }, { list: handed }), "TREE_MISMATCH");
+  assert.equal(signer.sent.length, 0, "nothing was signed");
+
+  // Somebody the creator left out is still on the list: shown, and no reason to refuse.
+  const longer = changed((all) => [...all, { address: meAddress(81), baseAmount: 5n, note: "too late" }]);
+  assert.deepEqual(value(await approver.review(1, document, longer)).notes.notPaid.map((payout) => [payout.address, payout.note]), [[meAddress(81), "too late"]]);
+  assert.match(value(await approver.approve(1, document, longer)).txHash, /^[0-9A-F]{64}$/);
+});
+
+test("a list that differs in every line is refused without a wall of text", async () => {
+  const world = community();
+  const { chain, client, list } = world;
+  const many = Array.from({ length: 30 }, (_, index) => chain.person(100 + index, { balance: 0n }));
+  const { document } = await sealed(world, { payouts: list(many) });
+  const others = value(payoutsFrom(many.map((address) => ({ address, baseAmount: 7n, note: "x" }))));
+  const error = refused(await client(null).review(1, document, { list: others }), "LIST_MISMATCH", /; and 48 more$/);
+  assert.equal(error.message.split("; ").length, 13);
 });
 
 test("a round whose own split hash does not follow from what it sealed is never approved", async () => {

@@ -153,6 +153,30 @@ if (!done.ok) throw done.error;
 console.log(`${opened.value.address} is tier ${eventAttribute(done.value.events, "wasm", "tier")}: ${done.value.hash} in block ${done.value.height}`);
 ```
 
+Whatever is not a contract call goes through `submitMessages`, as a list of the chain's own messages that succeed or fail together.
+This one pays a person:
+
+```js send.js
+import { readFile } from "node:fs/promises";
+import { keyWallet, waitForTx } from "@trytabai/me";
+
+// node send.js <file with the phrase> <the me1 address to pay>
+const mnemonic = (await readFile(process.argv[2], "utf8")).trim();
+const opened = await keyWallet({ mnemonic }, { network: "testnet" });
+if (!opened.ok) throw opened.error;
+
+const fromAddress = opened.value.address;
+const amount = [{ denom: "umec", amount: "100000" }]; // 0.001 MEC
+const sent = await opened.value.submitMessages([{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress, toAddress: process.argv[3], amount } }]);
+if (!sent.ok) throw sent.error;
+
+const done = await waitForTx(sent.value.hash, { network: "testnet" });
+if (!done.ok) throw done.error;
+console.log(`paid in block ${done.value.height}: ${sent.value.hash}`);
+```
+
+Keplr has it too: ask `signsAnyMessage(wallet)` first, as the other wallets sign contract calls only.
+
 ## What each wallet can do
 
 The same facts are data: `wallet.supports`, or `WALLETS.keplr` before anyone connects.
@@ -201,6 +225,7 @@ A wallet that sends by itself, as the extension does, can only give the hash aft
 
 An error's `code` is one of `bad_input`, `rejected`, `timeout`, `unavailable`, `popup_blocked`, `unsupported`, `wrong_address_style`, `wrong_network`, `needs_proxy`, `node_unreachable`, `account_not_found`, `insufficient_funds`, `fee_grant_unavailable`, `fee_too_high`, `refused_by_chain`, `not_what_was_asked`, `not_recorded`, `already_sent`, `not_in_block`, `other_call_in_block` and `unknown_answer`.
 When a transaction was sent before something failed, `error.txHash` is its hash.
+`JSON.stringify(error)` keeps the code, the message, the hint and the hash, so an error can go into a log or an API's answer as it is.
 
 ## Opening your app inside ME Pass
 

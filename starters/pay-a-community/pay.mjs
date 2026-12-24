@@ -5,13 +5,16 @@
  * Running `--send` again is safe: it carries on from the round's record, a
  * `.round.json` file named after the title, and never creates or pays for the
  * same round twice.
+ *
+ * The round is made in Tab's own contract, or in the one TAB_ROUNDS_ADDRESS
+ * names. Which one it is stands on the first line, before anything is sent.
  */
 
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
 import { chainConfig, createRoundsClient, fileRoundStore, keySigner, loadKey, MeChainClient, MeSigningClient, payoutsFrom, payoutWords } from "@trytabai/sdk";
 
-import { plain, plainLine, recordName } from "./names.mjs";
+import { approveCommand, contractLine, listCsv, listName, plain, plainLine, recordName } from "./names.mjs";
 import { splitByPoints, unitsOf } from "./split.mjs";
 
 const DAY = 86_400;
@@ -38,10 +41,13 @@ const payouts = must(payoutsFrom(shares, { denom }));
 
 const chain = must(await MeChainClient.connect(must(chainConfig(network))));
 const signing = sending ? { signing: new MeSigningClient(chain, keySigner(must(await loadKey({ mnemonicFile: process.env.KEY_FILE })))) } : {};
-const rounds = must(createRoundsClient({ chain, ...signing }));
+const contract = process.env.TAB_ROUNDS_ADDRESS || undefined;
+const rounds = must(createRoundsClient({ chain, contract, ...signing }));
+console.log(plainLine(contractLine(rounds.contract, network, contract)));
 
-const { payees } = must(await rounds.check(payouts, { region, minKyc }));
+const { payees, regionProblem } = must(await rounds.check(payouts, { region, minKyc }));
 for (const { payout, skip, words } of payees) console.log(plainLine(`${skip === undefined ? "pays " : "SKIPS"}  ${payoutWords(payout.amount, denom).padEnd(24)}  ${payout.address}  ${words}`));
+if (regionProblem) console.log(plainLine(regionProblem.message));
 
 if (sending) {
   const now = Math.floor(Date.now() / 1000);
@@ -49,5 +55,8 @@ if (sending) {
   const store = fileRoundStore(recordName(title));
   const created = must(await rounds.create({ payouts, title, purpose, region, minKyc, approvers, quorum, approveBy, payBy: approveBy + daysToPay * DAY }, { store }));
   console.log(`\nRound ${created.roundId} holds ${payoutWords(payouts.total, denom)}. Nobody is paid until ${quorum} approvers have approved this exact list.`);
-  console.log(`Send them ${created.treeFile} and this line:\n  npx -y @trytabai/sdk round approve ${created.roundId} --tree <the file> --network ${network} --key-file <their key> --broadcast`);
+  const list = listName(title);
+  await writeFile(list, listCsv(payouts.payouts), { mode: 0o600 });
+  console.log(`Send them ${created.treeFile} and, privately, ${list}, which holds the notes. Then each of them runs this, and again with --broadcast to approve:`);
+  console.log(`  ${approveCommand(created.roundId, network, contract)}`);
 }

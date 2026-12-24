@@ -26,6 +26,7 @@ import { EXPLAINED_KINDS, type ExplainedKind } from "../queries.js";
 import { clean, cleaned, cut } from "../text.js";
 import { absent, checkBalance, coinOf, coinsOf, coinsText, display, Draft, EVM_ADDRESS, fieldText, holderOf, isBlank, isRecord, line, MAX_MESSAGES, normaliseMessage, party, signerOf, text, timeOf, TRON_ADDRESS, Unreadable, VOTE_WORDS, type ExplainContext, type Explainer, type MeIdBrief, type MessageExplanation, type PartyLine } from "./draft.js";
 import { ME_EXPLAINERS } from "./me-messages.js";
+import { namedSheet } from "./naming.js";
 import { chainReaderOf, meIdReaderOf, smartQuery, type ChainSource } from "./source.js";
 
 /** `MsgExec` inside `MsgExec` is followed this deep. */
@@ -362,20 +363,22 @@ async function tabCall(d: Draft, kind: ExplainedKind, contract: string, sender: 
     { chain_id: d.ctx.source.network.chainId, contract, kind, sender, msg, funds },
     { meId: meIdReaderOf(d.ctx.source), chain: chainReaderOf(d.ctx.source), deployment: d.ctx.tab, now: d.ctx.now },
   );
-  // The sheet judges the message against the contracts' state now. Before
-  // signing that is the point; for a transaction already in a block its
-  // warnings describe today (a settled tab "would be refused"), so only its
-  // description is kept.
-  d.tab = d.ctx.predict || sheet.status !== "explained" ? sheet : { ...sheet, warnings: [] };
-  if (sheet.status === "explained") {
-    d.sentence = sheet.sentence;
-    if (d.ctx.predict) d.warnings.push(...sheet.warnings);
-    for (const recipient of sheet.recipients) d.parties.push({ role: recipient.role, address: recipient.address, amount: recipient.amount?.display ?? null, holder: holderOf(recipient.address) });
-    for (const fact of sheet.facts) d.fact(fact.label, fact.value);
-  } else {
+  if (sheet.status !== "explained") {
+    d.tab = sheet;
     d.sentence = `${sender} calls \`${name}\` on Tab's ${kind} contract ${contract}.`;
     d.warn("caution", "TAB_CANNOT_EXPLAIN", `${sheet.sentence} (${sheet.reason})`);
+    return;
   }
+  // The sheet speaks to the signer and judges the message against the
+  // contracts' state now. Before signing that is the point; a transaction
+  // already in a block is read by anybody, and its warnings would describe
+  // today (a settled tab "would be refused"), so only the description is kept.
+  const told = d.ctx.predict ? sheet : namedSheet(sheet, d.ctx.feePayer ?? null);
+  d.tab = told;
+  d.sentence = told.sentence;
+  d.warnings.push(...told.warnings);
+  for (const recipient of told.recipients) d.parties.push({ role: recipient.role, address: recipient.address, amount: recipient.amount?.display ?? null, holder: holderOf(recipient.address) });
+  for (const fact of told.facts) d.fact(fact.label, fact.value);
 }
 
 /** A call in the words the host supplied for that contract; false when it has none for this message. */

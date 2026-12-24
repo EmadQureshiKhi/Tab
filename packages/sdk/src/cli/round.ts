@@ -8,7 +8,8 @@
  * sends takes the key of whoever runs it (`--key-file <path>`, or
  * `TAB_OWNER_MNEMONIC_FILE`; `--key-style evm` for an EVM-style ME address),
  * and what passes between them is the tree file, which nobody has to trust:
- * each command rebuilds it and compares it with the chain.
+ * each command rebuilds it and compares it with the chain. The notes are not in
+ * it: an approver who should see them is handed the payout list as well.
  *
  * Nothing is sent without `--broadcast`. Every command can be run again: what
  * is already done is said, not repeated. `create` keeps a record beside the
@@ -37,6 +38,7 @@ import { createRoundsClient, type RoundsClient } from "../rounds/client.js";
 import { differencesFrom, strangeRecord, type NewRound, type SkipPolicy } from "../rounds/create.js";
 import { payoutWords, readPayoutCsv, type PayoutList } from "../rounds/payouts.js";
 import { fileRoundStore, type RoundRecord } from "../rounds/record.js";
+import { NO_NOTE } from "../rounds/notes.js";
 import type { PayeeStanding } from "../rounds/standing.js";
 import { readTreeFile, type RoundInfo, type TreeFetch } from "../rounds/tree.js";
 import { keyFor, signingFor, type DelegateFlags, type DelegateOptions } from "./delegate.js";
@@ -60,7 +62,7 @@ const KEYED = ["key-file", "key-style", "broadcast"];
 const FLAGS: Readonly<Record<string, readonly string[]>> = {
   check: ["csv", "region", "min-kyc", "denom", "tree", "indexer-url", "round"],
   create: ["csv", "title", "purpose", "region", "min-kyc", "denom", "pool", "approvers", "quorum", "approve-by", "pay-by", "refund-to", "skips", "state", "another", "indexer-url", ...KEYED],
-  approve: ["tree", "indexer-url", ...KEYED],
+  approve: ["tree", "csv", "indexer-url", ...KEYED],
   status: ["tree", "indexer-url"],
   claim: ["tree", "indexer-url", "payee", "batch", ...KEYED],
   close: KEYED,
@@ -71,7 +73,7 @@ const bigints = (_key: string, value: unknown): unknown => (typeof value === "bi
 const time = (at: number): string => new Date(at * 1000).toISOString().replace(".000Z", "Z");
 const people = (count: number): string => `${count} ${count === 1 ? "person" : "people"}`;
 /** The errors that name one line of the list after another, on lines of their own. */
-const LISTING = new Set(["PAYOUTS_INVALID", "PAYEES_WOULD_BE_SKIPPED", "PAYEES_WITHOUT_ME_ID"]);
+const LISTING = new Set(["PAYOUTS_INVALID", "PAYEES_WOULD_BE_SKIPPED", "PAYEES_WITHOUT_ME_ID", "NOBODY_TO_PAY"]);
 /** The option that answers a client's refusal. */
 const ANSWERS: Readonly<Record<string, string>> = {
   PAYEES_WOULD_BE_SKIPPED: "\nUse --skips leave-out to create the round without them, or --skips keep to keep those who hold an ME ID.",
@@ -117,7 +119,7 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
   };
 
   const known = FLAGS[sub];
-  if (known === undefined) return stop("the subcommand is check, create, approve, status, claim, close or cancel, for example: tab round check --csv payouts.csv --region ken");
+  if (known === undefined) return stop("the subcommand is check, create, approve, status, claim, close or cancel, for example: tab round check --csv payouts.csv --region me_earth");
   // A misspelt option on a command that moves money is refused rather than passed over.
   const unknown = [...Object.keys(flags.values), ...flags.booleans].find((name) => !known.includes(name) && !COMMON.includes(name));
   if (unknown !== undefined) return stop(`--${unknown} is not one of its options; they are ${known.map((name) => `--${name}`).join(", ")}`);
@@ -188,8 +190,9 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     return /^[0-9]{1,6}$/.test(text) ? ok(Number(text)) : validationError("FLAG_INVALID", `--${name} is a whole number, not "${text}"`);
   };
   const defaultDenom = settings.network.assets[0]?.denom ?? "umec";
+  const noteWords = (note: string): string => (note === "" ? "" : `  "${note}"`);
   const describe = (payee: PayeeStanding, denom: string): string =>
-    `  line ${payee.payout.line}  ${payee.payout.address}  ${payoutWords(payee.payout.amount, denom)}  ${payee.skip === undefined ? payee.words : `WOULD BE SKIPPED (${payee.skip}): ${payee.words}`}`;
+    `  line ${payee.payout.line}  ${payee.payout.address}  ${payoutWords(payee.payout.amount, denom)}  ${payee.skip === undefined ? payee.words : `WOULD BE SKIPPED (${payee.skip}): ${payee.words}`}${noteWords(payee.payout.note)}`;
   const listPayees = (payees: readonly PayeeStanding[], denom: string): void => {
     const skipped = payees.filter((payee) => payee.skip !== undefined);
     const lines = (payees.length <= LINES_SHOWN ? payees : skipped).slice(0, LINES_SHOWN * 5);
@@ -231,7 +234,7 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     let title = "";
     if (csv !== undefined && roundText === undefined) {
       const region = flags.values["region"];
-      if (region === undefined) return stop("name the region payees' ME IDs must be in with --region, for example --region ken");
+      if (region === undefined) return stop("name the region payees' ME IDs must be in with --region, for example --region me_earth for test ME IDs");
       const minKyc = wholeNumber("min-kyc");
       if (!minKyc.ok) return stop(minKyc.error.message);
       const read = await readList(csv, flags.values["denom"] ?? defaultDenom);
@@ -261,9 +264,10 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     listPayees(result.payees, result.denom);
     say(`Would pay  ${people(result.payable.length)}, ${payoutWords(result.payableTotal, result.denom)}`);
     if (result.skipped.length > 0) say(`Would skip ${people(result.skipped.length)}, ${payoutWords(result.skippedTotal, result.denom)}`);
+    if (result.regionProblem !== undefined) say(`Region     ${result.regionProblem.message}`);
     say("Nothing was sent. The round reads each ME ID again when it pays.");
     return report(
-      { action: "checked", chainId, contract: contract.ok ? contract.value : null, region: rules.region, minKyc: rules.minKyc, denom: result.denom, payable: result.payable.length, payableTotal: result.payableTotal, skipped: result.skipped.length, skippedTotal: result.skippedTotal, payees: result.payees.map(payeeJson) },
+      { action: "checked", chainId, contract: contract.ok ? contract.value : null, region: rules.region, minKyc: rules.minKyc, denom: result.denom, payable: result.payable.length, payableTotal: result.payableTotal, skipped: result.skipped.length, skippedTotal: result.skippedTotal, regionProblem: result.regionProblem?.message ?? null, payees: result.payees.map(payeeJson) },
       result.skipped.length === 0 ? 0 : 1,
     );
   }
@@ -325,7 +329,7 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
 
     /** Everyone a record pays, as it stands: this is what goes to the chain. */
     const listRecord = (from: RoundRecord): void => {
-      for (const payee of from.payees.slice(0, LINES_SHOWN)) say(`  line ${payee.line}  ${payee.address}  ME ID ${payee.did}  ${payoutWords(BigInt(payee.amount), from.terms.denom)}${payee.note === "" ? "" : `  "${payee.note}"`}`);
+      for (const payee of from.payees.slice(0, LINES_SHOWN)) say(`  line ${payee.line}  ${payee.address}  ME ID ${payee.did}  ${payoutWords(BigInt(payee.amount), from.terms.denom)}${noteWords(payee.note)}`);
       if (from.payees.length > LINES_SHOWN) notShown(from.payees.length - LINES_SHOWN, from.payees.length, "people");
     };
 
@@ -385,6 +389,7 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
       if (!plan.ok) return refuse(plan.error, ANSWERS[plan.error.code]);
       terms(plan.value.record);
       listPayees(skips === "leave-out" ? plan.value.check.payable : plan.value.check.payees, plan.value.check.denom);
+      if (plan.value.check.regionProblem !== undefined) say(`Region     ${plan.value.check.regionProblem.message}`);
       say(`Record     ${shown(statePath, cwd)}, written before anything is sent`);
       say("Dry run. Nothing was sent or written. Add --broadcast to create the round.");
       return report({ action: "dry_run", chainId, contract: rounds.contract, state: statePath, roundId: null, sealed: false, terms: plan.value.record.terms, payees: plan.value.record.payees, leftOut: plan.value.record.left_out });
@@ -424,13 +429,16 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     if (done.value.publishProblem !== undefined) say(`  not published: ${done.value.publishProblem}`);
     say("");
     say(`Next: nobody is paid until ${done.value.record.terms.quorum} of its approvers approve, by ${time(done.value.record.terms.approve_by)}.`);
+    const noted = done.value.record.payees.some((payee) => payee.note !== "");
     say(`Send each of them the tree file. It names every payee and amount, and its hash is what the chain holds.`);
-    say(`With the file and their own key, each approver runs`);
-    say(`  ${command(`approve ${roundId} --tree ${quoted(basename(treeFile))} --key-file <their key file>`)}`);
+    if (noted) say(`It does not hold the notes. So that they can read what each payment is for, send them your list as well, privately.`);
+    say(`With ${noted ? "the files" : "the file"} and their own key, each approver runs`);
+    say(`  ${command(`approve ${roundId} --tree ${quoted(basename(treeFile))}${noted ? ` --csv ${csv === undefined ? "<your list>" : quoted(basename(csv))}` : ""} --key-file <their key file>`)}`);
     say(`which rebuilds the tree and shows it, and then the same again with --broadcast to approve.`);
     say(`After that anyone can pay everyone:`);
     say(`  ${command(`claim ${roundId} --tree ${quoted(basename(treeFile))} --key-file <any key file> --broadcast`)}`);
-    say(`To call it off before it is approved: ${command(`cancel ${roundId} --broadcast`)}`);
+    say(`To call it off before it is approved, with your own key:`);
+    say(`  ${command(`cancel ${roundId} --key-file <your key file> --broadcast`)}`);
     return report({
       action: done.value.sent ? "created" : "already_created",
       chainId,
@@ -456,17 +464,34 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     if (!id.ok) return stop(id.error.message);
     const document = await treeDocument(id.value);
     if (!document.ok) return refuse(document.error);
-    const reviewed = await rounds.review(id.value, document.value);
-    if (!reviewed.ok) {
-      const refused = reviewed.error.code === "TREE_MISMATCH" ? " Nothing was signed. Do not approve this round on this file; ask its creator which split was sealed." : "";
-      return stop(`${reviewed.error.code}: ${reviewed.error.message}.${refused}`);
+    const csv = flags.values["csv"];
+    let list: PayoutList | undefined;
+    if (csv !== undefined) {
+      // The list is read in the coin the round pays: a list says no coin of its own.
+      const named = await rounds.round(id.value);
+      if (!named.ok) return refuse(named.error);
+      const read = await readList(csv, named.value.denom);
+      if (!read.ok) return refuse(read.error);
+      list = read.value;
     }
-    const { round, tree } = reviewed.value;
+    const review = list === undefined ? {} : { list };
+    const reviewed = await rounds.review(id.value, document.value, review);
+    if (!reviewed.ok) {
+      const { code, message } = reviewed.error;
+      const refused = code === "TREE_MISMATCH" ? " Nothing was signed. Do not approve this round on this file; ask its creator which split was sealed." : code === "LIST_MISMATCH" ? " Nothing was signed. Ask its creator for the list the round was made from before you approve it." : "";
+      return stop(`${code}: ${message}.${refused}`);
+    }
+    const { round, tree, notes } = reviewed.value;
+    const noted = tree.lines.filter((line) => line.note_hash !== NO_NOTE).length;
     where();
     say(`Round      ${round.id}, "${round.title}", created by ${round.creator}`);
     say(`Pays       ${people(tree.lineCount)}, ${payoutWords(tree.total, round.denom)}, from a pool of ${payoutWords(BigInt(round.pool), round.denom)}`);
-    for (const [index, line] of tree.lines.slice(0, LINES_SHOWN).entries()) say(`  ${index + 1}  ${line.address}  ME ID ${line.did}  ${payoutWords(BigInt(line.amount), round.denom)}`);
+    for (const [index, line] of tree.lines.slice(0, LINES_SHOWN).entries()) say(`  ${index + 1}  ${line.address}  ME ID ${line.did}  ${payoutWords(BigInt(line.amount), round.denom)}${noteWords(notes?.notes[index] ?? "")}`);
     if (tree.lineCount > LINES_SHOWN) notShown(tree.lineCount - LINES_SHOWN, tree.lineCount, "lines");
+    for (const payout of notes?.notPaid.slice(0, LINES_SHOWN) ?? []) say(`Not paid   line ${payout.line} of the list, ${payout.address}  ${payoutWords(payout.amount, round.denom)}${noteWords(payout.note)}: this round does not pay them`);
+    if (notes !== undefined && notes.notPaid.length > LINES_SHOWN) notShown(notes.notPaid.length - LINES_SHOWN, notes.notPaid.length, "people this round does not pay");
+    if (notes !== undefined) say(`Notes      from ${csv}, where every address, amount and note is the one the round sealed`);
+    else if (noted > 0) say(`Notes      ${noted === 1 ? "1 line has a note" : `${noted} lines have notes`}, which the tree file does not hold: to read what each payment is for, ask the creator for the payout list and add --csv <file>`);
     say(`Returns    what is not paid out goes to ${returnsTo(round.refund_to, round.creator, round.return_rule)}`);
     say(`Tree       rebuilt from these lines here, and it is the one the chain holds: root ${tree.rootHex}`);
     say(`You sign   ${tree.splitHashHex}`);
@@ -476,15 +501,19 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
       if (round.status !== "sealed") say(`The round is ${round.status}: there is nothing left to approve.`);
       else if (now() >= round.approve_by) say("The approval deadline has passed: it can no longer be approved.");
       else say("Dry run. Nothing was signed. If this is the split you agreed, add --broadcast to approve it.");
-      return report({ action: "dry_run", ...base, status: round.status, approvals: round.approvals, lines: tree.lines });
+      return report({
+        action: "dry_run", ...base, status: round.status, approvals: round.approvals,
+        lines: notes === undefined ? tree.lines : tree.lines.map((line, index) => ({ ...line, note: notes.notes[index] ?? "" })),
+        ...(notes === undefined ? {} : { notPaid: notes.notPaid.map(({ line, address, amount, note }) => ({ line, address, amount, note })) }),
+      });
     }
     const signing = await signingClient();
     if (!signing.ok) return stop(signing.error.message);
-    const done = await signing.value.rounds.approve(round.id, document.value);
+    const done = await signing.value.rounds.approve(round.id, document.value, review);
     if (!done.ok) return refuse(done.error);
     const after = done.value.round;
     say(done.value.txHash === undefined ? `${signing.value.address} had already approved this split. Nothing was sent.` : `Approved by ${signing.value.address}. Transaction ${done.value.txHash}`);
-    say(after.status === "approved" ? `The round is approved: anyone can now pay it with ${command(`claim ${round.id} --tree <the tree file> --broadcast`)}` : `${after.quorum - after.approvals} more approval${after.quorum - after.approvals === 1 ? " is" : "s are"} needed by ${time(after.approve_by)}.`);
+    say(after.status === "approved" ? `The round is approved: anyone can now pay it with ${command(`claim ${round.id} --tree <the tree file> --key-file <any key file> --broadcast`)}` : `${after.quorum - after.approvals} more approval${after.quorum - after.approvals === 1 ? " is" : "s are"} needed by ${time(after.approve_by)}.`);
     return report({ action: done.value.txHash === undefined ? "already_approved" : "approved", ...base, approver: signing.value.address, txHash: done.value.txHash ?? null, approvals: after.approvals, status: after.status });
   }
 
@@ -506,9 +535,9 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     const next: Record<typeof s.next, string> = {
       seal: `the creator has not sealed a split yet; they have until ${time(s.approveBy)}`,
       approve: `${s.quorum - s.approved.length} more approval${s.quorum - s.approved.length === 1 ? "" : "s"} by ${time(s.approveBy)}`,
-      claim: `anyone can pay the ${s.waitingLines} waiting, until ${time(s.payBy)}: ${command(`claim ${s.roundId} --tree <the tree file> --broadcast`)}`,
+      claim: `anyone can pay the ${s.waitingLines} waiting, until ${time(s.payBy)}: ${command(`claim ${s.roundId} --tree <the tree file> --key-file <any key file> --broadcast`)}`,
       wait: `everyone was reached; those skipped are paid if their ME ID qualifies before ${time(s.payBy)}, and then the round can close`,
-      close: `anyone can close it, which returns what is left: ${command(`close ${s.roundId} --broadcast`)}`,
+      close: `anyone can close it, which returns what is left: ${command(`close ${s.roundId} --key-file <any key file> --broadcast`)}`,
       done: "nothing; it is over",
     };
     where();

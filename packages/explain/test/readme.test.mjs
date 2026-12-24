@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { EXPLAINED_KINDS } from "../dist/index.js";
+
 const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
 const examples = [...readme.matchAll(/^```js\n([\s\S]*?)^```$/gm)].map((match) => match[1]);
 const built = new URL("../dist/index.js", import.meta.url).href;
@@ -33,7 +35,7 @@ async function run(example, answers) {
 const SENDER = "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m";
 const balance = (amount) => ({ [`/cosmos/bank/v1beta1/balances/${SENDER}/by_denom?denom=umec`]: [200, { balance: { denom: "umec", amount } }] });
 
-test("the README has the three examples this file runs", () => assert.equal(examples.length, 3));
+test("the README has the four examples this file runs", () => assert.equal(examples.length, 4));
 
 test("before signing", async () => {
   const sentence = `${SENDER} sends 0.05 MEC to me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa.`;
@@ -51,4 +53,10 @@ test("after the fact", async () => {
 
 test("your own contract", async () => {
   assert.deepEqual(await run(examples[2], {}), ["You join savings circle 7 and pay in for this month."]);
+});
+
+test("Tab's contracts, under the names the README gives", async () => {
+  assert.match((await run(examples[3], {}))[0], /^You freeze every agent of your ME ID/);
+  assert.match((await run(examples[3].replace('"tab-book":', "book:"), {}))[0], /^tab has no contract called "book"; the names are "tab-book"/);
+  for (const name of EXPLAINED_KINDS) assert.ok(readme.includes(`\`"${name}"\``), name);
 });

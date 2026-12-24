@@ -191,11 +191,13 @@ test("a host gives its own contract words, and may ask the contract", async () =
 
 const HASH = "AB".repeat(32);
 const txAt = (body: unknown, status = 200): Record<string, Answer> => ({ [`/cosmos/tx/v1beta1/txs/${HASH}`]: { status, body } });
-const landed = (code: number, messages: unknown[]): unknown => ({
+type Events = readonly (readonly [type: string, attributes: Readonly<Record<string, string>>])[];
+const ONE_SEND: Events = [["transfer", { sender: alice, recipient: bob, amount: "5000000umec" }]];
+const landed = (code: number, messages: unknown[], events: Events = ONE_SEND): unknown => ({
   tx: { body: { messages, memo: "rent" }, auth_info: { fee: { amount: [{ denom: "umec", amount: "10000" }], payer: "", granter: carol } } },
   tx_response: {
     txhash: HASH, height: "6019510", code, gas_wanted: "200000", gas_used: "91000", timestamp: "2026-12-24T15:00:00Z", raw_log: code === 0 ? "" : "insufficient funds",
-    events: [{ type: "transfer", attributes: [{ key: "sender", value: alice }, { key: "recipient", value: bob }, { key: "amount", value: "5000000umec" }] }],
+    events: events.map(([type, attributes]) => ({ type, attributes: Object.entries(attributes).map(([key, value]) => ({ key, value })) })),
   },
 });
 
@@ -204,11 +206,85 @@ test("a transaction by hash: what ran, who was paid, the fee and its sponsor", a
   assert.ok(answer.ok);
   const { value } = answer;
   assert.equal(value.sentence, `This transaction succeeded at block 6019510: ${alice} sends 0.05 MEC to ${bob}.`);
-  assert.deepEqual(value.fee, { amount: "0.0001 MEC", payer: null, granter: carol, split: [] });
   assert.deepEqual(value.transfers, [{ from: alice, to: bob, amount: "0.05 MEC" }]);
   assert.equal(value.memo, "rent");
   assert.equal(value.link, `https://www.explorer-testnet.me/en-US/transactions/${HASH}`);
   assert.deepEqual(value.messages[0]?.warnings, [], "a transaction in a block is described, not judged");
+});
+
+/** The answer for one send whose events are these. */
+async function told(events: Events, code = 0) {
+  const answer = await explainTransaction(HASH, { source: chain(txAt(landed(code, [send(alice, bob)], events))).source });
+  assert.ok(answer.ok);
+  return answer.value;
+}
+
+test("the fee: everyone it went to, under any role, and in words what the chain does not account for", async () => {
+  const whole = { sender: carol, dev_operator: account(11), dev_operator_amount: "1000umec", kyc_region_owner: account(12), kyc_region_owner_amount: "2000umec", contract_creator: account(13), contract_creator_amount: "4000umec", global_dao_fee_pool: account(14), global_dao_fee_pool_amount: "3000umec" };
+  const { fee } = await told([["fee_to_receivers", whole]]);
+  assert.deepEqual([fee.amount, fee.payer, fee.granter, fee.unaccounted], ["0.0001 MEC", carol, carol, null]);
+  assert.deepEqual(fee.split.map((s) => [s.to, s.role, s.amount]), [
+    [account(11), "the chain developers' share", "0.00001 MEC"],
+    [account(12), "the region's share", "0.00002 MEC"],
+    [account(13), "the contract creator's share", "0.00004 MEC"],
+    [account(14), "the global DAO fee pool", "0.00003 MEC"],
+  ]);
+
+  // A role the chain adds later is listed under its own name, never dropped.
+  const later = await told([["fee_to_receivers", { sender: alice, block_proposer_owner: bob, block_proposer_owner_amount: "9000umec", street_lights: carol, street_lights_amount: "1000umec" }]]);
+  assert.deepEqual([later.fee.split.map((s) => s.role), later.fee.unaccounted], [["the block proposer's share", "street lights (the chain's name for this share)"], null]);
+
+  const { contract_creator: _, contract_creator_amount: __, ...short } = whole;
+  assert.match((await told([["fee_to_receivers", short]])).fee.unaccounted ?? "", /^The shares add up to 0\.00006 MEC, not to the fee of 0\.0001 MEC/);
+
+  const free = await told(ONE_SEND);
+  assert.deepEqual([free.fee.amount, free.fee.payer, free.fee.split], ["0.0001 MEC", null, []]);
+  assert.match(free.fee.unaccounted ?? "", /^The chain's events show nobody receiving this fee of 0\.0001 MEC\./);
+  assert.match((await told([["fee_to_receivers", whole]], 5)).sentence, /took effect; only the fee was charged\.$/);
+  assert.match((await told([], 5)).sentence, /none of its messages took effect\.$/);
+});
+
+test("transfers: the sender from the chain's own events, and no sender where they do not say", async () => {
+  const many: Events = [
+    ["coin_spent", { spender: alice, amount: "700umec" }],
+    ["transfer", { recipient: bob, amount: "300umec" }],
+    ["transfer", { recipient: carol, amount: "400umec" }],
+    ["coin_spent", { spender: bob, amount: "5umec" }],
+    ["transfer", { sender: bob, recipient: carol, amount: "5umec" }],
+  ];
+  assert.deepEqual((await told(many)).transfers.map((t) => [t.from, t.to]), [[alice, bob], [alice, carol], [bob, carol]]);
+  // Two payers before one list of payments: who paid whom is not said, so it is left out.
+  const mixed = await told([["coin_spent", { spender: alice, amount: "700umec" }], ["coin_spent", { spender: carol, amount: "300umec" }], ["transfer", { recipient: bob, amount: "1000umec" }]]);
+  assert.deepEqual(mixed.transfers, [{ to: bob, amount: "0.00001 MEC" }]);
+});
+
+test("a call to Tab that is in a block names who made it; before signing it speaks to them", async () => {
+  const call = { "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender: alice, contract: pool, msg: { settle: { did: "2612000000001", service_id: "a.b", denom: "umec", through_seq: 2 } }, funds: [{ denom: "umec", amount: "200000" }] };
+  const tab = { "tab-book": pool };
+  const fee: Events = [["fee_to_receivers", { sender: carol, global_dao_fee_pool: bob, global_dao_fee_pool_amount: "10000umec" }]];
+  const past = await explainTransaction(HASH, { source: chain(txAt(landed(0, [call], fee))).source, tab });
+  assert.ok(past.ok);
+  assert.equal(past.value.sentence, `This transaction succeeded at block 6019510: ${alice} pays 0.002 MEC toward the tab of ME ID 2612000000001 with a.b, through delivery 2.`);
+  assert.doesNotMatch(JSON.stringify({ ...past.value, messages: past.value.messages.map(({ tab: sheet, ...rest }) => [rest, sheet?.status === "explained" && { ...sheet, canonical: null }]) }), /\byour?\b/i);
+  const sheet = past.value.messages[0]?.tab;
+  assert.deepEqual(sheet?.status === "explained" && sheet.fee, { payer: carol, sponsored: true, sentence: `The network fee was paid by ${carol}.` });
+  assert.match((await only(call, { tab })).sentence, /^You pay 0\.002 MEC toward the tab/);
+});
+
+test("`tab` under a name that is not a contract, or with no address, is refused before anything is read", async () => {
+  const { source, asked } = chain();
+  const refused = async (tab: unknown) => {
+    const options = { source, tab: tab as Record<string, string> };
+    const [before, after] = [await explainMessages([send(alice, bob)], options), await explainTransaction(HASH, options)];
+    assert.ok(!before.ok && !after.ok);
+    assert.deepEqual(before.error, after.error);
+    assert.equal(before.error.code, "TAB_INVALID");
+    return before.error.message;
+  };
+  assert.equal(await refused({ book: pool }), 'tab has no contract called "book"; the names are "tab-book", "tab-registry", "tab-bond", "tab-rounds", "tab-vault"');
+  assert.equal(await refused({ "tab-book": "me1..." }), `tab["tab-book"] must be the contract's me1 address`);
+  assert.match(await refused(pool), /^tab must be an object/);
+  assert.deepEqual(asked, []);
 });
 
 test("a failed transaction says nothing took effect; an absent one and a failed read are told apart", async () => {
