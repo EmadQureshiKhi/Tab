@@ -24,7 +24,7 @@ const abci = (type, value) => ({ response: { code: 0, log: "", info: "", index: 
 
 /** One node for one chain. `people` maps an address to its KYC level; anyone else has no ME ID. */
 export function fakeNode(chainId, people) {
-  /** Every transaction sent to it, as `{ hash, sender, contract, msg, keyType, memo, granter }`. */
+  /** Every transaction sent to it, as `{ hash, sender, contract, msg, funds, keyType, memo, granter }`. */
   const sent = [];
   /** What it was asked, by path or method. */
   const asked = [];
@@ -36,7 +36,7 @@ export function fakeNode(chainId, people) {
       const tx = decodeTxRaw(bytes);
       const call = MsgExecuteContract.decode(tx.body.messages[0].value);
       const hash = txHashOf(bytes);
-      sent.push({ hash, sender: call.sender, contract: call.contract, msg: JSON.parse(fromUtf8(call.msg)), keyType: tx.authInfo.signerInfos[0].publicKey.typeUrl, memo: tx.body.memo, granter: tx.authInfo.fee.granter });
+      sent.push({ hash, sender: call.sender, contract: call.contract, msg: JSON.parse(fromUtf8(call.msg)), funds: call.funds, keyType: tx.authInfo.signerInfos[0].publicKey.typeUrl, memo: tx.body.memo, granter: tx.authInfo.fee.granter });
       return { code: 0, data: "", log: "", codespace: "", hash };
     }
     if (method === "abci_query" && params.path === "/cosmos.auth.v1beta1.Query/Account") {
@@ -65,7 +65,7 @@ export function fakeNode(chainId, people) {
     if (tx === undefined) return [404, { code: 5, message: "not found", details: [] }];
     const level = people[tx.sender];
     const attributes = [{ key: "_contract_address", value: tx.contract }, { key: "found", value: String(level !== undefined) }, { key: "tier", value: String(Math.min(level ?? 0, 2)) }];
-    return [200, { tx_response: { txhash: tx.hash, height: String(HEIGHT), code: 0, raw_log: "", gas_used: "150000", timestamp: "2026-12-24T00:00:00Z", events: [{ type: "wasm", attributes }] }, tx: {} }];
+    return [200, { tx_response: { txhash: tx.hash, height: String(HEIGHT), code: 0, raw_log: "", gas_used: "150000", timestamp: "2026-12-24T00:00:00Z", events: [{ type: "wasm", attributes }] }, tx: { body: { messages: [{ "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender: tx.sender, contract: tx.contract, msg: tx.msg, funds: tx.funds }] } } }];
   }
 
   return {

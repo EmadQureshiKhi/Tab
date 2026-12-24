@@ -77,6 +77,6 @@ export function signingWallet(kind: "keplr" | "key", signing: MeSigningClient, k
     supports,
     submit,
     submitMessages,
-    execute: async (...call) => landTx(await submit(...call), options),
+    execute: async (...call) => landTx(await submit(...call), signing.address, call, options),
   };
 }

@@ -18,7 +18,7 @@ import { connectKeplr, styleOfKey, suggestedChain, withKeyAlgo } from "../dist/k
 import { openKeyWallet } from "../dist/key.js";
 import { channelPresence, findBridgeChannel } from "../dist/mepass/index.js";
 import { pipelineError } from "../dist/pipeline.js";
-import { ADDRESS, fails, fakeHost, HASH, PROBE, value } from "./support.mjs";
+import { ADDRESS, callIn, fails, fakeHost, HASH, inBlock, landedFetch, PROBE, value } from "./support.mjs";
 
 const MNEMONIC = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const GRANTER = "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m";
@@ -78,6 +78,7 @@ test("each of the five ME Pass channels is found, and one without its method is 
 
 function fakeExtension(script = {}) {
   const requests = [];
+  let sent = 0;
   return {
     requests,
     api: {
@@ -87,7 +88,8 @@ function fakeExtension(script = {}) {
       },
       requestTransaction: async (request) => {
         requests.push(request);
-        return script.tx ?? { txHash: HASH.toLowerCase() };
+        // A hash of its own per transaction, as on chain; `script.tx` answers the same each time.
+        return script.tx ?? { txHash: sent++ === 0 ? HASH.toLowerCase() : (sent.toString(16) + HASH).slice(0, 64) };
       },
     },
   };
@@ -159,6 +161,38 @@ test("the extension: execute that never lands says the wallet may be on the othe
   const empty = async () => ({ status: 200, text: async () => '{"total":"0","tx_responses":[]}' });
   const wallet = await value(connectExtension(fakeExtension().api, { ...TESTNET, fetch: empty, landTimeoutMs: 0 }));
   await fails(wallet.execute(PROBE, { whoami: {} }), (error) => error.code === "not_in_block" && error.txHash === HASH && /other network/.test(error.hint));
+});
+
+test("the extension sends by itself, so execute compares what is in the block with the call: signer, contract, message and coins", async () => {
+  const funds = [{ denom: "umec", amount: "5" }, { denom: "uusdt", amount: "7" }];
+  const execute = async (answer, asked = funds) => {
+    const wallet = await value(connectExtension(fakeExtension().api, { ...TESTNET, fetch: landedFetch(answer) }));
+    return wallet.execute(PROBE, { pay: { to: ADDRESS, n: 1 } }, asked);
+  };
+  const call = callIn(ADDRESS, PROBE, { pay: { n: 1, to: ADDRESS } }, [funds[1], funds[0]]);
+  // The order of keys and of coins does not matter, and neither does a bigint amount.
+  assert.equal((await value(execute(inBlock(HASH, [call])))).height, 100);
+  assert.equal((await value(execute(inBlock(HASH, [call]), funds.map(({ denom, amount }) => ({ denom, amount: BigInt(amount) }))))).hash, HASH);
+  for (const [messages, words] of [
+    [[{ ...call, sender: GRANTER }], /the sender is me1exw/],
+    [[{ ...call, contract: ADDRESS }], /the contract is me15p7/],
+    [[{ ...call, msg: { pay: { to: GRANTER, n: 1 } } }], /the message is \{"pay"/],
+    [[{ ...call, funds: [] }], /the funds are none, not 5 umec, 7 uusdt/],
+    [[{ ...call, funds: [funds[0], { denom: "uusdt", amount: "700" }] }], /the funds are 5 umec, 700 uusdt/],
+    [[{ ...call, funds: [null] }], /the funds are/],
+    [[call, call], /not one contract call/],
+    [[{ ...call, "@type": "/cosmos.bank.v1beta1.MsgSend" }], /not one contract call/],
+    [[], /not one contract call/],
+    [[null], /not one contract call/],
+  ]) {
+    await fails(execute(inBlock(HASH, messages)), (error) => error.code === "other_call_in_block" && error.txHash === HASH && words.test(error.message) && /Look it up by its hash/.test(error.hint));
+  }
+  // What it cost and did is on chain either way, so a refusal in the block is still told as that.
+  await fails(execute(inBlock(HASH, [call], { code: 5, raw_log: "out of gas in location: x" })), (error) => error.code === "refused_by_chain");
+  // Where the node does not say what the transaction carried, nobody can tell, and that is no success either.
+  for (const tx of [undefined, {}, { body: {} }, { body: { messages: "odd" } }]) {
+    await fails(execute({ ...inBlock(HASH, []), tx }), (error) => error.code === "unknown_answer" && error.txHash === HASH && /Do not send it again/.test(error.hint));
+  }
 });
 
 /* ---------------------------------------------------------------- Keplr */

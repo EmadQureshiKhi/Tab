@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { eventAttribute, followTx, ME_TESTNET, readMeId, tierOf, waitForTx } from "../dist/index.js";
 import { resolveNetwork } from "../dist/network.js";
 import { failureReason, statusFromTxAnswer } from "../dist/tx.js";
-import { ADDRESS, fails, value } from "./support.mjs";
+import { ADDRESS, fails, inBlock, landedFetch, turn, value } from "./support.mjs";
 
 const HASH = "AE774B0BE9B3C702CC84E55842E621F8D113B09E675BB39F6CC7770844A09E2B";
 
@@ -89,6 +89,7 @@ function world({ appearsAfter, code = 0, log = "", tips = [101] }) {
     if (path === `/cosmos/tx/v1beta1/txs/${HASH}`) {
       return {
         tx_response: {
+          txhash: HASH,
           height: "100",
           code,
           raw_log: log,
@@ -157,7 +158,31 @@ test("waiting answers what the transaction did, stops when told to, and refuses 
 test("a REST answer is read into a status, and anything else is not yet there", () => {
   assert.equal(statusFromTxAnswer(HASH, 404, { code: 5 }, 1), undefined);
   assert.equal(statusFromTxAnswer(HASH, 200, {}, 1), undefined);
-  assert.equal(statusFromTxAnswer(HASH, 200, { tx_response: { height: "3", code: 0 } }, 1)?.phase, "included");
+  const read = (response) => statusFromTxAnswer(HASH, 200, { tx_response: response }, 1);
+  const real = { txhash: HASH.toLowerCase(), height: "3", code: 0 };
+  assert.equal(read(real)?.phase, "included");
+  assert.equal(read({ ...real, code: 5 })?.phase, "failed");
+  // Without a result code, or about another transaction, it says nothing about this one: never a success.
+  for (const code of [undefined, null, "", "0", false]) assert.equal(read({ ...real, code }), undefined, `code ${JSON.stringify(code)}`);
+  for (const txhash of [undefined, null, "", "AB".repeat(32)]) assert.equal(read({ ...real, txhash }), undefined, `txhash ${txhash}`);
+  assert.equal(read(null), undefined);
+});
+
+test("an answer that is about another transaction, or gives no result, is waited out and never a success", async () => {
+  for (const change of [{ txhash: "AB".repeat(32) }, { code: undefined }]) {
+    const options = { ...world({ appearsAfter: 0 }), fetch: landedFetch(inBlock(HASH, [], change)), timeoutMs: 5_000 };
+    await fails(waitForTx(HASH, options), (error) => error.code === "not_in_block" && error.txHash === HASH);
+  }
+});
+
+test("what an app's own onUpdate throws is printed for its makers, and the transaction is followed to the end", async (t) => {
+  const printed = t.mock.method(console, "error", () => undefined);
+  for (const onUpdate of [() => { throw new Error("a bug in the page"); }, async () => { throw new Error("a bug in the page"); }]) {
+    assert.equal((await value(followTx(HASH, { ...world({ appearsAfter: 1 }), onUpdate }))).phase, "final");
+  }
+  await turn();
+  assert.ok(printed.mock.callCount() >= 2);
+  assert.match(String(printed.mock.calls[0].arguments[0]), /a bug in the page/);
 });
 
 test("failure reasons are plain", () => {

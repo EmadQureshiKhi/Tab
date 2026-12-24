@@ -39,6 +39,8 @@ export type MeErrorCode =
   | "not_what_was_asked"
   /** Sent, and not seen in a block yet. Look it up by its hash; do not send it again. */
   | "not_in_block"
+  /** The wallet sent a transaction, and what is in the block is not the call it was asked for. */
+  | "other_call_in_block"
   /** The wallet answered with something this package cannot read. */
   | "unknown_answer";
 

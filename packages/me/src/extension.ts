@@ -143,6 +143,6 @@ export async function connectExtension(api: MeWalletApi, options: ExtensionOptio
     keyStyle: undefined,
     supports,
     submit,
-    execute: async (...call) => landTx(await submit(...call), options, "the extension"),
+    execute: async (...call) => landTx(await submit(...call), address, call, options, "the extension"),
   });
 }

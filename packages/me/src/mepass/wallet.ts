@@ -186,6 +186,6 @@ export async function connectMePass(host: object, options: MePassOptions): Promi
     keyStyle: undefined,
     supports,
     submit,
-    execute: async (...call) => landTx(await submit(...call), options),
+    execute: async (...call) => landTx(await submit(...call), address, call, options),
   });
 }

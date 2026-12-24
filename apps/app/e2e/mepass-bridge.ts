@@ -239,7 +239,7 @@ export async function fakeMainnet(
     const tx = /\/cosmos\/tx\/v1beta1\/txs\/([0-9A-F]{64})$/.exec(path);
     if (landed && tx !== null) {
       return json(200, {
-        tx_response: { height: String(height), code: 0, gas_used: "196503", gas_wanted: "385142", raw_log: "", events: [{ type: "wasm", attributes: [{ key: "action", value: "whoami" }, { key: "found", value: "false" }] }] },
+        tx_response: { txhash: tx[1], height: String(height), code: 0, gas_used: "196503", gas_wanted: "385142", raw_log: "", events: [{ type: "wasm", attributes: [{ key: "action", value: "whoami" }, { key: "found", value: "false" }] }] },
         tx: {
           auth_info: { fee: { amount: [{ amount: "10617", denom: "umec" }], payer: "", granter: "" }, signer_infos: [{ public_key: { "@type": "/ethermint.crypto.v1.ethsecp256k1.PubKey" } }] },
           body: { messages: [{ "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender: FAKE_ADDRESS, contract: "probe" }] },

@@ -34,6 +34,21 @@ export const HASH = "DFFE0BCA48DA1727BF366654EBF82CF1B0DBC8986D0CD556BA3A714D3C7
  */
 export const FIELD = JSON.parse(readFileSync(new URL("../../chain/test/fixtures/mepass-signed.json", import.meta.url), "utf8"));
 
+/** What the network's REST API answers for a transaction in a block that carried `messages`. */
+export const inBlock = (hash, messages, response = {}) => ({
+  tx: { "@type": "/cosmos.tx.v1beta1.Tx", body: { messages }, auth_info: { fee: { granter: "" } } },
+  tx_response: { txhash: hash, height: "100", code: 0, raw_log: "", gas_used: "165327", timestamp: "2026-12-11T03:06:27Z", events: [], ...response },
+});
+
+/** One contract call as the network's REST API writes it. */
+export const callIn = (sender, contract, msg, funds = []) => ({ "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender, contract, msg, funds });
+
+/** A `fetch` over a network where every transaction asked for is in a block already, as `answer` says. */
+export const landedFetch = (answer) => async (url) => {
+  const listed = decodeURIComponent(url).includes("events=tx.hash");
+  return { status: 200, text: async () => JSON.stringify(listed ? { total: "1", tx_responses: [] } : answer) };
+};
+
 /**
  * A fake ME Pass container: records every posted string and answers through
  * MeConnect on request. With `address`, it answers getUserInfo at once with it.

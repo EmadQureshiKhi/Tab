@@ -27,7 +27,7 @@ import {
   readTxnData,
   sharedBridge,
 } from "../dist/mepass/index.js";
-import { ADDRESS, fails, fakeHost, FIELD, HASH, PROBE, turn, value } from "./support.mjs";
+import { ADDRESS, callIn, fails, fakeHost, FIELD, HASH, inBlock, landedFetch, PROBE, turn, value } from "./support.mjs";
 
 const sha256Hex = (bytes) => createHash("sha256").update(bytes).digest("hex").toUpperCase();
 
@@ -315,12 +315,13 @@ test("broadcast: sends the exact bytes once per hash; code 0 and an already-know
 });
 
 /** A wallet for the field fixture's address, over a fake container, with a recording broadcaster. */
-async function fieldWallet(result = ACCEPTED) {
+async function fieldWallet(result = ACCEPTED, options = {}) {
   const fake = fakeHost(undefined, { address: FIELD.sender });
   const sent = [];
   const bridge = new MePassBridge(fake.host, channelOf(fake.host), { appName: "Shop", timeoutMs: 1_000 });
   const lines = traced(bridge);
   const wallet = await mepass(fake.host, {
+    ...options,
     bridge,
     send: async (hash, bytes) => {
       sent.push({ hash, bytes });
@@ -457,6 +458,17 @@ test("ME Pass: a node that refuses the checked transaction is worded as nothing 
   assert.equal(cancelled.sent.length, 0);
 });
 
+test("ME Pass: a hash of something else than the call asked for is told apart once it is in a block", async () => {
+  const execute = async (messages) => {
+    const { fake, wallet } = await fieldWallet(ACCEPTED, { fetch: landedFetch(inBlock(HASH, messages)) });
+    const executing = wallet.execute(FIELD.contract, { whoami: {} });
+    await fake.answerNext("sendAuthSign", { authSignResult: "SUCCESS", txnData: HASH });
+    return executing;
+  };
+  assert.equal((await value(execute([callIn(FIELD.sender, FIELD.contract, { whoami: {} })]))).height, 100);
+  await fails(execute([callIn(FIELD.sender, PROBE, { whoami: {} })]), (error) => error.code === "other_call_in_block" && error.txHash === HASH && /the contract is me1yg60.*, not me1tqww/.test(error.message));
+});
+
 test("bridge: a signed answer that arrives after the timeout is logged as late, its repeats as repeats, and nothing settles", async () => {
   const fake = fakeHost();
   const bridge = new MePassBridge(fake.host, channelOf(fake.host), { appName: "Shop", timeoutMs: 20 });
@@ -557,7 +569,8 @@ test("ME Pass: execute sends to the network's RPC once and waits for the block",
       const path = decodeURIComponent(url.replace("https://shop.example/api/me-chain", ""));
       asked.push(path);
       const events = [{ type: "wasm", attributes: [{ key: "tier", value: "2" }] }];
-      const body = path === "/rpc" ? { result: { code: 0, log: "", hash: FIELD.hash }, method: JSON.parse(init.body).method } : path.includes("?events=") ? { total: "1", tx_responses: [{}] } : { tx_response: { height: "16551701", code: 0, raw_log: "", gas_used: "9", events } };
+      const landed = inBlock(FIELD.hash, [callIn(FIELD.sender, FIELD.contract, { whoami: {} })], { height: "16551701", events });
+      const body = path === "/rpc" ? { result: { code: 0, log: "", hash: FIELD.hash }, method: JSON.parse(init.body).method } : path.includes("?events=") ? { total: "1", tx_responses: [{}] } : landed;
       return { status: 200, text: async () => JSON.stringify(body) };
     },
   });
