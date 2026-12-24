@@ -19,7 +19,8 @@ import { fromHex } from "@cosmjs/encoding";
 import { causeOf, ok, type Result } from "@tabai/shared";
 
 import { invalidInput } from "./errors.js";
-import { checkMnemonic, generateMnemonic, MeKey, type MeKeyKind } from "./keys.js";
+import type { MeKeyKind } from "./address.js";
+import { checkMnemonic, generateMnemonic, MeKey } from "./keys.js";
 
 export * from "./index.js";
 

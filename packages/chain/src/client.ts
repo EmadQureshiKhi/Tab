@@ -27,7 +27,12 @@ import { restGet } from "./rest.js";
 import { withReadRetry, type RetryOptions } from "./retry.js";
 import { classifyTxFailure } from "./tx/classify.js";
 import { parseGasPrice, publishedGasPrice, type GasPrice } from "./tx/fee.js";
-import type { RawEvent } from "./events.js";
+
+/** A chain event as cosmjs and CometBFT report it. */
+export interface RawEvent {
+  readonly type: string;
+  readonly attributes: readonly { readonly key: string; readonly value: string }[];
+}
 
 /** A transaction as found on chain, whatever its outcome. */
 export interface ChainTx {

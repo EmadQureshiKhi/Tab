@@ -28,10 +28,23 @@ import type { NetworkKey } from "../../../src/config/contracts";
 import { readConfig } from "../../../src/chain/reads";
 import { identityCard } from "../../../src/identity";
 import { readMeId } from "@tabai/chain";
-import { checkSignedExecute, type SignedTxReading } from "@tabai/chain";
-import { addressFromUserInfo, maskBridgeText, MEPASS_NETWORK, readSignAnswer, sharedBridge, type BridgeTraceEntry, type SignAnswer } from "../../../src/signer/mepass";
+import type { MeError } from "@trytabai/me";
+import {
+  addressFromUserInfo,
+  broadcastOnce,
+  broadcastWords,
+  checkSignedExecute,
+  maskBridgeText,
+  MEPASS_NETWORK,
+  readSignAnswer,
+  type BridgeTraceEntry,
+  type BroadcastResult,
+  type SignAnswer,
+  type SignedTxReading,
+} from "@trytabai/me/mepass";
+
 import { logText, type LogLine } from "../../../src/signer/mepass-log";
-import { broadcastOnce, broadcastWords, type BroadcastResult } from "../../../src/signer/mepass-broadcast";
+import { tabBridge } from "../../../src/signer/wallet";
 import { appLog, environmentFacts, note, txFacts, type EnvironmentFacts, type TxFacts } from "../../../src/signer/mepass-host";
 import { notify } from "../../../src/toast/store";
 import { cn } from "../../ui/cn";
@@ -560,7 +573,7 @@ export function MePassScreen({ probes, timeoutS }: { probes: Readonly<Partial<Re
 
   const look = useCallback(() => {
     // The shared bridge installs window.MeConnect, so it is made before the facts are read.
-    sharedBridge(window);
+    tabBridge(window);
     const found = environmentFacts(window);
     setFacts(found);
     return found;
@@ -609,24 +622,25 @@ export function MePassScreen({ probes, timeoutS }: { probes: Readonly<Partial<Re
   );
 
   const askUser = useCallback(() => {
-    const bridge = sharedBridge(window);
+    const bridge = tabBridge(window);
     if (bridge === undefined) return;
     setUser({ status: "asking" });
     setAddressFacts({});
     const started = Date.now();
-    bridge.call("getUserInfo", {}, { timeoutMs: Math.min(timeoutS, 30) * 1000 }).then(
-      (answer) => {
-        const read = readUserInfo(answer);
-        const seconds = ((Date.now() - started) / 1000).toFixed(1);
-        if (read.address === undefined) {
-          setUser({ status: "failed", error: `The answer held no me1 address. Fields: ${(read.fields ?? []).join(", ") || "(none)"}.` });
-          return;
-        }
-        setUser({ status: "done", ...read, seconds });
-        readAddressFacts(read.address);
-      },
-      (error: unknown) => setUser({ status: "failed", error: error instanceof Error ? error.message : String(error) }),
-    );
+    void bridge.call("getUserInfo", {}, { timeoutMs: Math.min(timeoutS, 30) * 1000 }).then((answer) => {
+      if (!answer.ok) {
+        setUser({ status: "failed", error: answer.error.message });
+        return;
+      }
+      const read = readUserInfo(answer.value);
+      const seconds = ((Date.now() - started) / 1000).toFixed(1);
+      if (read.address === undefined) {
+        setUser({ status: "failed", error: `The answer held no me1 address. Fields: ${(read.fields ?? []).join(", ") || "(none)"}.` });
+        return;
+      }
+      setUser({ status: "done", ...read, seconds });
+      readAddressFacts(read.address);
+    });
   }, [readAddressFacts, timeoutS]);
 
   const lookUp = useCallback(
@@ -665,7 +679,7 @@ export function MePassScreen({ probes, timeoutS }: { probes: Readonly<Partial<Re
   );
 
   const sendSign = useCallback(() => {
-    const bridge = sharedBridge(window);
+    const bridge = tabBridge(window);
     const contract = probes[target];
     if (bridge === undefined || contract === undefined) return;
     let request: string | undefined;
@@ -679,34 +693,27 @@ export function MePassScreen({ probes, timeoutS }: { probes: Readonly<Partial<Re
     setHash(undefined);
     setLookups({ mainnet: { status: "idle" }, testnet: { status: "idle" } });
     const msg = { whoami: {} };
-    const fail = (error: unknown) => {
+    const fail = (error: MeError) => {
       stop();
-      const message = error instanceof Error ? `${error.message}${"hint" in error ? ` ${String((error as { hint: unknown }).hint)}` : ""}` : String(error);
-      setSign({ status: "failed", network: target, ...(request === undefined ? {} : { request }), error: message });
+      setSign({ status: "failed", network: target, ...(request === undefined ? {} : { request }), error: `${error.message} ${error.hint}` });
     };
     void (async () => {
       // The signed call must come from the address ME Pass shares, so it is read first when the page has not asked yet.
       let sender = user.address ?? (app.wallet.signer?.kind === "mepass" ? app.wallet.address : undefined);
       if (sender === undefined) {
-        try {
-          sender = addressFromUserInfo(await bridge.call("getUserInfo", {}, { timeoutMs: Math.min(timeoutS, 30) * 1000 }));
-        } catch (error) {
-          fail(error);
-          return;
-        }
+        const shared = await bridge.call("getUserInfo", {}, { timeoutMs: Math.min(timeoutS, 30) * 1000 });
+        const read = shared.ok ? addressFromUserInfo(shared.value) : shared;
+        if (!read.ok) return fail(read.error);
+        sender = read.value;
       }
       const params: Record<string, unknown> = { type: "MsgExecuteContract", contract, msg, funds: [] };
       if (feePayerSelf) params["feePayer"] = sender;
       note("page", `sending sendAuthSign to the ${NETWORK_WORDS[target]} probe ${contract} from ${sender}${params["feePayer"] === undefined ? "" : " with feePayer set to that address"}`);
       const started = Date.now();
-      let answer: Record<string, unknown>;
-      try {
-        answer = await bridge.call("sendAuthSign", params, { timeoutMs: timeoutS * 1000 });
-      } catch (error) {
-        fail(error);
-        return;
-      }
+      const answered = await bridge.call("sendAuthSign", params, { timeoutMs: timeoutS * 1000 });
+      if (!answered.ok) return fail(answered.error);
       stop();
+      const answer = answered.value;
       const reading = readSignAnswer(answer);
       const seconds = ((Date.now() - started) / 1000).toFixed(1);
       setSign({ status: "answered", network: target, ...(request === undefined ? {} : { request }), answerRaw: maskBridgeText(answer), reading, seconds });

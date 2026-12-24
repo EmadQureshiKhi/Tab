@@ -18,9 +18,10 @@
  * route has its own, tighter per-client limit.
  */
 
+import { type RateLimiter, readCapped, type UpstreamFetch } from "@trytabai/me/proxy";
+
 import { MAX_TREE_BYTES } from "../rounds/tree";
-import { readCapped } from "./capped";
-import { clientKey, RateLimiter, type UpstreamFetch } from "./mainnet";
+import { clientOf } from "./client";
 
 interface Rule {
   readonly path: RegExp;
@@ -82,14 +83,14 @@ function pathOf(segments: readonly string[]): string | undefined {
 
 async function passBack(upstream: Response, maxBytes: number): Promise<Response> {
   const text = await readCapped(upstream.body, maxBytes, upstream.headers.get("content-length"));
-  if (text === null) return json(502, { error: { code: "TOO_LARGE", message: "the indexer's answer was larger than the app forwards" } });
+  if (text === undefined) return json(502, { error: { code: "TOO_LARGE", message: "the indexer's answer was larger than the app forwards" } });
   return new Response(text, { status: upstream.status, headers: { "content-type": upstream.headers.get("content-type") ?? "application/json", "cache-control": "no-store" } });
 }
 
 export async function handleIndexer(request: Request, segments: readonly string[], deps: IndexerProxyDeps): Promise<Response> {
   if (request.method !== "GET") return json(405, { error: { code: "METHOD", message: "only GET is forwarded" } }, { allow: "GET" });
   if (deps.upstream === undefined) return notConfigured();
-  const wait = deps.limiter.take(clientKey(request), deps.now());
+  const wait = deps.limiter.take(clientOf(request), deps.now());
   if (wait > 0) return tooMany(wait);
   const path = pathOf(segments);
   const search = new URL(request.url).searchParams;
@@ -125,10 +126,10 @@ export async function handleIndexerPost(request: Request, segments: readonly str
     return json(405, { error: { code: "METHOD", message: "only a round's tree is published here" } }, { allow: "GET" });
   }
   if (deps.upstream === undefined) return notConfigured();
-  const wait = deps.limiter.take(clientKey(request), deps.now());
+  const wait = deps.limiter.take(clientOf(request), deps.now());
   if (wait > 0) return tooMany(wait);
   const text = await readCapped(request.body, MAX_TREE_BYTES, request.headers.get("content-length"));
-  if (text === null) return json(413, { error: { category: "VALIDATION", code: "TREE_TOO_LARGE", message: `a tree document is at most ${MAX_TREE_BYTES} bytes` } });
+  if (text === undefined) return json(413, { error: { category: "VALIDATION", code: "TREE_TOO_LARGE", message: `a tree document is at most ${MAX_TREE_BYTES} bytes` } });
   try {
     JSON.parse(text);
   } catch {

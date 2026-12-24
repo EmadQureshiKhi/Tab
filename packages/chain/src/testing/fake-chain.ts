@@ -31,14 +31,14 @@ import { fromBase64, fromHex, fromUtf8, toBase64, toHex, toUtf8 } from "@cosmjs/
 import { sha256 } from "@cosmjs/crypto";
 import { ME_TESTNET, err, ok, toBech32, type MeNetwork, type Result, type TabError } from "@tabai/shared";
 
-import type { ChainTx } from "../client.js";
+import type { ChainTx, RawEvent } from "../client.js";
 import { CLAIM_MAX_AGE_SECS, CLAIM_MAX_FUTURE_SECS, claimHashHex, verifyClaim, agentAddressFromPubkey } from "../claims.js";
 import { CHAIN_ERROR, chainTabError } from "../errors.js";
-import type { RawEvent } from "../events.js";
 import { TAB_EVENTS, type TabEventName } from "../generated/events.js";
 import { REJECT_CODES } from "../generated/reject-codes.js";
 import type { MeChainConfig } from "../networks.js";
-import { meRegistry, type CoinInput, type SendOptions, type TxOutcome } from "../tx/signing-client.js";
+import type { CoinInput } from "../tx/raw.js";
+import { meRegistry, type SendOptions, type TxOutcome } from "../tx/signing-client.js";
 import type { EncodeObject, Registry } from "@cosmjs/proto-signing";
 import type { MsgExec, MsgGrant, MsgRevoke } from "cosmjs-types/cosmos/authz/v1beta1/tx";
 import { AcceptedMessageKeysFilter, CombinedLimit, ContractExecutionAuthorization, MaxFundsLimit } from "cosmjs-types/cosmwasm/wasm/v1/authz";

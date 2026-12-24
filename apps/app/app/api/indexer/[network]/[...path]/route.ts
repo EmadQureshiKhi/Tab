@@ -5,9 +5,10 @@
  * deployment names.
  */
 
+import { RateLimiter } from "@trytabai/me/proxy";
+
 import { indexerUrl } from "../../../../../src/config/contracts";
 import { handleIndexer, handleIndexerPost, TREE_POSTS_PER_MINUTE } from "../../../../../src/proxy/indexer";
-import { RateLimiter } from "../../../../../src/proxy/mainnet";
 
 export const dynamic = "force-dynamic";
 

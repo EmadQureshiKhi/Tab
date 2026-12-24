@@ -8,10 +8,19 @@
   "engines": {
     "node": ">=22.11.0"
   },
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./light": {
+      "types": "./dist/light.d.ts",
+      "default": "./dist/light.js"
+    },
+    "./signing": {
+      "types": "./dist/signing.d.ts",
+      "default": "./dist/signing.js"
     },
     "./node": {
       "types": "./dist/node.d.ts",
@@ -43,6 +52,7 @@
     "@cosmjs/proto-signing": "0.38.1",
     "@cosmjs/stargate": "0.38.1",
     "@cosmjs/tendermint-rpc": "0.38.1",
+    "@noble/hashes": "2.5.0",
     "@tabai/shared": "workspace:*",
     "cosmjs-types": "0.11.0"
   },

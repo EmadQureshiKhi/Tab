@@ -14,7 +14,6 @@
 
 import { Wallet } from "lucide-react";
 
-import { SIGNER_NAMES } from "../../src/signer/types";
 import { cn } from "../ui/cn";
 import { FOCUS_RING } from "../ui/focus-ring";
 import { useApp } from "./app-state";
@@ -50,7 +49,7 @@ export function WalletChip({ className }: { className?: string }) {
         {connected ? (
           <span>
             <span className="sr-only">
-              Connected with {wallet.signer === undefined ? "a wallet" : SIGNER_NAMES[wallet.signer.kind]}: {address}. Open Connect.
+              Connected with {wallet.signer === undefined ? "a wallet" : wallet.signer.name}: {address}. Open Connect.
             </span>
             <span aria-hidden="true" data-chip="full">
               {shortAddress(address)}

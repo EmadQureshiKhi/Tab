@@ -25,10 +25,22 @@
     "url": "https://github.com/EmadQureshiKhi/Tab/issues"
   },
   "type": "module",
+  "engines": {
+    "node": ">=22.11.0"
+  },
+  "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./mepass": {
+      "types": "./dist/mepass/index.d.ts",
+      "default": "./dist/mepass/index.js"
+    },
+    "./proxy": {
+      "types": "./dist/proxy.d.ts",
+      "default": "./dist/proxy.js"
     },
     "./package.json": "./package.json"
   },

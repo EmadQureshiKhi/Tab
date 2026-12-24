@@ -1,31 +1,27 @@
 /**
  * Sending a transaction ME Pass signed but did not send.
  *
- * ME Pass answers `sendAuthSign` with the signed transaction and sends
- * nothing; once Tab has checked it (see `checkSignedExecute` in
- * `@tabai/chain`), it sends the assembled `TxRaw` itself through the RPC
- * `broadcast_tx_sync` of the network ME Pass signs for (Mainnet, through this
- * app's own proxy).
- *
- * Each transaction is sent at most once per page: ME Pass repeats its answer,
- * and the signer and the ME Pass check share this module, so a second request
- * for the same hash gets the first one's result instead of a second send. A
- * node that says it already has the transaction counts as accepted. Only a
- * definite refusal (nothing entered the mempool) lets the same bytes be sent
- * again, when the person signs again.
+ * The checked `TxRaw` goes to the RPC's `broadcast_tx_sync`, at most once per
+ * page: ME Pass repeats its answer, and a wallet and a diagnostics page may both
+ * hold it, so a second request for the same hash gets the first one's result
+ * instead of a second send. A node that says it already has the transaction
+ * counts as accepted. Only a definite refusal (nothing entered the mempool)
+ * lets the same bytes be sent again, when the person signs again.
  */
 
-import { toBase64 } from "@trytabai/explain";
+import { toBase64 } from "@cosmjs/encoding";
+import type { FetchLike } from "@tabai/chain/light";
 
-import type { NetworkKey } from "../config/contracts";
+import { thrownText } from "../error.js";
+import type { NetworkName } from "../network.js";
 
 export interface BroadcastTarget {
-  readonly network: NetworkKey;
+  readonly network: NetworkName;
   readonly rpcUrl: string;
 }
 
 export interface BroadcastResult {
-  readonly network: NetworkKey;
+  readonly network: NetworkName;
   /** The node took the transaction into its mempool, or already had it. */
   readonly accepted: boolean;
   /** True when the node did not answer, so whether it took the transaction is unknown. */
@@ -35,22 +31,29 @@ export interface BroadcastResult {
   readonly hash: string | undefined;
 }
 
-export type BroadcastFetch = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ readonly status: number; text(): Promise<string> }>;
-
 /** CheckTx's "already in the mempool" refusal (code 19), which means the bytes were sent before. */
 const ALREADY_KNOWN = /already exists in cache|tx already in mempool/i;
 
+/** A node that says nothing for this long is treated as silent: the transaction is then looked up, never sent again. */
+const ANSWER_TIMEOUT_MS = 30_000;
+
 /** Sends `bytes` to one network and reads the answer. */
-export async function broadcastOne(bytes: Uint8Array, target: BroadcastTarget, fetchImpl: BroadcastFetch): Promise<BroadcastResult> {
+export async function broadcastOne(bytes: Uint8Array, target: BroadcastTarget, fetchImpl: FetchLike): Promise<BroadcastResult> {
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "broadcast_tx_sync", params: { tx: toBase64(bytes) } });
+  const network = target.network;
   let text = "";
   let status = 0;
   try {
-    const response = await fetchImpl(target.rpcUrl, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body });
+    const response = await fetchImpl(target.rpcUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body,
+      signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS),
+    });
     status = response.status;
     text = await response.text();
   } catch (error) {
-    return { network: target.network, accepted: false, unanswered: true, code: undefined, log: `the node did not answer: ${error instanceof Error ? error.message : String(error)}`, hash: undefined };
+    return { network, accepted: false, unanswered: true, code: undefined, log: `the node did not answer: ${thrownText(error)}`, hash: undefined };
   }
   let parsed: { result?: { code?: unknown; log?: unknown; hash?: unknown }; error?: { message?: unknown; data?: unknown } } | undefined;
   try {
@@ -62,12 +65,12 @@ export async function broadcastOne(bytes: Uint8Array, target: BroadcastTarget, f
     const reason = parsed?.error === undefined ? `HTTP ${status}: ${text.slice(0, 300)}` : `${String(parsed.error.message ?? "error")} ${String(parsed.error.data ?? "")}`.trim();
     // A gateway error (5xx) or an unreadable answer may come after the node took it: unknown, never "refused".
     const unanswered = parsed?.error === undefined && (status === 0 || status >= 500);
-    return { network: target.network, accepted: ALREADY_KNOWN.test(reason), ...(unanswered ? { unanswered } : {}), code: undefined, log: reason, hash: undefined };
+    return { network, accepted: ALREADY_KNOWN.test(reason), ...(unanswered ? { unanswered } : {}), code: undefined, log: reason, hash: undefined };
   }
   const code = typeof parsed.result.code === "number" ? parsed.result.code : Number(parsed.result.code);
   const log = typeof parsed.result.log === "string" ? parsed.result.log : "";
   const hash = typeof parsed.result.hash === "string" && parsed.result.hash !== "" ? parsed.result.hash.toUpperCase() : undefined;
-  return { network: target.network, accepted: code === 0 || code === 19 || ALREADY_KNOWN.test(log), code: Number.isFinite(code) ? code : undefined, log, hash };
+  return { network, accepted: code === 0 || code === 19 || ALREADY_KNOWN.test(log), code: Number.isFinite(code) ? code : undefined, log, hash };
 }
 
 const SENT = new Map<string, Promise<BroadcastResult>>();
@@ -81,7 +84,7 @@ export function broadcastOnce(
   hash: string,
   bytes: Uint8Array,
   target: BroadcastTarget,
-  fetchImpl: BroadcastFetch,
+  fetchImpl: FetchLike,
   sent: Map<string, Promise<BroadcastResult>> = SENT,
 ): { readonly result: Promise<BroadcastResult>; readonly repeat: boolean } {
   const key = `${target.network}:${hash.toUpperCase()}`;
@@ -96,7 +99,7 @@ export function broadcastOnce(
   return { result, repeat: false };
 }
 
-/** One network's answer, for the log and the error text. */
+/** Each network's answer, for a log and the error text. */
 export function broadcastWords(results: readonly BroadcastResult[]): string {
   return results
     .map(

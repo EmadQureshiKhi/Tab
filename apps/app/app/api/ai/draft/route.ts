@@ -3,11 +3,12 @@
  * with the server-held token, behind a per-client limit (see `src/proxy/ai.ts`).
  */
 
+import { RateLimiter } from "@trytabai/me/proxy";
+
 import { aiServiceUrl } from "../../../../src/config/contracts";
 import { networkOptionFor } from "../../../../src/dashboard/network";
 import { requestChainId } from "../../../_lib/context";
 import { DRAFT_WINDOW_MS, DRAFTS_PER_WINDOW, forwardDraft } from "../../../../src/proxy/ai";
-import { RateLimiter } from "../../../../src/proxy/mainnet";
 
 export const dynamic = "force-dynamic";
 

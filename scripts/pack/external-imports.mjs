@@ -12,7 +12,7 @@
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { builtinModules } from "node:module";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import ts from "typescript";
 
@@ -31,9 +31,20 @@ export function isPackageSpecifier(specifier) {
   return !BUILTINS.has(packageOf(specifier));
 }
 
-/** Every module a JavaScript or declaration file imports, re-exports or loads with `import()`. */
+/**
+ * Every module a JavaScript or declaration file imports, re-exports, loads with
+ * `import()` or names in an `import("...")` type. The whole file is parsed: the
+ * compiler's own quick scan misses `export * as name from`.
+ */
 export function importsOf(text) {
-  return ts.preProcessFile(text, true, true).importedFiles.map((file) => file.fileName);
+  const found = [];
+  const visit = (node) => {
+    const named = ts.isImportDeclaration(node) || ts.isExportDeclaration(node) ? node.moduleSpecifier : ts.isImportTypeNode(node) ? node.argument.literal : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined;
+    if (named !== undefined && ts.isStringLiteralLike(named)) found.push(named.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile("module.ts", text, ts.ScriptTarget.Latest, false));
+  return found;
 }
 
 /** Every `.js`, `.mjs` and `.d.ts` file under a directory, less any path `skip` refuses. */
@@ -46,6 +57,27 @@ export function moduleFiles(directory, skip = () => false) {
     else if (/\.(js|mjs|d\.ts)$/.test(path)) found.push(path);
   }
   return found;
+}
+
+/**
+ * Every module file reached from `entries` by following relative imports, the
+ * entries included. A `.js` file is followed into the files it loads, a
+ * `.d.ts` file into the declarations beside them.
+ */
+export function reachedFrom(entries) {
+  const reached = new Set();
+  const waiting = [...entries];
+  for (let path = waiting.pop(); path !== undefined; path = waiting.pop()) {
+    if (reached.has(path)) continue;
+    reached.add(path);
+    const declarations = path.endsWith(".d.ts");
+    for (const specifier of importsOf(readFileSync(path, "utf8"))) {
+      if (!specifier.startsWith(".")) continue;
+      const file = resolve(dirname(path), specifier);
+      waiting.push(declarations ? file.replace(/\.js$/, ".d.ts") : file);
+    }
+  }
+  return reached;
 }
 
 /**

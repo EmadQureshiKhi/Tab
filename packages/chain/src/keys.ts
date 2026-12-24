@@ -20,58 +20,19 @@
  * template strings) shows only the kind and the address.
  */
 
-import { Bip39, EnglishMnemonic, keccak256, ripemd160, Secp256k1, sha256, Slip10, Slip10Curve, stringToPath } from "@cosmjs/crypto";
+import { Bip39, EnglishMnemonic, keccak256, Secp256k1, sha256, Slip10, Slip10Curve, stringToPath } from "@cosmjs/crypto";
 import { toBech32 } from "@cosmjs/encoding";
 import { encodeEthSecp256k1Signature, encodeSecp256k1Signature } from "@cosmjs/amino";
-import { DirectSecp256k1HdWallet, makeSignBytes, type AccountData, type OfflineDirectSigner } from "@cosmjs/proto-signing";
+import { DirectSecp256k1HdWallet, makeSignBytes, type OfflineDirectSigner } from "@cosmjs/proto-signing";
 import { ME_BECH32_PREFIX, ok, type Result } from "@tabai/shared";
 
+import { rawAddressOf, type MeKeyKind } from "./address.js";
 import { invalidInput } from "./errors.js";
-
-/** The two key styles ME accounts use. */
-export type MeKeyKind = "secp256k1" | "ethsecp256k1";
-
-/** The public key type URL a transaction must carry for each kind. */
-export const PUBKEY_TYPE_URL = {
-  secp256k1: "/cosmos.crypto.secp256k1.PubKey",
-  ethsecp256k1: "/ethermint.crypto.v1.ethsecp256k1.PubKey",
-} as const satisfies Record<MeKeyKind, string>;
 
 /** The HD path every ME wallet uses, for one account index. */
 export const meHdPath = (index = 0): string => `m/44'/118'/0'/0/${index}`;
 
-/** Length of a compressed secp256k1 public key. */
-export const COMPRESSED_PUBKEY_LENGTH = 33;
-
 const inspectSymbol = Symbol.for("nodejs.util.inspect.custom");
-
-/** Checks a 33-byte compressed secp256k1 key. */
-export function isCompressedPubkey(pubkey: Uint8Array): boolean {
-  return pubkey.length === COMPRESSED_PUBKEY_LENGTH && (pubkey[0] === 0x02 || pubkey[0] === 0x03);
-}
-
-/** The 20 address bytes of a compressed key, by kind. */
-export function rawAddressOf(kind: MeKeyKind, compressedPubkey: Uint8Array): Uint8Array {
-  if (kind === "secp256k1") return ripemd160(sha256(compressedPubkey));
-  const uncompressed = Secp256k1.uncompressPubkey(compressedPubkey);
-  return keccak256(uncompressed.slice(1)).slice(-20);
-}
-
-/** The `me1...` address of a compressed key, by kind. */
-export function addressOf(kind: MeKeyKind, compressedPubkey: Uint8Array, prefix: string = ME_BECH32_PREFIX): Result<string> {
-  if (!isCompressedPubkey(compressedPubkey)) {
-    return invalidInput(`a public key must be ${COMPRESSED_PUBKEY_LENGTH} bytes, compressed secp256k1 (0x02 or 0x03 first)`);
-  }
-  return ok(toBech32(prefix, rawAddressOf(kind, compressedPubkey)));
-}
-
-/** The kind an account reports, from its `algo` (`eth_secp256k1` and `ethsecp256k1` both mean the EVM style). */
-export function keyKindOfAccount(account: Pick<AccountData, "algo">): MeKeyKind | undefined {
-  const algo = String(account.algo);
-  if (algo === "secp256k1") return "secp256k1";
-  if (algo === "eth_secp256k1" || algo === "ethsecp256k1") return "ethsecp256k1";
-  return undefined;
-}
 
 /** A fresh BIP-39 mnemonic (24 words by default), from cosmjs's wallet generator. Never log it. */
 export async function generateMnemonic(words: 12 | 15 | 18 | 21 | 24 = 24): Promise<string> {

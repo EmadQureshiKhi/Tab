@@ -28,7 +28,8 @@ import { causeOf, isMeAddress, ok, type Result } from "@tabai/shared";
 
 import { CHAIN_ERROR, ChainError, chainFail, invalidInput, readFailed } from "./errors.js";
 import type { ICosmWasmClient } from "./contract-client.js";
-import { readTabEvents, type EventProblem, type RawEvent, type TabEvent } from "./events.js";
+import type { RawEvent } from "./client.js";
+import { readTabEvents, type EventProblem, type TabEvent } from "./events.js";
 import { withReadRetry, type RetryOptions } from "./retry.js";
 
 /** A block: its height and its time in whole seconds. */

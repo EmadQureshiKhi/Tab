@@ -21,7 +21,7 @@ import { ok, type Result } from "@tabai/shared";
 
 import type { ClaimKey } from "./claims.js";
 import { invalidInput } from "./errors.js";
-import { isCompressedPubkey } from "./keys.js";
+import { isCompressedPubkey } from "./address.js";
 
 /** First line of every add-agent consent. */
 export const ADD_AGENT_DOMAIN = "tab-on-me/add-agent/v1";

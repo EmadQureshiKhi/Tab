@@ -13,12 +13,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { TabBondContractTypes as Bond } from "@tabai/chain";
 import { explain, type ExplainHost, type ExecuteToSign } from "@trytabai/explain";
 import { MEC, ok } from "@tabai/shared";
+import { RateLimiter } from "@trytabai/me/proxy";
 
 import { ServiceChangesPanel } from "../components/app/screens/service-changes";
 import { ServiceDetailView, type ServiceDetail } from "../components/app/screens/services";
 import { SignSheetBody } from "../components/app/sign-sheet";
 import { forwardExplain } from "../src/proxy/ai";
-import { RateLimiter } from "../src/proxy/mainnet";
 import { settleAllPlan } from "../src/screens/owner";
 import { bondExit, checkWithdrawRequest, durationWords } from "../src/screens/service-rules";
 import { checkCollectionsChange, checkOperatorChange, checkPriceChange, checkWindowsChange, priceRowsOf } from "../src/screens/service-changes";

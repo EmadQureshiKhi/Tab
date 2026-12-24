@@ -17,9 +17,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { isLegacySettleGrant, settleAllowance, type ContractExecutionGrant } from "@tabai/chain";
 import { isMeAddress, MEC, parseDisplayAmount } from "@tabai/shared";
+import type { MeWallet } from "@trytabai/me";
 
 import { settlementGrantsOf } from "../../../src/chain/reads";
-import type { SignerKind } from "../../../src/signer/types";
 import { Input } from "../../ui/input";
 import { useApp, type Loadable } from "../app-state";
 import { ActionButton, Address, amountText, EmptyLine, FactRow, Field, Loading, Notice, Panel, ReadError } from "../kit";
@@ -58,7 +58,7 @@ export function checkDelegationForm(form: DelegationForm, owner: string): Delega
 }
 
 /** Why this signer cannot grant, in one sentence, or `undefined` when it can. */
-export function grantUnsupportedReason(kind: SignerKind | undefined, canGrant: boolean): string | undefined {
+export function grantUnsupportedReason(kind: MeWallet["kind"] | undefined, canGrant: boolean): string | undefined {
   if (canGrant) return undefined;
   if (kind === "mewallet") return "The Meta Earth Wallet extension signs contract calls only, so it cannot sign a grant. Connect Keplr with this address to grant or revoke.";
   if (kind === "mepass") return "ME Pass signs contract calls only, so it cannot sign a grant. Connect Keplr with this address to grant or revoke.";
@@ -174,7 +174,7 @@ export function DelegationPanel({ owner }: { owner: string }) {
   const refresh = useCallback(() => setNonce((n) => n + 1), []);
   if (book === undefined) return null;
   const signer = app.wallet.signer;
-  const unsupported = grantUnsupportedReason(signer?.kind, signer?.grantSettlement !== undefined && signer.revokeSettlement !== undefined);
+  const unsupported = grantUnsupportedReason(signer?.kind, signer?.supports.anyMessage === true);
   return (
     <DelegationPanelView
       owner={owner}

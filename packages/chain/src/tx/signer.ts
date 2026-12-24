@@ -16,8 +16,9 @@ import type { OfflineDirectSigner } from "@cosmjs/proto-signing";
 import { causeOf, ok, type Result } from "@tabai/shared";
 import type { SignDoc } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 
+import { addressOf, keyKindOfAccount, type MeKeyKind } from "../address.js";
 import { CHAIN_ERROR, chainFail, invalidInput } from "../errors.js";
-import { addressOf, keyKindOfAccount, MeKey, type MeKeyKind } from "../keys.js";
+import type { MeKey } from "../keys.js";
 
 /** A direct signature over a sign doc, and the doc as finally signed (a wallet may change the fee). */
 export interface SignedDoc {

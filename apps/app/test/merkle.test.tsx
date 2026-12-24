@@ -13,13 +13,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { TabRoundsContractTypes as Rounds } from "@tabai/chain";
 import { noteHash } from "@trytabai/explain";
 import { buildMerkleTree, claimInput, MEC, toBech32, treeDocument, type MerkleTree, type Result } from "@tabai/shared";
+import { RateLimiter } from "@trytabai/me/proxy";
 
 import { ClaimPanel, MerkleDraftReview, TreePanel, treeApprovalBlock, type ClaimView, type TreeView } from "../components/app/screens/merkle";
 import { publishView } from "../components/app/screens/merkle-state";
 import { ApproveView, CreateRoundView, RoundView, checkRoundForm, type MerkleRoundProps } from "../components/app/screens/rounds";
 import { forwardDraft, forwardExplain, MAX_DRAFT_BODY_BYTES, sizeWords } from "../src/proxy/ai";
 import { handleIndexer, handleIndexerPost, indexerAllowed, MAX_TREE_BYTES } from "../src/proxy/indexer";
-import { RateLimiter } from "../src/proxy/mainnet";
 import { checkDraft, checkMerkleDraft, merkleSteps, planWords, requestDraft, requestMerkleDraft, type DraftRequestBody, type MerkleDraftAnswer } from "../src/rounds/draft";
 import { roundActions } from "../src/rounds/rules";
 import {

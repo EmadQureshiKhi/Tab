@@ -26,7 +26,7 @@ import {
 import { BinaryReader, BinaryWriter } from "cosmjs-types/binary";
 import type { Any } from "cosmjs-types/google/protobuf/any";
 
-import { isCompressedPubkey, PUBKEY_TYPE_URL, type MeKeyKind } from "./keys.js";
+import { isCompressedPubkey, PUBKEY_TYPE_URL, type MeKeyKind } from "./address.js";
 
 /** The account type URL an EVM-style account would carry on an Ethermint chain; ME uses BaseAccount, but both are read. */
 export const ETH_ACCOUNT_TYPE_URL = "/ethermint.types.v1.EthAccount";

@@ -8,7 +8,7 @@
  * storage never fills.
  */
 
-import type { BridgeTraceEntry } from "./mepass";
+import type { BridgeTraceEntry } from "@trytabai/me/mepass";
 
 export const MEPASS_LOG_KEY = "tab-mepass-log";
 export const MEPASS_LOG_MAX_LINES = 400;

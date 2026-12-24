@@ -21,8 +21,10 @@ export interface BrowserEndpoints {
   readonly proxied: boolean;
 }
 
-export const MAINNET_PROXY_REST_PATH = "/api/chain/mainnet/rest";
-export const MAINNET_PROXY_RPC_PATH = "/api/chain/mainnet/rpc";
+/** Where the app mounts its mainnet proxy (`app/api/chain/mainnet`). */
+export const MAINNET_PROXY_PATH = "/api/chain/mainnet";
+export const MAINNET_PROXY_REST_PATH = `${MAINNET_PROXY_PATH}/rest`;
+export const MAINNET_PROXY_RPC_PATH = `${MAINNET_PROXY_PATH}/rpc`;
 
 export function networkOf(key: NetworkKey): MeNetwork {
   return key === "mainnet" ? ME_MAINNET : ME_TESTNET;

@@ -258,6 +258,28 @@ test("a plain bank send to a contract is refused before anything is signed", asy
   assert.equal(plainSendToContract([executeMessage(client.address, PROBE, { whoami: {} }, coins)]), undefined);
 });
 
+test("submit gives the hash as soon as the node takes the transaction, and says so when the node never answered", async () => {
+  const key = await keyOf("secp256k1");
+  // "accept": taken into the mempool, in no block yet; submit does not wait for one.
+  const chain = fakeChain({ broadcast: ["accept", "throw", { code: 5, codespace: "sdk", log: "insufficient funds" }] });
+  const client = new MeSigningClient(chain, keySigner(key), fast);
+  const message = executeMessage(client.address, PROBE, { whoami: {} }, []);
+  const early = [];
+  const taken = await client.submit([message], { onHash: (hash) => early.push(hash) });
+  assert.ok(taken.ok);
+  assert.equal(taken.value.hash, txHashOf(chain.sent[0]));
+  assert.equal(taken.value.unanswered, undefined);
+  assert.equal(taken.value.fee.denom, "umec");
+  assert.deepEqual(early, [taken.value.hash]);
+  const silent = await client.submit([message]);
+  assert.ok(silent.ok);
+  assert.equal(silent.value.unanswered, "socket hang up");
+  const refused = await client.submit([message]);
+  assert.equal(refused.ok, false);
+  assert.equal(refused.error.code, "INSUFFICIENT_FUNDS");
+  assert.equal(chain.sent.length, 3, "each was sent once");
+});
+
 test("an unfunded signer is told to fund its account", async () => {
   const key = await keyOf("secp256k1");
   const result = await new MeSigningClient(fakeChain({ missingAccount: true }), keySigner(key), fast).executeContract(PROBE, { whoami: {} });
