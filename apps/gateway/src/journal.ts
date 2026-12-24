@@ -45,21 +45,44 @@
  * no disk. A process still running beside it, as during a deployment, may send
  * the same calls too, which the nonces make harmless; what it adds from then on
  * is under names of its own, for it to record and remove.
+ *
+ * The files are read as input, not as our own words: a call is taken back only
+ * when it is one the server could have written. One that is not is set aside,
+ * exactly as it was, in `set-aside-<name of its file>` and reported, and the
+ * calls beside it are billed. A file whose calls are all like that is reported
+ * and left as it is.
+ *
+ * A file that is not JSON, and is not a second later either, is taken for one
+ * whose write never ended, so nobody has a result from it. A process killed
+ * inside the write leaves the file empty, or as long as it was to be and all
+ * zeros, or part of what was written, even with bytes of some other, deleted
+ * file behind it. It is removed, after a copy is set aside when there is
+ * anything in it. Were a process beside this one still at that write, it would
+ * bill those calls all the same, only without a file until then.
  */
 
 import { mkdirSync } from "node:fs";
 import * as nodeFiles from "node:fs/promises";
 import { join } from "node:path";
 
+import { causeOf } from "@tabai/shared";
+import { MAX_CLAIM_NUMBER } from "@trytabai/sdk";
+
 import type { DeliveryTerms } from "./queue.js";
 
 const PREFIX = "unbilled-";
+/** Not read at a start, so what was set aside is reported once. */
+const SET_ASIDE = "set-aside-";
 const SUFFIX = ".json";
 
 /** How long after a failed write the gateway takes no calls on credit. */
 export const JOURNAL_RETRY_MS = 15_000;
 /** A write that has been going for longer than this counts as failing, so no more calls join the wait. */
 export const SLOW_WRITE_MS = 5_000;
+/** How long a file that is not JSON yet has to become it: its writer may be a process running beside this one. */
+const SECOND_LOOK_MS = 1_000;
+/** The server takes a claim dated up to a minute ahead of the chain; the rest is for a clock of this machine that is off. */
+const MAX_AHEAD_SECS = 60 * 60;
 
 export interface DeliveryJournal {
   /** The unbilled calls earlier processes left, each once, oldest first. */
@@ -112,8 +135,9 @@ const toFile = (item: DeliveryTerms) => ({
   ...(item.requestHash === undefined ? {} : { request_hash: Buffer.from(item.requestHash).toString("hex") }),
 });
 
-/** Reads one delivery back, or throws when any field is not what {@link toFile} writes. */
-function fromFile(raw: unknown): DeliveryTerms {
+/** Reads one delivery back, or throws when any field is not what the server takes and {@link toFile} writes. */
+function fromFile(raw: unknown, nowSeconds: number): DeliveryTerms {
+  if (typeof raw !== "object" || raw === null) throw new Error("it is not a call");
   const value = raw as Record<string, unknown>;
   const text = (name: string): string => {
     const found = value[name];
@@ -125,6 +149,19 @@ function fromFile(raw: unknown): DeliveryTerms {
     if (!/^[0-9]+$/.test(found)) throw new Error(`${name} is not a whole number`);
     return BigInt(found);
   };
+  /** A number of the claim, in the bound `readClaim` holds it to: a larger one cannot be sent to the book. */
+  const claimed = (name: string): bigint => {
+    const found = whole(name);
+    if (found > MAX_CLAIM_NUMBER) throw new Error(`${name} is above 2^53 - 1`);
+    return found;
+  };
+  const bytes = (name: string, length: number): Uint8Array => {
+    const found = new Uint8Array(Buffer.from(text(name), "base64"));
+    if (found.length !== length) throw new Error(`${name} is not ${length} bytes`);
+    return found;
+  };
+  const issuedAt = claimed("issued_at");
+  if (issuedAt > BigInt(nowSeconds + MAX_AHEAD_SECS)) throw new Error("issued_at is in the future");
   const units = value["units"];
   if (typeof units !== "number" || !Number.isSafeInteger(units) || units < 1) throw new Error("units is not a whole number");
   return {
@@ -136,10 +173,10 @@ function fromFile(raw: unknown): DeliveryTerms {
     units,
     unitPrice: whole("unit_price"),
     amount: whole("amount"),
-    issuedAt: whole("issued_at"),
-    nonce: whole("nonce"),
-    signature: new Uint8Array(Buffer.from(text("signature"), "base64")),
-    ...(value["delegate_pubkey"] === undefined ? {} : { delegatePubkey: new Uint8Array(Buffer.from(text("delegate_pubkey"), "base64")) }),
+    issuedAt,
+    nonce: claimed("nonce"),
+    signature: bytes("signature", 64),
+    ...(value["delegate_pubkey"] === undefined ? {} : { delegatePubkey: bytes("delegate_pubkey", 33) }),
     ...(value["request_hash"] === undefined ? {} : { requestHash: hexBytes(text("request_hash")) }),
   };
 }
@@ -150,10 +187,19 @@ function hexBytes(hex: string): Uint8Array {
   return new Uint8Array(Buffer.from(hex, "hex"));
 }
 
+/** What a file holds, or `undefined` when it is not JSON. */
+function parse(bytes: Buffer): unknown {
+  try {
+    return JSON.parse(bytes.toString("utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
 /** Answers of a file system that cannot sync a directory and has no need to. */
 const NO_DIRECTORY_SYNC = new Set(["EINVAL", "ENOSYS", "ENOTSUP", "EOPNOTSUPP"]);
 
-/** Opens the journal under `dataDir` and reads what earlier processes left. A file that cannot be read is reported and left in place. */
+/** Opens the journal under `dataDir` and reads what earlier processes left. */
 export async function openDeliveryJournal(dataDir: string, options: JournalOptions = {}): Promise<DeliveryJournal> {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const files = options.files ?? nodeFiles;
@@ -184,30 +230,6 @@ export async function openDeliveryJournal(dataDir: string, options: JournalOptio
     });
   };
 
-  const found: DeliveryTerms[] = [];
-  const names = (await files.readdir(dataDir)).filter((name) => name.startsWith(PREFIX) && name.endsWith(SUFFIX)).sort();
-  for (const name of names) {
-    const path = join(dataDir, name);
-    try {
-      const text = await files.readFile(path, "utf8");
-      if (text === "") {
-        // Its process died before the first byte, so nobody has a result from it.
-        spent.add(path);
-        continue;
-      }
-      const parsed = JSON.parse(text) as { items?: unknown };
-      if (!Array.isArray(parsed.items)) throw new Error("it holds no list of items");
-      const items = parsed.items.map(fromFile);
-      found.push(...items.filter((item) => !holders.has(keyOf(item))));
-      if (items.length === 0) spent.add(path);
-      else hold(path, items);
-    } catch (error) {
-      report("read", error);
-    }
-  }
-  found.sort((a, b) => (a.nonce < b.nonce ? -1 : a.nonce > b.nonce ? 1 : 0));
-  if (spent.size > 0) removeSpent();
-
   /** Makes the names in the directory durable too; without it a power cut could lose a file that was itself synced. */
   const syncDirectory = async (): Promise<void> => {
     try {
@@ -222,16 +244,71 @@ export async function openDeliveryJournal(dataDir: string, options: JournalOptio
     }
   };
 
-  const write = async (path: string, items: readonly DeliveryTerms[]): Promise<void> => {
-    const file = await files.open(path, "wx", 0o600);
+  const write = async (path: string, data: string | Uint8Array, flags: "wx" | "w"): Promise<void> => {
+    const file = await files.open(path, flags, 0o600);
     try {
-      await file.writeFile(JSON.stringify({ items: items.map(toFile) }), "utf8");
+      await file.writeFile(data);
       await file.sync();
     } finally {
       await file.close();
     }
     await syncDirectory();
   };
+
+  /** Puts what cannot be read of a file where a person can find it, and reports it. False when that failed: the file is then the only place it is. */
+  const setAside = async (name: string, data: string | Uint8Array, problem: string): Promise<boolean> => {
+    const aside = `${SET_ASIDE}${name}`;
+    try {
+      // A start that ended half way through this left the same there, so it is written over.
+      await write(join(dataDir, aside), data, "w");
+    } catch (error) {
+      report("read", new Error(problem));
+      report("write", error);
+      return false;
+    }
+    report("read", new Error(`${problem}; set aside in ${aside}`));
+    return true;
+  };
+
+  const found: DeliveryTerms[] = [];
+  const names = (await files.readdir(dataDir)).filter((name) => name.startsWith(PREFIX) && name.endsWith(SUFFIX)).sort();
+  for (const name of names) {
+    const path = join(dataDir, name);
+    try {
+      let bytes = await files.readFile(path);
+      let parsed = parse(bytes);
+      if (parsed === undefined) {
+        await new Promise((resolve) => setTimeout(resolve, SECOND_LOOK_MS));
+        bytes = await files.readFile(path);
+        parsed = parse(bytes);
+      }
+      if (parsed === undefined) {
+        if (bytes.every((byte) => byte === 0) || (await setAside(name, bytes, `${name} is not JSON`))) spent.add(path);
+        continue;
+      }
+      const calls = (parsed as { items?: unknown } | null)?.items;
+      if (!Array.isArray(calls)) throw new Error(`${name} holds no list of calls`);
+      const items: DeliveryTerms[] = [];
+      const bad: { readonly raw: unknown; readonly why: string }[] = [];
+      for (const raw of calls) {
+        try {
+          items.push(fromFile(raw, Math.floor(now() / 1000)));
+        } catch (error) {
+          bad.push({ raw, why: causeOf(error).message });
+        }
+      }
+      const why = [...new Set(bad.map((entry) => entry.why))].join(", ");
+      if (items.length === 0 && bad.length > 0) throw new Error(`no call in ${name} can be read: ${why}`);
+      found.push(...items.filter((item) => !holders.has(keyOf(item))));
+      if (bad.length > 0 && !(await setAside(name, JSON.stringify({ items: bad.map((entry) => entry.raw) }), `${bad.length} of the ${calls.length} calls in ${name} cannot be read (${why})`))) continue;
+      if (items.length === 0) spent.add(path);
+      else hold(path, items);
+    } catch (error) {
+      report("read", error);
+    }
+  }
+  found.sort((a, b) => (a.nonce < b.nonce ? -1 : a.nonce > b.nonce ? 1 : 0));
+  if (spent.size > 0) removeSpent();
 
   interface Waiting {
     readonly item: DeliveryTerms;
@@ -251,7 +328,7 @@ export async function openDeliveryJournal(dataDir: string, options: JournalOptio
       const path = join(dataDir, `${own}-${++written}${SUFFIX}`);
       writeStartedAt = now();
       try {
-        await write(path, items);
+        await write(path, JSON.stringify({ items: items.map(toFile) }), "wx");
         failedAt = Number.NEGATIVE_INFINITY;
         hold(path, items);
         for (const entry of batch) entry.done();

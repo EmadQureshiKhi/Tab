@@ -9,7 +9,7 @@ import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import { createServer as createTlsServer } from "node:https";
-import type { AddressInfo } from "node:net";
+import { createServer as createSocketServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -424,6 +424,69 @@ test("redirects are not followed, five seconds is all there is, and the answer i
   assert.deepEqual(await outbound.post(url, "{}", {}), { ok: false, status: null, reason: "the connection to the endpoint failed" });
 });
 
+/** Says raw bytes to every request, and nothing HTTP libraries would refuse to say. */
+const SAYS: Readonly<Record<string, (socket: Socket) => void>> = {
+  "101 with an upgrade": (socket) => socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"),
+  "101 with an upgrade, then more": (socket) => socket.write(`HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n${"x".repeat(5_000)}`),
+  "102 and silence": (socket) => socket.write("HTTP/1.1 102 Processing\r\n\r\n"),
+  "102 without end": (socket) => {
+    const timer = setInterval(() => socket.write("HTTP/1.1 102 Processing\r\n\r\n"), 20);
+    socket.on("close", () => clearInterval(timer));
+  },
+  "half a head": (socket) => socket.write("HTTP/1.1 200 OK\r\nContent-Le"),
+  "nothing HTTP": (socket) => socket.write("hello\r\n\r\n"),
+  "an end without a word": (socket) => socket.end(),
+  "a 500 whose body never comes": (socket) => socket.write("HTTP/1.1 500 No\r\nContent-Length: 10\r\n\r\n"),
+  "a 200 whose body never comes": (socket) => socket.write("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n"),
+  "103 and then 204": (socket) => socket.write("HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\nHTTP/1.1 204 No Content\r\n\r\n"),
+};
+
+test("whatever an endpoint says, a send ends within its time, says what happened, and leaves no connection open", { timeout: 60_000 }, async () => {
+  const sockets = new Set<Socket>();
+  let says = "";
+  const server = createSocketServer((socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+    socket.on("error", () => {});
+    socket.once("data", () => SAYS[says]?.(socket));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const outbound = createOutbound({ local: true, timeoutMs: 250 });
+  const late = "the endpoint did not answer in time";
+  const broken = "the connection to the endpoint failed";
+  const expected: Readonly<Record<string, readonly [plain: string | number, reading: string | number]>> = {
+    "101 with an upgrade": ["the endpoint answered 101", "the endpoint answered 101"],
+    "101 with an upgrade, then more": ["the endpoint answered 101", "the endpoint answered 101"],
+    "102 and silence": [late, late],
+    "102 without end": [late, late],
+    "half a head": [late, late],
+    "nothing HTTP": [broken, broken],
+    "an end without a word": [broken, broken],
+    "a 500 whose body never comes": ["the endpoint answered 500", "the endpoint answered 500"],
+    // Only a challenge's answer is read, so only there does the body matter.
+    "a 200 whose body never comes": [200, late],
+    "103 and then 204": [204, 204],
+  };
+  try {
+    assert.deepEqual(Object.keys(expected), Object.keys(SAYS));
+    for (says of Object.keys(SAYS)) {
+      for (const [i, reading] of [false, true].entries()) {
+        const started = Date.now();
+        const sent = await Promise.race([outbound.post(url, "{}", {}, reading), new Promise<"never">((done) => setTimeout(() => done("never"), 2_000))]);
+        assert.notEqual(sent, "never", `${says}: the send does not end`);
+        assert.ok(Date.now() - started < 1_000, says);
+        if (sent !== "never") assert.equal(sent.ok ? sent.status : sent.reason, expected[says]?.[i], says);
+        for (let waits = 0; waits < 50 && sockets.size > 0; waits += 1) await new Promise((done) => setTimeout(done, 10));
+        assert.equal(sockets.size, 0, `${says}: the connection is still open`);
+      }
+    }
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((done) => server.close(done));
+  }
+});
+
 test("an endpoint agrees by the challenge alone; one that sends everything back has not", () => {
   const challenge = "abcDEF123";
   for (const answer of [challenge, `${challenge}\n`, `"${challenge}"`, `{"challenge":"${challenge}"}`]) assert.ok(repeatsChallenge(answer, challenge), answer);
@@ -530,6 +593,11 @@ test("a request is refused when it was signed for something else, too long ago, 
     expect(await add({ url: "http://10.0.0.1/" }), 400, "URL_INVALID");
     expect(await add({ url: "http://user:secret@127.0.0.1/" }), 400, "URL_INVALID");
     expect(await add({ filter: { types: ["settled"] } }), 400, "FILTER_INVALID");
+    // Signed as sent, and still nothing a row can hold.
+    for (const bad of ["\u0000", "\u001f", "\ud800"]) {
+      expect(await add({ url: `${w.receiver.url}/${bad}` }), 400, "URL_INVALID");
+      expect(await add({ filter: { did: `a${bad}` } }), 400, "FILTER_INVALID");
+    }
     expect(await add({ tamper: { extra: 1 } }), 400, "EXTRA_INVALID");
     expect(await add({ tamper: { nonce: "short" } }), 400, "NONCE_INVALID");
     expect(await add({}, STRANGER), 403, "NO_PART_IN_TAB");
@@ -949,6 +1017,128 @@ test("a database that fails ends a drain with a report, never an error", { skip 
     const sender = new WebhookSender({ sql: broken, network: ME_TESTNET, masterKey: MASTER, outbound: createOutbound({ local: true }), report: (event) => reports.push(event) });
     assert.equal(await sender.drain(), 0);
     assert.ok(reports.length > 0 && reports.every((event) => event === "webhook_drain_failed"));
+  } finally {
+    await w.end();
+  }
+});
+
+test("a send that never ends holds back neither the drain, nor the ingest of a process that sends in its ticks, nor a stop", { skip, timeout: 60_000 }, async () => {
+  const w = await world();
+  const reports: string[] = [];
+  let asked = 0;
+  const sender = new WebhookSender({
+    sql: w.sql,
+    network: ME_TESTNET,
+    masterKey: MASTER,
+    now: () => w.clock.at,
+    outbound: { local: true, post: () => ((asked += 1), new Promise(() => {})) },
+    report: (event) => reports.push(event),
+    graceMs: 200,
+  });
+  const indexTick = () => runTick({ sql: w.sql, source: w.chain, state: w.chain, contracts: CONTRACTS }, { startHeight: 101, chunkHeights: 1000, confirmations: 1 });
+  const app = createApi({ sql: w.sql, network: ME_TESTNET, status: () => status(w.chain.height), tick: { secret: "s", run: tickThenSend(indexTick, sender, 100) } });
+  const tick = async (): Promise<TickReport> => {
+    const answer = await Promise.race([app.request("/tick", { method: "POST", headers: { authorization: "Bearer s" } }), new Promise<null>((done) => setTimeout(() => done(null), 5_000))]);
+    assert.ok(answer !== null, "the tick does not answer");
+    return (await answer.json()) as TickReport;
+  };
+  try {
+    await w.ask("add", OWNER, { filter: { types: ["owner.unfrozen"] } });
+    for (let i = 1; i <= 3; i += 1) {
+      w.chain.block([[call(CONTRACTS.book, frozen())]]);
+      w.chain.idle(1);
+      assert.equal((await tick()).toHeight, w.chain.height - 1, "the index goes on");
+    }
+    assert.deepEqual([asked, reports], [1, ["webhook_drain_late"]], "its lease keeps the next ticks from trying it at once");
+    // The lease runs out, and it is tried again.
+    w.clock.at += 61;
+    await tick();
+    assert.equal(asked, 2);
+    w.clock.at += 61;
+    sender.start(60_000);
+    for (let i = 0; i < 100 && asked < 3; i += 1) await new Promise((done) => setTimeout(done, 10));
+    assert.equal(asked, 3);
+    const stopped = await Promise.race([sender.stop().then(() => true), new Promise<false>((done) => setTimeout(() => done(false), 2_000))]);
+    assert.ok(stopped, "a stop does not wait for it");
+  } finally {
+    await w.end();
+  }
+});
+
+/** How many others may start their message between a worker's claim of a turn and its own first message: what the log below shows. */
+const BESIDE = 3;
+
+/** Subscriptions put straight into the table, one per name, and a sender whose endpoints take the time their name says. */
+async function crowd(w: World, names: readonly (readonly [address: string, name: string])[], takes: (name: string) => number, turnMs: number) {
+  const log: string[] = [];
+  for (const [i, [address, name]] of names.entries()) {
+    await w.sql`INSERT INTO indexer.webhook (id, address, url, types, created_at, position)
+      SELECT ${`wh_${String(i).padStart(3, "0")}`}, ${address}, ${name}, ARRAY['owner.unfrozen'], 1, last_seq FROM indexer.feed_state`;
+  }
+  const outbound: Outbound = {
+    local: true,
+    post: async (name) => {
+      log.push(name);
+      await new Promise((done) => setTimeout(done, takes(name)));
+      return { ok: true, status: 204, body: "" };
+    },
+  };
+  const sender = new WebhookSender({ sql: w.sql, network: ME_TESTNET, masterKey: MASTER, outbound, now: () => w.clock.at, turnMs, report: (event, detail) => assert.fail(`${event} ${JSON.stringify(detail)}`) });
+  return { sender, log };
+}
+
+test("thirty slow endpoints of one party hold back nobody else's", { skip, timeout: 60_000 }, async () => {
+  const w = await world();
+  try {
+    // Six addresses with five each, all before the one that answers at once.
+    const slow = Array.from({ length: 30 }, (_, i) => [`me1slow${i % 6}`, `slow ${i}`] as const);
+    // One message is more than a turn for them, and the quick one is far from the 100 ms that count as slow, on a busy machine too.
+    let slowTakes = 320;
+    const { sender, log } = await crowd(w, [...slow, ["me1quick", "quick"]], (name) => (name === "quick" ? 0 : slowTakes), 300);
+    const slowOnes = async () => (await w.sql<{ url: string }[]>`SELECT url FROM indexer.webhook WHERE slow ORDER BY id`).map((row) => row.url);
+    await w.happen(frozen());
+    await sender.drain();
+    // Nobody is known to be slow yet, so it is one turn for each of the seven addresses.
+    assert.ok(log.indexOf("quick") >= 0 && log.indexOf("quick") <= 6 + BESIDE, `the quick one came at ${log.indexOf("quick")}`);
+    assert.deepEqual(await slowOnes(), slow.map(([, name]) => name));
+
+    // Now they are known, and wait behind it, even when it is the one that had a turn last.
+    await w.sql`UPDATE indexer.webhook SET last_turn = nextval('indexer.webhook_turn') WHERE url = 'quick'`;
+    log.length = 0;
+    const events = 3;
+    for (let i = 0; i < events; i += 1) await w.happen(frozen());
+    await sender.drain(500);
+    assert.ok(log.indexOf("quick") >= 0 && log.indexOf("quick") <= BESIDE, `the quick one came at ${log.indexOf("quick")}`);
+    assert.equal(log.filter((name) => name === "quick").length, events);
+
+    // One that answers in time again is no longer slow.
+    slowTakes = 0;
+    await sender.drain();
+    assert.deepEqual(await slowOnes(), []);
+    assert.equal((await w.sql`SELECT 1 FROM indexer.webhook WHERE position < (SELECT last_seq FROM indexer.feed_state)`).length, 0, "and everybody has everything");
+  } finally {
+    await w.end();
+  }
+});
+
+test("a turn ends by its time, and an address has one turn whether it holds one subscription or five", { skip, timeout: 60_000 }, async () => {
+  const w = await world();
+  try {
+    const busy = Array.from({ length: 6 }, (_, i) => [`me1busy${i}`, `busy ${i}`] as const);
+    const { sender, log } = await crowd(w, [...busy, ["me1last", "last"]], () => 20, 80);
+    for (let i = 0; i < 20; i += 1) await w.happen(frozen());
+    await sender.drain();
+    const before = log.slice(0, log.indexOf("last"));
+    for (const [, name] of busy) assert.ok(before.filter((other) => other === name).length < 20, `${name} was sent all it had first`);
+    assert.equal(log.length, 7 * 20, "nothing is left out");
+
+    // Five of one address and one of another, all quick: the first two turns are the two addresses', so only the other workers' first messages can come before.
+    await w.sql`DELETE FROM indexer.webhook`;
+    const two = await crowd(w, [...Array.from({ length: 5 }, (_, i) => ["me1five", `five ${i}`] as const), ["me1one", "one"]], () => 60, 200);
+    await w.happen(frozen());
+    await two.sender.drain();
+    assert.ok(two.log.indexOf("one") <= BESIDE, `it came at ${two.log.indexOf("one")}`);
+    assert.equal(new Set(two.log).size, 6);
   } finally {
     await w.end();
   }

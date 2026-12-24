@@ -77,6 +77,7 @@ test("once the records name every contract, every service is configured", () => 
   assert.equal(value(env["tab-ai"], "AI_ALLOWED_ORIGIN").value, "https://app.example");
   assert.equal(value(env["tab-keeper"], "INDEXER_API_URL").value, urls["tab-indexer"]);
   assert.equal(value(env["tab-gateway"], "GATEWAY_PUBLIC_URL").value, urls["tab-gateway"]);
+  assert.equal(value(env["tab-gateway"], "GATEWAY_TRUST_PROXY").value, "1", "or every caller shares one allowance: Google's front end is the peer of all of them");
   // The services beside the gateway explain calls to every recorded Tab contract.
   assert.equal(value(env["tab-gateway"], "TAB_BOND_ADDRESS").value, value(env["tab-ai"], "TAB_BOND_ADDRESS").value);
   assert.equal(value(env["tab-gateway"], "TAB_ROUNDS_ADDRESS").value, value(env["tab-ai"], "TAB_ROUNDS_ADDRESS").value);
@@ -122,6 +123,7 @@ test("the gateway is one instance with CPU outside requests and a durable ledger
 test("the indexer ingests only on its scheduled POST /tick, and its jobs only migrate or move the cursor back", () => {
   const env = environments({ config, urls, contracts: {}, startHeight: undefined, optionalSecrets: new Set(), appUrl: undefined });
   assert.equal(value(env["tab-indexer"], "INDEXER_INGEST").value, "request");
+  assert.equal(value(env["tab-indexer"], "INDEXER_TRUST_PROXY").value, "1", "or every reader of /v1 shares one allowance");
   assert.equal(value(env["tab-indexer"], "INDEXER_TICK_SECRET").valueFrom.secretKeyRef.name, "tab-indexer-tick-secret");
   assert.throws(() => jobDefinition({ name: "tab-indexer-ingest", config, image: "img", env: [], revisionTag: "abc" }), /no job named/);
   const migrate = jobDefinition({ name: "tab-indexer-migrate", config, image: "img", env: env["tab-indexer-migrate"], revisionTag: "abc" });
@@ -239,6 +241,7 @@ test("tab-indexer-mainnet is the indexer image on me-chain: its own database, th
     "INDEXER_START_HEIGHT",
     "INDEXER_INGEST",
     "INDEXER_TICK_SECRET",
+    "INDEXER_TRUST_PROXY",
   ]);
   assert.equal(value(indexer, "ME_CHAIN_ID").value, "me-chain");
   assert.equal(value(indexer, "DATABASE_URL").value, "postgres:///tab_mainnet");
@@ -315,6 +318,7 @@ test("once enabled, the mainnet gateway and keeper read only mainnet: own keys, 
     "TAB_BOND_ADDRESS",
     "TAB_ROUNDS_ADDRESS",
     "GATEWAY_PUBLIC_URL",
+    "GATEWAY_TRUST_PROXY",
     "GATEWAY_SERVICES_FILE",
     "GATEWAY_FEE_BUDGET_UMEC_PER_DAY",
     "GATEWAY_OPERATOR_MNEMONIC",
@@ -340,6 +344,7 @@ test("once enabled, the mainnet gateway and keeper read only mainnet: own keys, 
   assert.equal(value(keeper, "KEEPER_MNEMONIC").valueFrom.secretKeyRef.name, "tab-mainnet-keeper-mnemonic");
   assert.equal(value(gateway, "GATEWAY_SERVICES_FILE").value, "apps/services/services.mainnet.json");
   assert.equal(value(gateway, "GATEWAY_PUBLIC_URL").value, urls["tab-gateway-mainnet"]);
+  assert.equal(value(gateway, "GATEWAY_TRUST_PROXY").value, "1");
   assert.equal(value(keeper, "INDEXER_API_URL").value, urls["tab-indexer-mainnet"]);
   assert.equal(value(keeper, "KEEPER_DELEGATED_SETTLE").value, "0");
   assert.equal(value(keeper, "TAB_VAULT_ADDRESS"), undefined);

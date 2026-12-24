@@ -18,6 +18,7 @@ import { z } from "zod";
 
 import type { EventName } from "../decode.js";
 import { bodyFields, PUBLIC_EVENTS, PUBLIC_TYPES, type BodyField, type PublicType } from "../events.js";
+import { isPlainText } from "../paging.js";
 
 // --------------------------------------------------------------- primitives
 
@@ -25,7 +26,7 @@ export const Address = z
   .string()
   .regex(/^me1[02-9ac-hj-np-z]{38,58}$/)
   .meta({ id: "Address", description: "An ME Network address, `me1...`: a person's, a service's, an agent's or a contract's." });
-export const Did = z.string().min(1).max(256).meta({ id: "Did", description: "A person's ME ID number (DID), read on chain. One person has one, whatever wallet they use." });
+export const Did = z.string().min(1).max(256).refine(isPlainText, "holds a control character").meta({ id: "Did", description: "A person's ME ID number (DID), read on chain. One person has one, whatever wallet they use." });
 export const ServiceId = z
   .string()
   .regex(SERVICE_ID_PATTERN)
@@ -591,4 +592,4 @@ export const SIGNED = {
   nonce: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).describe("Random. A signed request is taken once."),
 };
 export const SignedRequest = z.strictObject(SIGNED).meta({ id: "SignedRequest", description: "A request signed with an ME key." });
-export const NewWebhook = z.strictObject({ ...SIGNED, url: z.string().min(1).max(500), filter: WebhookFilter }).meta({ id: "NewWebhook", description: "A signed request for a new subscription." });
+export const NewWebhook = z.strictObject({ ...SIGNED, url: z.string().min(1).max(500).refine(isPlainText, "holds a control character"), filter: WebhookFilter }).meta({ id: "NewWebhook", description: "A signed request for a new subscription." });

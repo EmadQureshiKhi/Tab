@@ -137,6 +137,108 @@ test("the queue flushes by itself at its size bound and never sends more than 50
   assert.equal(sizes[0], 50);
 });
 
+/** The contract refusing a whole message: nothing was sent, or nothing it did was kept. */
+const wholeRefused = { ok: false, error: { category: "CHAIN", code: "CONTRACT_ERROR", message: "the contract refused the message", retryable: false } };
+
+/** A queue whose book fails the whole message for any item `bad` names, and records the rest. */
+function pickyQueue(bad, options = {}) {
+  const seen = { sent: [], billed: [], lost: [], failed: 0 };
+  const clock = { at: 1_000_000 };
+  const queue = createDeliveryQueue({
+    maxItems: 20,
+    flushIntervalMs: 10_000,
+    now: () => clock.at,
+    chainNowSeconds: () => Math.floor(clock.at / 1000),
+    record: async (items) => {
+      seen.sent.push(items.map((item) => Number(item.nonce)));
+      if (items.some(bad)) return wholeRefused;
+      // The book refuses a nonce at or below the last one it took, item by item.
+      if (items.some((item) => item.nonce <= (seen.highest ?? 0n))) return { ok: true, value: { txHash: "B", recorded: [], rejected: items.map((_, index) => ({ index, reason: "nonce_not_increasing", code: 4 })) } };
+      seen.billed.push(...items.map((item) => Number(item.nonce)));
+      return { ok: true, value: { txHash: "A", recorded: items.map((_, index) => ({ index, seq: 1n })), rejected: [] } };
+    },
+    onUnrecorded: (entries) => seen.lost.push(...entries.map((entry) => [Number(entry.item.nonce), entry.reason])),
+    onFlushFailed: () => (seen.failed += 1),
+    ...options,
+  });
+  const serve = (nonce, overrides = {}) => queue.commit(queue.reserve(terms(nonce, { issuedAt: BigInt(Math.floor(clock.at / 1000)), ...overrides })));
+  return { queue, seen, clock, serve };
+}
+
+test("an item the contract fails a whole message for costs the ones beside it nothing, and does not stop the gateway", async () => {
+  const { queue, seen, clock, serve } = pickyQueue((item) => item.nonce === 3n);
+  for (let n = 1; n <= 8; n += 1) await serve(n, { agent: `me1agent${n}` });
+  assert.equal((await queue.flush()).ok, true);
+  assert.deepEqual(seen.billed, [1, 2, 4, 5, 6, 7, 8], "each once, in order");
+  assert.deepEqual([queue.size(), seen.failed, queue.failing()], [1, 1, false]);
+
+  // It is left alone for a minute, so it does not cost every flush a search; then it is tried again.
+  const before = seen.sent.length;
+  for (let n = 9; n <= 12; n += 1) {
+    clock.at += 10_000;
+    await serve(n, { agent: `me1agent${n}` });
+    assert.equal((await queue.flush()).ok, true);
+  }
+  assert.deepEqual(seen.sent.slice(before), [[9], [10], [11], [12]]);
+  for (let minutes = 0; minutes < 3; minutes += 1) {
+    clock.at += 60_000;
+    await queue.flush();
+    assert.deepEqual([seen.sent.at(-1), queue.failing()], [[3], false], "alone, and one known bad item is not a book that cannot be reached");
+  }
+  clock.at += 70_000;
+  await queue.flush();
+  assert.deepEqual([queue.size(), seen.lost], [0, [[3, "CLAIM_EXPIRED_IN_QUEUE"]]]);
+});
+
+test("later calls of the same agent go ahead of the one the contract fails a message for, which the book then refuses by its nonce", async () => {
+  let bad = 2n;
+  const { queue, seen, clock, serve } = pickyQueue((item) => item.nonce === bad, { onAlreadyRecorded: () => assert.fail("it was never recorded") });
+  for (let n = 1; n <= 4; n += 1) await serve(n);
+  assert.equal((await queue.flush()).ok, true);
+  assert.deepEqual([seen.billed, queue.size()], [[1, 3, 4], 1]);
+  bad = undefined;
+  clock.at += 60_000;
+  seen.highest = 4n;
+  assert.equal((await queue.flush()).ok, true);
+  assert.deepEqual([seen.billed, queue.size(), seen.lost], [[1, 3, 4], 0, [[2, "nonce_not_increasing"]]], "reported, not billed out of order");
+});
+
+test("when the contract takes nothing at all, everything stays queued and the gateway stops taking calls, as with any failure", async () => {
+  let closed = true;
+  const { queue, seen, clock, serve } = pickyQueue(() => closed);
+  for (let n = 1; n <= 3; n += 1) {
+    await serve(2 * n - 1);
+    await serve(2 * n);
+    assert.equal((await queue.flush()).ok, false);
+    assert.equal(queue.failing(), n === 3);
+    clock.at += 10_000;
+  }
+  assert.deepEqual([queue.size(), seen.lost], [6, []]);
+  closed = false;
+  clock.at += 60_000;
+  assert.equal((await queue.flush()).ok, true);
+  assert.deepEqual(seen.billed, [1, 2, 3, 4, 5, 6], "in the order of their nonces");
+});
+
+test("a search for the bad item stops at the first failure of another kind, so nothing is sent past an unknown outcome", async () => {
+  let calls = 0;
+  const looked = [];
+  const { queue, seen, serve } = pickyQueue(() => false, {
+    record: async (items) => {
+      calls += 1;
+      if (calls === 1) return wholeRefused;
+      seen.sent.push(items.map((item) => Number(item.nonce)));
+      return { ok: false, error: { category: "UPSTREAM", code: "TX_TIMEOUT", message: "not seen", retryable: true, details: { txHash: "AB" } } };
+    },
+    lookup: async (hash, items) => (looked.push([hash, items.map((item) => Number(item.nonce))]), { ok: true, value: { txHash: hash, recorded: items.map((_, index) => ({ index, seq: 1n })), rejected: [] } }),
+  });
+  for (let n = 1; n <= 4; n += 1) await serve(n);
+  assert.equal((await queue.flush()).ok, false);
+  assert.deepEqual(seen.sent, [[1, 2]], "the second half waits");
+  assert.equal((await queue.flush()).ok, true);
+  assert.deepEqual([looked, queue.size()], [[["AB", [1, 2]]], 2]);
+});
+
 // ---------------------------------------------------------------- sender
 
 test("the operator sender runs one send at a time, in order", async () => {
@@ -304,12 +406,15 @@ test("the environment is checked variable by variable", () => {
   assert.equal(loaded.value.flushMaxItems, 20);
   assert.equal(loaded.value.services[2].upstream, "http://services.internal:44013");
   assert.equal(loaded.value.publicUrl, "http://127.0.0.1:44010");
+  assert.equal(loaded.value.trustProxy, false);
+  assert.equal(loadGatewayConfig({ GATEWAY_SERVICES_FILE: path, GATEWAY_TRUST_PROXY: "1" }).value.trustProxy, true);
   for (const [name, bad] of [
     ["ME_CHAIN_ID", "cosmoshub-4"],
     ["TAB_BOOK_ADDRESS", "not-an-address"],
     ["GATEWAY_FLUSH_MAX_ITEMS", "51"],
     ["GATEWAY_PORT", "port"],
     ["GATEWAY_PUBLIC_URL", "ftp://x"],
+    ["GATEWAY_TRUST_PROXY", "yes"],
   ]) {
     const result = loadGatewayConfig({ GATEWAY_SERVICES_FILE: path, [name]: bad });
     assert.equal(result.ok, false, name);
@@ -487,19 +592,100 @@ test("the file of an earlier version, its whole queue in one, is taken over; a c
   assert.deepEqual(journalFiles(dir), []);
 });
 
-test("a journal file that is torn or not one is reported and left alone, an empty one is removed, and the others are still read", async () => {
+test("whatever a killed write left is out of the way after one start, and the other files are still read", async () => {
   const dir = tempDir();
-  writeFileSync(join(dir, "unbilled-torn.json"), '{"items":[{"agent":"me1');
-  writeFileSync(join(dir, "unbilled-odd.json"), JSON.stringify({ items: [{ agent: "me1agent", units: 1.5 }] }));
+  await (await openDeliveryJournal(dir, { id: "good" })).keep(terms(4));
+  // All three were seen on disk after a SIGKILL inside a write: no byte of it stored, or all of them zero, or part of it with something else behind.
   writeFileSync(join(dir, "unbilled-empty.json"), "");
-  await (await openDeliveryJournal(dir, { id: "good", onError: () => undefined })).keep(terms(4));
+  writeFileSync(join(dir, "unbilled-zeros.json"), Buffer.alloc(2771));
+  const torn = Buffer.concat([Buffer.from('{"items":[{"agent":"me1'), Buffer.from([0, 0, 0xff, 0xfe])]);
+  writeFileSync(join(dir, "unbilled-torn.json"), torn);
+  // JSON, so it was written to its end: by a version this one cannot read, for one.
+  writeFileSync(join(dir, "unbilled-odd.json"), JSON.stringify({ items: [{ agent: "me1agent", units: 1.5 }] }));
   const problems = [];
-  const journal = await openDeliveryJournal(dir, { id: "next", onError: (stage, error) => problems.push(`${stage}: ${error.constructor.name}`) });
+  const journal = await openDeliveryJournal(dir, { id: "next", onError: (stage, error) => problems.push(`${stage}: ${error.message}`) });
   assert.deepEqual(journal.found, [terms(4)]);
-  assert.deepEqual(problems, ["read: Error", "read: SyntaxError"]);
+  assert.deepEqual(problems, ["read: no call in unbilled-odd.json can be read: issued_at is missing", "read: unbilled-torn.json is not JSON; set aside in set-aside-unbilled-torn.json"]);
   journal.forget(journal.found);
   await journal.settled();
-  assert.deepEqual(journalFiles(dir), ["unbilled-odd.json", "unbilled-torn.json"]);
+  assert.deepEqual(readdirSync(dir).sort(), ["set-aside-unbilled-torn.json", "unbilled-odd.json"]);
+  assert.deepEqual(readFileSync(join(dir, "set-aside-unbilled-torn.json")), torn, "byte for byte");
+});
+
+test("a file another gateway is still writing is neither lost nor taken for a torn one", async () => {
+  const dir = tempDir();
+  const path = join(dir, "unbilled-1.json");
+  const problems = [];
+  for (const soFar of ["", '{"items":[{"agent":"me1']) {
+    writeFileSync(path, soFar);
+    const opening = openDeliveryJournal(dir, { onError: (stage, error) => problems.push([stage, error.message]) });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    writeFileSync(path, JSON.stringify({ items: [line(1)] }));
+    const journal = await opening;
+    await journal.settled();
+    assert.deepEqual([journal.found, problems, readdirSync(dir)], [[terms(1)], [], ["unbilled-1.json"]]);
+  }
+});
+
+/** One call as a journal file holds it. */
+const line = (nonce, overrides = {}) => ({ agent: "me1agent", did: "1", service_id: "tab.demo.a", denom: "umec", tool: "quote.generate", units: 1, unit_price: "10", amount: "10", issued_at: "1000", nonce: String(nonce), signature: Buffer.alloc(64).toString("base64"), ...overrides });
+
+test("a call that cannot be read costs the ones beside it nothing, and is set aside where a person can find it", async () => {
+  const dir = tempDir();
+  const items = [line(1), line(2), line(3, { units: 0 }), line(4), "not a call"];
+  writeFileSync(join(dir, "unbilled-1.json"), JSON.stringify({ items }));
+  const problems = [];
+  const open = (id, options = {}) => openDeliveryJournal(dir, { id, onError: (stage, error) => problems.push([stage, error.message]), ...options });
+  const journal = await open("a");
+  assert.deepEqual(journal.found, [terms(1), terms(2), terms(4)]);
+  assert.equal(problems.length, 1);
+  assert.equal(problems[0][0], "read");
+  for (const part of ["2 of the 5 calls", "unbilled-1.json", "set-aside-unbilled-1.json", "units is not a whole number"]) assert.ok(problems[0][1].includes(part), problems[0][1]);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "set-aside-unbilled-1.json"), "utf8")), { items: [items[2], items[4]] }, "exactly as they were");
+
+  // Read again before the good ones are billed: the same. Once they are, only what was set aside is left, and nothing reads it again.
+  assert.deepEqual((await open("b")).found.length, 3);
+  journal.forget(journal.found);
+  await journal.settled();
+  assert.deepEqual(readdirSync(dir), ["set-aside-unbilled-1.json"]);
+  problems.length = 0;
+  assert.deepEqual([(await open("c")).found, problems], [[], []]);
+});
+
+test("a file stays when what is bad in it could not be set aside, though its good calls are billed", async () => {
+  const dir = tempDir();
+  writeFileSync(join(dir, "unbilled-1.json"), JSON.stringify({ items: [line(1), line(2, { units: 0 })] }));
+  writeFileSync(join(dir, "unbilled-2.json"), "torn");
+  const problems = [];
+  const files = { ...nodeFiles, open: (path, ...rest) => (path.includes("set-aside") ? Promise.reject(new Error("full")) : nodeFiles.open(path, ...rest)) };
+  const journal = await openDeliveryJournal(dir, { id: "a", files, onError: (stage, error) => problems.push(`${stage}: ${error.message}`) });
+  assert.deepEqual(journal.found, [terms(1)]);
+  assert.deepEqual(problems.sort(), ["read: 1 of the 2 calls in unbilled-1.json cannot be read (units is not a whole number)", "read: unbilled-2.json is not JSON", "write: full", "write: full"].sort(), "never that they are set aside");
+  journal.forget(journal.found);
+  await journal.settled();
+  assert.deepEqual(readdirSync(dir), ["unbilled-1.json", "unbilled-2.json"]);
+  assert.equal(journal.working(), true, "calls of now can still be written");
+});
+
+test("the journal takes back only what the server could have written", async () => {
+  const seconds = Math.floor(Date.now() / 1000);
+  for (const [what, wrong] of [
+    ["a nonce the book's message cannot carry", { nonce: "9007199254740992" }],
+    ["a nonce of any size", { nonce: "99999999999999999999" }],
+    ["a time the book's message cannot carry", { issued_at: "9007199254740992" }],
+    ["a time the claim would never expire at", { issued_at: String(seconds + 2 * 60 * 60) }],
+    ["a short signature", { signature: "AA==" }],
+    ["a short delegate key", { delegate_pubkey: Buffer.alloc(32).toString("base64") }],
+    ["a call for nothing", { units: 0 }],
+  ]) {
+    const dir = tempDir();
+    writeFileSync(join(dir, "unbilled-1.json"), JSON.stringify({ items: [line(1), line(2, wrong)] }));
+    const journal = await openDeliveryJournal(dir, { onError: () => undefined });
+    assert.deepEqual(journal.found, [terms(1)], what);
+  }
+  const dir = tempDir();
+  writeFileSync(join(dir, "unbilled-1.json"), JSON.stringify({ items: [line("9007199254740991", { issued_at: String(seconds + 60) })] }));
+  assert.equal((await openDeliveryJournal(dir)).found.length, 1, "the largest it does carry, dated as far ahead as the server takes");
 });
 
 test("an offer nobody paid is forgotten after a day; a paid one is kept until it is served", async () => {

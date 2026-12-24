@@ -7,8 +7,12 @@
  * outside `/v1`.
  *
  * Reads run on the pool the caller gives; `main.ts` gives one of its own with
- * a statement timeout, so the outside world can neither hold the connections
- * the ingest needs nor run a query for long.
+ * a statement timeout, so nothing asked here can hold the connections the
+ * ingest needs or run for long. The unversioned routes have neither bound:
+ * they read on the ingest's own pool, and no one counts their callers. The app
+ * asks from its server, the keeper and the AI service from theirs, so a limit
+ * by address would count all their users as one, and they read whole trees of
+ * payouts, which take longer than a stranger's query may.
  */
 
 import type { MeNetwork } from "@tabai/shared";
@@ -53,8 +57,9 @@ export const WEBHOOK_COST = 10;
 /** The largest body a webhook request may have. */
 const MAX_BODY_BYTES = 8 * 1024;
 
-const reportLine = (error: unknown, path: string): void => {
-  process.stderr.write(`${JSON.stringify({ level: "error", event: "v1_failed", path, message: error instanceof Error ? error.message.slice(0, 500) : String(error) })}\n`);
+/** Writes a failure to the log as `event`: the caller is told only that there was one. */
+export const reportAs = (event: string) => (error: unknown, path: string): void => {
+  process.stderr.write(`${JSON.stringify({ level: "error", event, path, message: error instanceof Error ? error.message.slice(0, 500) : String(error) })}\n`);
 };
 
 /** Postgres stopped the statement at the pool's limit. */
@@ -86,7 +91,7 @@ export function createV1(deps: V1Deps): Hono {
   const { sql, network } = deps;
   const reads = createReads({ sql, network, status: deps.status, ...(deps.stream === undefined ? {} : { stream: deps.stream }) });
   const limiter = new RateLimiter(deps.perMinute ?? DEFAULT_PER_MINUTE, deps.nowMs);
-  const report = deps.report ?? reportLine;
+  const report = deps.report ?? reportAs("v1_failed");
   const routes = createRoutes();
   const samples = new Remembered<Sample>(60_000, deps.nowMs === undefined ? {} : { now: deps.nowMs });
   const context: V1Context = {

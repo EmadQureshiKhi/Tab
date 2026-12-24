@@ -177,6 +177,8 @@ export function environments({ config, urls, contracts, mainnetContracts = {}, s
   const ms = config.mainnet.secrets ?? {};
   const sql = config.gcp.sql;
   const connection = `${config.gcp.project}:${config.gcp.region}:${sql.instance}`;
+  // Cloud Run's front end is the one proxy, and it appends the client's address to X-Forwarded-For last.
+  const trustProxy = (name) => plain(name, "1");
   const network = [plain("ME_CHAIN_ID", config.chainId)];
   const mainnetNetwork = [plain("ME_CHAIN_ID", config.mainnet.chainId)];
   // One Cloud SQL instance, one user, one database per network.
@@ -197,6 +199,7 @@ export function environments({ config, urls, contracts, mainnetContracts = {}, s
     // CPU is there only during requests, so ingestion runs inside one: Cloud Scheduler's POST /tick.
     plain("INDEXER_INGEST", "request"),
     secret("INDEXER_TICK_SECRET", s.indexerTickSecret.name),
+    trustProxy("INDEXER_TRUST_PROXY"),
   ];
   const indexer = indexerOf(
     network,
@@ -213,8 +216,7 @@ export function environments({ config, urls, contracts, mainnetContracts = {}, s
   // What both AI services share: the web app's origin, one proxy, one token (the app holds one), the model key.
   const aiCommon = [
     ...(appUrl === undefined ? [] : [plain("NEXT_PUBLIC_APP_URL", appUrl), plain("AI_ALLOWED_ORIGIN", appUrl)]),
-    // Cloud Run's front end is the one proxy, and it appends the client's address last.
-    plain("AI_TRUST_PROXY", "1"),
+    trustProxy("AI_TRUST_PROXY"),
     secret("AI_API_TOKEN", s.aiApiToken.name),
     ...(optionalSecrets.has(s.anthropicApiKey.name) ? [secret("ANTHROPIC_API_KEY", s.anthropicApiKey.name)] : []),
   ];
@@ -231,6 +233,7 @@ export function environments({ config, urls, contracts, mainnetContracts = {}, s
         ["tab-vault", "TAB_VAULT_ADDRESS"],
       ]),
       plain("GATEWAY_PUBLIC_URL", urls["tab-gateway"]),
+      trustProxy("GATEWAY_TRUST_PROXY"),
       secret("GATEWAY_OPERATOR_MNEMONIC", s.operatorMnemonic.name),
       secret("DEMO_SERVICES_TOKEN", s.demoServicesToken.name),
       // tab.explain's optional AI summary, only when the key exists.
@@ -306,6 +309,7 @@ export function environments({ config, urls, contracts, mainnetContracts = {}, s
       ["tab-rounds", "TAB_ROUNDS_ADDRESS"],
     ]),
     plain("GATEWAY_PUBLIC_URL", urls["tab-gateway-mainnet"]),
+    trustProxy("GATEWAY_TRUST_PROXY"),
     // Only the services registered on mainnet (tab.explain, tab.watch, tab.grants), metered in umec.
     plain("GATEWAY_SERVICES_FILE", config.mainnet.servicesFile),
     plain("GATEWAY_FEE_BUDGET_UMEC_PER_DAY", MAINNET_FEE_BUDGET_UMEC["tab-gateway-mainnet"]),

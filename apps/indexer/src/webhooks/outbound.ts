@@ -10,7 +10,8 @@
  * - the connection goes to the address that was checked. The name is never
  *   resolved a second time, so it cannot point elsewhere by then;
  * - redirects are not followed;
- * - five seconds for all of it, resolving included;
+ * - five seconds for all of it, resolving included, whatever the endpoint says
+ *   or does not say, and no connection left open after;
  * - the answer's body is not read, except up to 1 KiB of a challenge's, and
  *   nothing the other side said is ever repeated to the caller.
  *
@@ -132,8 +133,7 @@ export interface Outbound {
 const TIMED_OUT = "the endpoint did not answer in time";
 const NOT_PUBLIC = "the endpoint's name does not lead to a public address";
 
-function reasonFor(error: unknown, timedOut: boolean): string {
-  if (timedOut) return TIMED_OUT;
+function reasonFor(error: unknown): string {
   const code = String((error as { code?: unknown } | null)?.code ?? "");
   if (/^(ERR_TLS|CERT_|DEPTH_ZERO|SELF_SIGNED|UNABLE_TO|ERR_SSL|EPROTO)/.test(code)) return "the endpoint's TLS certificate or handshake was not accepted";
   return "the connection to the endpoint failed";
@@ -179,18 +179,15 @@ export function createOutbound(options: OutboundOptions = {}): Outbound {
       const url = checkEndpoint(raw, local);
       if (typeof url === "string") return { ok: false, status: null, reason: url };
       const abort = new AbortController();
-      let timedOut = false;
-      let expire = (): void => {};
-      const deadline = new Promise<"late">((done) => (expire = () => done("late")));
-      const timer = setTimeout(() => {
-        timedOut = true;
-        abort.abort();
-        expire();
-      }, timeoutMs);
-      try {
-        // A lookup cannot be cancelled, so it is raced; the request below is aborted.
-        const target = await Promise.race([addressFor(url), deadline]);
-        if (target === "late") return { ok: false, status: null, reason: TIMED_OUT };
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise<Sent>((done) => {
+        timer = setTimeout(() => {
+          done({ ok: false, status: null, reason: TIMED_OUT });
+          abort.abort();
+        }, timeoutMs);
+      });
+      const send = async (): Promise<Sent> => {
+        const target = await addressFor(url);
         if ("reason" in target) return { ok: false, status: null, reason: target.reason };
         const secure = url.protocol === "https:";
         const payload = Buffer.from(body, "utf8");
@@ -212,17 +209,27 @@ export function createOutbound(options: OutboundOptions = {}): Outbound {
             },
             done,
           );
+          // A 101 hands its connection over: it is an answer like any other, and nobody wants the connection.
+          request.on("upgrade", (answer, socket) => {
+            socket.destroy();
+            done(answer);
+          });
           request.on("error", fail);
+          // The last thing a request says, whatever came before: nothing waits past it.
+          request.on("close", () => fail(new Error("the connection closed")));
           request.end(payload);
         });
         const status = response.statusCode ?? 0;
-        const answer = readAnswer ? await answerText(response) : "";
+        const taken = status >= 200 && status < 300;
+        const answer = taken && readAnswer ? await answerText(response) : "";
         response.on("error", () => {});
         response.destroy();
-        if (status >= 200 && status < 300) return { ok: true, status, body: answer };
+        if (taken) return { ok: true, status, body: answer };
         return { ok: false, status, reason: status >= 300 && status < 400 ? `the endpoint answered ${status}, a redirect, which is not followed` : `the endpoint answered ${status}` };
-      } catch (error) {
-        return { ok: false, status: null, reason: reasonFor(error, timedOut) };
+      };
+      try {
+        // All of it is raced, not only what can be aborted: a lookup cannot be.
+        return await Promise.race([send().catch((error: unknown): Sent => ({ ok: false, status: null, reason: reasonFor(error) })), late]);
       } finally {
         clearTimeout(timer);
       }

@@ -14,6 +14,12 @@ export const DEFAULT_PAGE_SIZE = 50;
 export const MAX_PAGE_SIZE = 200;
 const VERSION = "v2";
 
+/** The most a Postgres `integer` column holds: a position in a block, a line's or a version's number. Heights and ids are `bigint`. */
+export const MAX_INTEGER = 2_147_483_647;
+
+/** Text without control characters or halves of a character: nothing on chain is named with one, and Postgres refuses some of them. */
+export const isPlainText = (text: string): boolean => !/[\p{Cc}\p{Cs}]/u.test(text);
+
 const invalid = (code: string, message: string): Result<never> => err({ category: "VALIDATION", code, message, retryable: false });
 
 /** A cursor over a chain position. */
@@ -38,6 +44,7 @@ export function readPositionCursor(raw: string | undefined): Result<Position | n
     return invalid("CURSOR_MALFORMED", "the cursor does not name a chain position");
   }
   const [height, txIndex, eventIndex] = numbers.map(Number) as [number, number, number];
+  if (txIndex > MAX_INTEGER || eventIndex > MAX_INTEGER) return invalid("CURSOR_MALFORMED", "the cursor does not name a chain position");
   return ok({ height, txIndex, eventIndex });
 }
 

@@ -103,6 +103,19 @@ test("the websocket wakes the loop, a drop falls back to polling and reconnects,
   }
 });
 
+test("a tick the database fails is told apart in the status, without what the database said", { skip }, async () => {
+  const sql = await freshDatabase();
+  const chain = new FakeChain(100);
+  const service = new IndexerService({ sql, source: chain, state: chain, contracts: CONTRACTS }, { startHeight: 101, chunkHeights: 50, confirmations: 1, pollIntervalMs: 250 });
+  try {
+    await sql`DROP TABLE indexer.cursor`;
+    assert.equal(await service.tickOnce(), null);
+    assert.deepEqual(service.status.lastError, { code: "TICK_FAILED", message: "the tick failed; its cause is in the log" });
+  } finally {
+    await sql.end();
+  }
+});
+
 test("the status reports ME Network paused while no new block arrives", { skip }, async () => {
   const sql = await freshDatabase();
   const chain = new FakeChain(100);

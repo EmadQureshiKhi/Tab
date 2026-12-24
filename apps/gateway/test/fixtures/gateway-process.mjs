@@ -43,7 +43,7 @@ const chain = {
 const signing = { address: operator, executeContract: (contract, msg, funds, options) => ask("executeContract", [contract, msg, funds], options?.onHash) };
 
 const ledger = await openPrepayLedger(dataDir);
-const journal = await openDeliveryJournal(dataDir, { onError: (stage, error) => stderrLogger.error("journal_failed", { stage, name: error.name }) });
+const journal = await openDeliveryJournal(dataDir, { onError: (stage, error) => stderrLogger.error("journal_failed", { stage, message: error.message }) });
 const gateway = assembleGateway({
   network,
   denom: "umec",

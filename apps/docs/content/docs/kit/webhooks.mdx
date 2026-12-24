@@ -56,7 +56,7 @@ createServer(async (request, response) => {
 ```
 
 - **Check every message** with `verifyTabWebhook`. Your address is not a secret, so anybody can send to it. Messages follow [Standard Webhooks](https://www.standardwebhooks.com), so any of its libraries can check them too.
-- **Answer 2xx within five seconds**, and do the work afterwards.
+- **Answer 2xx within five seconds**, and do the work afterwards. An endpoint that needs more than a second is served after the quicker ones.
 - **Skip an `id` you already have.** A message rarely comes twice, and when it does its `id` is the same.
 - **Answer 2xx to a message you cannot use** as well. They come in order, and the next one waits for this one.
 

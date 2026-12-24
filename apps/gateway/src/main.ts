@@ -10,6 +10,7 @@
 
 import { chainConfig, chainFeeBudget, keySigner, MeChainClient, MeSigningClient } from "@tabai/chain";
 import { loadKeyFromEnv } from "@tabai/chain/node";
+import { causeOf } from "@tabai/shared";
 
 import { assembleGateway } from "./assemble.js";
 import { loadGatewayConfig, OPERATOR_KEY_PREFIX } from "./config.js";
@@ -59,7 +60,7 @@ async function main(): Promise<number> {
   const signing = new MeSigningClient(chain.value, signer, feeBudget === undefined ? {} : { feeGuard: feeBudget.guard });
   const ledger = await openPrepayLedger(config.dataDir);
   const journal = await openDeliveryJournal(config.dataDir, {
-    onError: (stage, error) => log.error("journal_failed", { stage, code: (error as { code?: string } | null)?.code ?? null, name: error instanceof Error ? error.name : "unknown" }),
+    onError: (stage, error) => log.error("journal_failed", { stage, code: (error as { code?: string } | null)?.code ?? null, message: causeOf(error).message.slice(0, 400) }),
   });
 
   const gateway = assembleGateway({
@@ -75,6 +76,7 @@ async function main(): Promise<number> {
     journal,
     flushIntervalMs: config.flushIntervalMs,
     flushMaxItems: config.flushMaxItems,
+    trustProxy: config.trustProxy,
     log,
     ...(config.upstreamToken === undefined ? {} : { upstreamToken: config.upstreamToken }),
     ...(feeBudget === undefined ? {} : { feeBudget }),
