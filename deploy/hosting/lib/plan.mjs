@@ -199,6 +199,7 @@ export function environments({ config, urls, contracts, mainnetContracts = {}, s
     // CPU is there only during requests, so ingestion runs inside one: Cloud Scheduler's POST /tick.
     plain("INDEXER_INGEST", "request"),
     secret("INDEXER_TICK_SECRET", s.indexerTickSecret.name),
+    trustProxy("INDEXER_TRUST_PROXY"),
   ];
   const indexer = indexerOf(
     network,

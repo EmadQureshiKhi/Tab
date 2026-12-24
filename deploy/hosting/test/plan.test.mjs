@@ -123,6 +123,7 @@ test("the gateway is one instance with CPU outside requests and a durable ledger
 test("the indexer ingests only on its scheduled POST /tick, and its jobs only migrate or move the cursor back", () => {
   const env = environments({ config, urls, contracts: {}, startHeight: undefined, optionalSecrets: new Set(), appUrl: undefined });
   assert.equal(value(env["tab-indexer"], "INDEXER_INGEST").value, "request");
+  assert.equal(value(env["tab-indexer"], "INDEXER_TRUST_PROXY").value, "1", "or every reader of /v1 shares one allowance");
   assert.equal(value(env["tab-indexer"], "INDEXER_TICK_SECRET").valueFrom.secretKeyRef.name, "tab-indexer-tick-secret");
   assert.throws(() => jobDefinition({ name: "tab-indexer-ingest", config, image: "img", env: [], revisionTag: "abc" }), /no job named/);
   const migrate = jobDefinition({ name: "tab-indexer-migrate", config, image: "img", env: env["tab-indexer-migrate"], revisionTag: "abc" });
@@ -240,6 +241,7 @@ test("tab-indexer-mainnet is the indexer image on me-chain: its own database, th
     "INDEXER_START_HEIGHT",
     "INDEXER_INGEST",
     "INDEXER_TICK_SECRET",
+    "INDEXER_TRUST_PROXY",
   ]);
   assert.equal(value(indexer, "ME_CHAIN_ID").value, "me-chain");
   assert.equal(value(indexer, "DATABASE_URL").value, "postgres:///tab_mainnet");
