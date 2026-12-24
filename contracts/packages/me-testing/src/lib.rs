@@ -5,7 +5,8 @@
 //!   [`DidTable`], with the proto-JSON a contract sees on chain and the chain's
 //!   exact error texts for "no ME ID" (code 111) and for invalid input.
 //! - [`MeApi`] gives bech32 `me1...` addresses and refuses non-normalised ones.
-//! - [`MeBank`] refuses to pay ME's blocked module accounts.
+//! - [`MeBank`] refuses to pay an address that is not valid and ME's blocked
+//!   module accounts.
 //! - [`CheckedWasm`] fails a contract call whose events wasmd 0.43 would refuse
 //!   (an empty attribute value, a custom event type of two characters or
 //!   fewer), so every contract test runs with the chain's event rules.

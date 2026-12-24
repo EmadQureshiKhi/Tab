@@ -102,8 +102,9 @@ chain.advance(3_600); // an hour, in blocks of five seconds
 - **The ME ID query**, `/metaearth.did.Query/Did`: the same JSON in the same field order, `codespace: did, code: 111` for an address with no ME ID, and `codespace: undefined, code: 1` for an invalid one.
   The request is decoded here by its own code, so a mistake in the bytes your contract sends shows up as a failed read.
 - **Addresses**: bech32 with the prefix `me`, 20 bytes for people and 32 for contracts, and `addr_validate` refuses an address that is not in its normal lowercase form.
-- **Blocked module accounts**: the bank refuses to pay ME Hub's 23 module accounts, and the transaction fails.
-  If your contract pays an address someone typed in, test that case; `BLOCKED_MODULE_ACCOUNTS` has the names.
+- **Who can be paid**: the bank refuses an address that is empty, has a wrong checksum or has another prefix, and it refuses ME Hub's 23 module accounts.
+  The transaction fails, as on chain; a stock cw-multi-test pays any text at all, and the money is then in nobody's account.
+  If your contract pays an address someone typed in, test both cases; `BLOCKED_MODULE_ACCOUNTS` has the module accounts' names.
 - **Event rules**: wasmd 0.43 fails the whole transaction for an empty attribute value or a custom event type of two characters or fewer.
   A stock cw-multi-test 1.2 lets empty values and two-character types pass, so the mistake first shows on chain.
 - **`multi_send`**, below.
@@ -156,6 +157,12 @@ A contract that returns a plain `Response` can run on the same chain with `Contr
 ## Where it differs from the chain
 
 - Gas and fees are not modelled.
+- Staking is not ME Hub's.
+  The chain has staking rules of its own, by region and ME ID, and `chain.app` runs cw-multi-test's stock staking module in their place, so a test of a contract that stakes says nothing about the chain.
+- An address in capitals (`ME1...`) is refused as a recipient, in a bank send and in `multi_send`.
+  ME Hub reads it as the same address in lowercase and pays it.
+  `addr_validate` refuses it in both places, so a contract that validates what it is given never gets that far.
+- The refusal of a recipient starts as on chain, with `invalid to address` or `invalid output address`, but the reason after that is not word for word the chain's.
 - When one contract's query to another fails, the caller sees the full error text here.
   On chain it sees only a code, for example `codespace: wasm, code: 9`, so never decide anything by that text.
 - ME Hub lets contracts run two more Stargate queries, both about staking (`/metaearth.wstaking.Query/Region` and `/metaearth.wstaking.Query/FixedDepositForSctPrompt`).
