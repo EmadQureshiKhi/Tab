@@ -8,7 +8,7 @@
  * "could not be read", never as "nothing there".
  */
 
-import { err, isMeAddress, ok, type MeNetwork, type Result } from "@tabai/shared";
+import { err, HEIGHT_HEADER, isMeAddress, ok, type MeNetwork, type Result } from "@tabai/shared";
 
 import { fromBase64, toBase64, utf8Bytes } from "../bytes.js";
 import { meIdFromRest, type MeIdLookup, type MeIdReader } from "../me-id.js";
@@ -20,11 +20,19 @@ export interface RestAnswer {
   readonly body: unknown;
 }
 
+export interface ReadOptions {
+  /** The block whose state to read. The latest when left out. */
+  readonly height?: number | undefined;
+}
+
 /** Read access to one network. {@link restSource} makes one; a host with its own client can pass its own. */
 export interface ChainSource {
   readonly network: MeNetwork;
-  /** GETs `path` (starting with `/`) from the network's Cosmos REST API. Any HTTP status is an answer; only a transport failure is an error. */
-  rest(path: string): Promise<Result<RestAnswer>>;
+  /**
+   * GETs `path` (starting with `/`) from the network's Cosmos REST API. Any HTTP status is an answer; only a transport failure is an error.
+   * With `height`, the state at the end of that block, which a node gives for the header `HEIGHT_HEADER`. A source that ignores it makes a past call read as if it were sent today.
+   */
+  rest(path: string, options?: ReadOptions): Promise<Result<RestAnswer>>;
 }
 
 /** The part of `fetch` this package uses. */
@@ -46,12 +54,13 @@ export function restSource(network: MeNetwork, options: RestSourceOptions = {}):
   const timeoutMs = options.timeoutMs ?? 8_000;
   return {
     network,
-    async rest(path) {
+    async rest(path, { height } = {}) {
+      const headers = { accept: "application/json", ...(height === undefined ? {} : { [HEIGHT_HEADER]: String(height) }) };
       const get = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
       let failure = "";
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
-          const response = await get(`${base}${path}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
+          const response = await get(`${base}${path}`, { headers, signal: AbortSignal.timeout(timeoutMs) });
           const raw = await response.text();
           let body: unknown = raw;
           let parsed = true;
@@ -76,23 +85,30 @@ export function restSource(network: MeNetwork, options: RestSourceOptions = {}):
 /** Reads one explanation may make; a message with thousands of inner messages must not become thousands of reads. */
 export const MAX_READS = 150;
 
-/** `source`, asking each path once and at most `limit` paths in all. */
+/** `source`, asking each path at each height once and at most `limit` paths in all. */
 export function boundedSource(source: ChainSource, limit: number = MAX_READS): ChainSource {
   const asked = new Map<string, Promise<Result<RestAnswer>>>();
   return {
     network: source.network,
-    async rest(path) {
-      const known = asked.get(path);
+    async rest(path, options = {}) {
+      const key = `${options.height ?? ""}${path}`;
+      const known = asked.get(key);
       if (known !== undefined) return known;
       // A message that leaves out an id or an address gives nothing to ask for.
       if (/\/(?:\/|\?|$)|[?&][^=]+=(?:&|$)/.test(path)) return unread("not read: the message does not name what to read");
       if (asked.size >= limit) return unread(`not read: one explanation makes at most ${limit} chain reads`);
-      const answer = source.rest(path).catch((cause: unknown) => unread(cause instanceof Error ? cause.message : String(cause)));
-      asked.set(path, answer);
+      const answer = source.rest(path, options).catch((cause: unknown) => unread(cause instanceof Error ? cause.message : String(cause)));
+      asked.set(key, answer);
       return answer;
     },
   };
 }
+
+/** A source for facts no block shows. */
+export const unseen = (network: MeNetwork, why: string): ChainSource => ({ network, rest: async () => unread(`not read: ${why}`) });
+
+/** `source` as it stood at the end of block `height`. */
+export const atHeight = (source: ChainSource, height: number): ChainSource => ({ network: source.network, rest: (path) => source.rest(path, { height }) });
 
 /** A contract's answer to a smart query; a refusal carries the contract's own words. */
 export async function smartQuery(source: ChainSource, contract: string, query: Record<string, unknown>): Promise<Result<unknown>> {

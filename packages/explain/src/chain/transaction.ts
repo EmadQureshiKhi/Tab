@@ -17,9 +17,9 @@ import { err, eventsOf, isMeAddress, isMeChainId, ok, TAB_DEPLOYMENTS, txAbsent,
 import { EXPLAINED_KINDS, type Deployment } from "../queries.js";
 import { clean, cleaned, cut } from "../text.js";
 import { holderOf, isRecord, MAX_MESSAGES, type ContractExplainer, type ExplainContext, type MessageExplanation, type PartyLine } from "./draft.js";
-import { explainMessage, readPartyIds } from "./messages.js";
+import { explainMessage, nthInBlock, readPartyIds } from "./messages.js";
 import { amountsText, feePaid, transfersOf, type FeePaid, type Transfer } from "./payments.js";
-import { boundedSource, type ChainSource } from "./source.js";
+import { atHeight, boundedSource, type ChainSource } from "./source.js";
 
 export interface ExplainOptions {
   /** Where chain facts are read, for example `restSource(ME_TESTNET)`. */
@@ -124,8 +124,9 @@ export async function explainTransaction(hash: string, options: ExplainOptions):
   const body = recordOf(tx["body"]);
   const fee = recordOf(recordOf(tx["auth_info"])["fee"]);
   const code = response["code"];
-  // Without a result code, or about another transaction, the answer says nothing about this one: never a success.
-  if (response["height"] === undefined || typeof code !== "number" || txHashOf(response["txhash"]) !== id) {
+  const height = text(response["height"]);
+  // Without a result code and a block, or about another transaction, the answer says nothing about this one: never a success.
+  if (!/^[1-9][0-9]{0,14}$/.test(height) || typeof code !== "number" || txHashOf(response["txhash"]) !== id) {
     return err({ category: "UPSTREAM", code: "CHAIN_READ_FAILED", message: `${network.name} answered for ${id} without that transaction and its result`, retryable: true });
   }
 
@@ -135,8 +136,10 @@ export async function explainTransaction(hash: string, options: ExplainOptions):
   const paid = feePaid(offered, events);
   const ctx: ExplainContext = { ...context.value, feePayer: paid.payer };
 
+  // The block before shows what this transaction found. Today's state would describe a payment that was made as one with nothing left to pay.
+  const found = { ...ctx, source: atHeight(ctx.source, Math.max(Number(height) - 1, 1)) };
   const messages: MessageExplanation[] = [];
-  for (const [index, message] of raw.slice(0, MAX_MESSAGES).entries()) messages.push(await explainMessage(message, index, ctx));
+  for (const [index, message] of raw.slice(0, MAX_MESSAGES).entries()) messages.push(await explainMessage(message, index, nthInBlock(found, index)));
 
   const transfers = transfersOf(events);
 
@@ -151,7 +154,6 @@ export async function explainTransaction(hash: string, options: ExplainOptions):
   for (const transfer of transfers) add("Received a transfer", transfer.to, transfer.amount);
   await readPartyIds(ctx.source, people);
 
-  const height = text(response["height"]);
   return ok({
     network: network.chainId,
     hash: id,

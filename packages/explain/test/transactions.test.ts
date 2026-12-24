@@ -13,6 +13,7 @@ import { boundedSource, MAX_READS } from "../src/chain/source.js";
 import {
   explainMessages,
   explainTransaction,
+  HEIGHT_HEADER,
   ME_TESTNET,
   moduleAccountAddress,
   restSource,
@@ -271,6 +272,47 @@ test("a call to Tab that is in a block names who made it; before signing it spea
   assert.match((await only(call, { tab })).sentence, /^You pay 0\.002 MEC toward the tab/);
 });
 
+test("a call in a block is told from the chain as the block before left it, and one that follows another from its own fields", async () => {
+  const names: Record<string, string> = { "6019509": "before", "6019510": "after", latest: "today" };
+  const asked: string[] = [];
+  const source = restSource(ME_TESTNET, {
+    url: "http://node.test",
+    fetch: async (url, { headers }) => {
+      const path = url.slice("http://node.test".length);
+      const height = headers[HEIGHT_HEADER] ?? "latest";
+      if (path.includes("/smart/")) asked.push(height);
+      const body = path.includes("/txs/") ? tx : path.includes("/smart/") ? { data: names[height] } : { message: "not known here" };
+      return { status: path.includes("/metaearth/") ? 501 : 200, text: async () => JSON.stringify(body) };
+    },
+  });
+  const circle: ContractExplainer = {
+    name: "Savings circle",
+    explain: async ({ query }) => {
+      const state = await query({ state: {} });
+      return { sentence: state.ok ? `Sees ${String(state.value)}.` : state.error.message };
+    },
+  };
+  const join = { "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender: alice, contract: pool, msg: { join: {} }, funds: [] };
+  const exec = { "@type": "/cosmos.authz.v1beta1.MsgExec", grantee: alice, msgs: [join, join] };
+  let tx: unknown;
+  const sentences = async (code: number, messages: unknown[]) => {
+    tx = landed(code, messages);
+    const answer = await explainTransaction(HASH, { source, contracts: { [pool]: circle } });
+    assert.ok(answer.ok);
+    return answer.value.messages.flatMap((message) => message.inner ?? [message]).map((message) => message.sentence);
+  };
+  const unknown = "not read: an earlier message of the same transaction may have changed it";
+  assert.deepEqual(await sentences(0, [join]), ["Sees before."]);
+  assert.deepEqual(await sentences(5, [join, join]), ["Sees before.", unknown]);
+  assert.deepEqual(await sentences(0, [exec]), ["Sees before.", unknown]);
+  assert.deepEqual([...new Set(asked)], ["6019509"]);
+
+  // Before signing there is no block yet: every message is judged on the latest state.
+  const unsigned = await explainMessages([join, join], { source, contracts: { [pool]: circle } });
+  assert.ok(unsigned.ok);
+  assert.deepEqual(unsigned.value.messages.map((message) => message.sentence), ["Sees today.", "Sees today."]);
+});
+
 test("`tab` under a name that is not a contract, or with no address, is refused before anything is read", async () => {
   const { source, asked } = chain();
   const refused = async (tab: unknown) => {
@@ -297,6 +339,8 @@ test("a failed transaction says nothing took effect; an absent one and a failed 
   assert.equal(await code(txAt({ code: 5, message: "tx not found" }, 404)), "TX_NOT_FOUND");
   assert.equal(await code({}), "CHAIN_READ_FAILED");
   assert.equal(await code(txAt({ surprise: true })), "CHAIN_READ_FAILED");
+  const blockless = landed(0, [send(alice, bob)]) as { tx_response: object };
+  assert.equal(await code(txAt({ ...blockless, tx_response: { ...blockless.tx_response, height: "0" } })), "CHAIN_READ_FAILED");
   // An answer with no result, or about another transaction, is never a success.
   const altered = (change: Record<string, unknown>) => {
     const body = landed(0, [send(alice, bob)]) as { tx_response: Record<string, unknown> };

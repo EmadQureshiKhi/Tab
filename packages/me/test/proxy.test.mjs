@@ -49,6 +49,15 @@ test("a REST read passes unchanged, and the node's status with it", async () => 
   assert.equal(calls[0].url, `http://upstream:1317/metaearth/did/did?address=${ADDR}`);
 });
 
+test("a read may name the past block it is about, and passes no other header on", async () => {
+  const sent = [];
+  const { proxy } = proxyOver({}, (_url, init) => (sent.push(init.headers), new Response("{}")));
+  assert.equal((await proxy(get(CONFIG, { "x-cosmos-block-height": "6019509", cookie: "a=b" }))).status, 200);
+  assert.deepEqual(sent, [{ accept: "application/json", "x-cosmos-block-height": "6019509" }]);
+  for (const height of ["0", "-1", "latest", "1, 2", "9".repeat(16)]) assert.equal((await proxy(get(CONFIG, { "x-cosmos-block-height": height }))).status, 400, height);
+  assert.equal(sent.length, 1);
+});
+
 test("the REST allowlist: known paths and their query keys only", () => {
   const q = (s) => new URLSearchParams(s);
   assert.ok(restAllowed(`/cosmwasm/wasm/v1/contract/${CONTRACT}/smart/eyJ3aG9pcyI6e319`, q("")));

@@ -137,3 +137,6 @@ export function parseDisplayAmount(value: string, decimals: number): bigint | un
   if (fraction.length > decimals) return undefined;
   return BigInt(match[1]) * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, "0") || "0");
 }
+
+/** The header that asks a node's REST API for the state at the end of a past block. */
+export const HEIGHT_HEADER = "x-cosmos-block-height";

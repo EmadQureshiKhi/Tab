@@ -78,6 +78,11 @@ The answer has every message in words, and what really moved, from the chain's o
 
 Anybody may read a past transaction, so a call to one of Tab's contracts names the address that made it, where the same call before signing says "You".
 
+A call that is in a block is described from the chain as the block before left it, so a payment made last month reads as it was made.
+A call that follows another in the same transaction ran on a state no block shows, so it gets plainer words, from its own fields only.
+So does every call when the node does not keep that block, or when a page on another site asks a public node, which refuses the header `x-cosmos-block-height` from browsers.
+Read through a server of your own there (see [Reading the chain](#reading-the-chain)).
+
 `TX_NOT_FOUND` means the chain has no such transaction.
 `CHAIN_UNREACHABLE` and `CHAIN_READ_FAILED` mean nobody could say, so ask again.
 
@@ -161,6 +166,9 @@ const proxy = createChainProxy({ basePath: "/api/me-chain", allowRest: EXPLAIN_R
 
 A read the proxy refuses is a `caution` in the answer, never an `ok`.
 One explanation makes at most 150 reads, however large the message is.
+
+A `source` of your own is `{ network, rest(path, { height }) }`.
+Pass `height` on to the node as the header `HEIGHT_HEADER`, or past calls are described as if they were made today.
 
 ## Licence
 

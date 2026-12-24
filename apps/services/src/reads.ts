@@ -23,8 +23,8 @@ import { err, ME_MAINNET, ME_TESTNET, ok, type MeNetwork, type Result, type TabE
 export interface ChainReads {
   readonly network: MeNetwork;
   readonly config: MeChainConfig;
-  /** One REST GET; any HTTP status is an answer, only a transport failure is an error. */
-  rest(path: string): Promise<Result<{ readonly status: number; readonly body: unknown }>>;
+  /** One REST GET, of the state at the end of block `height` when one is given; any HTTP status is an answer, only a transport failure is an error. */
+  rest(path: string, options?: { readonly height?: number | undefined }): Promise<Result<{ readonly status: number; readonly body: unknown }>>;
   /** One REST GET that must answer 200. */
   restOk(path: string, what: string): Promise<Result<unknown>>;
   /** One JSON-RPC method over GET; `params` are sent quoted as CometBFT expects. */
@@ -44,9 +44,9 @@ export const RPC_TIMEOUT_MS = 10_000;
 /** Reads over `config`, with `fetchImpl` for RPC (REST uses `config.fetch`). */
 export function chainReads(config: MeChainConfig, fetchImpl?: FetchLike): ChainReads {
   const fetchRpc: FetchLike = fetchImpl ?? config.fetch ?? (globalThis.fetch as unknown as FetchLike);
-  const rest: ChainReads["rest"] = async (path) => {
+  const rest: ChainReads["rest"] = async (path, { height } = {}) => {
     try {
-      return ok(await restGet(config, path, { timeoutMs: REST_TIMEOUT_MS, retry: { attempts: 2 } }));
+      return ok(await restGet(config, path, { height, timeoutMs: REST_TIMEOUT_MS, retry: { attempts: 2 } }));
     } catch (cause) {
       return err(upstream("CHAIN_UNREACHABLE", `${config.network.name} REST ${path.split("?")[0]} could not be read: ${cause instanceof Error ? cause.message : String(cause)}`));
     }

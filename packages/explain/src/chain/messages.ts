@@ -27,7 +27,7 @@ import { clean, cleaned, cut } from "../text.js";
 import { absent, checkBalance, coinOf, coinsOf, coinsText, display, Draft, EVM_ADDRESS, fieldText, holderOf, isBlank, isRecord, line, MAX_MESSAGES, normaliseMessage, party, signerOf, text, timeOf, TRON_ADDRESS, Unreadable, VOTE_WORDS, type ExplainContext, type Explainer, type MeIdBrief, type MessageExplanation, type PartyLine } from "./draft.js";
 import { ME_EXPLAINERS } from "./me-messages.js";
 import { namedSheet } from "./naming.js";
-import { chainReaderOf, meIdReaderOf, smartQuery, type ChainSource } from "./source.js";
+import { chainReaderOf, meIdReaderOf, smartQuery, unseen, type ChainSource } from "./source.js";
 
 /** `MsgExec` inside `MsgExec` is followed this deep. */
 const MAX_DEPTH = 3;
@@ -224,7 +224,7 @@ const authzExec: Explainer = async (d, m) => {
   let own = 0;
   for (const [index, raw] of shown.entries()) {
     // Inside an exec each message is signed for by its granter, not by the grantee.
-    const inner = await explainMessage(raw, index, { ...d.ctx, signer: undefined, depth });
+    const inner = await explainMessage(raw, index, { ...nthInBlock(d.ctx, index), signer: undefined, depth });
     d.inner.push(inner);
     for (const warning of inner.warnings) if (warning.level === "refused") d.warn("refused", warning.code, `Inner message ${index + 1}: ${warning.message}`);
     const normal = normaliseMessage(raw);
@@ -599,6 +599,14 @@ export async function readPartyIds(source: ChainSource, parties: readonly PartyL
     p.meId = await (cache.get(p.address) as Promise<MeIdBrief>);
   }
 }
+
+/**
+ * `ctx` for the message at `index` of a transaction. In a block, one that
+ * follows another ran on what that one did, a state no block shows, so it is
+ * told from its own fields.
+ */
+export const nthInBlock = (ctx: ExplainContext, index: number): ExplainContext =>
+  ctx.predict || index === 0 ? ctx : { ...ctx, source: unseen(ctx.source.network, "an earlier message of the same transaction may have changed it") };
 
 /** Explains one message. Never throws: a failure inside becomes a warning. */
 export async function explainMessage(raw: unknown, index: number, ctx: ExplainContext): Promise<MessageExplanation> {

@@ -7,6 +7,8 @@
  * body is not JSON (a proxy or load balancer, not the node) is retried.
  */
 
+import { HEIGHT_HEADER } from "@tabai/shared";
+
 import { withReadRetry, isTransientError, isTransientStatus, type RetryOptions } from "./retry.js";
 import type { FetchLike, MeChainConfig } from "./networks.js";
 
@@ -30,6 +32,8 @@ export class RestTransportError extends Error {
 export interface RestOptions {
   readonly timeoutMs?: number;
   readonly retry?: RetryOptions;
+  /** The block at whose end to read the state. The latest when left out. */
+  readonly height?: number | undefined;
 }
 
 function defaultFetch(): FetchLike {
@@ -43,9 +47,10 @@ export async function restGet(config: MeChainConfig, path: string, options: Rest
   const fetchImpl = config.fetch ?? defaultFetch();
   const url = `${config.restUrl}${path}`;
   const timeoutMs = options.timeoutMs ?? 20_000;
+  const headers = { accept: "application/json", ...(options.height === undefined ? {} : { [HEIGHT_HEADER]: String(options.height) }) };
   return withReadRetry(
     async () => {
-      const response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: "application/json" } });
+      const response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs), headers });
       const text = await response.text();
       let body: unknown;
       try {

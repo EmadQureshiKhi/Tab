@@ -26,7 +26,7 @@
  * types exist (an edge function, a worker).
  */
 
-import { ME_MAINNET } from "@tabai/shared";
+import { HEIGHT_HEADER, ME_MAINNET } from "@tabai/shared";
 
 /** The largest RPC request forwarded. */
 export const MAX_RPC_BODY_BYTES = 256 * 1024;
@@ -374,7 +374,10 @@ export function createChainProxy(options: ProxyOptions): ProxyHandler {
     const path = nodePath(encodedPath);
     if (path === undefined || !restAllowed(path, search, options.allowRest)) return json(403, "that path is not forwarded");
     const query = search.toString();
-    return forward(`${restUrl}${path}${query === "" ? "" : `?${query}`}`, { method: "GET", headers: { accept: "application/json" } });
+    // A page may ask for the state at a past block; no other header of its own is passed on.
+    const height = request.headers.get(HEIGHT_HEADER);
+    if (height !== null && !/^[1-9][0-9]{0,14}$/.test(height)) return json(400, `${HEIGHT_HEADER} must be a block height`);
+    return forward(`${restUrl}${path}${query === "" ? "" : `?${query}`}`, { method: "GET", headers: { accept: "application/json", ...(height === null ? {} : { [HEIGHT_HEADER]: height }) } });
   }
 
   /** A refused body cost this server its reading, so it counts as a read. */

@@ -112,6 +112,11 @@ test("REST: a JSON error body is an answer, a bare 5xx is retried, and a non-JSO
   assert.equal(answer.body.code, 2);
   assert.equal(urls.length, 2);
   assert.deepEqual(await restGet(config, "/x"), { status: 200, body: "plain text" });
+  const sent = [];
+  const past = { ...config, fetch: async (_url, init) => (sent.push(init.headers), new Response("{}")) };
+  await restGet(past, "/x", { height: 6019509 });
+  await restGet(past, "/x");
+  assert.deepEqual(sent, [{ accept: "application/json", "x-cosmos-block-height": "6019509" }, { accept: "application/json" }]);
   const jsonBusy = value(chainConfig("testnet", { fetch: async () => ({ status: 503, text: async () => "{}" }) }));
   await assert.rejects(restGet(jsonBusy, "/x", { retry: { attempts: 2, sleep: async () => {} } }), /answered 503/);
 });
