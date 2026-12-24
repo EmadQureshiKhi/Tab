@@ -14,7 +14,7 @@ import { readFile, writeFile } from "node:fs/promises";
 
 import { chainConfig, createRoundsClient, fileRoundStore, keySigner, loadKey, MeChainClient, MeSigningClient, payoutsFrom, payoutWords } from "@trytabai/sdk";
 
-import { listCsv, listName, plain, plainLine, recordName } from "./names.mjs";
+import { approveCommand, contractLine, listCsv, listName, plain, plainLine, recordName } from "./names.mjs";
 import { splitByPoints, unitsOf } from "./split.mjs";
 
 const DAY = 86_400;
@@ -43,7 +43,7 @@ const chain = must(await MeChainClient.connect(must(chainConfig(network))));
 const signing = sending ? { signing: new MeSigningClient(chain, keySigner(must(await loadKey({ mnemonicFile: process.env.KEY_FILE })))) } : {};
 const contract = process.env.TAB_ROUNDS_ADDRESS || undefined;
 const rounds = must(createRoundsClient({ chain, contract, ...signing }));
-console.log(plainLine(`Contract ${rounds.contract} on ${network}, ${contract === undefined ? "Tab's own" : "from TAB_ROUNDS_ADDRESS"}`));
+console.log(plainLine(contractLine(rounds.contract, network, contract)));
 
 const { payees, regionProblem } = must(await rounds.check(payouts, { region, minKyc }));
 for (const { payout, skip, words } of payees) console.log(plainLine(`${skip === undefined ? "pays " : "SKIPS"}  ${payoutWords(payout.amount, denom).padEnd(24)}  ${payout.address}  ${words}`));
@@ -58,5 +58,5 @@ if (sending) {
   const list = listName(title);
   await writeFile(list, listCsv(payouts.payouts), { mode: 0o600 });
   console.log(`Send them ${created.treeFile} and, privately, ${list}, which holds the notes. Then each of them runs this, and again with --broadcast to approve:`);
-  console.log(`  ${contract === undefined ? "" : `TAB_ROUNDS_ADDRESS=${contract} `}npx -y @trytabai/sdk round approve ${created.roundId} --tree <the tree> --csv <the list> --network ${network} --key-file <their key>`);
+  console.log(`  ${approveCommand(created.roundId, network, contract)}`);
 }
