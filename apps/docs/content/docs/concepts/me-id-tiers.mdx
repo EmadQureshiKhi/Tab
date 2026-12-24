@@ -14,7 +14,7 @@ Tab's contracts read it directly from the chain, in the same transaction that de
 - An error that names the codespace `did` and code 111 (wasmd writes it `codespace: did, code: 111`) means the address has no ME ID.
 - Any other error, or a record with an unknown status or level, aborts the transaction: an outage never charges, refuses or skips anyone by mistake.
   The one exception is `record_deliveries` on [contract version 2](/contracts/version-2#agents-and-claims): there an owner's read that fails refuses only that person's items (reject code 24), nothing is charged to them, and the rest of the batch applies; a read that cannot run at all still fails the whole message.
-- The code lives in `contracts/packages/me-id`; the live findings it is built on are in `contracts/README.md`.
+- The code is the `me-id` crate, which [any contract can use](/kit/me-id); the live findings it is built on are in `contracts/README.md`.
 
 Off chain, the app, the AI drafter, the MCP server's `tab_status` and the ME ID check service on testnet (`tab.demo.c`) read the same record from REST `GET /metaearth/did/did?address=`, with the same rules.
 

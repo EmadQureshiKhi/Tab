@@ -1,0 +1,84 @@
+---
+title: "Read Tab's data"
+description: "A public API over everything Tab's contracts record: services, people, tabs, payments, disputes and payout rounds. No key."
+---
+
+Everything that happens on Tab happens on chain.
+The data API reads it into a database and answers questions about it over HTTP, for a dashboard, a bot, an explorer page or your own back end.
+It needs no key, and any web page may call it.
+
+| Network | Address |
+|---|---|
+| Testnet | `https://tab-indexer-636748575515.asia-southeast1.run.app/v1` |
+| Mainnet | `https://tab-indexer-mainnet-636748575515.asia-southeast1.run.app/v1` |
+
+Open either address in a browser for a page with every route and an example of each.
+`/v1/openapi.json` is the same as an OpenAPI 3.1 document, for a tool or another language.
+
+```bash
+curl "https://tab-indexer-636748575515.asia-southeast1.run.app/v1/rounds?status=closed&limit=5"
+```
+
+## From TypeScript
+
+```ts
+import { createTabApi } from "@trytabai/sdk";
+
+const api = createTabApi({ network: "testnet" });
+const rounds = await api.listRounds({ status: "closed", limit: 20 });
+if (!rounds.ok) throw new Error(rounds.error.message);
+for (const round of rounds.value.data) console.log(round.roundId, round.title);
+```
+
+There is one method for each route, with its parameters in one object, and every answer is typed.
+
+## What you can ask
+
+| About | Routes |
+|---|---|
+| The network | `/status`, `/totals` |
+| Services | `/services`, `/services/{serviceId}` |
+| People | `/owners/{did}`, `/owners/by-address/{address}`, `/owners/{did}/history/{denom}`, `/owners/{did}/credit/{denom}`, `/agents`, `/agents/{address}` |
+| Billing | `/tabs`, `/tabs/{did}/{serviceId}/{denom}`, `/deliveries`, `/settlements`, `/disputes` |
+| Rounds | `/rounds`, `/rounds/{roundId}`, `/rounds/{roundId}/lines`, `/rounds/{roundId}/tree`, `/rounds/{roundId}/claims/{address}`, `/payees/{address}/receipts` |
+| Events | `/events` |
+
+A person is named by their ME ID, which is public on ME Network, and never by a name or a document.
+
+## How answers look
+
+Every answer is `{ "index": ..., "data": ... }`, and a list also has `nextCursor`.
+
+- **`index.height`** is the last block that was read, so you know how fresh the answer is.
+- **Amounts are strings** in base units, because they can be larger than a JavaScript number holds: `"250000"` umec is 0.0025 MEC, and `"1000000"` uusdt is 1 USDT.
+- **Lists** take `limit`, up to 200, and `after`: hand the `nextCursor` of one page to the next. It is `null` on the last page, except in `/events`, which has no last page.
+- **An error** is `{ "error": { "category", "code", "message", "retryable" } }` with a fitting HTTP status. `retryable` says whether asking again may help.
+
+One client may use 120 points a minute.
+Most requests cost one, a credit limit five and a whole payout list twenty.
+Past that the answer is a 429, with `Retry-After`.
+
+## Follow everything that happens
+
+`/events` is the whole history as a list you can keep reading: people joining, calls recorded, payments, disputes, rounds, changes to services.
+
+```ts
+for await (const next of api.events({ after: await load(), types: ["round.*"], onCursor: save })) {
+  if (!next.ok) throw new Error(next.error.message);
+  await handle(next.value); // { id, type: "round.closed", data: { ... }, txHash, height, ... }
+}
+```
+
+It goes through the past, oldest first, and then waits for more.
+Save what `onCursor` gives you and pass it as `after` when you start again, and you miss nothing.
+If your process dies between the two, one event may come again, always with the same `id`.
+
+Would you rather be called? Use a [webhook](/kit/webhooks).
+
+## What to trust it for
+
+The API is a copy, for reading.
+Before you move money because of an answer, read the contract: every event has its transaction's hash, and the [contracts page](/contracts) has the addresses.
+A person's credit limit is checked against the contract at the same block before it is served, and held back if the two do not agree.
+
+You can also [run your own](/operations/indexer) and pass its address as `baseUrl`.

@@ -7,6 +7,8 @@ Community rewards on ME Network are often sent by hand.
 A Tab round does the same job with every step on chain: an AI drafts a split, members confirm that exact split, and the contract pays only verified people of the round's region.
 The AI never decides who is paid, and the contract never judges whether the work was real.
 
+A list of your own needs no AI and no app: [Pay a list of people](/kit/payouts) does the same from the command line or a back end.
+
 ## The life of a round
 
 1. **Create.** `create_round` with the pool as funds names the region, the minimum KYC level, the denom, 2 to 9 approvers and a quorum of 2 or more, the `approve_by` (at most 21 days away) and `pay_by` (60 seconds to 7 days after `approve_by`) deadlines and a `refund_to` address, so no pool is held past 28 days.

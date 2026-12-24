@@ -1,0 +1,98 @@
+---
+title: "Pay a list of people"
+description: "Send MEC or USDT to a list of verified people, once the approvers you name have agreed on exactly that list. From the command line or your own back end."
+---
+
+Bounties, prizes, a region's helpers, a team's reimbursements: you have a list of addresses and amounts, and you want each one to reach a real person, once, with somebody else's eyes on the list first.
+
+A [payout round](/concepts/rounds) does that on chain.
+The money sits in a contract, 2 to 9 approvers sign the exact list, and each payment is made only if the address holds an active ME ID of the region and KYC level you set.
+Whatever is not paid comes back.
+
+## See who would be paid
+
+Write a CSV, with each person's **main** ME Pass address and the amount in coins:
+
+```csv
+address,amount,note
+me1...,1.25,Bug 41
+me1...,0.5,Translation
+```
+
+```bash
+npx -y @trytabai/sdk round check --csv payouts.csv --region ken
+```
+
+It reads every ME ID live and says who would be paid, and who would not and why.
+It needs no key and sends nothing.
+
+## Create, approve, pay
+
+```bash
+npm install -g @trytabai/sdk
+
+tab round create --csv payouts.csv --title "December bounties" --purpose "Fixes merged in December" \
+  --region ken --approvers me1...,me1... --key-file creator.mnemonic --broadcast
+
+tab round approve 7 --tree tab-round-7-split-1-tree-1415a344.json --key-file approver.mnemonic --broadcast
+
+tab round claim 7 --tree tab-round-7-split-1-tree-1415a344.json --key-file any.mnemonic --broadcast
+tab round close 7 --key-file any.mnemonic --broadcast
+```
+
+- **Without `--broadcast` every command is a rehearsal**: it says what it would send and sends nothing.
+- **Testnet is the default.** Add `--network mainnet` for real money, and `--denom uusdt` for USDT there.
+- **The tree file is the list.** `create` writes it, and the approvers need it. Each approver's copy works the hash out again and refuses to sign a list that is not the one on chain.
+- **Anyone can press pay** once the approvers have agreed, because the money can only go where the list says.
+- **`create` is safe to run again.** It writes down each transaction before it is sent, in a file beside your CSV. If your machine stops halfway, the same command finds out what landed and sends only the rest. Keep that file until the round is closed.
+
+Somebody whose ME ID does not qualify stops the creation, so that you notice.
+`--skips leave-out` creates the round without them, and `--skips keep` keeps the ones who could still qualify before they are paid.
+
+## From your own back end
+
+```js
+import { chainConfig, createRoundsClient, fileRoundStore, keySigner, loadKey, MeChainClient, MeSigningClient, payoutsFrom } from "@trytabai/sdk";
+
+const must = (result) => {
+  if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+  return result.value;
+};
+
+const chain = must(await MeChainClient.connect(must(chainConfig("testnet"))));
+const key = must(await loadKey({ mnemonicFile: "creator.mnemonic" }));
+const rounds = must(createRoundsClient({ chain, signing: new MeSigningClient(chain, keySigner(key)) }));
+
+const payouts = must(payoutsFrom([{ address: "me1...", amount: "1.25", note: "Bug 41" }]));
+const { skipped } = must(await rounds.check(payouts, { region: "ken", minKyc: 1 }));
+
+const day = 86_400;
+const now = Math.floor(Date.now() / 1000);
+const { roundId, treeFile } = must(await rounds.create(
+  { payouts, title: "December bounties", purpose: "Fixes merged in December", region: "ken", approvers: ["me1...", "me1..."], quorum: 2, approveBy: now + 3 * day, payBy: now + 6 * day },
+  { store: fileRoundStore("december.round.json") },
+));
+```
+
+`rounds` also has `review`, `approve`, `planClaim`, `claim`, `status`, `close` and `cancel`.
+Each reads the chain first, and reports what is already done in place of doing it twice.
+Give every round a store file of its own.
+
+[`starters/pay-a-community`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/pay-a-community) is a whole project around this: a list of who helped and by how many points, a pool, and one command.
+
+## Know when it is done
+
+`tab round status 7` says where a round stands and what happens next.
+A program can read [`/v1/rounds/7`](/kit/data-api), or be told with a [webhook](/kit/webhooks) on `round.*`.
+
+## Limits
+
+| | |
+|---|---|
+| People in one round | Up to 65,536 |
+| Approvers | 2 to 9, each with an ME ID; at least two approvals |
+| Time to approve | Up to 21 days |
+| Time to pay after that | Up to 7 days |
+
+A person and an address are paid once in a round, so join two amounts for one person into one line.
+What is paid is public on chain, and the notes are in the tree file that approvers and payees read: keep anything private out of them.

@@ -336,7 +336,7 @@ The full record, with every finding and its fix, is [SECURITY.md](SECURITY.md).
 | `tab-probe` | Live ME ID reads and gas measurements, on testnet and mainnet | Nothing |
 | curation | The stock `cw3-fixed-multisig` 1.1.2 (2 of 3), built from crates.io in `contracts/curation` | Its members |
 
-Shared crates: `tab-types` (every message, event and reject code), `me-id` (the on-chain ME ID read), `tab-limit` (the pure integer credit limit with golden vectors), `tab-merkle` (round trees) and `tab-testing` (a harness that behaves like ME Network).
+Shared crates: `tab-types` (every message, event and reject code), `me-id` (the on-chain ME ID read), `tab-limit` (the pure integer credit limit with golden vectors), `tab-merkle` (round trees) and `me-testing` (a test chain that behaves like ME Network; `tab-testing` fills in Tab's message type).
 The full interface is [contracts/INTERFACES.md](contracts/INTERFACES.md); every event is in [contracts/EVENTS.md](contracts/EVENTS.md).
 
 </details>
@@ -348,12 +348,13 @@ The full interface is [contracts/INTERFACES.md](contracts/INTERFACES.md); every 
 |---|---|---|
 | `apps/gateway` | Meters every service in `apps/services/services.json` behind one port: checks the agent's signed claim and live headroom before serving, then batches `record_deliveries`; answers a 402 with a prepay offer when credit is full | The contract re-checks every item (signature, nonce, price, cap, authorisation, limit) and skips any that fails |
 | `apps/services` | Tab's own paid services: transaction explainer, transaction and bridge watcher, ME ID check (testnet), authorisation reviewer | They only read the chain and answer calls |
-| `apps/indexer` | Folds every Tab event into Postgres and serves a read API; serves a credit figure only when its TypeScript port of the limit matches the contract's own query at the same height | Read only |
+| `apps/indexer` | Folds every Tab event into Postgres and serves a public data API and webhooks; serves a credit figure only when its TypeScript port of the limit matches the contract's own query at the same height | Read only |
 | `apps/keeper` | Sends the permissionless calls that keep deadlines: `resolve_expired`, `mark_delinquent`, round `pay` and `close_round`, `refresh_limit`; pauses its delinquency marks after a chain halt | Each call is open to anyone and re-judged on chain |
 | `apps/ai` | Drafts a round's split from a task-record CSV with Claude, then checks in code that the amounts are whole and add up to the pool, that each address is in the records and listed once, and each payee's ME ID; the amounts themselves are for people to judge; a one-paragraph summary for the sign sheet, shown only when every number in it already stands in the explanation | Its output is a proposal the creator reviews; approvers sign the exact hash; the contract re-reads every payee |
 | `apps/app` | The mobile-first web app and ME Pass mini program, with the explain-before-you-sign sheet before every signature | The person signs in their own wallet |
-| `packages/sdk` (`@trytabai/sdk` on npm) | The MCP server, the `tab` CLI, the 402 client and the server plugin | The agent's key is capped and revocable, and it is never the owner's key |
-| `packages/explain` | The deterministic explainer behind the sheet: every execute message of the contracts in plain words, with each recipient's ME ID | It renders; it signs nothing |
+| `packages/sdk` (`@trytabai/sdk` on npm) | The `tab` CLI, payouts to a list of verified people, billing from your own server, the MCP server, and the data API's client | The agent's key is capped and revocable, and it is never the owner's key |
+| `packages/me` (`@trytabai/me`) | ME Pass, the Meta Earth extension and Keplr behind one interface, and the mainnet proxy a website needs | It asks the person's own wallet; it holds no key |
+| `packages/explain` (`@trytabai/explain`) | The deterministic explainer behind the sheet: every execute message of the contracts in plain words, with each recipient's ME ID | It renders; it signs nothing |
 
 </details>
 
@@ -422,6 +423,20 @@ pnpm verify        # keyless: build, typecheck, lint, every test, contract tests
 
 `pnpm verify` needs no key: it rebuilds and tests everything, runs the contract tests when Rust 1.81.0 is installed, reads every deployed contract's code hash, admin and config back from chain and compares them with `deploy/checksums.txt` and `deploy/records/`, and checks that every transaction in `RUN_RECORDS.md` exists and succeeded (or failed, where it was meant to be refused).
 
+### Build on ME Network with the open kit
+
+These parts have nothing to do with agents unless you want them to, and they are open source under Apache-2.0.
+[The open kit](https://docs.tabai.tech/kit) says which one does what.
+
+| You want to | Use |
+|---|---|
+| Connect ME Pass, the Meta Earth extension or Keplr to a website | [`@trytabai/me`](packages/me/README.md) |
+| Show people what a transaction does before they sign it | [`@trytabai/explain`](packages/explain/README.md) |
+| Pay a list of verified people, or bill your API by the call | [`@trytabai/sdk`](packages/sdk/README.md) |
+| Read what happened on Tab, or be told of it | [The data API](https://docs.tabai.tech/kit/data-api) and [webhooks](https://docs.tabai.tech/kit/webhooks) |
+| Read an ME ID in your own contract, and test it | [`me-id`](contracts/packages/me-id/README.md) and [`me-testing`](contracts/packages/me-testing/README.md) |
+| Start from a project that runs | [`starters/`](starters/README.md) |
+
 ### Give an agent a tab (MCP)
 
 The SDK is on npm as `@trytabai/sdk`, and its command is `tab`: `npm install @trytabai/sdk` installs it, and `npx -y @trytabai/sdk <command>` runs any command below without installing.
@@ -443,7 +458,8 @@ The four tools are `tab_discover`, `tab_status`, `tab_call` and `tab_settle`; [S
 
 ### Bill your own API
 
-Four steps put an existing HTTP API on Tab; the [full guide](https://docs.tabai.tech/services/bill-your-api) has every field.
+One function bills calls from your own Node server ([`starters/bill-an-api`](starters/bill-an-api/README.md)).
+Four steps put an existing HTTP API on Tab with no change to its code; the [full guide](https://docs.tabai.tech/services/bill-your-api) has every field.
 
 1. **Register it** in the app under Services: an id, a price per call, and the address that gets paid.
 2. **Post a Bond**, so your callers can buy on credit: a person's limit is capped at 95% of the free Bonds of the services they use, and on mainnet only a Bond of at least 0.25 MEC (or 2.5 USDT) lets their on-time payments grow it; you can take it back.
@@ -499,11 +515,10 @@ Tab runs on mainnet as a beta, so every part is watched with real money before i
 - The public release of the ME Pass mini program, so anyone opens Tab from ME Pass.
 - The first services run by other builders, listed and bonded like Tab's own.
 - A community payout round every month, starting with one region's helpers.
-- The developer kit as published packages, so a builder adds Tab with one install.
+- Tab Connect: a "pay with Tab" button and sign-in with an ME ID for any website, on top of the open kit.
 
 **Infrastructure**
 
-- A public data API over tabs, rounds, Bonds and credit limits.
 - Code verification for any contract on ME Network, with the same rebuild-and-compare Tab runs on its own.
 - Payment links and subscriptions for shops and creators, settled in MEC or USDT.
 - Bridge tracking with receipts, grown from `tab.watch`.
@@ -533,9 +548,13 @@ Follow Tab on X: [@TryTabAI](https://x.com/TryTabAI).
 
 ## Licence
 
-Tab's code is free to read, study and use for any non-commercial purpose under the [PolyForm Noncommercial License 1.0.0](LICENSE): learning, research, personal projects, hackathon entries, teaching and work by non-profits.
-Every copy or derived work must keep the licence and its notice line, which credits Tab: `Required Notice: Copyright 2026 Emad Qureshi and Arham Khan (https://github.com/EmadQureshiKhi/Tab)`.
-Commercial use, such as a paid product or service built on Tab's code or running it in production with real funds for a business, needs our written permission: open an issue on this repository or message [@TryTabAI](https://x.com/TryTabAI) on X.
+**The open kit is open source** under the [Apache License 2.0](packages/sdk/LICENSE): use it in anything, commercial or not, and keep the notice.
+It is `packages/sdk`, `packages/me`, `packages/explain`, `packages/chain` and `packages/shared`, `contracts/packages/me-id` and `contracts/packages/me-testing`, and everything in `starters/`; each has its own `LICENSE` file.
+Using Tab's contracts, data API or services from your own code needs no licence from us.
+
+Everything else, which is Tab's contracts, app and services, is free to read, study and use for any non-commercial purpose under the [PolyForm Noncommercial License 1.0.0](LICENSE): learning, research, personal projects, hackathon entries, teaching and work by non-profits.
+Every copy or derived work of it must keep the licence and its notice line, which credits Tab: `Required Notice: Copyright 2026 Emad Qureshi and Arham Khan (https://github.com/EmadQureshiKhi/Tab)`.
+Commercial use, such as a paid product or service built on that code or running it in production with real funds for a business, needs our written permission: open an issue on this repository or message [@TryTabAI](https://x.com/TryTabAI) on X.
 We are glad when builders learn from Tab; if its code helps your project, a "Built with Tab" link is appreciated.
 Fonts and third-party packages keep their own licences.
 

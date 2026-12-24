@@ -1,9 +1,14 @@
 ---
 title: "Bill your own API"
-description: "Put an existing HTTP API on Tab in four steps: register, bond, describe, run the gateway."
+description: "Sell an API by the call: register it, post a Bond, then bill it from your own Node server or put the gateway in front of it."
 ---
 
-Any HTTP API that takes a JSON `POST` and answers it can be sold per call on Tab, with no change to its code.
+Any API that takes a request and answers it can be sold per call on Tab.
+Register it and post a Bond; then choose how to bill it:
+
+- **[From your own Node server](#3-bill-it-from-your-own-node-server)**, with one function. One process, nothing else to run.
+- **[Behind the gateway](#or-put-the-gateway-in-front-of-it)**, with no change to your API's code, in any language.
+
 Try it on testnet first: the parameters are in minutes and the MEC is free.
 
 ## 1. Register the service
@@ -21,7 +26,56 @@ On mainnet post at least 0.25 MEC, the minimum for on-time settlements with your
 Your Bond raises the credit your callers can draw; without any bonded service a caller can only prepay.
 It stays yours, and you can take it back after the notice period ([Bond](/services/bond)).
 
-## 3. Describe it for the gateway
+## 3. Bill it from your own Node server
+
+```bash
+npm install @trytabai/sdk
+npx tab key --new operator.mnemonic   # prints the operator address you registered in step 1
+```
+
+```js
+import { createServer } from "node:http";
+import { connectMeService, expressTabPostPaid } from "@trytabai/sdk";
+
+const service = await connectMeService({
+  serviceId: "my.api",
+  network: "testnet",
+  key: { mnemonicFile: "operator.mnemonic" },
+  // The tool a request uses, by its name in your price list: POST /meter/lookup uses "lookup".
+  toolOf: (request) => new URL(request.url).pathname.split("/").pop(),
+});
+if (!service.ok) throw new Error(service.error.message);
+
+const billed = expressTabPostPaid(service.value.plugin);
+const server = createServer((request, response) =>
+  billed(request, response, () => response.end(JSON.stringify({ answer: "yours" }))),
+).listen(8080);
+
+process.once("SIGTERM", () => server.close(() => service.value.drained().then(() => process.exit(0))));
+```
+
+With Express it is `app.post("/meter/:tool", expressTabPostPaid(service.value.plugin), handler)`; Hono and Next.js have adapters too.
+[`starters/bill-an-api`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/bill-an-api) is this as a project to copy, with tests.
+
+It checks each call against the chain **before** your code runs, so a caller who could not be billed is refused and never served.
+Then it records the charge, and answers.
+
+Know these before you open it to people:
+
+- **An answer waits for its charge** to be in a block, 15 to 25 seconds on testnet when we measured it.
+  With `release: "before-metering"` it leaves at once, and `onMeteringFailed` tells you of a charge that did not go through.
+- **Run one process for each operator key.** Two never bill one call twice, but both can serve a call that only one of them can bill.
+- **Finish a call within about four minutes.** The caller's signature is good for five.
+- **It offers no prepaid calls.** A person at KYC level 1 has no credit, so their agents need a service behind the gateway.
+
+The [SDK's README](https://www.npmjs.com/package/@trytabai/sdk) has the rest.
+
+## Or put the gateway in front of it
+
+The gateway is a server of its own that calls your API for you.
+It answers as soon as your API does and records charges in batches, it can meter several services at once, and it sells prepaid calls to people without credit.
+
+### Describe your API
 
 Save this as `my-services.json`, with the same id, tools and prices you registered:
 
@@ -47,7 +101,7 @@ Save this as `my-services.json`, with the same id, tools and prices you register
 `unitPrice` is in base units: 500,000 umec is 0.005 MEC.
 The gateway calls your API at `POST http://127.0.0.1:8080/lookup` with the caller's body.
 
-## 4. Run the gateway in front of it
+### Run the gateway
 
 From a checkout of the repository, after `pnpm install && pnpm build`:
 

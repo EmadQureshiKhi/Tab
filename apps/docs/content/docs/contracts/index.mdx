@@ -16,7 +16,7 @@ Every message, response, event and reject code is defined once in `contracts/pac
 | `tab-probe` | Live ME ID reads and gas measurements; not part of the product |
 | curation | The stock `cw3-fixed-multisig` 1.1.2 (2 of 3), built from crates.io |
 
-Shared crates: `me-id` reads ME ID on chain, `tab-limit` computes the credit limit, `tab-merkle` builds and checks round trees (version 1, and version 2 with sums), and `tab-testing` is a cw-multi-test harness that behaves like ME Network (ME ID reads with the chain's exact error texts, `multi_send`, blocked module accounts and wasmd 0.43's event rules).
+Shared crates: `me-id` reads ME ID on chain, `tab-limit` computes the credit limit, `tab-merkle` builds and checks round trees (version 1, and version 2 with sums), and `me-testing` (with `tab-testing`, which fills in Tab's message type) is a cw-multi-test harness that behaves like ME Network (ME ID reads with the chain's exact error texts, `multi_send`, blocked module accounts and wasmd 0.43's event rules).
 
 Tab's contracts are at [contract version 2](/contracts/version-2) on testnet and at version 1 on mainnet until its migration.
 

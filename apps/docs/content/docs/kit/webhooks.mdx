@@ -1,0 +1,85 @@
+---
+title: "Get told: webhooks"
+description: "Have Tab call your server when a payment, a dispute or a payout round moves."
+---
+
+A webhook sends Tab's events to an address of yours, a moment after their block is read.
+Use it to thank somebody when a round has paid them, to unlock an order when a tab is settled, or to wake the person on call when a charge is disputed.
+
+## Who can have one
+
+An ME address with a part in Tab: a service's owner or operator, a registered owner, an agent, or a round's creator or approver.
+You ask with a signed text, so it costs nothing and nothing goes on chain.
+Each address can have five.
+
+## Make one
+
+Your endpoint must be `https`, on port 443, and be running already: it is asked to repeat a challenge before the webhook is made.
+
+```bash
+npx -y @trytabai/sdk webhook add https://example.com/tab --types round.*,settlement.recorded --key-file owner.mnemonic
+```
+
+It prints a secret that starts with `whsec_`, once.
+Keep it with your server's other secrets.
+`--service`, `--did` and `--round` narrow it to one service, one person or one round.
+
+## Receive
+
+```ts
+import { createServer } from "node:http";
+import { tabWebhookChallenge, verifyTabWebhook } from "@trytabai/sdk";
+
+createServer(async (request, response) => {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const body = Buffer.concat(chunks); // as it arrived, not parsed JSON
+
+  const challenge = tabWebhookChallenge(body);
+  if (challenge !== undefined) return response.end(challenge);
+
+  const message = verifyTabWebhook(body, request.headers, process.env.TAB_WEBHOOK_SECRET);
+  if (!message.ok) return response.writeHead(400).end();
+
+  await queue(message.value); // your own queue: { id, type, data, txHash, ... }
+  response.writeHead(204).end();
+}).listen(8080);
+```
+
+- **Check every message** with `verifyTabWebhook`. Your address is not a secret, so anybody can send to it. Messages follow [Standard Webhooks](https://www.standardwebhooks.com), so any of its libraries can check them too.
+- **Answer 2xx within five seconds**, and do the work afterwards.
+- **Skip an `id` you already have.** A message rarely comes twice, and when it does its `id` is the same.
+- **Answer 2xx to a message you cannot use** as well. They come in order, and the next one waits for this one.
+
+## When your server is down
+
+A message that was not taken is sent again, after 10 seconds at first and then with longer waits, for a day.
+Then the webhook is paused, and keeps its place.
+
+```bash
+tab webhook list --key-file owner.mnemonic          # each with its state, and why one is paused
+tab webhook test <id> --key-file owner.mnemonic     # sends a test; when it is taken, a paused webhook goes on from where it stopped
+tab webhook rotate <id> --key-file owner.mnemonic   # a new secret; for a day messages are signed with both
+tab webhook remove <id> --key-file owner.mnemonic
+```
+
+An endpoint that answers 410 is paused at once.
+
+## The events
+
+`--types` takes names such as `round.closed`, or a whole family such as `round.*`.
+These are the ones most projects want; the [data API](/kit/data-api)'s `/v1/openapi.json` has every one with its fields.
+
+| Family | Some of its events |
+|---|---|
+| `round.*` | `round.created`, `round.funded`, `round.approval_added`, `round.line_paid`, `round.line_skipped`, `round.closed` |
+| `settlement.*` | `settlement.recorded` |
+| `delivery.*` | `delivery.recorded`, `delivery.rejected` |
+| `dispute.*` | `dispute.opened`, `dispute.accepted`, `dispute.contested`, `dispute.ruled` |
+| `tab.*` | `tab.delinquent`, `tab.delinquency_cleared` |
+| `agent.*`, `owner.*` | `agent.added`, `agent.revoked`, `owner.registered`, `owner.frozen` |
+| `credit.*` | `credit.limit_set`, only when the limit or the tier changed |
+| `service.*`, `bond.*` | `service.registered`, `service.tier_set`, `bond.withdrawal_requested` |
+
+From code, `createTabWebhooks({ network, key })` has `add`, `list`, `test`, `rotate` and `remove`.
+If your server cannot be reached from the internet, read the same events from the [events feed](/kit/data-api#follow-everything-that-happens).

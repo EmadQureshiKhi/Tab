@@ -93,6 +93,7 @@ console.log(created.roundId, created.treeFile);
 
 `rounds` also has `review`, `approve`, `planClaim`, `claim`, `status`, `close` and `cancel`; each reads the chain first and reports what is already done instead of repeating it.
 Give every round its own store file: it is what makes `create` safe to call again.
+The [`pay-a-community`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/pay-a-community) starter is a whole project around this, to copy.
 
 ## Bill for calls from your own server
 
@@ -123,6 +124,7 @@ process.once("SIGTERM", () => server.close(() => service.value.drained().then(()
 
 An agent's `tab_call` sends `POST <endpoint>/meter/<tool>`, so answer there and any MCP client can use you.
 With Express it is `app.post("/meter/:tool", expressTabPostPaid(service.value.plugin), handler)`; `honoTabPostPaid` and `withTabPostPaid` (Next.js) take the same plugin.
+The [`bill-an-api`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/bill-an-api) starter is this as a project to copy, with tests.
 
 What it does for you:
 
@@ -311,7 +313,7 @@ Everything has a default or is asked for by name; the environment can set it, an
 
 ## Development
 
-From a checkout of the repository, after `pnpm install`:
+From a checkout of the repository, after `pnpm install && pnpm build`:
 
 ```bash
 pnpm --filter @trytabai/sdk build

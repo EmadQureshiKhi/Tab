@@ -28,10 +28,13 @@ The same rail, turned around, pays verified people out.
 ## For infrastructure on ME Network
 
 - Charge per request for node access, indexing, storage or a data feed, with no accounts and no prepaid plans.
-- Read a person's ME ID inside any CosmWasm contract with Tab's `me-id` crate.
-- Sign for both kinds of ME wallet, standard and EVM-style, with one library (`packages/chain`).
-- Show any ME Network transaction in plain words in a wallet or an explorer (`packages/explain`).
-- Test any contract against `me_app`, a Rust test chain that keeps ME Network's own rules (`tab-testing`).
+- Connect ME Pass, the Meta Earth extension or Keplr to any website with one library ([`@trytabai/me`](/kit/wallets)).
+- Show any ME Network transaction in plain words in a wallet or an explorer ([`@trytabai/explain`](/kit/explain)).
+- Pay a list of verified people from a back end or a script ([payouts](/kit/payouts)).
+- Read who paid whom, or be told of it, through a public [data API](/kit/data-api) and [webhooks](/kit/webhooks).
+- Read a person's ME ID inside any CosmWasm contract, and test it on a chain that keeps ME Network's own rules ([`me-id` and `me-testing`](/kit/me-id)).
+
+All of it is [the open kit](/kit), under Apache-2.0.
 
 ## For ME Network itself
 

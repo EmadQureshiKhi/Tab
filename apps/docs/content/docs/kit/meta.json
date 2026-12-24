@@ -1,4 +1,4 @@
 {
   "title": "Build on ME Network",
-  "pages": ["wallets", "explain", "me-id", "payment-history"]
+  "pages": ["index", "wallets", "explain", "payouts", "data-api", "webhooks", "me-id", "payment-history"]
 }

@@ -4,7 +4,8 @@
 
 Agents use Tab through an MCP server with four tools (`tab_discover`, `tab_status`, `tab_call`, `tab_settle`), started with `npx -y @trytabai/sdk mcp` (the npm package `@trytabai/sdk`, whose command is `tab`) or from a checkout with `node packages/sdk/bin/tab.mjs mcp`.
 An agent signs each charge with its own capped, revocable key and never holds the owner's key or money.
-Tab's code is source-available under the PolyForm Noncommercial License 1.0.0 (`LICENSE`): free for learning and non-commercial use with credit to Tab; commercial use needs permission.
+The open kit (`@trytabai/sdk`, `@trytabai/me`, `@trytabai/explain`, the crates `me-id` and `me-testing`, and `starters/`) is open source under Apache-2.0, for any project on ME Network: wallets, explained transactions, payouts to verified people, billing by the call, a public data API and webhooks.
+The rest of Tab's code is source-available under the PolyForm Noncommercial License 1.0.0 (`LICENSE`): free for learning and non-commercial use with credit to Tab; commercial use needs permission.
 The contracts are CosmWasm on ME Network: tab-registry (services and prices behind a timelock), tab-bond (service Bonds), tab-book (owners, agents, tabs, credit, settlement, disputes, delegated settlement and, from contract version 2, a cover pool that pays a curated service for a tab its person left unpaid) and tab-rounds (community payout rounds paid with `multi_send` to verified ME IDs only, or claimed with Merkle proofs by up to 65,536 payees), plus tab-vault (phase two, on testnet: lenders pay services early for signed, undisputed and unpaid work, with the service's holdback, then its Bond, taking the first loss).
 Every contract but tab-vault runs on ME Network testnet and on mainnet, where Tab runs as a mini program in ME Pass.
 Testnet runs contract version 2 (tab-book 0.6.0, tab-registry 0.3.0, tab-bond 0.4.0, tab-rounds 0.4.0); mainnet runs contract version 1 until its migration, which waits the registry's 35-day migrate delay, and every client follows the version each contract reports on chain.
@@ -18,6 +19,18 @@ On mainnet Tab's owner registered, added an agent, and created and approved a pa
 - [Agent skill](SKILL.md): how an AI agent installs the MCP server and uses the four tools safely
 - [Agent guide](AGENTS.md): where an agent that buys through Tab starts, and the rules it keeps
 
+## Build with it
+
+- [The open kit](https://docs.tabai.tech/kit): what you want to do, and which package does it
+- [Connect a wallet](packages/me/README.md): `@trytabai/me`: ME Pass, the Meta Earth extension, Keplr or your own key behind one interface, and the proxy a website needs on mainnet
+- [Explain a transaction](packages/explain/README.md): `@trytabai/explain`: what a transaction does in plain words, and whether the chain would refuse it
+- [Pay a list of people](https://docs.tabai.tech/kit/payouts): payouts to verified ME IDs once named approvers agree, from the CLI or a back end
+- [Bill your own API](https://docs.tabai.tech/services/bill-your-api): charge for each call from your own Node server or behind the gateway
+- [Read Tab's data](https://docs.tabai.tech/kit/data-api): the public `/v1` API, with an OpenAPI document at `/v1/openapi.json`; no key
+- [Webhooks](https://docs.tabai.tech/kit/webhooks): Tab's events sent to an https endpoint
+- [Read an ME ID in a contract](contracts/packages/me-id/README.md): the Rust crate `me-id`, and [`me-testing`](contracts/packages/me-testing/README.md) to test it
+- [Starters](starters/README.md): four small projects to copy
+
 ## Reference
 
 - [Contract version 2](https://docs.tabai.tech/contracts/version-2): every change contract version 2 makes, the rule it follows, and the terms on each network
@@ -25,7 +38,7 @@ On mainnet Tab's owner registered, added an agent, and created and approved a pa
 - [Contract interfaces](contracts/INTERFACES.md): every message, who may send it, whether it reads ME ID, the claim format and reject codes
 - [Contract events](contracts/EVENTS.md): every `wasm-tab_*` event and attribute (generated)
 - [Contracts README](contracts/README.md): build recipe, ME ID read details, `multi_send`, the credit limit and the test harness
-- [SDK README](packages/sdk/README.md): `@trytabai/sdk` on npm: the `Tab-*` wire headers, the MCP server, the CLI and configuration
+- [SDK README](packages/sdk/README.md): `@trytabai/sdk` on npm: payouts, billing from your own server, the data API's client, the MCP server, the CLI, the `Tab-*` wire headers and configuration
 - [Keeper README](apps/keeper/README.md): the permissionless calls that keep deadlines
 - [Environment template](.env.example): every variable each service reads
 

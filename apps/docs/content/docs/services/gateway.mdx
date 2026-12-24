@@ -51,7 +51,8 @@ On shutdown the gateway stops taking calls and records what is queued.
 When the operator key has a daily fee budget and a quarter of it is gone, a small batch waits up to a minute so that more calls share its fee.
 If three flushes in a row fail, the gateway takes no calls on credit for a minute, since it could not bill them, and says so on `/status`.
 One address may send 600 requests a minute and one agent 120 signed calls; past that the answer is a 429 and nothing is charged.
-Every served call waiting for its flush is also kept on disk under `GATEWAY_DATA_DIR`, so a gateway that stops without warning bills it at its next start; the book records each claim's nonce once, so a call is never billed twice.
+Every served call is written to disk under `GATEWAY_DATA_DIR` before its answer leaves, and stays there until it is recorded, so a gateway that stops without warning bills it at its next start; the book records each claim's nonce once, so a call is never billed twice.
+When a call cannot be written down, its answer is not given away: it is a 503 (`CALL_NOT_KEPT`) with nothing charged, and for the next few seconds calls on credit are refused before they are served (`CALLS_NOT_KEPT`).
 
 ## When credit is full: 402 and prepay
 
@@ -83,4 +84,5 @@ pnpm --filter @tabai/gateway start    # the gateway on 44010
 It needs `ME_CHAIN_ID`, `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS` and the operator key (`GATEWAY_OPERATOR_MNEMONIC_FILE`); on mainnet it also needs `GATEWAY_FEE_BUDGET_UMEC_PER_DAY`, the most the operator key may pay in fees per UTC day, and refuses to sign past it.
 `GATEWAY_SERVICES_FILE` defaults to `apps/services/services.json` (testnet; mainnet uses `apps/services/services.mainnet.json`), and `DEMO_SERVICES_TOKEN`, when set, makes the services refuse calls that do not come through the gateway.
 The hosted gateways are https://tab-gateway-636748575515.asia-southeast1.run.app (testnet) and https://tab-gateway-mainnet-636748575515.asia-southeast1.run.app (mainnet).
-The SDK's server plugin (`tabPostPaid` in `@trytabai/sdk`, with Hono, Express and Next.js adapters) meters a service inside its own process instead.
+To meter a service inside its own process instead, use `connectMeService` of `@trytabai/sdk` ([Bill your own API](/services/bill-your-api#3-bill-it-from-your-own-node-server)).
+The plugin under it, `tabPostPaid`, serves every caller and records what it can unless you give it an `admission`, so use it alone only when that is what you want.

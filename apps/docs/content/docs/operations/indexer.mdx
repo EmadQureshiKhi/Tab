@@ -1,11 +1,11 @@
 ---
 title: "Indexer"
-description: "The read API: every Tab event folded into Postgres, with a credit figure served only when it matches the chain."
+description: "Every Tab event folded into Postgres, with a public data API, webhooks, and a credit figure served only when it matches the chain."
 ---
 
 `apps/indexer` keeps a raw log of every `wasm-tab_*` event from the trusted `TAB_*_ADDRESS` contracts and folds it, in order, into projection tables.
 Nothing in Tab trusts it for money, and the keeper re-judges every candidate it offers against the chain.
-Its one public write stores the published tree of a Merkle-mode payout round, and only a tree that rebuilds, in the tree version the round sealed, to the root, line count, total and split version the round sealed on chain (see below).
+Two things can be written to it from outside: a webhook subscription, signed by the address it belongs to, and the published tree of a Merkle-mode payout round, stored only when it rebuilds, in the tree version the round sealed, to the root, line count, total and split version the round sealed on chain (see below).
 It reads both contract versions: tab-book 0.5.0 and 0.6.0, and tab-rounds 0.3.0 and 0.4.0, each by the events that version emits.
 
 ## How it ingests
@@ -34,7 +34,21 @@ The root commits to every leaf, so the only tree that can be stored for a sealed
 Stored trees are not projections: a refold keeps them, and a tree is served only while the round's current split version and root name it.
 Readers check it against the chain round again before trusting it.
 
-## Routes
+## The data API and webhooks
+
+`/v1` is the public API: stable names, typed answers, an OpenAPI document and a page that lists it all.
+Use it for anything new ([Read Tab's data](/kit/data-api), [Webhooks](/kit/webhooks)).
+It counts what each client asks, `INDEXER_API_PER_MINUTE` points a minute (120 unless set), by the address of the connection.
+Behind a proxy that writes `X-Forwarded-For` itself, as Cloud Run does, set `INDEXER_TRUST_PROXY=1`, or every visitor shares one allowance.
+
+Webhooks are off until `INDEXER_WEBHOOK_KEY` is set, a secret of 32 characters or more that every signing secret is made from, with `INDEXER_PUBLIC_URL`, the address people reach this indexer at, which their signed requests name.
+Keep that key and back the database up: a new key makes every subscriber's secret wrong.
+Endpoints must be public https addresses on port 443; the address is looked up and checked before each message, and private ones are refused.
+`INDEXER_WEBHOOK_ALLOW_LOCAL` lifts that for tests on your own machine, and never belongs on a server.
+
+## Its own routes
+
+Tab's app, keeper and scripts use these, and they may change with them.
 
 | Route | Answers |
 |---|---|
