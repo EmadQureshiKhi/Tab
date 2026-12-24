@@ -249,6 +249,37 @@ test("a long list says how many it does not show, and how to read every one", as
   assert.match((await w.run("first", ["approve", "1", "--tree", tree, "--broadcast"])).err, hidden(5, 45, "lines", " and without --broadcast"));
 });
 
+test("nothing in a list, a record or a round can steer the terminal or draw a line of its own", async () => {
+  const w = world();
+  // Clear the screen, go to its top, turn the text round, hide: in 7-bit and in 8-bit form.
+  const hostile = "\u001b[2J\u001b[1;1H\u009b31m\u202e\u200b\u2066\u{e0041}\r\nWould pay  3 people\u2028x\u0007\u007f";
+  const steering = /(?![\n])[\p{Cc}\p{Cf}\u2028\u2029]/u;
+  const clean = (result) => {
+    assert.doesNotMatch(result.err, steering);
+    assert.doesNotMatch(result.out, steering);
+    assert.doesNotMatch(result.err, /^Would pay {2}3 people/m);
+    return result;
+  };
+  writeFileSync(join(w.cwd, "march.csv"), `address,amount,note,"${hostile}"\n"${hostile}",1,,\n${w.payees[0]},"${hostile}",,\n`);
+  const bad = clean(await w.run(null, ["check", "--csv", "march.csv", "--region", "me_earth"]));
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /line 3: "\\u001b\[2J.*" is not a me1 address/, "what the cell holds is shown, not acted on");
+
+  writeFileSync(join(w.cwd, "march.csv"), `address,amount,note,"${hostile}"\n${w.payees[0]},1,"${hostile}",\n`);
+  clean(await w.run(null, ["check", "--csv", "march.csv", "--region", "me_earth"]));
+  clean(await w.run("creator", w.create));
+  assert.equal(clean(await w.run("creator", [...w.create, "--broadcast"])).code, 0);
+  const again = clean(await w.run("creator", [...w.create, "--json"]));
+  assert.ok(JSON.parse(again.out).payees[0].note.includes("\u001b[2J"), "JSON carries exactly what the list holds");
+
+  // The round's title is anyone's text too: it comes from the contract.
+  w.chain.rounds[0].title = hostile;
+  const tree = readdirSync(w.cwd).find((name) => name.includes("-tree-"));
+  clean(await w.run("first", ["approve", "1", "--tree", tree]));
+  clean(await w.run(null, ["status", "1"]));
+  assert.equal(JSON.parse(clean(await w.run(null, ["status", "1", "--json"])).out).title, hostile);
+});
+
 test("the tree goes to an indexer that takes it, and can be read back from one", async () => {
   const w = world();
   let stored;

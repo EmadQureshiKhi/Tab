@@ -14,6 +14,7 @@ import { createHash } from "node:crypto";
 import { formatBaseUnits, isMeAddress, MAX_TREE_LINES, MEC, ok, parseDisplayAmount, UINT128_MAX, USDT, type MeAsset, type Result } from "@tabai/shared";
 
 import { validationError } from "../errors.js";
+import { quoted } from "../text.js";
 
 /** One person to pay, as a caller hands it over. Give `amount` (coins) or `baseAmount` (base units), not both. */
 export interface PayoutInput {
@@ -77,7 +78,7 @@ function readAmount(input: PayoutInput, asset: MeAsset | undefined, denom: strin
   let base: bigint | undefined;
   if (baseAmount !== undefined) {
     if (typeof baseAmount === "number") return "a base amount must be text or a bigint, never a number";
-    if (typeof baseAmount !== "bigint" && !/^[0-9]{1,39}$/.test(baseAmount.trim())) return `"${baseAmount}" is not a whole number of ${denom}`;
+    if (typeof baseAmount !== "bigint" && !/^[0-9]{1,39}$/.test(baseAmount.trim())) return `${quoted(baseAmount)} is not a whole number of ${denom}`;
     base = BigInt(baseAmount);
   } else {
     if (amount === undefined) return "it has no amount";
@@ -89,7 +90,7 @@ function readAmount(input: PayoutInput, asset: MeAsset | undefined, denom: strin
       const places = /^\s*[0-9]+\.([0-9]+)\s*$/.exec(amount)?.[1]?.length;
       return places !== undefined && places > asset.decimals
         ? `${amount.trim()} has ${places} decimal places, and ${asset.symbol} has ${asset.decimals}`
-        : `"${amount}" is not an amount; write digits with a point for decimals and no separators, such as 1250.5`;
+        : `${quoted(amount)} is not an amount; write digits with a point for decimals and no separators, such as 1250.5`;
     }
   }
   if (base <= 0n) return "the amount must be above zero";
@@ -109,7 +110,7 @@ function collect(rows: readonly { readonly line: number; readonly input: PayoutI
     };
     const address = typeof input.address === "string" ? input.address.trim() : "";
     if (address === "") add("it has no address");
-    else if (!isMeAddress(address)) add(`"${address}" is not a me1 address`);
+    else if (!isMeAddress(address)) add(`${quoted(address)} is not a me1 address`);
     else {
       const earlier = seen.get(address);
       if (earlier !== undefined) add(`${address} is already on ${what} ${earlier}; a round pays each person once, so put all they are owed on one ${what}`);

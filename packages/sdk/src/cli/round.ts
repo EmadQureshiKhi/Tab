@@ -39,6 +39,7 @@ import { payoutWords, readPayoutCsv, type PayoutList } from "../rounds/payouts.j
 import { fileRoundStore, type RoundRecord } from "../rounds/record.js";
 import type { PayeeStanding } from "../rounds/standing.js";
 import { readTreeFile, type RoundInfo, type TreeFetch } from "../rounds/tree.js";
+import { plainLine } from "../text.js";
 import { keyFor, signingFor, type DelegateFlags, type DelegateOptions } from "./delegate.js";
 
 export interface RoundOptions extends DelegateOptions {
@@ -88,8 +89,9 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
   const json = flags.booleans.has("json");
   const cwd = options.cwd ?? process.cwd();
   const sub = flags.positional[1] ?? "";
+  /** Says one line. */
   const say = (line: string): void => {
-    if (!json) io.err(line);
+    if (!json) io.err(plainLine(line));
   };
   const stop = (message: string): number => {
     io.err(`tab round${FLAGS[sub] === undefined ? "" : ` ${sub}`}: ${message}`);

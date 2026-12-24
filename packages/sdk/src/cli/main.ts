@@ -61,6 +61,7 @@ import { describeServices, parseServices, runAgentUpdate, runCover } from "./boo
 import { runRound } from "./round.js";
 import type { TreeFetch } from "../rounds/tree.js";
 import { runWebhook } from "./webhook.js";
+import { plainJson, plainText } from "../text.js";
 
 /** The name the help text uses: the package's `bin` entry. */
 export const CLI_NAME = "tab";
@@ -76,6 +77,15 @@ const processIo: CliIo = {
   out: (line) => process.stdout.write(`${line}\n`),
   err: (line) => process.stderr.write(`${line}\n`),
 };
+
+/**
+ * The one way out for every command: names, notes and error texts come from
+ * lists, nodes and contracts, and none of them may steer the terminal.
+ */
+const guarded = (io: CliIo): CliIo => ({
+  out: (line) => io.out(plainJson(line)),
+  err: (line) => io.err(plainText(line)),
+});
 
 export interface CliOptions {
   readonly io?: CliIo;
@@ -837,8 +847,9 @@ async function commandAuthorise(flags: Flags, options: CliOptions): Promise<numb
 // ---------------------------------------------------------------- entry
 
 /** Runs one invocation and answers a process exit code. Never throws. */
-export async function runCli(argv: readonly string[], given: CliOptions = {}): Promise<number> {
-  const io = given.io ?? processIo;
+export async function runCli(argv: readonly string[], outer: CliOptions = {}): Promise<number> {
+  const io = guarded(outer.io ?? processIo);
+  const given: CliOptions = { ...outer, io };
   const parsed = parseFlags(argv);
   if (!parsed.ok) {
     io.err(`tab: ${parsed.error.message}`);
