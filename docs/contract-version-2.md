@@ -28,7 +28,7 @@ Every rule, with the terms on each network, is on the docs' [Contract version 2]
 - **Claims bound to their request.** A claim may carry the hash of its exact HTTP request, which the gateway checks and the book stores.
 - **An unreadable ME ID.** `record_deliveries` refuses only that owner's items (reject code 24) and records the rest.
 - **The registry's timelock.** No timelock change goes below a floor: 24 hours on mainnet after its migration, 60 seconds on testnet.
-- **tab-book's terms.** Curation changes them through the timelock, without a code upgrade, with the fee capped at 5% and the claim age at one hour: on mainnet, the terms every tab runs on can then change 48 hours after they are queued instead of 35 days.
+- **tab-book's terms.** Curation changes them through the timelock, without a code upgrade, with the fee capped at 5% and the claim age at one hour: on mainnet, the terms every tab runs on can then change once the timelock has passed (48 hours today, never under its floor) instead of 35 days.
 - **A new vault.** Waits at least the migrate delay before it can be accepted.
 - **Round funders.** Up to 50 contributors per round, each repaid pro rata from what the round does not pay.
 - **Merkle trees.** A version 2 tree commits to the sum under every node, so the claimable leaves never add up to more than the sealed total.

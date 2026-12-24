@@ -74,7 +74,7 @@ A cover pool in tab-book pays a service for a tab its person left unpaid.
 - **A timelock floor.** The registry's timelock never goes below `min_timelock_secs`, fixed by the migration to tab-registry 0.3.0: one day on mainnet after its migration, 60 seconds on testnet.
   `set_timelock` below it is refused when it is queued and when it would apply, so only new registry code, which waits the migrate delay, could lower it.
 - **Book terms through the timelock.** Curation's `set_book_terms` changes tab-book's terms without a code upgrade, after the registry's timelock: the treasury, the fee and the pool's share, the claim age, the dispute windows and cap, the cooldown and the credit terms.
-  So once the timelock has passed (48 hours on mainnet) curation can change the terms every tab runs on, where version 1 needs a migration and its 35 days.
+  So once the timelock has passed (48 hours on mainnet today, and never under its one-day floor) curation can change the terms every tab runs on, where version 1 needs a migration and its 35 days.
   The protocol fee is capped at 500 basis points (5%), and the claim age at one hour; a higher value needs a code upgrade, which waits the migrate delay.
 - **A vault waits as long as an upgrade.** A vault proposed to tab-bond or tab-book can be accepted only after the registry's migrate delay (35 days on mainnet, 1,800 seconds on testnet), or later still where twice the Bond notice plus one second (or, for tab-book, the timelock) is longer, because a vault can take from Bonds and must never arrive sooner than new code could.
   The migration drops a proposal still waiting under the old, shorter wait (none was pending on either network).

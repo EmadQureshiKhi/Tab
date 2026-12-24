@@ -314,7 +314,7 @@ The points below are enforced in the contracts; `contracts/INTERFACES.md` gives 
   From tab-registry 0.3.0 (contract version 2) the timelock never goes below a floor fixed by its migration, which no `set_timelock` can lower: one day on mainnet, 60 seconds on testnet (`tab-registry/tests/curation.rs`, `the_timelock_never_goes_below_its_floor`).
   From the same version curation can change the economics of every tab without new code, once the timelock has passed: the protocol fee up to 5%, the credit limits, the claim age up to one hour and the dispute windows (`set_book_terms`).
   On version 1, which mainnet runs until its queued migration applies, those terms change only by a migration.
-  No change has an emergency path that skips it.
+  No change has an emergency path that skips the timelock.
   The point is that nothing changes by surprise: every change is public on chain for the whole wait, so anyone who relies on Tab can react before it applies, and curation can tune the wait itself only through the same public queue, from version 2 never below its floor.
 - A queued change applies only within 7 days of its due time and then expires, so no change can be held armed and fired at will.
 - A handover to new curation retires everything the old curation queued, and curation can only be handed to a contract (`tab-registry/tests/curation.rs`).

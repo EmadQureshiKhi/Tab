@@ -14,7 +14,7 @@ Every change goes through one queue:
 1. The owner sends `queue_change` with `set_prices` (or `set_collections`, `set_windows`, `set_operator`); it is validated when queued and the owner's ME ID is read.
 2. It waits the timelock in force when it was queued: 48 hours on mainnet (raised from 1 hour at launch by a queued change), 120 seconds on testnet.
 3. Anyone sends `apply_change` between its `eta` and seven days after; after that it has expired and anyone may `prune_change` it, so no change can be held armed and fired later.
-4. The owner may `cancel_change` before it applies.
+4. The owner may `cancel_change` before it applies, and so may curation, at once.
 
 - Every change is validated again when it applies; one that no longer passes stays queued until cancelled or expired.
 - When a change applies, earlier queued changes of the same kind on the same service are dropped, except price changes, which are independent per tool.
