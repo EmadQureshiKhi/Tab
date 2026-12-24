@@ -36,6 +36,7 @@ const mismatch = (message: string): Result<never> => fail("CONFLICT", "TREE_MISM
 export function checkTree(document: unknown, round: RoundInfo): Result<MerkleTree> {
   if (round.mode !== "merkle") return mismatch(`round ${round.id} keeps its lines on chain, so it has no tree`);
   if (typeof round.root !== "string" || typeof round.split_hash !== "string") return mismatch(`round ${round.id} has no sealed tree yet, so there is nothing to check a tree against`);
+  if (typeof document === "string") return validationError("TREE_INVALID", "the tree is given as text; pass the document itself, as readTreeFile(path) reads it");
   const version = roundTreeVersion(round);
   if (version === undefined) return mismatch(`round ${round.id} sealed a version ${String(round.tree_version)} tree, which this package cannot check; do not approve it`);
   const rebuilt = readTreeDocument(document);

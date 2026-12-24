@@ -584,6 +584,7 @@ test("an approver signs only the tree the chain holds", async () => {
   refused(await client(signer).approve(1, treeDocument(value(buildMerkleTree({ roundId: 2n, splitVersion: 1n, lines: document.lines, version: 2 })))), "TREE_MISMATCH", /it is for round 2, not round 1/);
   refused(await client(signer).approve(1, treeDocument(value(buildMerkleTree({ roundId: 1n, splitVersion: 1n, lines: document.lines, version: 1 })))), "TREE_MISMATCH", /version 1 tree/);
   refused(await client(signer).approve(1, { hello: 1 }), "TREE_MISMATCH");
+  for (const text of ["tab-round-1-split-1-tree-1415a344.json", JSON.stringify(document)]) refused(await client(signer).approve(1, text), "TREE_INVALID", /readTreeFile\(path\)/);
   assert.equal(signer.sent.length, 0, "nothing was signed");
 
   refused(await client(chain.signer(payees[0])).approve(1, document), "NOT_AN_APPROVER");
