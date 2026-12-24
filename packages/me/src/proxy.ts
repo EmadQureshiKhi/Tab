@@ -425,24 +425,44 @@ export interface NodeRequest extends AsyncIterable<Uint8Array> {
   readonly originalUrl?: string | undefined;
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
   readonly socket: { readonly remoteAddress?: string | undefined };
+  destroy(): unknown;
 }
 
 /** The part of Node's `ServerResponse` the listener writes. */
 export interface NodeResponse {
   writeHead(status: number, headers: Record<string, string>): unknown;
-  end(body: string): unknown;
+  write(body: string): unknown;
+  end(): unknown;
+}
+
+/** How long a caller may go on sending a body that was already refused. */
+const LINGER_MS = 2_000;
+
+/**
+ * Reads and drops what is left of a body. Closing on a caller who is still
+ * sending can lose the answer, and a connection nobody reads never closes, so
+ * the rest is read for a moment and then the connection is closed.
+ */
+async function dropRest(request: NodeRequest, chunks: AsyncIterator<Uint8Array>): Promise<void> {
+  const late = setTimeout(() => request.destroy(), LINGER_MS);
+  try {
+    while ((await chunks.next()).done !== true);
+  } catch {
+    // The connection is closed.
+  } finally {
+    clearTimeout(late);
+  }
 }
 
 /** The request's body as a stream the fetch types take. */
-function bodyOf(request: NodeRequest): ReadableStream<Uint8Array> {
-  const chunks = request[Symbol.asyncIterator]();
+function streamOf(chunks: AsyncIterator<Uint8Array>): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       const { done, value } = await chunks.next();
       if (done === true) controller.close();
       else controller.enqueue(value);
     },
-    // Ending the iterator early would close the socket the refusal still has to go out on.
+    // Ending the iterator would close the socket the refusal still has to go out on; `dropRest` sees to what is left.
     cancel: () => undefined,
   });
 }
@@ -452,22 +472,27 @@ function bodyOf(request: NodeRequest): ReadableStream<Uint8Array> {
  * client is the address of the connection, unless the proxy trusts a header.
  */
 export function nodeListener(proxy: ProxyHandler): (request: NodeRequest, response: NodeResponse) => void {
-  const answer = async (request: NodeRequest): Promise<Response> => {
+  const answer = async (request: NodeRequest, chunks: AsyncIterator<Uint8Array>): Promise<Response> => {
     const method = request.method ?? "GET";
     const headers = new Headers();
     for (const [name, value] of Object.entries(request.headers)) {
       if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value);
     }
-    const init: RequestInit & { duplex?: "half" } = method === "GET" || method === "HEAD" ? { method, headers } : { method, headers, body: bodyOf(request), duplex: "half" };
+    const init: RequestInit & { duplex?: "half" } = method === "GET" || method === "HEAD" ? { method, headers } : { method, headers, body: streamOf(chunks), duplex: "half" };
     // Only the path and the query are read, so the host is a placeholder.
     return proxy(new Request(new URL(request.originalUrl ?? request.url ?? "/", "http://localhost"), init), { clientAddress: request.socket.remoteAddress });
   };
   return (request, response) => {
-    void answer(request)
+    const chunks = request[Symbol.asyncIterator]();
+    void answer(request, chunks)
       .catch(() => json(400, "the request could not be read"))
       .then(async (made) => {
-        response.writeHead(made.status, Object.fromEntries(made.headers));
-        response.end(await made.text());
+        const text = await made.text();
+        response.writeHead(made.status, { ...Object.fromEntries(made.headers), "content-length": String(new TextEncoder().encode(text).length) });
+        // The whole answer is out before the rest of the body is looked at, and `end` comes after it: it may close the connection.
+        if (text !== "") response.write(text);
+        await dropRest(request, chunks);
+        response.end();
       });
   };
 }

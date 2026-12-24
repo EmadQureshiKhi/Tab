@@ -349,6 +349,44 @@ test("readCapped: a declared size above the cap is not read, an undeclared one i
 
 /* ---------------------------------------------------------------- a plain Node server */
 
+/** POSTs `megabytes` without declaring a length and keeps the connection; resolves with the answer's status and body. */
+const upload = (url, megabytes, options = {}) =>
+  new Promise((resolve, reject) => {
+    const request = httpRequest(url, { method: "POST", ...options }, (response) => {
+      let text = "";
+      response.setEncoding("utf8").on("data", (part) => (text += part)).on("end", () => resolve({ status: response.statusCode, body: JSON.parse(text) }));
+    });
+    request.on("error", reject);
+    for (let i = 0; i < megabytes * 16; i += 1) request.write("A".repeat(64 * 1024));
+    request.end();
+  });
+
+test("nodeListener: a caller whose large body is refused reads why, and the connection does not stay behind", async (t) => {
+  const { proxy, calls } = proxyOver();
+  const server = createServer(nodeListener(proxy));
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => server.closeAllConnections());
+  const url = `http://127.0.0.1:${server.address().port}/api/chain/rpc`;
+  // More than the sockets between the two hold, whether the caller keeps its connection or closes it.
+  for (const agent of [undefined, false]) {
+    const { status, body } = await upload(url, 24, { agent });
+    assert.equal(status, 413);
+    assert.match(JSON.stringify(body), /larger/);
+  }
+  assert.equal(calls.length, 0);
+
+  // One who never stops sending is cut off, after reading the answer.
+  const endless = httpRequest(url, { method: "POST", agent: false });
+  const answered = new Promise((done) => endless.on("response", (response) => done(response.resume().statusCode)));
+  const closed = new Promise((done) => endless.on("close", done));
+  endless.on("error", () => {});
+  const sending = setInterval(() => endless.write("A".repeat(64 * 1024)), 5);
+  t.after(() => clearInterval(sending));
+  assert.equal(await answered, 413);
+  await closed;
+  await new Promise((done) => server.close(done));
+});
+
 test("nodeListener: a real server forwards, refuses and limits by the connection's address", async (t) => {
   const { proxy, calls } = proxyOver({ readsPerMinute: 5 });
   const server = createServer(nodeListener(proxy));
