@@ -389,7 +389,7 @@ test("the CLI answers help and an unknown command without throwing", async () =>
   const io = { out: (line) => lines.push(line), err: (line) => lines.push(line) };
 
   assert.equal(await runCli([], { io }), 0);
-  assert.match(lines.join("\n"), /post-paid billing for AI agents on ME Network/);
+  assert.match(lines.join("\n"), /payout rounds and post-paid billing on ME Network/);
 
   lines.length = 0;
   assert.equal(await runCli(["teleport"], { io }), 1);

@@ -1,5 +1,5 @@
 /**
- * The server-side post-paid plugin: it accrues, and it never gates.
+ * The server-side post-paid plugin: it accrues, and on its own it never gates.
  *
  * ## The inversion, stated once
  *
@@ -71,16 +71,29 @@
  * required amount, the reason, and the action.
  *
  * `Tab-Agent` and the four `Tab-Claim-*` headers are read from the request and
- * handed to the {@link TabBookClient} with the delivery. The plugin does not
- * verify the claim: the contract does, item by item, and a gateway checks it
- * before serving so a stranger cannot put a charge on anyone's tab. Metering is
- * bounded by the on-chain authorisation and caps the Agent and its owner set.
+ * handed to the {@link TabBookClient} with the delivery. The contract verifies
+ * the claim, item by item, so a stranger cannot put a charge on anyone's tab, and
+ * metering is bounded by the on-chain authorisation and caps the Agent and its
+ * owner set.
+ *
+ * ## Who is served at all
+ *
+ * Metering alone finds out after the work is done that a call cannot be billed:
+ * a call with no claim is answered for free, and one with a made-up or repeated
+ * claim costs the Service the work and a transaction fee. A Service open to
+ * strangers therefore gives the plugin an {@link CallAdmission}, which is asked
+ * before the handler runs; `connectMeService` makes one that checks a call the way
+ * the book will. With it a priced call without a claim is refused, and so is one
+ * whose price cannot be worked out; a request `priceOf` returns nothing for is
+ * free and passes untouched, and nothing about how a delivered response is
+ * metered changes.
  */
 
 import {
   isMeAddress,
   isToolName,
   type MeAddress,
+  type Result,
   type ServiceId,
   type TabError,
   type ToolName,
@@ -198,6 +211,30 @@ export interface NotMeteredOutcome {
   readonly detail: string;
 }
 
+/** One priced call that is about to be served, as its headers and `priceOf` describe it. */
+export interface AdmissionCall {
+  readonly request: MeteredRequest;
+  /** What will be recorded if the call is served. */
+  readonly delivery: MeteredDelivery;
+}
+
+/** A call that may be served. */
+export interface Admitted {
+  /** Called once when the call is over, recorded or not, so whatever was held for it can be let go. */
+  done(): void;
+}
+
+/**
+ * Decides whether a priced call is served, before the handler runs.
+ *
+ * An error refuses the call: its category fixes the status, as everywhere.
+ * `requested`, `headroom` and `openAmount` in its details, base units as decimal
+ * strings, go out in the refusal's body and as the charge headers of a 402.
+ */
+export interface CallAdmission {
+  admit(call: AdmissionCall): Promise<Result<Admitted>>;
+}
+
 /** The body of a refusal. Amounts are decimal integer base-unit strings. */
 export interface RefusalBody {
   readonly ok: false;
@@ -207,7 +244,8 @@ export interface RefusalBody {
     readonly message: string;
     readonly retryable: boolean;
   };
-  readonly agent: MeAddress;
+  /** Absent only when the call was refused for not naming a usable one. */
+  readonly agent?: MeAddress;
   readonly serviceId: ServiceId;
   readonly asset: string;
   readonly tool: string;
@@ -244,7 +282,8 @@ export type MeteringOutcome =
 /** Everything a refusal handler needs to write its own response. */
 export interface RefusalContext {
   readonly request: MeteredRequest;
-  readonly agent: MeAddress;
+  /** Absent only when the call was refused for not naming a usable one. */
+  readonly agent?: MeAddress;
   readonly serviceId: ServiceId;
   readonly asset: AssetRef;
   readonly quote: PriceQuote;
@@ -280,12 +319,18 @@ export interface TabPostPaidOptions {
   /**
    * What this request costs, or nothing when the Service does not charge for it.
    *
-   * Called once, after the handler has produced its response, with the method,
-   * URL, and headers of the request. Consumer code, so a throw is caught and read
-   * as "not priced" rather than allowed to take down a delivered response.
+   * Called after the handler has produced its response, and before it runs too when
+   * there is an `admission`, with the method, URL, and headers of the request.
+   * Consumer code, so a throw is caught and read as "not priced" rather than
+   * allowed to take down a delivered response.
    */
   readonly priceOf: (request: MeteredRequest) => PriceQuote | undefined | null;
   readonly tabBook: TabBookClient;
+  /**
+   * Asked before the handler runs whether a priced call is served. Without one
+   * every call is served, and what cannot be billed is given away.
+   */
+  readonly admission?: CallAdmission;
   /** Defaults to `after-metering`, the only ordering in which a 402 can reach this request. */
   readonly release?: ReleaseOrder;
   /**
@@ -354,6 +399,13 @@ export interface PostPaidPlugin {
   readonly asset: AssetRef;
   readonly release: ReleaseOrder;
   /**
+   * Whether this call may be served; present when the plugin has an `admission`.
+   * `execute` asks it by itself. A framework that writes its own response asks
+   * first, serves only an admitted call, and calls `done` when that call is over.
+   * Never rejects.
+   */
+  admit?(request: MeteredRequest): Promise<({ readonly kind: "admitted" } & Admitted) | RefusedOutcome>;
+  /**
    * Records the delivery for a response the caller already holds.
    *
    * Never throws and never rejects, whatever a consumer callback or a
@@ -361,8 +413,8 @@ export interface PostPaidPlugin {
    */
   meter(request: MeteredRequest, response: DeliveredResponse): Promise<MeteringOutcome>;
   /**
-   * Runs the handler, then meters. The handler is awaited to completion before
-   * any metering call is made, always.
+   * Asks the admission when there is one, runs the handler, then meters. The
+   * handler is awaited to completion before any metering call is made, always.
    */
   execute(request: MeteredRequest, handler: () => Response | Promise<Response>): Promise<PostPaidExecution>;
   /** The `Tab-*` headers an outcome puts on a response. Empty when there are none. */
@@ -382,7 +434,7 @@ export function tabPostPaid(options: TabPostPaidOptions): PostPaidPlugin {
   const logger = options.logger ?? defaultLogger;
   const now = options.now ?? (() => Date.now());
   const release = options.release ?? "after-metering";
-  const { serviceId, asset, tabBook } = options;
+  const { serviceId, asset, tabBook, admission } = options;
   const billable = options.billable ?? ((response: DeliveredResponse) => response.status < 400);
 
   const notMetered = (reason: NotMeteredReason, detail: string): NotMeteredOutcome => ({
@@ -520,6 +572,70 @@ export function tabPostPaid(options: TabPostPaidOptions): PostPaidPlugin {
     return figure.value.value;
   };
 
+  const admitWith = async (gate: CallAdmission, request: MeteredRequest): ReturnType<NonNullable<PostPaidPlugin["admit"]>> => {
+    const free = { kind: "admitted", done: () => undefined } as const;
+    const quote = resolveQuote(request, options.priceOf, logger);
+    if (quote.kind === "not-priced" && quote.threw === undefined) return free;
+    if (quote.kind !== "ok") {
+      // The number of units often comes from the request, so a caller could ask for none and be served free.
+      return refuse({
+        request,
+        asset,
+        serviceId,
+        quote: { tool: "unpriced", units: 0, unitPrice: 0n },
+        required: 0n,
+        error: tabError("VALIDATION", "PRICE_INVALID", `this call cannot be priced, so it was not served; nothing was charged (${quote.detail})`),
+        openAmount: undefined,
+        logger,
+      });
+    }
+    const required = BigInt(quote.value.units) * quote.value.unitPrice;
+    const refusing = { request, asset, serviceId, quote: quote.value, required, logger };
+
+    const agent = resolveAgent(request, options.agentOf, logger);
+    const claim = resolveClaim(request, options.claimOf, logger);
+    if (agent.kind !== "ok" || claim.kind !== "ok") {
+      const malformed = agent.kind === "agent-malformed";
+      const detail = agent.kind !== "ok" ? agent.detail : claim.kind !== "ok" ? claim.detail : "";
+      return refuse({
+        ...refusing,
+        ...(agent.kind === "ok" ? { agent: agent.value } : {}),
+        error: tabError(
+          malformed ? "VALIDATION" : "AUTHORISATION",
+          malformed ? "AGENT_MALFORMED" : "METERING_CLAIM_MISSING",
+          `this call is billed to a tab and is served only with the agent's signed claim: ${detail}`,
+        ),
+        openAmount: undefined,
+      });
+    }
+
+    const { tool, units, unitPrice } = quote.value;
+    const delivery: MeteredDelivery = { agent: agent.value, serviceId, asset, tool, units, expectedUnitPrice: unitPrice, claim: claim.value };
+    const asked = await callAsync(() => gate.admit({ request, delivery }), "admission.admit", logger);
+    const decided = asked.ok
+      ? asked.value
+      : { ok: false as const, error: tabError("INTERNAL", "ADMISSION_FAILED", "this call could not be checked, so it was not served; nothing was charged", { retryable: true }) };
+    if (!decided.ok) {
+      return refuse({
+        ...refusing,
+        agent: agent.value,
+        // What the call needs by the admission's own reading, when it read another price than ours.
+        required: detailAmount(decided.error, "requested") ?? required,
+        error: decided.error,
+        openAmount: detailAmount(decided.error, "openAmount"),
+      });
+    }
+    let over = false;
+    return {
+      kind: "admitted",
+      done() {
+        if (over) return;
+        over = true;
+        call(() => decided.value.done(), "admission done", logger);
+      },
+    };
+  };
+
   /**
    * The response a refusal is served with.
    *
@@ -553,15 +669,24 @@ export function tabPostPaid(options: TabPostPaidOptions): PostPaidPlugin {
     asset,
     release,
 
+    ...(admission === undefined ? {} : { admit: (request: MeteredRequest) => admitWith(admission, request) }),
+
     meter,
 
     async execute(request, handler) {
-      // The handler runs first and runs to completion. Nothing above this line
-      // touches the tab, and nothing below it runs until the response exists.
+      const admitted = await plugin.admit?.(request);
+      if (admitted?.kind === "refused") {
+        return { kind: "refused", response: refusalResponseFor(admitted), outcome: admitted };
+      }
+      const done = (): void => admitted?.done();
+
+      // The handler runs to completion. Nothing above this line touches the
+      // tab, and nothing below it runs until the response exists.
       let response: Response;
       try {
         response = await handler();
       } catch (thrown) {
+        done();
         // No response means no delivery, and a delivery that did not happen is
         // not charged for. Deliberate, and not configurable.
         logger.debug("post-paid metered nothing because the handler failed", { serviceId });
@@ -579,10 +704,10 @@ export function tabPostPaid(options: TabPostPaidOptions): PostPaidPlugin {
         // The response is handed back now. The metering promise is still pending,
         // and a caller with a host lifetime hook, `waitUntil`, `after`, passes
         // it there so the runtime does not tear down underneath it.
-        return { kind: "delivered", response, metering: meter(request, response) };
+        return { kind: "delivered", response, metering: meter(request, response).finally(done) };
       }
 
-      const outcome = await meter(request, response);
+      const outcome = await meter(request, response).finally(done);
       if (outcome.kind === "refused") {
         return { kind: "refused", response: refusalResponseFor(outcome), outcome };
       }
@@ -662,7 +787,7 @@ function blockHeaders(block: ChargeBlock, logger: Logger): Readonly<Record<strin
  */
 function refuse(input: {
   readonly request: MeteredRequest;
-  readonly agent: MeAddress;
+  readonly agent?: MeAddress;
   readonly serviceId: ServiceId;
   readonly asset: AssetRef;
   readonly quote: PriceQuote;
@@ -699,7 +824,7 @@ function refuse(input: {
       message: error.message,
       retryable: error.retryable,
     },
-    agent: input.agent,
+    ...(input.agent === undefined ? {} : { agent: input.agent }),
     serviceId: input.serviceId,
     asset: chargedAssetKey(chargedAssetOf(input.asset)),
     tool: quote.tool,
@@ -710,7 +835,7 @@ function refuse(input: {
 
   const context: RefusalContext = {
     request: input.request,
-    agent: input.agent,
+    ...(input.agent === undefined ? {} : { agent: input.agent }),
     serviceId: input.serviceId,
     asset: input.asset,
     quote,
@@ -818,7 +943,8 @@ function read(headers: HeaderReader, name: string): string | undefined {
   }
 }
 
-type Resolved<T> = { kind: "ok"; value: T } | { kind: NotMeteredReason; detail: string };
+/** `threw` marks a consumer callback that failed, as opposed to one that said no. */
+type Resolved<T> = { kind: "ok"; value: T } | { kind: NotMeteredReason; detail: string; threw?: true };
 
 /** The Agent to charge, from `agentOf` or from `Tab-Agent`. */
 function resolveAgent(
@@ -877,7 +1003,7 @@ function resolveQuote(
   logger: Logger,
 ): Resolved<PriceQuote> {
   const quoted = call(() => priceOf(request), "priceOf", logger);
-  if (!quoted.ok) return { kind: "not-priced", detail: "priceOf threw" };
+  if (!quoted.ok) return { kind: "not-priced", detail: "priceOf threw", threw: true };
   const quote = quoted.value;
   if (quote === undefined || quote === null) {
     return { kind: "not-priced", detail: "priceOf returned nothing, so this request is not charged for" };

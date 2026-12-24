@@ -2,8 +2,20 @@
  * The `TabBookClient` seam over ME Network, for a Service that records each
  * delivery itself (the gateway batches instead, through its own queue).
  *
- * `recordDelivery` sends `record_deliveries` with one item from the operator's
- * key and reads the book's events: a `tab_delivery_recorded` becomes the
+ * A key can have only one transaction on its way at a time: the chain takes one
+ * per account sequence. So `recordDelivery` calls wait in line, and whatever
+ * arrives while one transaction is on its way goes together in the next, up to
+ * 50 deliveries at once. A call on its own is sent at once.
+ *
+ * The book refuses a nonce below one it has seen from the same agent for the same
+ * service, so an agent that makes several calls at once needs them recorded in
+ * the order it signed them, whichever finishes first. An admission announces each
+ * call it lets through with `expect`, and a delivery then waits for the ones
+ * signed before it that are still being served, until its own claim is about to
+ * run out. A shorter wait would let an agent sign a slow call first and a quick
+ * one second, and have the slow one for nothing.
+ *
+ * Each answer is read from the book's events: a `tab_delivery_recorded` becomes the
  * receipt; a `tab_delivery_rejected` becomes the `TabError` the rejection table
  * maps its `reason` to, with `requested` and `headroom` read for
  * `limit_exceeded`. A transaction that fails outright (a wrong operator key,
@@ -24,8 +36,8 @@
  * (Tab's gateway does).
  */
 
-import { bookCapabilities, type MeSigningClient, type TabBook } from "@tabai/chain";
-import { ok, type Result } from "@tabai/shared";
+import { bookCapabilities, CHAIN_ERROR, type DeliveryInput, type DeliveryRecorded, type DeliveryRejected, type MeSigningClient, type RecordOutcome, type TabBook } from "@tabai/chain";
+import { causeOf, ok, type Result } from "@tabai/shared";
 
 import { tabError } from "../errors.js";
 import {
@@ -36,6 +48,7 @@ import {
 } from "../server/metering.js";
 import { createBookVersionReader, type BookVersionReader } from "./book-version.js";
 import { claimWireBytes } from "./claims.js";
+import { NonceOrder, type ClaimRef, type ExpectedCall } from "./nonce-order.js";
 
 export interface MeTabBookClientOptions {
   /** Signs as the service's operator. */
@@ -46,8 +59,55 @@ export interface MeTabBookClientOptions {
    * (a book without it, a stand-in, is taken to take no bound claims).
    */
   readonly versions?: Pick<BookVersionReader, "capabilities">;
+  /**
+   * How long to hold a transaction for more deliveries to join it. Default 0.
+   * Every transaction costs at least the chain's minimum fee, whatever it
+   * carries, so under `before-metering`, where nobody waits for it, a hold of
+   * some seconds makes many small calls cheaper to record. Keep it well inside
+   * the book's claim window (300 seconds today).
+   */
+  readonly gatherMs?: number;
   /** Milliseconds since the epoch; injected in tests. */
   readonly now?: () => number;
+}
+
+/** {@link TabBookClient} for ME, with what a server needs to stop cleanly and to stop serving on credit when it cannot record. */
+export interface MeTabBookClient extends TabBookClient {
+  /** Resolves once everything handed over so far is recorded or refused. Await it before the process exits. */
+  drained(): Promise<void>;
+  /**
+   * Announces a call that may be served, and refuses a nonce this process has
+   * used. `recordBy`, in Unix seconds, is when the claim has to be on its way at
+   * the latest. Announce only a claim whose signature was checked: whatever is
+   * announced holds up the agent's later calls.
+   */
+  expect(claim: ClaimRef, recordBy: number): Result<ExpectedCall>;
+  /** Whether a transaction could not be sent or never landed in the last minute (no money for fees, a paused chain, an unreachable node): what is served now would likely go unbilled. */
+  failing(): boolean;
+}
+
+/** The most deliveries the book takes in one message. */
+const MAX_BATCH = 50;
+const FAILING_FOR_MS = 60_000;
+
+/** One delivery waiting its turn. */
+interface Waiting {
+  readonly item: DeliveryInput & ClaimRef;
+  readonly answer: (outcome: Result<ItemOutcome>) => void;
+  /** Set once it must go, whatever was signed before it. */
+  due?: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
+type ItemOutcome = { readonly txHash: string; readonly recorded?: DeliveryRecorded; readonly rejected?: DeliveryRejected };
+
+/** The line belongs to the key on its chain: every client in this process that signs with it takes turns, whichever object it signs through. */
+const lanes = new Map<string, Promise<unknown>>();
+function inTurn<T>(signing: MeSigningClient, work: () => Promise<T>): Promise<T> {
+  const lane = `${signing.chain?.config?.network?.chainId} ${signing.address}`;
+  const mine = (lanes.get(lane) ?? Promise.resolve()).then(work, work);
+  lanes.set(lane, mine.catch(() => undefined));
+  return mine;
 }
 
 /** The refusal for a bound claim on a book before 0.6.0: the Agent signs a plain claim instead. */
@@ -80,7 +140,7 @@ async function didOf(book: MeTabBookClientOptions["book"], agent: string): Promi
   return ok(found.value.did);
 }
 
-export function createMeTabBookClient(options: MeTabBookClientOptions): TabBookClient {
+export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBookClient {
   const { book, signing } = options;
   const now = options.now ?? Date.now;
   const versions =
@@ -97,7 +157,97 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): TabBookC
     return ok(tab.value === null ? 0n : BigInt(tab.value.open));
   };
 
-  const recordDelivery = async (delivery: MeteredDelivery): Promise<Result<DeliveryReceipt>> => {
+  // ---- the line
+  const line: Waiting[] = [];
+  let failedAt: number | undefined;
+  let working: Promise<void> | undefined;
+
+  /** Wakes the line when everything in it was waiting. */
+  let wake: () => void = () => undefined;
+  const order = new NonceOrder(() => wake());
+
+  const mayGo = (waiting: Waiting): boolean => waiting.due === true || order.waitsUntil(waiting.item) === undefined;
+
+  /** Takes the next batch: first come first served, but an agent's lowest nonce always before its higher ones. */
+  const takeBatch = (): Waiting[] => {
+    const batch: Waiting[] = [];
+    while (batch.length < MAX_BATCH) {
+      let next = line.find(mayGo);
+      if (next === undefined) break;
+      const { agent, serviceId } = next.item;
+      for (const waiting of line) if (waiting.item.agent === agent && waiting.item.serviceId === serviceId && waiting.item.nonce < next.item.nonce) next = waiting;
+      line.splice(line.indexOf(next), 1);
+      clearTimeout(next.timer);
+      order.sent(next.item);
+      batch.push(next);
+    }
+    return batch;
+  };
+
+  const sendBatch = async (batch: readonly Waiting[]): Promise<void> => {
+    let sent: Result<RecordOutcome>;
+    try {
+      sent = await book.recordDeliveries(signing, batch.map(({ item }) => item));
+    } catch (error) {
+      sent = { ok: false, error: tabError("CHAIN", "RECORDING_THREW", causeOf(error).message) };
+    }
+    if (!sent.ok) {
+      // The contract refuses a whole message for one item it cannot take, a service under another
+      // operator for one. Halving finds that item, so it does not cost the others their billing.
+      if (sent.error.code === CHAIN_ERROR.contractError && batch.length > 1) {
+        const half = Math.ceil(batch.length / 2);
+        await sendBatch(batch.slice(0, half));
+        await sendBatch(batch.slice(half));
+        return;
+      }
+      if (sent.error.code !== CHAIN_ERROR.contractError) failedAt = now();
+      for (const { answer } of batch) answer(sent);
+      return;
+    }
+    failedAt = undefined;
+    const { recorded, rejected, tx } = sent.value;
+    batch.forEach(({ answer }, index) => {
+      const mine = (event: { readonly index: number }): boolean => batch.length === 1 || event.index === index;
+      const done = recorded.find(mine);
+      const refused = rejected.find(mine);
+      answer(ok({ txHash: tx.hash, ...(done === undefined ? {} : { recorded: done }), ...(refused === undefined ? {} : { rejected: refused }) }));
+    });
+  };
+
+  const work = async (): Promise<void> => {
+    while (line.length > 0) {
+      if (!line.some(mayGo)) {
+        await new Promise<void>((resolve) => (wake = resolve));
+        continue;
+      }
+      if (options.gatherMs !== undefined && options.gatherMs > 0) await new Promise((resolve) => setTimeout(resolve, options.gatherMs));
+      // Taken when the key is free, not before: what arrives during the wait goes along.
+      await inTurn(signing, async () => {
+        const batch = takeBatch();
+        if (batch.length > 0) await sendBatch(batch);
+      });
+    }
+    // In the same step as the last look at the line, so nothing can join it unseen in between.
+    working = undefined;
+  };
+
+  const enqueue = (item: Waiting["item"]): Promise<Result<ItemOutcome>> =>
+    new Promise((answer) => {
+      const waiting: Waiting = { item, answer };
+      order.handedOver(item);
+      const until = order.waitsUntil(item);
+      if (until !== undefined) {
+        waiting.timer = setTimeout(() => {
+          waiting.due = true;
+          wake();
+        }, Math.max(0, until * 1000 - now()));
+      }
+      line.push(waiting);
+      wake();
+      working ??= work();
+    });
+
+  const record = async (delivery: MeteredDelivery): Promise<Result<DeliveryReceipt>> => {
     const wire = claimWireBytes(delivery.claim);
     if (!wire.ok) return { ok: false, error: classifyDeliveryRejection({ rejection: { name: "signature_invalid" } }) };
     if (wire.value.requestHash !== undefined) {
@@ -105,21 +255,28 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): TabBookC
       if (!caps.ok) return { ok: false, error: bookVersionUnreadable(caps.error.message) };
       if (!caps.value.requestHashes) return { ok: false, error: requestHashUnsupported(caps.value.version) };
     }
-    const outcome = await book.recordDeliveries(signing, [
-      {
-        agent: delivery.agent,
-        serviceId: delivery.serviceId,
-        denom: delivery.asset.denom,
-        tool: delivery.tool,
-        units: delivery.units,
-        expectedUnitPrice: delivery.expectedUnitPrice,
-        issuedAt: delivery.claim.issuedAt,
-        nonce: delivery.claim.nonce,
-        signature: wire.value.signature,
-        ...(wire.value.delegatePubkey === undefined ? {} : { delegatePubkey: wire.value.delegatePubkey }),
-        ...(wire.value.requestHash === undefined ? {} : { requestHash: wire.value.requestHash }),
-      },
-    ]);
+    const claim: ClaimRef = { agent: delivery.agent, serviceId: delivery.serviceId, nonce: delivery.claim.nonce };
+    if (order.passed(claim)) {
+      return {
+        ok: false,
+        error: tabError("CONFLICT", "DELIVERY_OUT_OF_ORDER", "a call this agent signed later was recorded first, because this one took longer than a claim lasts, so the book will not take it", {
+          details: { disposition: "deliver-anyway" },
+        }),
+      };
+    }
+    const outcome = await enqueue({
+      agent: delivery.agent,
+      serviceId: delivery.serviceId,
+      denom: delivery.asset.denom,
+      tool: delivery.tool,
+      units: delivery.units,
+      expectedUnitPrice: delivery.expectedUnitPrice,
+      issuedAt: delivery.claim.issuedAt,
+      nonce: delivery.claim.nonce,
+      signature: wire.value.signature,
+      ...(wire.value.delegatePubkey === undefined ? {} : { delegatePubkey: wire.value.delegatePubkey }),
+      ...(wire.value.requestHash === undefined ? {} : { requestHash: wire.value.requestHash }),
+    });
     if (!outcome.ok) {
       return {
         ok: false,
@@ -131,7 +288,7 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): TabBookC
       };
     }
 
-    const rejected = outcome.value.rejected[0];
+    const { txHash, recorded, rejected } = outcome.value;
     if (rejected !== undefined) {
       const values: Record<string, unknown> = { code: rejected.code };
       if (rejected.reason === "limit_exceeded") {
@@ -143,12 +300,11 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): TabBookC
       return { ok: false, error: classifyDeliveryRejection({ rejection: { name: rejected.reason, values } }) };
     }
 
-    const recorded = outcome.value.recorded[0];
     if (recorded === undefined) {
       return {
         ok: false,
         error: tabError("CHAIN", "DELIVERY_OUTCOME_MISSING", "the transaction landed but the book reported neither a recorded nor a rejected delivery", {
-          details: { disposition: "deliver-anyway", txHash: outcome.value.tx.hash },
+          details: { disposition: "deliver-anyway", txHash },
         }),
       };
     }
@@ -162,7 +318,7 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): TabBookC
         ok: false,
         error: tabError("UPSTREAM", "DELIVERY_RECORDED_FIGURES_UNREAD", "the delivery was recorded, but the tab and headroom after it could not be read back", {
           retryable: false,
-          details: { disposition: "deliver-anyway", txHash: outcome.value.tx.hash, charged: recorded.amount.toString(10), seq: recorded.seq.toString(10) },
+          details: { disposition: "deliver-anyway", txHash, charged: recorded.amount.toString(10), seq: recorded.seq.toString(10) },
         }),
       };
     }
@@ -170,10 +326,26 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): TabBookC
       charged: recorded.amount,
       openAfter: BigInt(tab.value.open),
       headroomAfter: BigInt(headroom.value.headroom),
-      txHash: outcome.value.tx.hash,
+      txHash,
       recordedAt: now(),
     });
   };
 
-  return { recordDelivery, openAmountOf };
+  // Kept from the moment a delivery is handed over, which is before it joins the line.
+  const unfinished = new Set<Promise<unknown>>();
+  return {
+    recordDelivery(delivery) {
+      const recording = record(delivery);
+      unfinished.add(recording);
+      const forget = (): void => void unfinished.delete(recording);
+      recording.then(forget, forget);
+      return recording;
+    },
+    openAmountOf,
+    expect: (claim, recordBy) => order.expect(claim, recordBy),
+    async drained() {
+      while (unfinished.size > 0) await Promise.allSettled(unfinished);
+    },
+    failing: () => failedAt !== undefined && now() - failedAt < FAILING_FOR_MS,
+  };
 }

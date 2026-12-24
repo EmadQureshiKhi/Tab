@@ -17,7 +17,7 @@ import { chainConfig, isNotFound, keySigner, MeChainClient, MeSigningClient, Tab
 import { ok, type MeAddress, type Result } from "@tabai/shared";
 
 import { fail } from "../errors.js";
-import type { TabMcpSettings } from "./settings.js";
+import { CONTRACT_VARIABLES, type TabContracts, type TabMcpSettings } from "./settings.js";
 
 /** The reads the tools make, a subset of `MeChainClient`. */
 export type McpChain = Pick<MeChainClient, "config" | "smartQuery" | "getBalance" | "getHeight" | "getTx" | "searchTxs" | "getAccount">;
@@ -36,7 +36,7 @@ export interface ChainContextOptions {
 export interface ChainContext {
   chain(): Promise<Result<McpChain>>;
   /** The address of one of Tab's contracts, or a refusal naming the variable to set. */
-  contract(kind: "book" | "registry" | "bond"): Result<MeAddress>;
+  contract(kind: keyof TabContracts): Result<MeAddress>;
   book(): Promise<Result<TabBook>>;
   /** The Agent's key; `ok(undefined)` when none is configured. */
   key(): Promise<Result<MeKey | undefined>>;
@@ -45,8 +45,6 @@ export interface ChainContext {
   /** The Agent's address: configured, or derived from its key. */
   agent(): Promise<Result<MeAddress | undefined>>;
 }
-
-const VARIABLE = { book: "TAB_BOOK_ADDRESS", registry: "TAB_REGISTRY_ADDRESS", bond: "TAB_BOND_ADDRESS" } as const;
 
 export function createChainContext(options: ChainContextOptions): ChainContext {
   const { settings } = options;
@@ -66,10 +64,10 @@ export function createChainContext(options: ChainContextOptions): ChainContext {
     return connected;
   };
 
-  const contract = (kind: "book" | "registry" | "bond"): Result<MeAddress> => {
+  const contract = (kind: keyof TabContracts): Result<MeAddress> => {
     const address = settings.contracts[kind];
     if (address === undefined) {
-      return fail("VALIDATION", "CONTRACTS_UNCONFIGURED", `no tab-${kind} address is configured; set ${VARIABLE[kind]} to the deployed contract on ${settings.network.chainId}`);
+      return fail("VALIDATION", "CONTRACTS_UNCONFIGURED", `no tab-${kind} address is configured; set ${CONTRACT_VARIABLES[kind]} to the deployed contract on ${settings.network.chainId}. Tab's own is used only while every contract that is named is Tab's own`);
     }
     return ok(address);
   };

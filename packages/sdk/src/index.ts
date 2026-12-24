@@ -48,6 +48,7 @@ export type { Result, TabError, ErrorCategory, MeAddress, ServiceId, ToolName, D
 export { ME_TESTNET, ME_MAINNET, ME_NETWORKS, MEC, USDT, isMeAddress, isServiceId, isToolName, isDenom } from "@tabai/shared";
 export type { MeNetwork, MeAsset } from "@tabai/shared";
 
+export * from "./deployments.js";
 export * from "./logger.js";
 export * from "./errors.js";
 export * from "./payments/index.js";
@@ -58,3 +59,4 @@ export * from "./x402/index.js";
 export * from "./mcp/index.js";
 export * from "./cli/index.js";
 export * from "./me/index.js";
+export * from "./rounds/index.js";

@@ -182,6 +182,49 @@ test("a CheckTx sequence mismatch is retried after reading the sequence again, a
   assert.equal(once.sent.length, 1);
 });
 
+test("onHash is awaited with the hash and sequence before anything is broadcast, and its failure stops the send", async () => {
+  const key = await keyOf("secp256k1");
+  const chain = fakeChain({ sequence: 7 });
+  const client = new MeSigningClient(chain, keySigner(key), fast);
+  const seen = [];
+  const result = await client.executeContract(PROBE, { whoami: {} }, [], {
+    onHash: async (hash, sequence) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      seen.push([hash, sequence, chain.sent.length]);
+    },
+  });
+  assert.ok(result.ok);
+  assert.deepEqual(seen, [[result.value.hash, 7, 0]], "the record is written before the broadcast");
+
+  for (const onHash of [() => { throw new Error("disk full"); }, async () => { throw new Error("disk full"); }]) {
+    const refused = await client.executeContract(PROBE, { whoami: {} }, [], { onHash });
+    assert.equal(refused.error.code, "HASH_NOT_RECORDED");
+    assert.match(refused.error.message, /nothing was sent.*disk full/);
+  }
+  assert.equal(chain.sent.length, 1, "neither refused send reached the node");
+});
+
+test("atSequence signs at that sequence or not at all, and is never tried again at a later one", async () => {
+  const key = await keyOf("secp256k1");
+  const chain = fakeChain({ sequence: 9 });
+  const client = new MeSigningClient(chain, keySigner(key), fast);
+  const moved = await client.executeContract(PROBE, { whoami: {} }, [], { atSequence: 8 });
+  assert.equal(moved.error.code, "SEQUENCE_MISMATCH");
+  assert.deepEqual(moved.error.details, { stage: "sign", expected: 8, sequence: 9 });
+  assert.equal(chain.sent.length, 0);
+  assert.equal(chain.simulated.length, 0);
+
+  assert.ok((await client.executeContract(PROBE, { whoami: {} }, [], { atSequence: 9 })).ok);
+  assert.equal(decodeTxRaw(chain.sent[0]).authInfo.signerInfos[0].sequence, 9n);
+
+  const mismatch = { code: 32, codespace: "sdk", log: "account sequence mismatch, expected 10, got 9: incorrect account sequence" };
+  const busy = fakeChain({ sequence: 9, broadcast: [mismatch, "include"] });
+  const held = await new MeSigningClient(busy, keySigner(key), fast).executeContract(PROBE, { whoami: {} }, [], { atSequence: 9 });
+  assert.equal(held.error.code, "SEQUENCE_MISMATCH");
+  assert.equal(held.error.details.stage, "check");
+  assert.equal(busy.sent.length, 1, "the sequence retry would send a second transaction beside the one in the mempool");
+});
+
 test("any other CheckTx refusal is returned at once, classified", async () => {
   const key = await keyOf("secp256k1");
   const chain = fakeChain({ broadcast: [{ code: 13, codespace: "sdk", log: "fee must greater than or equal 10000umec: got 9999umec: insufficient fee" }] });

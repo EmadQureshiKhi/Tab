@@ -35,12 +35,11 @@
 import { resolve as resolvePath } from "node:path";
 
 import { chainConfig, createMnemonicFile, loadKeyFromEnv, signAddAgentConsent, type MeKey } from "@tabai/chain/node";
-import { isMeAddress, ok, type Result } from "@tabai/shared";
+import { ok, type Result } from "@tabai/shared";
 
 import { validationError } from "../errors.js";
-import { AGENT_KEY_PREFIX } from "../mcp/settings.js";
 import { TAB_MCP_SERVER_INFO, createTabMcpServer, stderrLogger, type ServingHttp } from "../mcp/server.js";
-import { resolveTabMcpSettings, type TabMcpSettings } from "../mcp/settings.js";
+import { AGENT_KEY_PREFIX, CONTRACT_VARIABLES, resolveContracts, resolveTabMcpSettings, type TabContracts, type TabMcpSettings } from "../mcp/settings.js";
 import { detectMcpClients } from "./client-config.js";
 import type { IndexerFetch } from "../mcp/indexer-client.js";
 import { runConnect } from "./connect.js";
@@ -57,7 +56,10 @@ import {
 } from "../mcp/authorise.js";
 import type { TabToolsetOptions } from "../mcp/toolset.js";
 import { runDelegate, runSettleAs, type DelegateOptions } from "./delegate.js";
+import { commitWarning, keyDirectory, keyFilePath, prepareKeyDirectory } from "./key-file.js";
 import { describeServices, parseServices, runAgentUpdate, runCover } from "./book-v2.js";
+import { runRound } from "./round.js";
+import type { TreeFetch } from "../rounds/tree.js";
 
 /** The name the help text uses: the package's `bin` entry. */
 export const CLI_NAME = "tab";
@@ -78,7 +80,7 @@ export interface CliOptions {
   readonly io?: CliIo;
   readonly env?: NodeJS.ProcessEnv;
   readonly cwd?: string;
-  /** Blocks `settle --broadcast`, the one command that spends, so a test can never broadcast. */
+  /** `false` refuses `--broadcast`, so a test can never send. */
   readonly allowBroadcast?: boolean;
   /** The fetch `doctor` reads REST and service endpoints with, so a test never reaches the network. */
   readonly fetchImpl?: IndexerFetch;
@@ -87,6 +89,10 @@ export interface CliOptions {
   readonly signingFor?: TabToolsetOptions["signingFor"];
   /** Milliseconds since the epoch, for expiries; injected in tests. */
   readonly now?: () => number;
+  /** The fetch `round` publishes and reads trees with; injected in tests. */
+  readonly treeFetch?: TreeFetch;
+  /** How `round` waits between looks at the chain; injected in tests. */
+  readonly wait?: (ms: number) => Promise<void>;
   /** Receives the listening server once `mcp --http` has bound it, so a test can close it. */
   readonly onServing?: (serving: ServingHttp) => void;
 }
@@ -100,7 +106,7 @@ export interface Flags {
   readonly booleans: ReadonlySet<string>;
 }
 
-const BOOLEAN_FLAGS = new Set(["help", "version", "json", "dry-run", "broadcast", "http"]);
+const BOOLEAN_FLAGS = new Set(["help", "version", "json", "dry-run", "broadcast", "http", "another"]);
 
 export function parseFlags(argv: readonly string[]): Result<Flags> {
   const positional: string[] = [];
@@ -164,17 +170,19 @@ function renderDoctor(report: DoctorReport, io: CliIo): void {
   io.err(report.ok ? "This installation can read the deployment." : "This installation is not usable as configured.");
 }
 
-const HELP = `${CLI_NAME} - post-paid billing for AI agents on ME Network
+const HELP = `${CLI_NAME} - payout rounds and post-paid billing on ME Network, both on verified ME IDs
 
 Usage
   ${CLI_NAME} <command> [options]
 
 Commands
+  round              Payout rounds: check a payout list against live ME IDs, create and fund a round, approve its
+                     split, pay everyone, close it. A dry run unless --broadcast is given; safe to run again.
   mcp                Serve the four Tab tools over MCP. This is what an MCP client launches.
   connect            Write the tab server into an MCP client's config. Never writes a key.
   doctor             Check the installation. Every check is a keyless read.
-  agent new          Create this agent's own key (mode 600 file, never printed) and print what its owner pastes
-                     into the Tab app: the address, the public key and the agent's signed consent.
+  agent new          Create this agent's own key (a mode 600 file in ~/.tab/keys, never printed) and print what its owner
+                     pastes into the Tab app: the address, the public key and the agent's signed consent.
   agent update       Set the services an agent may use (tab-book 0.6.0 on), signed with the owner's own key,
                      never the agent key; a service left out bills nothing, whatever the agent authorised.
   key                The agent key's address and public key (--new <path> creates a key without a consent).
@@ -191,6 +199,18 @@ Commands
                      never the agent key); revoke <me1..> ends it; list shows grants.
 
 Options
+  round      check --csv <file> --region <id> [--min-kyc <1-5>] [--denom <d>] [--json]
+             check --round <id> [--tree <file>] [--json]
+             create --csv <file> --title <t> --purpose <p> --region <id> --approvers <me1..,me1..> [--quorum 2]
+             [--min-kyc 1] [--approve-by 3d|<date>] [--pay-by 3d|<date>] [--pool <baseUnits>] [--refund-to <me1..>]
+             [--denom <d>] [--skips refuse|leave-out|keep] [--state <file>] [--another] [--indexer-url <url>]
+             approve <id> --tree <file>    rebuilds the tree and refuses one the chain does not hold
+             status <id> [--tree <file>]
+             claim <id> --tree <file> [--payee <me1..>] [--batch 25]
+             close <id> | cancel <id>
+             all that send: [--key-file <path>] [--key-style standard|evm] [--broadcast] [--json]
+             create writes <list>.<network>.round.json beside the list and the tree file; the same command
+             run again carries on from it. An indexer named with --indexer-url can stand in for --tree
   mcp        --http [--port <n>] [--host <h>] [--endpoint <p>]   serve streamable HTTP instead of stdio
   connect    --client <id> | --config <path> | --dry-run
              clients: ${detectMcpClients()
@@ -220,15 +240,17 @@ Options
              [--keys settle_own,settle_batch_own] [--key-file <path>] [--key-style standard|evm] [--dry-run] [--json]
              revoke <me1..> [--key-file <path>] [--key-style standard|evm] [--dry-run] [--json]
              list --owner <me1..> | --delegate <me1..> [--denom <d>] [--json]
+  every command  --network testnet|mainnet, over ME_CHAIN_ID
 
 Environment
   ME_CHAIN_ID                 mechain_400-1 for testnet (the default), me-chain for mainnet
   ME_RPC_URL, ME_REST_URL     the chain's endpoints; default to the network's public ones
-  TAB_BOOK_ADDRESS            tab-book, and TAB_REGISTRY_ADDRESS, TAB_BOND_ADDRESS
+  TAB_BOOK_ADDRESS            tab-book, and TAB_REGISTRY_ADDRESS, TAB_BOND_ADDRESS, TAB_ROUNDS_ADDRESS; with none set,
+                              the contracts Tab deployed on the network. Set them all for another deployment
   TAB_AGENT_MNEMONIC_FILE     a mode 600 file holding the Agent's own mnemonic (never the owner's)
   TAB_AGENT_FEE_GRANTER       the owner address that sponsors the Agent's gas, if any
-  TAB_OWNER_MNEMONIC_FILE     the person's own key, for delegate grant and revoke, agent update and cover fund
-                              (or --key-file)
+  TAB_OWNER_MNEMONIC_FILE     the person's own key, for round, delegate grant and revoke, agent update and
+                              cover fund (or --key-file)
   GATEWAY_OPERATOR_MNEMONIC_FILE  a service's operator key, for cover claim (or --key-file)
   TAB_DELEGATE_MNEMONIC_FILE  the delegate's key, for settle --as (or --key-file)
   TAB_SERVICE_DIRECTORY       where services are called: a JSON file or a gateway's /services URL
@@ -552,6 +574,8 @@ async function commandKey(flags: Flags, options: CliOptions): Promise<number> {
       return 1;
     }
     key = made.value;
+    const exposed = commitWarning(resolvePath(created));
+    if (exposed !== undefined) io.err(exposed);
   } else {
     const loaded = await loadKeyFromEnv(options.env ?? process.env, AGENT_KEY_PREFIX);
     if (!loaded.ok) {
@@ -580,10 +604,12 @@ async function commandKey(flags: Flags, options: CliOptions): Promise<number> {
  * `tab agent new`: the one step on the agent's side before its owner adds it.
  *
  * Creates a fresh 24-word mnemonic in a new mode 600 file (default
- * `tab-agent.mnemonic` here; never over an existing file, never printed),
+ * `~/.tab/keys/<network>-<address>.mnemonic`, or `--out`, which is warned about
+ * when git could commit it; never over an existing file, never printed),
  * derives the standard secp256k1 agent key, and signs tab-book's add-agent
  * consent for the named owner (`tab-on-me/add-agent/v1`, chain id, tab-book
- * address, owner DID). It prints the three values the owner pastes into the
+ * address, owner DID). The book is `--book`, then `TAB_BOOK_ADDRESS`, then
+ * Tab's own on the network. It prints the three values the owner pastes into the
  * Tab app's add agent screen: address, public key (base64, 33 bytes) and
  * consent signature (base64, 64 bytes). Those three stdout lines never change,
  * since the app reads them. `--services` names the services the owner should
@@ -610,9 +636,15 @@ async function commandAgent(flags: Flags, options: CliOptions): Promise<number> 
     io.err(`tab agent new: ${network.error.message}`);
     return 1;
   }
-  const book = (flags.values["book"] ?? env["TAB_BOOK_ADDRESS"] ?? "").trim();
-  if (!isMeAddress(book)) {
-    io.err("tab agent new: name the tab-book contract with --book or TAB_BOOK_ADDRESS; the consent is bound to it");
+  const { chainId, key: networkName } = network.value.network;
+  const named: Partial<Record<keyof TabContracts, string>> = {};
+  for (const [kind, variable] of Object.entries(CONTRACT_VARIABLES) as [keyof TabContracts, string][]) {
+    const text = ((kind === "book" ? flags.values["book"] : undefined) ?? env[variable])?.trim();
+    if (text !== undefined && text !== "") named[kind] = text;
+  }
+  const book = resolveContracts(named, chainId).contracts.book;
+  if (book === undefined) {
+    io.err(`tab agent new: name the tab-book contract with --book or TAB_BOOK_ADDRESS${named.book === undefined ? "" : `, not ${named.book}`}; the consent is bound to it`);
     return 1;
   }
   const servicesText = flags.values["services"];
@@ -621,13 +653,25 @@ async function commandAgent(flags: Flags, options: CliOptions): Promise<number> 
     io.err(`tab agent new: ${services.error.message}`);
     return 1;
   }
-  const out = resolvePath(options.cwd ?? process.cwd(), flags.values["out"] ?? "tab-agent.mnemonic");
-  const made = await createMnemonicFile(out);
+  const directory = keyDirectory(env);
+  const chosen = flags.values["out"] === undefined ? undefined : resolvePath(options.cwd ?? process.cwd(), flags.values["out"]);
+  if (chosen === undefined) {
+    const prepared = prepareKeyDirectory(directory);
+    if (!prepared.ok) {
+      io.err(`tab agent new: ${prepared.error.message}`);
+      return 1;
+    }
+  }
+  const pathFor = (address: string): string => chosen ?? keyFilePath(directory, networkName, address);
+  const made = await createMnemonicFile(pathFor);
   if (!made.ok) {
     io.err(`tab agent new: ${made.error.message}`);
     return 1;
   }
-  const consent = signAddAgentConsent({ chainId: network.value.network.chainId, book, ownerDid }, made.value);
+  const out = pathFor(made.value.address);
+  const exposed = commitWarning(out);
+  if (exposed !== undefined) io.err(exposed);
+  const consent = signAddAgentConsent({ chainId, book, ownerDid }, made.value);
   if (!consent.ok) {
     io.err(`tab agent new: ${consent.error.message}`);
     return 1;
@@ -637,7 +681,7 @@ async function commandAgent(flags: Flags, options: CliOptions): Promise<number> 
     pubkey: Buffer.from(made.value.pubkey).toString("base64"),
     consent: Buffer.from(consent.value).toString("base64"),
     ownerDid,
-    chainId: network.value.network.chainId,
+    chainId,
     book,
     mnemonicFile: out,
     // The owner sets these when adding the agent (tab-book 0.6.0 on); the consent does not cover them.
@@ -652,6 +696,7 @@ async function commandAgent(flags: Flags, options: CliOptions): Promise<number> 
   io.out(`consent  ${printed.consent}`);
   io.err("");
   io.err(`Give these three lines to the owner of ME ID ${ownerDid}: they add this agent in the Tab app on ${printed.chainId}.`);
+  io.err(`The consent is for tab-book ${book}${named.book === undefined ? " (Tab's own)" : ""}.`);
   if (services !== undefined) {
     io.err(
       `Ask them to limit it to ${describeServices(services.value)} when they add it, or afterwards with: ${CLI_NAME} agent update ${printed.address} --services ${services.value.join(",")} (signed with their key; tab-book 0.6.0 on).`,
@@ -785,14 +830,25 @@ async function commandAuthorise(flags: Flags, options: CliOptions): Promise<numb
 // ---------------------------------------------------------------- entry
 
 /** Runs one invocation and answers a process exit code. Never throws. */
-export async function runCli(argv: readonly string[], options: CliOptions = {}): Promise<number> {
-  const io = options.io ?? processIo;
+export async function runCli(argv: readonly string[], given: CliOptions = {}): Promise<number> {
+  const io = given.io ?? processIo;
   const parsed = parseFlags(argv);
   if (!parsed.ok) {
     io.err(`tab: ${parsed.error.message}`);
     return 1;
   }
   const flags = parsed.value;
+  let options = given;
+  const named = flags.values["network"];
+  if (named !== undefined) {
+    // Every command takes `--network`, and a name that is not one is refused: falling back to a default could act on the wrong chain.
+    const network = chainConfig(named);
+    if (!network.ok) {
+      io.err(`tab: --network: ${network.error.message}`);
+      return 1;
+    }
+    options = { ...given, env: { ...(given.env ?? process.env), ME_CHAIN_ID: network.value.network.chainId } };
+  }
   const command = flags.positional[0];
 
   if (flags.booleans.has("version")) {
@@ -826,6 +882,13 @@ export async function runCli(argv: readonly string[], options: CliOptions = {}):
         return await runDelegate(flags, await delegateOptions(flags, options));
       case "cover":
         return await runCover(flags, await delegateOptions(flags, options));
+      case "round":
+        return await runRound(flags, {
+          ...(await delegateOptions(flags, options)),
+          ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+          ...(options.treeFetch === undefined ? {} : { treeFetch: options.treeFetch }),
+          ...(options.wait === undefined ? {} : { wait: options.wait }),
+        });
       default:
         io.err(`tab: \`${command}\` is not a command. Run \`${CLI_NAME} help\` for the list.`);
         return 1;

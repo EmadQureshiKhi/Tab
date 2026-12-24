@@ -19,7 +19,7 @@
  * nonce higher; the signature is valid; the owner's cap and the authorisation
  * have room; and the person's credit limit covers the shortfall. The names and
  * numbers are the book's reject codes (`contracts/INTERFACES.md`, `codes.rs`),
- * exactly the 22 of them: a test holds this table to `@tabai/chain`'s
+ * exactly the 24 of them: a test holds this table to `@tabai/chain`'s
  * `REJECT_CODES`, which is generated from the contracts' own table. A sender
  * that is not the service's operator is not a rejection: the book refuses the
  * whole transaction, which a client reports as a failed transaction.

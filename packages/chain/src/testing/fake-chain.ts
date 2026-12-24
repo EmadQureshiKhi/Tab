@@ -1306,9 +1306,11 @@ export class FakeSigningClient {
 
   async executeContract(contract: string, msg: unknown, funds: readonly CoinInput[] = [], options: SendOptions = {}): Promise<Result<TxOutcome>> {
     const granter = options.feeGranter === null ? undefined : (options.feeGranter ?? this.feeGranter);
+    const elsewhere = this.#notAtSequence(options);
+    if (elsewhere !== undefined) return elsewhere;
     const tx = this.chain.execute(this.address, contract, msg, funds, granter);
     if (!tx.ok) return tx;
-    options.onHash?.(tx.value.hash);
+    await options.onHash?.(tx.value.hash, this.#sequence() - 1);
     const feeDenom = this.chain.config.network.feeDenom;
     return ok({
       ...tx.value,
@@ -1328,6 +1330,20 @@ export class FakeSigningClient {
     return meRegistry();
   }
 
+  #sequence(): number {
+    return this.chain.accounts.get(this.address)?.sequence ?? 0;
+  }
+
+  /** The refusal `MeSigningClient` gives when `atSequence` is not the account's sequence. */
+  #notAtSequence(options: SendOptions): Result<never> | undefined {
+    if (options.atSequence === undefined || options.atSequence === this.#sequence()) return undefined;
+    return err(
+      chainTabError("CHAIN", CHAIN_ERROR.sequenceMismatch, `nothing was sent: ${this.address} is at sequence ${this.#sequence()}, not ${options.atSequence}`, {
+        details: { stage: "sign", expected: options.atSequence, sequence: this.#sequence() },
+      }),
+    );
+  }
+
   /**
    * One message, as `MeSigningClient.send` takes it: a contract call, or the
    * three authz messages of delegated settlement (`MsgGrant` of a contract
@@ -1335,6 +1351,8 @@ export class FakeSigningClient {
    */
   async send(messages: readonly EncodeObject[], options: SendOptions = {}): Promise<Result<TxOutcome>> {
     if (messages.length !== 1) return err(chainTabError("VALIDATION", CHAIN_ERROR.invalidInput, "the fake sends one message per transaction"));
+    const elsewhere = this.#notAtSequence(options);
+    if (elsewhere !== undefined) return elsewhere;
     const [message] = messages as [EncodeObject];
     const value = message.value as Record<string, unknown>;
     let tx: Result<ChainTx>;
@@ -1386,7 +1404,7 @@ export class FakeSigningClient {
         return err(chainTabError("VALIDATION", CHAIN_ERROR.invalidInput, `the fake does not send ${message.typeUrl}`));
     }
     if (!tx.ok) return tx;
-    options.onHash?.(tx.value.hash);
+    await options.onHash?.(tx.value.hash, this.#sequence() - 1);
     const feeDenom = this.chain.config.network.feeDenom;
     return ok({
       ...tx.value,

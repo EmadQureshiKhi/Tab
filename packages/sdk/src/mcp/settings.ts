@@ -13,7 +13,7 @@
  *
  * Every environment variable read here: `ME_CHAIN_ID`, `ME_RPC_URL`,
  * `ME_REST_URL`, `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BOND_ADDRESS`,
- * `TAB_SERVICE_DIRECTORY`, `NEXT_PUBLIC_APP_URL`, `TAB_AGENT_ADDRESS`,
+ * `TAB_ROUNDS_ADDRESS`, `TAB_SERVICE_DIRECTORY`, `NEXT_PUBLIC_APP_URL`, `TAB_AGENT_ADDRESS`,
  * `TAB_AGENT_FEE_GRANTER`, `TAB_PREPAY_MAX_BASE_UNITS`, `TAB_OWNER_DID`,
  * `TAB_AUTO_SETTLE_AT`, `TAB_CONFIG`, `INDEXER_API_URL` (or `INDEXER_PORT`),
  * and the agent key's source under the `TAB_AGENT` prefix; each is declared in
@@ -31,15 +31,25 @@
  * is never a setting, and a key that turns out to be an owner's main key is
  * refused.
  *
+ * ## Tab's own contracts are the default, and never half of a set
+ *
+ * With no contract named, the addresses are the ones Tab deployed on the
+ * network (`TAB_DEPLOYMENTS`), so a fresh install works. The contracts of one
+ * deployment only make sense together (a claim is signed for one book, priced
+ * by the registry that book reads), so as soon as one configured address is not
+ * Tab's own, or cannot be read as an address, the others are left unset and
+ * reported by name rather than filled in from another deployment.
+ *
  * ## Nothing hosted is assumed
  *
- * No default service or contract is filled in. With nothing configured, the
- * tools say what is missing by name rather than reaching a host nobody chose.
+ * No default service, gateway or indexer is filled in: those are hosts, and the
+ * tools say what is missing by name rather than reaching one nobody chose.
  */
 
 import { keySourceFromEnv, loadKeyFromEnv, type MeKey } from "@tabai/chain/node";
-import { ME_TESTNET, isMeAddress, networkFor, type MeAddress, type MeNetwork, type Result } from "@tabai/shared";
+import { ME_TESTNET, isMeAddress, isMeChainId, networkFor, type MeAddress, type MeNetwork, type Result } from "@tabai/shared";
 
+import { TAB_DEPLOYMENTS, type TabDeployment } from "../deployments.js";
 import type { TabServiceEntry } from "../payments/config.js";
 import { findTabConfig, loadTabConfig, type TabConfig } from "../payments/config.js";
 import { defaultLogger, type Logger } from "../logger.js";
@@ -58,6 +68,47 @@ export interface TabContracts {
   readonly book?: MeAddress;
   readonly registry?: MeAddress;
   readonly bond?: MeAddress;
+  readonly rounds?: MeAddress;
+}
+
+/** The variable that names each contract. */
+export const CONTRACT_VARIABLES = {
+  book: "TAB_BOOK_ADDRESS",
+  registry: "TAB_REGISTRY_ADDRESS",
+  bond: "TAB_BOND_ADDRESS",
+  rounds: "TAB_ROUNDS_ADDRESS",
+} as const satisfies Record<keyof TabContracts, string>;
+
+/** How {@link TabMcpSettings.sources} starts for an address that is Tab's own deployment, named by nobody. */
+export const DEPLOYMENT_SOURCE = "default (Tab's deployment on ";
+
+/**
+ * The address each contract resolves to, from what was named explicitly.
+ *
+ * `named` holds the text given for a contract, whether or not it is an address.
+ * A name that is no address stays unset. Contracts nobody named take Tab's own
+ * address on `chainId` only while everything named is Tab's own too: see the
+ * module comment.
+ */
+export function resolveContracts(
+  named: Readonly<Partial<Record<keyof TabContracts, string>>>,
+  chainId: string,
+): { readonly contracts: TabContracts; readonly defaulted: readonly (keyof TabContracts)[] } {
+  const own: TabDeployment | undefined = isMeChainId(chainId) ? TAB_DEPLOYMENTS[chainId] : undefined;
+  const kinds = Object.keys(CONTRACT_VARIABLES) as (keyof TabContracts)[];
+  const ownSet = own !== undefined && kinds.every((kind) => named[kind] === undefined || named[kind] === own[kind]);
+  const contracts: { -readonly [K in keyof TabContracts]: TabContracts[K] } = {};
+  const defaulted: (keyof TabContracts)[] = [];
+  for (const kind of kinds) {
+    const text = named[kind];
+    if (text !== undefined) {
+      if (isMeAddress(text)) contracts[kind] = text;
+    } else if (ownSet) {
+      contracts[kind] = own[kind];
+      defaulted.push(kind);
+    }
+  }
+  return { contracts, defaulted };
 }
 
 /** The settings every tool reads. Each field is resolved or explicitly absent. */
@@ -301,18 +352,17 @@ export async function resolveTabMcpSettings(options: TabMcpSettingsOptions = {})
   const rpcUrl = pick("rpcUrl", options.rpcUrl, undefined, fromEnv("ME_RPC_URL")) ?? network.rpcUrl;
   if (sources["rpcUrl"] === undefined) sources["rpcUrl"] = `default (${network.name} public RPC)`;
 
-  const contract = (key: string, explicit: string | undefined, name: string): MeAddress | undefined => {
-    const raw = pick(key, explicit, undefined, fromEnv(name));
-    if (raw === undefined) return undefined;
-    if (isMeAddress(raw)) return raw;
-    logger.warn(`${name} is not a bech32 me1 address and was ignored`, { value: raw });
-    delete sources[key];
-    return undefined;
-  };
-  const book = contract("book", options.contracts?.book, "TAB_BOOK_ADDRESS");
-  const registry = contract("registry", options.contracts?.registry, "TAB_REGISTRY_ADDRESS");
-  const bond = contract("bond", options.contracts?.bond, "TAB_BOND_ADDRESS");
-  const contracts: TabContracts = { ...(book === undefined ? {} : { book }), ...(registry === undefined ? {} : { registry }), ...(bond === undefined ? {} : { bond }) };
+  const named: Partial<Record<keyof TabContracts, string>> = {};
+  for (const [kind, variable] of Object.entries(CONTRACT_VARIABLES) as [keyof TabContracts, string][]) {
+    const raw = pick(kind, options.contracts?.[kind], undefined, fromEnv(variable));
+    if (raw === undefined) continue;
+    named[kind] = raw;
+    if (isMeAddress(raw)) continue;
+    logger.warn(`${variable} is not a bech32 me1 address and was ignored`, { value: raw });
+    delete sources[kind];
+  }
+  const { contracts, defaulted } = resolveContracts(named, network.chainId);
+  for (const kind of defaulted) sources[kind] = `${DEPLOYMENT_SOURCE}${network.name})`;
 
   const appUrl = pick("appUrl", options.appUrl, undefined, fromEnv("NEXT_PUBLIC_APP_URL"))?.replace(/\/+$/, "");
   const serviceDirectory = pick("serviceDirectory", options.serviceDirectory, undefined, fromEnv("TAB_SERVICE_DIRECTORY"));

@@ -142,7 +142,7 @@ export async function readAuthorisationBounds(reads: AuthoriseReads, agent: stri
   const existing = auths.value.authorisations.find((auth) => auth.service_id === serviceId && auth.denom === denom);
   const notes: string[] = [];
   if (headroom.value.delinquent) notes.push("the person is delinquent: nothing is served on credit until the overdue delivery is settled");
-  if (BigInt(headroom.value.limit) === 0n) notes.push(`the person's credit limit in ${denom} is 0, so calls will be refused with a 402 (prepay still works)`);
+  if (BigInt(headroom.value.limit) === 0n) notes.push(`the person's credit limit in ${denom} is 0 now: it rests on the Bonds of the services their agents have authorised, so it can rise with this one. While it is 0, calls answer 402`);
   return ok({
     agent,
     did: info.value.did,

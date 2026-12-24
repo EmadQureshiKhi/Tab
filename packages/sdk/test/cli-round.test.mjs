@@ -1,0 +1,251 @@
+/**
+ * `tab round`: the same flow a creator, two approvers and a stranger go
+ * through, each with their own key, over the fake tab-rounds; what goes to
+ * stdout, what goes to stderr, and that nothing is sent without --broadcast.
+ */
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { MeKey } from "@tabai/chain";
+
+import { runCli } from "../dist/cli/index.js";
+import { FakeRoundsChain, ROUNDS } from "./fake-rounds.mjs";
+import { meAddress } from "./helpers.mjs";
+
+/** Throwaway keys made of one repeated byte: nobody's. */
+const HEX = { creator: "11", first: "12", second: "13", stranger: "14" };
+
+function world(options) {
+  const chain = new FakeRoundsChain(options);
+  const keys = Object.fromEntries(Object.entries(HEX).map(([name, byte]) => [name, MeKey.fromPrivateKey(new Uint8Array(32).fill(Number.parseInt(byte, 16))).value]));
+  let did = 0;
+  const enrol = (address, { kycLevel = 1, regionId = "me_earth", balance = 0n } = {}) => {
+    did += 1;
+    chain.meIds.set(address, { did: `77000${did}`, active: true, kycLevel, regionId });
+    if (balance > 0n) {
+      chain.sequences.set(address, 0);
+      chain.balances.set(`${address} umec`, balance);
+    }
+    return address;
+  };
+  for (const key of Object.values(keys)) enrol(key.address, { kycLevel: 2, balance: 1_000_000_000n });
+  const payees = [1, 2, 3].map((n) => enrol(meAddress(n)));
+  const cwd = mkdtempSync(join(tmpdir(), "tab-round-cli-"));
+  const signers = new Map();
+  const signingFor = (key, on) => {
+    if (!signers.has(key.address)) signers.set(key.address, on.signer(key.address));
+    return signers.get(key.address);
+  };
+  const run = async (who, args, extra = {}) => {
+    const out = [];
+    const err = [];
+    const env = { ME_CHAIN_ID: "mechain_400-1", TAB_ROUNDS_ADDRESS: ROUNDS, ...(who === null ? {} : { TAB_OWNER_PRIVATE_KEY: HEX[who].repeat(32) }), ...(extra.env ?? {}) };
+    const code = await runCli(["round", ...args], {
+      io: { out: (line) => out.push(line), err: (line) => err.push(line) }, env, chain, signingFor, cwd, now: () => chain.time * 1000, wait: async () => chain.mine(),
+      ...(extra.treeFetch === undefined ? {} : { treeFetch: extra.treeFetch }), ...(extra.allowBroadcast === undefined ? {} : { allowBroadcast: extra.allowBroadcast }),
+    });
+    return { code, out: out.join("\n"), err: err.join("\n") };
+  };
+  const csv = (rows, name = "march.csv") => writeFileSync(join(cwd, name), ["address,amount,note", ...rows].join("\n"));
+  csv(payees.map((address, index) => `${address},${index + 1}.5,job ${index + 1}`));
+  const create = ["create", "--csv", "march.csv", "--title", "March clean-up", "--purpose", "The March clean-up", "--region", "me_earth", "--approvers", `${keys.first.address},${keys.second.address}`, "--approve-by", "1d", "--pay-by", "2d"];
+  const signer = (name) => signingFor(keys[name], chain);
+  return { chain, keys, payees, cwd, run, csv, create, enrol, signer };
+}
+
+test("tab round takes a list from check to close, and says what is next at every step", async () => {
+  const w = world();
+  const check = await w.run(null, ["check", "--csv", "march.csv", "--region", "me_earth"]);
+  assert.equal(check.code, 0, check.err);
+  assert.equal(check.out, "", "stdout is for --json");
+  assert.match(check.err, /Contract {3}tab-rounds me1\w+, from env TAB_ROUNDS_ADDRESS/);
+  assert.match(check.err, /Would pay {2}3 people, 7\.5 MEC \(750000000 umec\)/);
+
+  const dry = await w.run("creator", w.create);
+  assert.equal(dry.code, 0, dry.err);
+  assert.match(dry.err, /Approvers {2}any 2 of 2/);
+  assert.match(dry.err, /Dry run\. Nothing was sent or written/);
+  assert.deepEqual(readdirSync(w.cwd), ["march.csv"]);
+  assert.equal(w.chain.broadcasts, 0);
+
+  const made = await w.run("creator", [...w.create, "--broadcast"]);
+  assert.equal(made.code, 0, made.err);
+  assert.match(made.err, /Sending {4}the round and its pool: [0-9A-F]{64}/);
+  assert.match(made.err, /Round 1 is created, funded and sealed/);
+  const tree = readdirSync(w.cwd).find((name) => name.startsWith("tab-round-1-split-1-tree-"));
+  assert.ok(tree !== undefined && existsSync(join(w.cwd, "march.testnet.round.json")));
+  // The printed command reaches the same contract from another machine.
+  assert.ok(made.err.includes(`TAB_ROUNDS_ADDRESS=${ROUNDS} tab round approve 1 --tree ${tree} --key-file <their key file>`), made.err);
+  assert.equal(w.chain.rounds[0].approve_by, 1_800_000_000 + 86_400);
+  assert.equal(w.chain.rounds[0].pay_by, w.chain.rounds[0].approve_by + 2 * 86_400, "--pay-by counts from the approval deadline");
+
+  const again = await w.run("creator", [...w.create, "--broadcast", "--json"]);
+  assert.equal(again.code, 0, again.err);
+  assert.equal(again.err, "");
+  const report = JSON.parse(again.out);
+  assert.deepEqual([report.action, report.roundId, report.terms.pool], ["already_created", 1, "750000000"]);
+
+  const seen = await w.run("first", ["approve", "1", "--tree", tree]);
+  assert.equal(seen.code, 0, seen.err);
+  assert.match(seen.err, /it is the one the chain holds: root [0-9a-f]{64}/);
+  assert.match(seen.err, /Dry run\. Nothing was signed/);
+  const one = await w.run("first", ["approve", "1", "--tree", tree, "--broadcast"]);
+  assert.match(one.err, /Approved by .*Transaction [0-9A-F]{64}\n1 more approval is needed/);
+  assert.match((await w.run("first", ["approve", "1", "--tree", tree, "--broadcast"])).err, /already approved this split\. Nothing was sent/);
+  assert.match((await w.run(null, ["status", "1"])).err, /Next {7}1 more approval by/);
+  const two = JSON.parse((await w.run("second", ["approve", "1", "--tree", tree, "--broadcast", "--json"])).out);
+  assert.deepEqual([two.action, two.status, two.total], ["approved", "approved", "750000000"]);
+
+  assert.match((await w.run("first", ["approve", "1", "--tree", tree])).err, /The round is approved: there is nothing left to approve/);
+
+  const before = await w.run("stranger", ["claim", "1", "--tree", tree]);
+  assert.match(before.err, /Can pay {4}3 people, 7\.5 MEC/);
+  const paid = await w.run("stranger", ["claim", "1", "--tree", tree, "--payee", w.payees[1], "--broadcast"]);
+  assert.match(paid.err, /Paid {7}1 person, 2\.5 MEC/);
+  const rest = await w.run("stranger", ["claim", "1", "--tree", tree, "--broadcast", "--json"]);
+  assert.deepEqual([rest.code, JSON.parse(rest.out).paidTotal], [0, "500000000"]);
+  assert.match((await w.run("stranger", ["claim", "1", "--tree", tree, "--broadcast"])).err, /nobody to pay now/);
+
+  const closed = await w.run("stranger", ["close", "1", "--broadcast"]);
+  assert.match(closed.err, /Closed\. Transaction [0-9A-F]{64}/);
+  const over = JSON.parse((await w.run(null, ["status", "1", "--json"])).out);
+  assert.deepEqual([over.state, over.next, over.paid, over.paidLines], ["closed", "done", "750000000", 3]);
+  assert.match((await w.run("stranger", ["close", "1", "--broadcast"])).err, /already closed\. Nothing was sent/);
+});
+
+test("tab round check names who would be skipped, and answers 1", async () => {
+  const w = world();
+  const abroad = w.enrol(meAddress(8), { regionId: "ken" });
+  w.csv([`${w.payees[0]},1,`, `${abroad},1,`, `${meAddress(9)},1,`]);
+  const check = await w.run(null, ["check", "--csv", "march.csv", "--region", "me_earth"]);
+  assert.equal(check.code, 1);
+  assert.match(check.err, /line 3 .*WOULD BE SKIPPED \(region\)/);
+  assert.match(check.err, /line 4 .*WOULD BE SKIPPED \(no_id\)/);
+  const json = JSON.parse((await w.run(null, ["check", "--csv", "march.csv", "--region", "me_earth", "--json"])).out);
+  assert.deepEqual(json.payees.map((payee) => [payee.line, payee.skip]), [[2, null], [3, "region"], [4, "no_id"]]);
+
+  const refused = await w.run("creator", [...w.create, "--broadcast"]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /skip 2 of 3 people.*Use --skips leave-out/s);
+  assert.equal(w.chain.broadcasts, 0);
+  const left = await w.run("creator", [...w.create, "--skips", "leave-out", "--broadcast"]);
+  assert.equal(left.code, 0, left.err);
+  assert.match(left.err, /Left out {3}2 people the round would skip: line 3 \(region\), 4 \(no_id\)/);
+
+  // A sealed round's tree is checked against live ME IDs the same way, and against the ME ID each line names.
+  w.chain.meIds.set(w.payees[0], { ...w.chain.meIds.get(w.payees[0]), did: "999" });
+  const tree = readdirSync(w.cwd).find((name) => name.includes("-tree-"));
+  const sealed = await w.run(null, ["check", "--round", "1", "--tree", tree]);
+  assert.equal(sealed.code, 1);
+  assert.match(sealed.err, /line 1 .*WOULD BE SKIPPED \(no_id\)/);
+
+  w.csv([`${w.payees[0]},1,`, "me1bad,1,", `${w.payees[1]},1.123456789,`]);
+  const bad = await w.run(null, ["check", "--csv", "march.csv", "--region", "me_earth"]);
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /line 3: "me1bad".*line 4: 1\.123456789/s);
+});
+
+test("tab round approve signs nothing on a tree the chain does not hold", async () => {
+  const w = world();
+  assert.equal((await w.run("creator", [...w.create, "--broadcast"])).code, 0);
+  const name = readdirSync(w.cwd).find((file) => file.includes("-tree-"));
+  const tree = JSON.parse(readFileSync(join(w.cwd, name), "utf8"));
+  tree.lines[0].amount = String(Number(tree.lines[0].amount) + 1);
+  writeFileSync(join(w.cwd, "tampered.json"), JSON.stringify(tree));
+  const sent = w.chain.broadcasts;
+  const refused = await w.run("first", ["approve", "1", "--tree", "tampered.json", "--broadcast"]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /TREE_MISMATCH: .*Nothing was signed\. Do not approve/);
+  assert.match((await w.run("stranger", ["approve", "1", "--tree", name, "--broadcast"])).err, /NOT_AN_APPROVER/);
+  assert.match((await w.run("first", ["approve", "1", "--broadcast"])).err, /TREE_MISSING: name the tree file/);
+  assert.match((await w.run("first", ["approve", "1", "--tree", "nowhere.json"])).err, /nowhere\.json/);
+  assert.equal(w.chain.broadcasts, sent);
+});
+
+test("tab round create killed in the middle carries on with the same command, or with the record alone", async () => {
+  const w = world();
+  w.signer("creator").next.push("die-after");
+  // runCli never throws, so a death inside it ends in a message; the record on disk is what a real kill leaves.
+  const killed = await w.run("creator", [...w.create, "--broadcast"]);
+  assert.equal(killed.code, 1);
+  assert.match(killed.err, /Sending {4}the round and its pool: ([0-9A-F]{64})/);
+  w.chain.mine();
+  w.signer("creator").next.push("hold");
+  const timedOut = await w.run("creator", [...w.create, "--broadcast"]);
+  assert.equal(timedOut.code, 1, timedOut.err);
+  assert.match(timedOut.err, /carrying on from where it stopped/);
+  assert.match(timedOut.err, /TX_TIMEOUT.*The record is march\.testnet\.round\.json; run the same command again to carry on/s);
+  const state = await w.run("creator", ["create", "--state", "march.testnet.round.json"]);
+  assert.match(state.err, /round 1 is created and its split is not sealed yet/);
+  const done = await w.run("creator", ["create", "--state", "march.testnet.round.json", "--broadcast"]);
+  assert.equal(done.code, 0, done.err);
+  assert.equal(w.chain.rounds.length, 1);
+  assert.equal(w.chain.rounds[0].status, "sealed");
+
+  w.csv([`${w.payees[0]},9,`]);
+  assert.match((await w.run("creator", [...w.create, "--broadcast"])).err, /is the record of round 1.*payout list has changed.*--state <file>/);
+  assert.match((await w.run("creator", ["create", "--state", "none.json", "--broadcast"])).err, /none\.json does not exist/);
+});
+
+test("the tree goes to an indexer that takes it, and can be read back from one", async () => {
+  const w = world();
+  let stored;
+  const treeFetch = async (_url, init) => {
+    if (init.method === "POST") {
+      stored = init.body;
+      return { status: 201, text: async () => "{}" };
+    }
+    return { status: stored === undefined ? 404 : 200, text: async () => stored ?? "{}" };
+  };
+  const extra = { env: { INDEXER_API_URL: "https://index.example" }, treeFetch };
+  assert.match((await w.run("creator", [...w.create, "--broadcast"], extra)).err, /published https:\/\/index\.example has the tree/);
+  const approved = await w.run("first", ["approve", "1", "--broadcast"], extra);
+  assert.equal(approved.code, 0, approved.err);
+  stored = undefined;
+  assert.match((await w.run("second", ["approve", "1", "--broadcast"], extra)).err, /has no tree for round 1/);
+});
+
+test("options that are missing, wrong or unknown are refused before anything is read or sent", async () => {
+  const w = world();
+  const refuse = async (args, pattern, who = "creator", extra) => {
+    const result = await w.run(who, args, extra);
+    assert.equal(result.code, 1, args.join(" "));
+    assert.match(result.err, pattern);
+  };
+  await refuse([], /the subcommand is check, create/);
+  await refuse(["pay"], /the subcommand is check, create/);
+  await refuse([...w.create, "--aproved-by", "1d"], /--aproved-by is not one of its options/);
+  await refuse(["check", "--csv", "march.csv"], /--region/);
+  await refuse(["check", "--region", "ken"], /name the list with --csv/);
+  await refuse(["create", "--csv", "march.csv", "--title", "x"], /also needs --purpose, --region, --approvers/);
+  await refuse(["create", "--csv", "nowhere.csv"], /CSV_UNREADABLE/);
+  await refuse(["create"], /--csv <file>, or the record/);
+  await refuse([...w.create, "--quorum", "two"], /--quorum is a whole number/);
+  await refuse([...w.create, "--pool", "1.5"], /--pool is a whole number of base units/);
+  await refuse([...w.create, "--skips", "maybe"], /--skips is refuse/);
+  await refuse([...w.create, "--approve-by", "soon"], /--approve-by: /);
+  await refuse([...w.create, "--approve-by", "30d"], /at most 21 days/);
+  await refuse(["status"], /name the round by its number/);
+  await refuse(["status", "9"], /ROUND_NOT_FOUND/);
+  await refuse(["status", "1.5"], /name the round by its number/);
+  await refuse(w.create, /--key-file/, null);
+  await refuse([...w.create, "--broadcast"], /broadcasting is disabled/, "creator", { allowBroadcast: false });
+  await refuse(["status", "1", "--network", "moonnet"], /--network: unknown ME network/);
+  assert.equal(w.chain.broadcasts, 0);
+});
+
+test("cancel returns the pool before approval, and only the creator's key does it", async () => {
+  const w = world();
+  const held = w.chain.balances.get(`${w.keys.creator.address} umec`);
+  await w.run("creator", [...w.create, "--broadcast"]);
+  assert.match((await w.run("creator", ["cancel", "1"])).err, /Returns {4}7\.5 MEC .*Dry run/s);
+  assert.match((await w.run("stranger", ["close", "1"])).err, /cannot close yet: its approvers have until/);
+  assert.match((await w.run("first", ["cancel", "1", "--broadcast"])).err, /NOT_THE_CREATOR/);
+  const cancelled = JSON.parse((await w.run("creator", ["cancel", "1", "--broadcast", "--json"])).out);
+  assert.deepEqual([cancelled.action, cancelled.returned], ["cancelled", "750000000"]);
+  assert.equal(w.chain.balances.get(`${w.keys.creator.address} umec`), held);
+  assert.equal(JSON.parse((await w.run("creator", ["cancel", "1", "--broadcast", "--json"])).out).action, "already_cancelled");
+});

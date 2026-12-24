@@ -27,6 +27,10 @@
  * is the wrong choice for a streamed or long-lived response. Use
  * `before-metering` for those, and the bytes are never touched.
  *
+ * **An admission is asked before `next()`.** When the plugin has one, a call it
+ * refuses is answered here and the handler never runs; the request body is not
+ * touched while it is asked. Without one `next()` is called at once.
+ *
  * ## No dependency on Express
  *
  * The three parameter types are structural and describe only the fields the
@@ -95,13 +99,40 @@ export function expressTabPostPaid(
 
   return (request, response, next) => {
     const metered = meteredRequestFrom(request, baseUrl);
+    if (plugin.admit === undefined) {
+      serve(metered, response, next, () => undefined);
+      return;
+    }
+    void plugin.admit(metered).then(async (admitted) => {
+      if (admitted.kind === "admitted") {
+        serve(metered, response, next, admitted.done);
+        return;
+      }
+      try {
+        await sendRefusal(plugin.refusalResponseFor(admitted), response, response.end.bind(response));
+      } catch (thrown) {
+        next(thrown);
+      }
+    });
+  };
+
+  /** Runs the handlers for a call that may be served; `done` is called once it is over. */
+  function serve(metered: MeteredRequest, response: ExpressLikeResponse, next: ExpressLikeNext, done: () => void): void {
+    let metering: Promise<MeteringOutcome> | undefined;
+    const meter = (): Promise<MeteringOutcome> => {
+      metering = plugin.meter(metered, { status: response.statusCode });
+      void metering.then(done, done);
+      options.onMetering?.(metering);
+      return metering;
+    };
+    // A caller that hangs up before the handler has ended leaves nothing to record.
+    response.on("close", () => {
+      if (metering === undefined) done();
+    });
 
     if (plugin.release === "before-metering") {
       // Nothing is intercepted. The bytes leave, then the charge is recorded.
-      response.on("finish", () => {
-        const metering = plugin.meter(metered, { status: response.statusCode });
-        options.onMetering?.(metering);
-      });
+      response.on("finish", () => void meter());
       next();
       return;
     }
@@ -123,21 +154,29 @@ export function expressTabPostPaid(
       ended = true;
       const chunk = chunkOf(args, logger);
       if (chunk !== undefined) chunks.push(chunk);
-      const done = callbackOf(args);
+      const written = callbackOf(args);
 
       // Restore before anything asynchronous, so the flush below writes through
       // the real methods and a second `end` from the framework is a no-op.
       response.write = originalWrite;
       response.end = originalEnd;
 
-      const metering = plugin.meter(metered, { status: response.statusCode });
-      options.onMetering?.(metering);
-      void flush({ plugin, response, chunks, metering, done, originalEnd, logger });
+      void flush({ plugin, response, chunks, metering: meter(), done: written, originalEnd, logger });
       return response;
     };
 
     next();
-  };
+  }
+}
+
+/** Answers with a refusal's status, headers and body. */
+async function sendRefusal(refusal: Response, response: ExpressLikeResponse, end: (...args: unknown[]) => unknown, done?: () => void): Promise<void> {
+  const payload = new Uint8Array(await refusal.arrayBuffer());
+  response.statusCode = refusal.status;
+  refusal.headers.forEach((value, name) => {
+    response.setHeader(name, value);
+  });
+  send(response, end, payload, done);
 }
 
 /** Records the delivery, then sends either the handler's bytes or the refusal. */
@@ -175,22 +214,14 @@ async function flush(input: {
   }
 
   if (outcome.kind === "refused") {
-    const refusal = plugin.refusalResponseFor(outcome);
-    let payload: Uint8Array;
     try {
-      payload = new Uint8Array(await refusal.arrayBuffer());
+      await sendRefusal(plugin.refusalResponseFor(outcome), response, originalEnd, input.done);
     } catch (thrown) {
       logger.error("post-paid could not read the refusal body, so the delivered response was sent", {
         message: String(thrown),
       });
       send(response, originalEnd, body, input.done);
-      return;
     }
-    response.statusCode = refusal.status;
-    refusal.headers.forEach((value, name) => {
-      response.setHeader(name, value);
-    });
-    send(response, originalEnd, payload, input.done);
     return;
   }
 

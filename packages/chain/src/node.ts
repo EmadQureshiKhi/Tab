@@ -121,22 +121,31 @@ export async function loadKeyFromEnv(
 
 /**
  * Writes a fresh mnemonic to `path` with mode 0600, refusing to overwrite an
- * existing file, and returns the key it derives (never the words).
+ * existing file, and returns the key it derives (never the words). `path` may
+ * be a function of the new key's address, for a file named after it.
  */
-export async function createMnemonicFile(path: string, options: KeyOptions & { readonly words?: 12 | 24 } = {}): Promise<Result<MeKey>> {
+export async function createMnemonicFile(
+  path: string | ((address: string) => string),
+  options: KeyOptions & { readonly words?: 12 | 24 } = {},
+): Promise<Result<MeKey>> {
   const mnemonic = await generateMnemonic(options.words ?? 24);
+  const key = await MeKey.fromMnemonic(mnemonic, {
+    ...(options.kind === undefined ? {} : { kind: options.kind }),
+    ...(options.index === undefined ? {} : { index: options.index }),
+  });
+  if (!key.ok) return key;
+  const file = typeof path === "string" ? path : path(key.value.address);
   try {
-    const handle = await open(path, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL, 0o600);
+    const handle = await open(file, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL, 0o600);
     try {
       await handle.writeFile(`${mnemonic}\n`, "utf8");
+      // On disk before anyone is given the address: the key is worth nothing if the file is lost with the power.
+      await handle.sync();
     } finally {
       await handle.close();
     }
   } catch (error) {
-    return invalidInput(`cannot create ${path}: ${causeOf(error).message}`);
+    return invalidInput(`cannot create ${file}: ${causeOf(error).message}`);
   }
-  return MeKey.fromMnemonic(mnemonic, {
-    ...(options.kind === undefined ? {} : { kind: options.kind }),
-    ...(options.index === undefined ? {} : { index: options.index }),
-  });
+  return key;
 }

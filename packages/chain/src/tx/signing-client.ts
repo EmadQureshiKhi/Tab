@@ -107,8 +107,21 @@ export interface SendOptions {
   readonly gasAdjustmentPercent?: number;
   /** A fixed fee instead of simulating; still refused below the floor. */
   readonly fee?: StdFee;
-  /** Called with the hash once it is known, before broadcasting, so a caller can record it. */
-  readonly onHash?: (hash: string) => void;
+  /**
+   * Called with the hash (and the sequence it is signed at) once it is known,
+   * before broadcasting, so a caller can record it. It is awaited, and nothing
+   * is broadcast when it throws or rejects: a transaction whose record could
+   * not be written is one a restart would send again.
+   */
+  readonly onHash?: (hash: string, sequence: number) => void | Promise<void>;
+  /**
+   * Sign at exactly this account sequence, or not at all: when the account is
+   * at another one the send is refused as `SEQUENCE_MISMATCH` before anything
+   * is signed, and it is never tried again at a later sequence. The chain
+   * takes one transaction per sequence, so a transaction whose fate is unknown
+   * can be sent again at its own sequence and at most one of the two lands.
+   */
+  readonly atSequence?: number;
 }
 
 /** A transaction that landed and succeeded. */
@@ -159,6 +172,7 @@ export interface SubmittedTx {
 interface Prepared {
   readonly txBytes: Uint8Array;
   readonly hash: string;
+  readonly sequence: number;
   readonly fee: MeFee;
 }
 
@@ -273,13 +287,17 @@ export class MeSigningClient implements ISigningCosmWasmClient {
     }
     const granter = options.feeGranter === null ? undefined : (options.feeGranter ?? this.#options.feeGranter);
     if (granter !== undefined && !isMeAddress(granter)) return invalidInput(`fee granter ${granter} is not a me1 address`);
-    const retries = this.signer.interactive === true ? 0 : Math.max(0, this.#options.sequenceRetries ?? 2);
+    const retries = this.signer.interactive === true || options.atSequence !== undefined ? 0 : Math.max(0, this.#options.sequenceRetries ?? 2);
     let last: Result<SubmittedTx> | undefined;
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       if (attempt > 0) await sleep(this.#options.sequenceRetryDelayMs ?? 5_500);
       const prepared = await this.#prepare(messages, options.memo ?? "", granter, options);
       if (!prepared.ok) return prepared;
-      options.onHash?.(prepared.value.hash);
+      try {
+        await options.onHash?.(prepared.value.hash, prepared.value.sequence);
+      } catch (error) {
+        return chainFail("UNAVAILABLE", CHAIN_ERROR.hashNotRecorded, `nothing was sent: the hash ${prepared.value.hash} could not be recorded first (${causeOf(error).message})`);
+      }
       last = await this.#broadcastOnce(prepared.value);
       if (last.ok || last.error.code !== CHAIN_ERROR.sequenceMismatch) return last;
     }
@@ -304,6 +322,11 @@ export class MeSigningClient implements ISigningCosmWasmClient {
     const network = this.chain.config.network;
     const account = await this.#account();
     if (!account.ok) return account;
+    if (options.atSequence !== undefined && options.atSequence !== account.value.sequence) {
+      return chainFail("CHAIN", CHAIN_ERROR.sequenceMismatch, `nothing was sent: ${this.address} is at sequence ${account.value.sequence}, not ${options.atSequence}`, {
+        details: { stage: "sign", expected: options.atSequence, sequence: account.value.sequence },
+      });
+    }
     const pubkey = pubkeyAny(this.signer.kind, this.signer.pubkey);
     let body: Uint8Array;
     try {
@@ -351,7 +374,7 @@ export class MeSigningClient implements ISigningCosmWasmClient {
       return chainFail("UNAVAILABLE", CHAIN_ERROR.signerFailed, `the signer returned a ${signed.value.signature.length}-byte signature, not 64`);
     }
     const txBytes = txRawBytes(signed.value.signed.bodyBytes, signed.value.signed.authInfoBytes, [signed.value.signature]);
-    return ok({ txBytes, hash: txHashOf(txBytes), fee });
+    return ok({ txBytes, hash: txHashOf(txBytes), sequence: account.value.sequence, fee });
   }
 
   async #broadcastOnce({ txBytes, hash, fee }: Prepared): Promise<Result<SubmittedTx>> {

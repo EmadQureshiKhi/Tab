@@ -4,6 +4,9 @@
  * - `createMeClaimSigner` is the Agent's `MeteringClaimSigner`, and
  *   `createMeClaimVerifier` the Service's check of the same claim;
  * - `createMeTabBookClient` is the `TabBookClient` a Service records through;
+ * - `connectMeService` joins it, `createMeAdmission` (whether a call would be
+ *   billed, asked before it is served) and the post-paid plugin for a Service
+ *   that bills from its own server;
  * - `createBookVersionReader` reads what the tab-book does at its version,
  *   which every one of them follows rather than the network's name;
  * - `createMeStrategy` is the one `PaymentStrategy` that settles on ME;
@@ -17,6 +20,9 @@
 export * from "./book-version.js";
 export * from "./claims.js";
 export * from "./tab-book-client.js";
+export * from "./admission.js";
+export * from "./service.js";
+export type { ClaimRef, ExpectedCall } from "./nonce-order.js";
 export * from "./strategy.js";
 export * from "./prepay.js";
 

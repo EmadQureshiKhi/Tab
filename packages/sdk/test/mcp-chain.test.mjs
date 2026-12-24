@@ -548,20 +548,30 @@ test("connect writes absolute paths for a key file and a directory file named re
   assert.equal(stanzaEnv({ ...w.settings, serviceDirectory: "http://127.0.0.1:44010/services" }, {}, "/x")["TAB_SERVICE_DIRECTORY"], "http://127.0.0.1:44010/services");
 });
 
-test("tab agent new creates the key, never prints it, and signs the owner's add-agent consent", async () => {
-  const { runCli } = await import("../dist/cli/index.js");
+test("tab agent new creates the key under ~/.tab/keys, never prints it, and signs the owner's add-agent consent", async () => {
+  const { runCli, TAB_DEPLOYMENTS } = await import("../dist/index.js");
   const { verifyAddAgentConsent } = await import("@tabai/chain");
-  const { readFileSync, statSync } = await import("node:fs");
+  const { chmodSync, readFileSync, readdirSync, statSync } = await import("node:fs");
   const book = new FakeMeChain().book;
+  const home = mkdtempSync(join(tmpdir(), "tab-home-"));
   const dir = mkdtempSync(join(tmpdir(), "tab-agent-"));
+  const env = { HOME: home };
   const out = [];
   const err = [];
   const io = { out: (line) => out.push(line), err: (line) => err.push(line) };
-  const code = await runCli(["agent", "new", "--owner-did", DID, "--network", "testnet", "--book", book, "--json"], { io, cwd: dir, env: {} });
-  assert.equal(code, 0, err.join("\n"));
+  const run = (...argv) => {
+    out.length = 0;
+    err.length = 0;
+    return runCli(["agent", "new", ...argv], { io, cwd: dir, env });
+  };
+  assert.equal(await run("--owner-did", DID, "--network", "testnet", "--book", book, "--json"), 0, err.join("\n"));
   const printed = JSON.parse(out.join("\n"));
-  assert.equal(printed.mnemonicFile, join(dir, "tab-agent.mnemonic"));
+  const keys = join(home, ".tab", "keys");
+  assert.equal(printed.mnemonicFile, join(keys, `testnet-${printed.address}.mnemonic`));
   assert.equal(statSync(printed.mnemonicFile).mode & 0o777, 0o600);
+  assert.equal(statSync(keys).mode & 0o777, 0o700);
+  assert.equal(statSync(join(home, ".tab")).mode & 0o777, 0o700);
+  assert.deepEqual(readdirSync(dir), [], "nothing lands in the working directory");
   const words = readFileSync(printed.mnemonicFile, "utf8").trim();
   assert.ok(!JSON.stringify([out, err]).includes(words.split(" ").slice(0, 2).join(" ")), "the mnemonic is never printed");
   const pubkey = Buffer.from(printed.pubkey, "base64");
@@ -571,8 +581,61 @@ test("tab agent new creates the key, never prints it, and signs the owner's add-
   assert.equal(value(verifyAddAgentConsent({ chainId: "mechain_400-1", book, ownerDid: DID }, pubkey, consent)), true);
   assert.equal(value(verifyAddAgentConsent({ chainId: "mechain_400-1", book, ownerDid: "1" }, pubkey, consent)), false);
 
-  assert.equal(await runCli(["agent", "new", "--owner-did", DID, "--book", book], { io, cwd: dir, env: {} }), 1, "never over an existing key file");
-  assert.equal(await runCli(["agent", "new", "--book", book], { io, cwd: dir, env: {} }), 1, "the owner must be named");
-  assert.equal(await runCli(["agent", "new", "--owner-did", DID, "--out", join(dir, "b.mnemonic")], { io, cwd: dir, env: {} }), 1, "the book must be named");
-  assert.equal(await runCli(["agent", "list"], { io, cwd: dir, env: {} }), 1);
+  // With no book named, the consent is for Tab's own on the network, and a directory left open is closed.
+  chmodSync(keys, 0o755);
+  assert.equal(await run("--owner-did", DID, "--network", "mainnet"), 0, err.join("\n"));
+  const file = readdirSync(keys).find((name) => name.startsWith("mainnet-"));
+  assert.ok(file !== undefined);
+  assert.equal(statSync(keys).mode & 0o777, 0o700);
+  assert.ok(err.some((line) => line.includes(join(keys, file))), "the printed file is the one written");
+  assert.ok(err.some((line) => line.includes(`tab-book ${TAB_DEPLOYMENTS["me-chain"].book} (Tab's own)`)));
+  const line = (name) => Buffer.from(out.find((text) => text.startsWith(name)).split(/\s+/)[1], "base64");
+  assert.equal(value(verifyAddAgentConsent({ chainId: "me-chain", book: TAB_DEPLOYMENTS["me-chain"].book, ownerDid: DID }, line("pubkey"), line("consent"))), true);
+
+  // --out still chooses the place, and an existing file is never replaced.
+  const chosen = join(dir, "b.mnemonic");
+  assert.equal(await run("--owner-did", DID, "--out", "b.mnemonic"), 0, err.join("\n"));
+  assert.equal(statSync(chosen).mode & 0o777, 0o600);
+  assert.ok(!err.some((text) => text.startsWith("Warning")), "outside a work tree there is nothing to warn about");
+  const before = readFileSync(chosen, "utf8");
+  assert.equal(await run("--owner-did", DID, "--out", chosen), 1, "never over an existing key file");
+  assert.equal(readFileSync(chosen, "utf8"), before);
+
+  const files = readdirSync(keys).length;
+  assert.equal(await run("--book", book), 1, "the owner must be named");
+  assert.equal(await run("--owner-did", DID, "--book", "me1notanaddress"), 1, "a book that is no address is refused, never replaced by Tab's own");
+  env.TAB_REGISTRY_ADDRESS = new FakeMeChain().registry;
+  assert.equal(await run("--owner-did", DID), 1, "beside another deployment's registry the book must be named");
+  delete env.TAB_REGISTRY_ADDRESS;
+  assert.equal(readdirSync(keys).length, files, "a refusal writes no key");
+  assert.equal(await runCli(["agent", "list"], { io, cwd: dir, env }), 1);
+});
+
+test("a key file inside a git work tree that does not ignore it is warned about, and only then", async () => {
+  const { runCli, commitWarning } = await import("../dist/index.js");
+  const { execFileSync } = await import("node:child_process");
+  const { mkdirSync, realpathSync } = await import("node:fs");
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), "tab-repo-")));
+  execFileSync("git", ["init", "--quiet", repo]);
+  writeFileSync(join(repo, ".gitignore"), "private/\n");
+  mkdirSync(join(repo, "private"));
+  const err = [];
+  const io = { out: () => {}, err: (line) => err.push(line) };
+  const env = { HOME: repo };
+  const warned = async (...argv) => {
+    err.length = 0;
+    assert.equal(await runCli(argv, { io, cwd: repo, env }), 0, err.join("\n"));
+    return err.filter((line) => line.startsWith("Warning"));
+  };
+  const [first, ...rest] = await warned("agent", "new", "--owner-did", DID, "--out", "agent.mnemonic", "--json");
+  assert.deepEqual(rest, []);
+  assert.ok(first.includes(join(repo, "agent.mnemonic")) && first.includes(repo) && first.includes(join(repo, ".gitignore")), first);
+  assert.equal((await warned("key", "--new", join(repo, "other.mnemonic"))).length, 1);
+  assert.deepEqual(await warned("agent", "new", "--owner-did", DID, "--out", "private/agent.mnemonic"), []);
+  assert.equal((await warned("agent", "new", "--owner-did", DID)).length, 1, "a home directory kept in git is a work tree too");
+
+  // A linked work tree's .git is a file, and one git cannot read still counts as a work tree.
+  const linked = realpathSync(mkdtempSync(join(tmpdir(), "tab-linked-")));
+  writeFileSync(join(linked, ".git"), "gitdir: /nowhere\n");
+  assert.match(commitWarning(join(linked, "agent.mnemonic")), /could publish this key/);
 });

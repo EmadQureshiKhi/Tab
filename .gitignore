@@ -23,6 +23,7 @@ artifacts
 keys/
 *.key
 *-keypair.json
+*.mnemonic
 .DS_Store
 
 # ---------------------------------------------------------------- caches
