@@ -111,8 +111,10 @@ const EXCLUDED_BASENAMES = new Set([
   "Cargo.lock",
 ]);
 
-/** Paths that are out of scope on top of the ignore rules. None today. */
-const EXCLUDED_PREFIXES = [];
+/** Paths that are out of scope on top of the ignore rules. */
+const EXCLUDED_PREFIXES = [
+  "starters/", // projects people copy out: each has settings, and an example file, of its own
+];
 
 /** Paths whose undeclared reads warn rather than fail: the contract and deployment tooling. */
 const ADVISORY_PREFIXES = ["contracts/", "deploy/", "tools/"];
