@@ -571,34 +571,146 @@ test("over HTTP: a server takes a signed call, refuses a repeated one and a stra
   assert.deepEqual([spent.status, spent.headers.get("Tab-Headroom"), (await spent.json()).error.code], [402, "0", "LIMIT_EXCEEDED"]);
 });
 
-test("over HTTP: a caller that hangs up is not billed, and what was held for it is given back", async (t) => {
-  const w = await world({ limit: PRICE });
+/** The service's plugin behind a real server; `call` signs a request, and `on` is told each part of the answer as it comes. */
+async function serve(t, w, handler) {
   const billed = expressTabPostPaid(w.service.plugin, { logger: silent });
-  let first = true;
-  const server = createServer((request, response) =>
-    billed(request, response, () => {
-      if (first) first = false;
-      else response.end("sunny");
-    }),
-  );
+  const server = createServer((request, response) => billed(request, response, () => handler(response)));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
   const at = `http://127.0.0.1:${server.address().port}/forecast`;
-  const call = async (init = {}) => fetch(at, { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) }, ...init });
+  return async (init = {}) => fetch(at, { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) }, ...init });
+}
+const until = async (what, met) => {
+  for (let tries = 0; !met(); tries += 1) {
+    assert.ok(tries < 400, `${what} never happened`);
+    await wait(5);
+  }
+};
+
+test("over HTTP: hanging up frees nothing while the handler works, and what it then answers is recorded", async (t) => {
+  for (const release of ["after-metering", "before-metering"]) {
+    const w = await world({ limit: 2n * PRICE, release });
+    const working = [];
+    const call = await serve(t, w, (response) => working.push(response));
+    const gone = new AbortController();
+    const hung = call({ signal: gone.signal }).catch(() => "gone");
+    await until("the first handler's start", () => working.length === 1);
+    gone.abort();
+    assert.equal(await hung, "gone");
+    await until("the server hearing of it", () => working[0].destroyed);
+    const second = call();
+    await until("the second handler's start", () => working.length === 2);
+    assert.equal((await call()).status, 402, "both are held for, though one caller has left");
+    working[0].write("sun");
+    working[0].end("ny");
+    await until("the recording of the first", () => w.recorded().length === 1);
+    working[1].end("sunny");
+    assert.equal(await (await second).text(), "sunny");
+    await until("the recording of the second", () => w.recorded().length === 2);
+  }
+});
+
+test("over HTTP: a call left by its caller holds up no later one, and is held for only while it can be recorded", async (t) => {
+  const w = await world({ limit: 2n * PRICE });
+  const working = [];
+  const call = await serve(t, w, (response) => {
+    working.push(response);
+    if (working.length > 1) response.end("sunny");
+  });
   const gone = new AbortController();
   const hung = call({ signal: gone.signal }).catch(() => "gone");
-  while (first) await wait(5);
-  assert.equal((await call()).status, 402, "its credit is held while it is being served");
+  await until("the first handler's start", () => working.length === 1);
   gone.abort();
-  assert.equal(await hung, "gone");
-  // The server hears of it a moment later.
-  let after = await call();
-  for (let tries = 0; after.status === 402 && tries < 200; tries += 1) {
-    await wait(10);
-    after = await call();
+  await hung;
+  await until("the server hearing of it", () => working[0].destroyed);
+  assert.equal((await call()).status, 200, "not after the 270 seconds the first one has");
+  assert.equal((await call()).status, 402);
+  w.chain.setLimit(DID, "umec", 3n * PRICE);
+  assert.equal((await call()).status, 200);
+  assert.equal((await call()).status, 402, "the first one's handler never ended");
+  w.clock.ms += 361_000;
+  w.chain.advance(361);
+  assert.equal((await call()).status, 200);
+});
+
+test("over HTTP: under before-metering a call is billed once its answer has started, however much of it is read", async (t) => {
+  const w = await world({ release: "before-metering" });
+  const working = [];
+  const call = await serve(t, w, (response) => {
+    working.push(response);
+    response.write("the first nine parts");
+  });
+  const gone = new AbortController();
+  const answer = await call({ signal: gone.signal });
+  const { value: part } = await answer.body.getReader().read();
+  assert.equal(Buffer.from(part).toString(), "the first nine parts");
+  gone.abort();
+  await until("the recording", () => w.recorded().length === 1);
+  await until("the server hearing of it", () => working[0].destroyed);
+  working[0].end("the last");
+  await w.service.drained();
+  assert.equal(w.recorded().length, 1, "and once");
+});
+
+test("over HTTP: a caller that left while its call was being checked has no work done for it, and nothing held", async (t) => {
+  for (const release of ["after-metering", "before-metering"]) {
+    const w = await world({ limit: PRICE, release });
+    let runs = 0;
+    const call = await serve(t, w, (response) => {
+      runs += 1;
+      response.end("sunny");
+    });
+    const read = w.chain.smartQuery.bind(w.chain);
+    let asked = false;
+    let held = true;
+    w.chain.smartQuery = async (...query) => {
+      asked = true;
+      while (held) await wait(1);
+      return read(...query);
+    };
+    const gone = new AbortController();
+    const hung = call({ signal: gone.signal }).catch(() => "gone");
+    await until("the check", () => asked);
+    gone.abort();
+    await hung;
+    await wait(50);
+    held = false;
+    let answer = await call();
+    for (let tries = 0; answer.status === 402 && tries < 20; tries += 1) {
+      await wait(5);
+      answer = await call();
+    }
+    assert.equal(answer.status, 200, release);
+    assert.equal(runs, 1);
   }
-  assert.equal(after.status, 200);
-  assert.equal(w.recorded().length, 1);
+});
+
+test("under before-metering a delivery the book refuses is reported, because its caller has the answer", async () => {
+  const told = [];
+  const w = await world({ release: "before-metering", onMeteringFailed: ({ error, agent, quote }) => told.push([error.code, agent, quote.tool]) });
+  // Blocks that are far behind the clock: what is signed now is from their future.
+  w.clock.ms += 90_000;
+  const served = await w.call();
+  assert.equal(served.kind, "delivered");
+  assert.equal((await served.metering).kind, "failed");
+  assert.deepEqual(told, [["CLAIM_FROM_FUTURE", w.agentKey.address, "forecast"]]);
+});
+
+test("hono and next: a caller that left while its call was being checked has no work done for it, and nothing held", async () => {
+  const w = await world({ limit: PRICE });
+  const gone = new AbortController();
+  const request = new Request("https://acme.example/forecast", { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) }, signal: gone.signal });
+  const context = { req: { raw: request }, res: undefined };
+  const hono = honoTabPostPaid(w.service.plugin)(context, () => assert.fail("served"));
+  gone.abort();
+  await hono;
+  assert.equal(context.res.status, 503);
+  const other = new Request("https://acme.example/forecast", { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) }, signal: gone.signal });
+  assert.equal((await withTabPostPaid(w.service.plugin, () => assert.fail("served"))(other)).status, 503);
+  assert.equal((await w.call()).kind, "delivered");
 });
 
 test("hono and next: a refused call never reaches the handler", async () => {

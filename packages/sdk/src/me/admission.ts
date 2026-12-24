@@ -48,6 +48,8 @@ const MAX_FUTURE_SECS = 30;
 const MAX_ARRIVAL_SECS = 60;
 /** The end of a claim's window that is kept for its transaction alone. */
 const SEND_MARGIN_SECS = 30;
+/** How far a block's time can be behind this server's clock: a claim that ran out longer ago is taken by no block. */
+const BLOCK_LAG_SECS = 60;
 const CONFIG_TTL_MS = 300_000;
 
 export interface MeAdmissionOptions {
@@ -83,6 +85,10 @@ interface Serving {
   readonly denom: string;
   readonly nonce: bigint;
   readonly amount: bigint;
+  /** When its claim runs out, in Unix seconds. */
+  readonly expires: number;
+  /** Set when its caller hung up. A later call may be recorded before it then, so the book's nonce no longer says that it is over. */
+  left: boolean;
 }
 
 /** The category of each reason `judgeCall` gives, from the table that sets the statuses of refused deliveries. */
@@ -174,7 +180,7 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     if (!place.ok) return place;
     let call: Serving | undefined;
     try {
-      const judged = await judge(request, delivery, did);
+      const judged = await judge(request, delivery, did, expires);
       if (!judged.ok) return judged;
       call = judged.value;
     } finally {
@@ -182,6 +188,11 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     }
     const admitted = call;
     return ok({
+      // The agent's later calls no longer wait for this one. What is held for it stays: its handler may still be at work.
+      left() {
+        admitted.left = true;
+        place.value.left();
+      },
       done() {
         serving.delete(admitted);
         place.value.done();
@@ -204,7 +215,7 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
   };
 
   /** Everything that is read live, for a claim whose signature is good. An admitted call counts against its limits from here on. */
-  const judge = async (request: MeteredRequest, delivery: MeteredDelivery, did: string): Promise<Result<Serving>> => {
+  const judge = async (request: MeteredRequest, delivery: MeteredDelivery, did: string, expires: number): Promise<Result<Serving>> => {
     const { agent, serviceId, claim, tool, units, expectedUnitPrice: unitPrice } = delivery;
     const { denom, chainId } = delivery.asset;
     const amount = BigInt(units) * unitPrice;
@@ -214,6 +225,8 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
       if (toHex(hash.value) !== claim.requestHash.toLowerCase()) return fail("AUTHORISATION", "REQUEST_HASH_MISMATCH", "the claim is bound to another request: sign the method, path, query and body that are sent");
     }
 
+    // What can no longer be recorded is held for no longer: a handler whose caller left may never end.
+    for (const call of serving) if (call.expires + BLOCK_LAG_SECS < seconds()) serving.delete(call);
     const pair = `${agent} ${serviceId}`;
     // A call being served may have been recorded already, and the figures read further down then count it.
     // Its nonce is read before them, so it is left out here only when they are sure to.
@@ -258,9 +271,9 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
 
     // From here to the end nothing is awaited, so two calls at once cannot both take the last of the room.
     // Counted: every call the figures above may have been read without. That is each one whose nonce the
-    // book had not seen before they were read, and each one admitted since.
+    // book had not seen before they were read, each one admitted since, and each one whose caller left.
     const uncounted = [
-      ...same.filter((call) => call.nonce > (nonces.get(`${call.agent} ${call.serviceId}`) ?? 0n)),
+      ...same.filter((call) => call.left || call.nonce > (nonces.get(`${call.agent} ${call.serviceId}`) ?? 0n)),
       ...[...serving].filter((call) => call.did === did && call.denom === denom && !same.includes(call)),
     ];
     const pending = (counts: (call: Serving) => boolean): bigint => uncounted.reduce((sum, call) => (counts(call) ? sum + call.amount : sum), 0n);
@@ -296,7 +309,7 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
       return fail(CATEGORIES.get(reason.code) ?? "AUTHORISATION", reason.code, reason.fix === undefined ? reason.message : `${reason.message}. To fix it: ${reason.fix}`);
     }
 
-    const call: Serving = { agent, did, serviceId, denom, nonce: claim.nonce, amount };
+    const call: Serving = { agent, did, serviceId, denom, nonce: claim.nonce, amount, expires, left: false };
     serving.add(call);
     return ok(call);
   };

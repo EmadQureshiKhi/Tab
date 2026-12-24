@@ -86,7 +86,8 @@
  * the book will. With it a priced call without a claim is refused, and so is one
  * whose price cannot be worked out; a request `priceOf` returns nothing for is
  * free and passes untouched, and nothing about how a delivered response is
- * metered changes.
+ * metered changes. A caller that hung up while its call was being checked is
+ * gone, and no work is done for it.
  */
 
 import {
@@ -132,6 +133,8 @@ export interface MeteredRequest {
   readonly method: string;
   readonly url: string;
   readonly headers: HeaderReader;
+  /** Whether the caller has hung up, where that can be known. */
+  readonly signal?: { readonly aborted: boolean };
 }
 
 /**
@@ -222,6 +225,11 @@ export interface AdmissionCall {
 export interface Admitted {
   /** Called once when the call is over, recorded or not, so whatever was held for it can be let go. */
   done(): void;
+  /**
+   * Called when the caller hung up before any of the answer left. The call is not
+   * over: its handler may still be at work, and what it answers is still recorded.
+   */
+  left?(): void;
 }
 
 /**
@@ -361,7 +369,7 @@ export interface TabPostPaidOptions {
   readonly onLimitExceeded?: (context: LimitExceededContext) => Response;
   /** Replaces the default response for any other refusal the Agent must clear. */
   readonly onRefused?: (context: RefusalContext) => Response | undefined;
-  /** Where a metering failure the caller never sees is reported. */
+  /** Where a metering failure the caller never sees is reported; under `before-metering` that is every refusal by the book. */
   readonly onMeteringFailed?: (context: MeteringFailureContext) => void;
   readonly logger?: Logger;
   /** @deprecated Has no effect: `recordedAt` is the time the tab book's receipt gives. */
@@ -406,7 +414,9 @@ export interface PostPaidPlugin {
    */
   admit?(request: MeteredRequest): Promise<({ readonly kind: "admitted" } & Admitted) | RefusedOutcome>;
   /**
-   * Records the delivery for a response the caller already holds.
+   * Records the delivery for a response the caller already holds, or is about to.
+   * Under `before-metering` a refusal can no longer reach the caller, so every one
+   * is reported through `onMeteringFailed`, and none comes back as `refused`.
    *
    * Never throws and never rejects, whatever a consumer callback or a
    * {@link TabBookClient} does.
@@ -510,7 +520,7 @@ export function tabPostPaid(options: TabPostPaidOptions): PostPaidPlugin {
 
     if (!recorded.value.ok) {
       const error = recorded.value.error;
-      if (dispositionOf(error) !== "refuse-request") {
+      if (dispositionOf(error) !== "refuse-request" || release === "before-metering") {
         return failed(error, { request, agent: agent.value, quote: quote.value });
       }
       return refuse({
@@ -624,9 +634,21 @@ export function tabPostPaid(options: TabPostPaidOptions): PostPaidPlugin {
         openAmount: detailAmount(decided.error, "openAmount"),
       });
     }
+    if (request.signal?.aborted === true) {
+      call(() => decided.value.done(), "admission done", logger);
+      return refuse({
+        ...refusing,
+        agent: agent.value,
+        error: tabError("UNAVAILABLE", "CALLER_GONE", "the caller hung up while its call was being checked, so it was not served; nothing was charged"),
+        openAmount: undefined,
+      });
+    }
     let over = false;
     return {
       kind: "admitted",
+      left() {
+        if (!over) call(() => decided.value.left?.(), "admission left", logger);
+      },
       done() {
         if (over) return;
         over = true;
