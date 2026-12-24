@@ -5,8 +5,9 @@
  * The book decides at record time, after the work is done, and a call it will
  * not record is a call given away. So this checks what the book will check:
  *
- * 1. the claim is fresh, with room left for the work and a block or two, and of
- *    a kind the book takes at its version;
+ * 1. the claim was signed just now, so whatever date its agent chose there is time
+ *    left for the work and a block or two, and it is of a kind the book takes at
+ *    its version;
  * 2. it is signed by the agent, or by a delegate the agent named, over this
  *    service, tool, price and number of units. Its nonce then has its place in
  *    the order the agent's calls are recorded in, so calls made at once may
@@ -37,10 +38,14 @@ import { bookVersionUnreadable, requestHashUnsupported, type MeTabBookClient } f
 
 /** The book's window when its config does not name one. */
 const DEFAULT_CLAIM_AGE_SECS = 300;
-/** How far ahead of the chain's clock the book lets a claim be. */
-const MAX_FUTURE_SECS = 60;
-/** What is left of a claim's window for doing the work and getting it into a block. */
-const RECORD_MARGIN_SECS = 60;
+/** How far ahead of this server's clock a claim may be: half of the minute the book allows, because a block's time is some seconds behind. */
+const MAX_FUTURE_SECS = 30;
+/**
+ * How old a claim may be when its call arrives. The rest of its window, less the
+ * margin below, is what every call is sure to have for its work: were older ones
+ * taken, a caller could choose a date that runs out before the work is done.
+ */
+const MAX_ARRIVAL_SECS = 60;
 /** The end of a claim's window that is kept for its transaction alone. */
 const SEND_MARGIN_SECS = 30;
 const CONFIG_TTL_MS = 300_000;
@@ -133,10 +138,13 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
 
     // ---- the claim
     const age = await claimAge();
-    // A window shorter than twice the margin keeps half of itself.
-    const usable = BigInt(Math.max(age - RECORD_MARGIN_SECS, Math.floor(age / 2)));
-    if (claim.issuedAt + usable < BigInt(seconds())) return fail("AUTHORISATION", "CLAIM_STALE", `the claim is too old to be recorded once the work is done: sign a fresh one for every call (a claim is taken for ${usable} seconds)`);
-    if (claim.issuedAt > BigInt(seconds() + MAX_FUTURE_SECS)) return fail("AUTHORISATION", "CLAIM_FROM_FUTURE", `the claim is dated more than ${MAX_FUTURE_SECS} seconds ahead: set the agent's clock`);
+    // A short window keeps at least half of itself for the work.
+    const arrival = Math.min(MAX_ARRIVAL_SECS, Math.floor(age / 4));
+    const sending = Math.min(SEND_MARGIN_SECS, Math.floor(age / 4));
+    const arrived = seconds();
+    if (claim.issuedAt < BigInt(arrived - arrival)) return fail("AUTHORISATION", "CLAIM_STALE", `the claim is more than ${arrival} seconds old, so it might run out before the work is done: sign a fresh one for every call, and set the agent's clock`);
+    if (claim.issuedAt > BigInt(arrived + MAX_FUTURE_SECS)) return fail("AUTHORISATION", "CLAIM_FROM_FUTURE", `the claim is dated more than ${MAX_FUTURE_SECS} seconds ahead: set the agent's clock`);
+    const expires = Number(claim.issuedAt) + age;
     const wire = claimWireBytes(claim);
     if (!wire.ok) return wire;
     if (claim.requestHash !== undefined && options.versions !== undefined) {
@@ -162,7 +170,7 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
           })
         : verified;
     }
-    const place = recording.expect({ agent, serviceId, nonce: claim.nonce }, Number(claim.issuedAt) + age - Math.min(SEND_MARGIN_SECS, Math.floor(age / 4)));
+    const place = recording.expect({ agent, serviceId, nonce: claim.nonce }, { recordBy: expires - sending, finishBy: arrived - arrival + age - sending });
     if (!place.ok) return place;
     let call: Serving | undefined;
     try {
