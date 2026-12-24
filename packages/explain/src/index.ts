@@ -1,7 +1,12 @@
 /**
- * `@trytabai/explain`: explain before you sign.
+ * `@trytabai/explain`: ME Network transactions in plain words.
  *
- * - `explain` turns the exact execute message about to be signed into a
+ * - `explainTransaction` says what a transaction did, from its hash;
+ *   `explainMessages` says what messages would do before they are signed and
+ *   whether the chain would refuse them. Both read the chain through one
+ *   `ChainSource`, which `restSource` makes from a REST endpoint. Words for
+ *   your own contracts go in as a `ContractExplainer`.
+ * - `explain` is Tab's own sign sheet: it turns the exact execute message about to be signed into a
  *   plain-language explanation built only from the message and chain facts
  *   read through injected readers (`MeIdReader`, `ChainReader`, optionally
  *   `PaymentHistoryReader`), or an explicit "cannot explain" result. Where
@@ -12,7 +17,8 @@
  * - `splitHash`, `noteHash` and the split constants match `tab-types` exactly.
  * - `checkAiSummary` keeps an AI-written paragraph from ever supplying a number.
  *
- * Browser-safe: no network code and no platform buffer type.
+ * Browser-safe: `fetch` is the only platform feature it uses, and only in
+ * `restSource`.
  */
 export const WORKSPACE_ID = "@trytabai/explain" as const;
 
@@ -56,3 +62,10 @@ export { MERKLE_SAMPLE_SIZE, merkleSample, skipReason } from "./rounds.js";
 export * from "./split.js";
 export * from "./summary.js";
 export { generationOf, RELEASES, versionParts, type Generation, type VersionedKind } from "./versions.js";
+export { holderOf, MAX_MESSAGES } from "./chain/draft.js";
+export type { AmountLine, ContractCall, ContractExplainer, ContractWords, MeIdBrief, MessageExplanation, PartyLine } from "./chain/draft.js";
+export { allowanceWords, authorisationWords, BRIDGE_CHAINS, EXPLAINED_TYPES } from "./chain/messages.js";
+export { restSource, smartQuery, type ChainSource, type FetchLike, type RestAnswer, type RestSourceOptions } from "./chain/source.js";
+export { amountsText, explainMessages, explainTransaction } from "./chain/transaction.js";
+export type { ExplainOptions, FeeShare, MessagesExplanation, TransactionExplanation, Transfer } from "./chain/transaction.js";
+export { ME_MAINNET, ME_TESTNET, type MeNetwork, type Result, type TabError } from "@tabai/shared";

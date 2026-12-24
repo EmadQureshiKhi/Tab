@@ -7,6 +7,9 @@
  * drafter, the app, the keeper, the indexer and the explainer build and check
  * the same trees.
  *
+ * And it reads the JSON of a transaction as the node returns it, for the
+ * explainer and the services that watch transactions.
+ *
  * The package has no internal dependency; its one runtime dependency is
  * `@noble/hashes`, for SHA-256.
  */
@@ -17,3 +20,4 @@ export * from "./ids.js";
 export * from "./result.js";
 export * from "./chains.js";
 export * from "./merkle.js";
+export * from "./tx-json.js";

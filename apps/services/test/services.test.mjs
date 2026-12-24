@@ -10,11 +10,10 @@ import { test } from "node:test";
 
 import { chainConfig, MeKey } from "@tabai/chain";
 import { FakeMeChain } from "@tabai/chain/testing";
-import { moduleAccountAddress } from "@trytabai/explain";
+import { allowanceWords, authorisationWords, EXPLAINED_TYPES, moduleAccountAddress } from "@trytabai/explain";
 
 import { GATEWAY_TOKEN_HEADER } from "../dist/app.js";
 import { deploymentsFor, recordedDeployment } from "../dist/deployments.js";
-import { authorisationWords, allowanceWords, EXPLAINED_TYPES } from "../dist/messages.js";
 import { networkReads, REST_TIMEOUT_MS, RPC_TIMEOUT_MS } from "../dist/reads.js";
 import { listedServices, serviceApps, serviceTools } from "../dist/services.js";
 import { summarise, summaryClientFromEnv, SUMMARY_TIMEOUT_MS } from "../dist/summary.js";

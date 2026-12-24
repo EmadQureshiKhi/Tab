@@ -16,6 +16,7 @@
  */
 
 import { chainConfig, restGet, type FetchLike, type MeChainConfig } from "@tabai/chain";
+import { smartQuery } from "@trytabai/explain";
 import { err, ME_MAINNET, ME_TESTNET, ok, type MeNetwork, type Result, type TabError } from "@tabai/shared";
 
 /** Read access to one network. */
@@ -39,19 +40,6 @@ export const invalid = (code: string, message: string): TabError => ({ category:
 export const REST_TIMEOUT_MS = 6_000;
 /** One RPC read (a `tx_search` can be slow on a busy node). */
 export const RPC_TIMEOUT_MS = 10_000;
-
-/**
- * Whether a `/cosmos/tx/v1beta1/txs/<hash>` answer is the node saying the
- * transaction is in no block: HTTP 404, the SDK's NotFound code (5) or its
- * wording. Any other non-200 answer is a failed read, never "not found".
- */
-export const txAbsent = (answer: { readonly status: number; readonly body: unknown }): boolean => {
-  if (answer.status === 200) return false;
-  const body = answer.body as { code?: unknown; message?: unknown } | null;
-  return answer.status === 404 || body?.code === 5 || (typeof body?.message === "string" && /not found/i.test(body.message));
-};
-
-const base64Json = (value: unknown): string => Buffer.from(JSON.stringify(value), "utf8").toString("base64");
 
 /** Reads over `config`, with `fetchImpl` for RPC (REST uses `config.fetch`). */
 export function chainReads(config: MeChainConfig, fetchImpl?: FetchLike): ChainReads {
@@ -93,25 +81,7 @@ export function chainReads(config: MeChainConfig, fetchImpl?: FetchLike): ChainR
         return err(upstream("CHAIN_UNREACHABLE", `${config.network.name} RPC ${method} could not be read: ${cause instanceof Error ? cause.message : String(cause)}`));
       }
     },
-    async smart(contract, query) {
-      const answer = await rest(`/cosmwasm/wasm/v1/contract/${contract}/smart/${encodeURIComponent(base64Json(query))}`);
-      if (!answer.ok) return answer;
-      const body = answer.value.body as { data?: unknown; message?: unknown } | null;
-      if (answer.value.status === 200 && body !== null && "data" in body) return ok(body.data);
-      const message = typeof body?.message === "string" ? body.message : `HTTP ${answer.value.status}`;
-      const refused = /query wasm contract failed: ([\s\S]*)$/.exec(message);
-      if (refused !== null) {
-        return err({
-          category: "CHAIN",
-          code: "CONTRACT_ERROR",
-          message: `the contract refused the query: ${refused[1] ?? ""}`.slice(0, 500),
-          retryable: false,
-          details: { contract, contractMessage: (refused[1] ?? "").trim().slice(0, 400) },
-        });
-      }
-      if (/no such contract/.test(message)) return err({ category: "NOT_FOUND", code: "CONTRACT_NOT_FOUND", message: `there is no contract at ${contract}`, retryable: false });
-      return err(upstream("QUERY_FAILED", `the node could not run a query of ${contract}: ${message}`));
-    },
+    smart: (contract, query) => smartQuery({ network: config.network, rest }, contract, query),
   };
 }
 
@@ -149,45 +119,4 @@ export function networkReads(home: MeChainConfig, options: { readonly mainnet?: 
       return ok(reads);
     },
   };
-}
-
-/** A 64-digit hex transaction hash, upper-cased, or undefined. */
-export function txHashOf(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const text = value.trim().replace(/^0x/i, "");
-  return /^[0-9A-Fa-f]{64}$/.test(text) ? text.toUpperCase() : undefined;
-}
-
-/** Event attributes as a record (the last value of a repeated key wins). */
-export function attributesOf(event: { readonly attributes?: readonly { readonly key?: unknown; readonly value?: unknown }[] }): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const attribute of event.attributes ?? []) {
-    if (typeof attribute.key === "string") out[attribute.key] = typeof attribute.value === "string" ? attribute.value : "";
-  }
-  return out;
-}
-
-export interface ChainEvent {
-  readonly type: string;
-  readonly attributes: readonly { readonly key: string; readonly value: string }[];
-}
-
-/** The events of a REST `tx_response` or an RPC `tx_result`, checked loosely. */
-export function eventsOf(value: unknown): readonly ChainEvent[] {
-  const list = (value as { events?: unknown } | null)?.events;
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((event): ChainEvent[] => {
-    if (typeof event !== "object" || event === null || typeof (event as { type?: unknown }).type !== "string") return [];
-    const attributes = Array.isArray((event as { attributes?: unknown }).attributes) ? ((event as { attributes: unknown[] }).attributes) : [];
-    return [
-      {
-        type: (event as { type: string }).type,
-        attributes: attributes.flatMap((a) =>
-          typeof a === "object" && a !== null && typeof (a as { key?: unknown }).key === "string"
-            ? [{ key: (a as { key: string }).key, value: typeof (a as { value?: unknown }).value === "string" ? (a as { value: string }).value : "" }]
-            : [],
-        ),
-      },
-    ];
-  });
 }

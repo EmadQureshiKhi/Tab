@@ -1,0 +1,208 @@
+/**
+ * Whole transactions and unsigned messages, against a chain made of canned
+ * REST answers. What matters most is what happens at the edges: a message
+ * that cannot be read, a node that is down, text written by a stranger, and a
+ * message built to cause thousands of reads.
+ */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { utf8Bytes } from "../src/bytes.js";
+import { boundedSource, MAX_READS } from "../src/chain/source.js";
+import {
+  explainMessages,
+  explainTransaction,
+  ME_TESTNET,
+  moduleAccountAddress,
+  restSource,
+  type ChainSource,
+  type ContractExplainer,
+  type FetchLike,
+} from "../src/index.js";
+import { toBech32 } from "@tabai/shared";
+
+const account = (fill: number): string => toBech32("me", new Uint8Array(20).fill(fill));
+const contractAt = (fill: number): string => toBech32("me", new Uint8Array(32).fill(fill));
+const [alice, bob, carol] = [account(1), account(2), account(3)] as const;
+const pool = contractAt(9);
+
+type Answer = { readonly status?: number; readonly body: unknown };
+
+/** A chain that knows `answers` by path, and says 501 to anything else. */
+function chain(answers: Readonly<Record<string, Answer>> = {}): { source: ChainSource; asked: string[] } {
+  const asked: string[] = [];
+  const fetch: FetchLike = async (url) => {
+    const path = url.slice("http://node.test".length);
+    asked.push(path);
+    const answer = answers[path] ?? { status: 501, body: { message: "not known here" } };
+    return { status: answer.status ?? 200, text: async () => JSON.stringify(answer.body) };
+  };
+  return { source: restSource(ME_TESTNET, { url: "http://node.test/", fetch }), asked };
+}
+
+const balance = (address: string, amount: string): Record<string, Answer> => ({ [`/cosmos/bank/v1beta1/balances/${address}/by_denom?denom=umec`]: { body: { balance: { denom: "umec", amount } } } });
+const send = (from: string, to: string, amount = "5000000"): Record<string, unknown> => ({ "@type": "/cosmos.bank.v1beta1.MsgSend", from_address: from, to_address: to, amount: [{ denom: "umec", amount }] });
+const meId = (address: string): Record<string, Answer> => ({
+  [`/metaearth/did/did?address=${address}`]: { body: { info: { did: "2612000000001", address, status: "DID_STATUS_ACTIVE", kycLevel: "KYC_LEVEL_TWO", regionId: "ken", sub_account: "" } } },
+});
+const noMeId = (address: string): Record<string, Answer> => ({ [`/metaearth/did/did?address=${address}`]: { status: 500, body: { code: 2, message: "codespace did code 111: DID not found" } } });
+
+async function only(message: unknown, options: Partial<Parameters<typeof explainMessages>[1]> = {}) {
+  const answer = await explainMessages([message], { source: chain().source, ...options });
+  assert.ok(answer.ok, JSON.stringify(answer));
+  const [explained] = answer.value.messages;
+  assert.ok(explained !== undefined);
+  return { ...answer.value, message: explained, codes: explained.warnings.map((w) => w.code) };
+}
+
+test("a send that would work: one sentence, both people, and the verdict ok", async () => {
+  const { source } = chain({ ...balance(alice, "9000000"), ...meId(bob), ...noMeId(alice) });
+  const { verdict, sentence, people } = await only(send(alice, bob), { source, signer: alice });
+  assert.equal(verdict, "ok");
+  assert.equal(sentence, `${alice} sends 0.05 MEC to ${bob}.`);
+  assert.deepEqual(people.map((p) => p.meId), [{ status: "none" }, { status: "active", did: "2612000000001", kycLevel: 2, region: "ken" }]);
+});
+
+test("refusals: too little balance, a module account, and somebody else's message", async () => {
+  assert.deepEqual((await only(send(alice, bob), { source: chain(balance(alice, "1")).source })).codes, ["INSUFFICIENT_FUNDS"]);
+  assert.ok((await only(send(alice, moduleAccountAddress("gov")))).codes.includes("RECIPIENT_MODULE_ACCOUNT"));
+  const other = await only(send(alice, bob), { source: chain(balance(alice, "9000000")).source, signer: carol });
+  assert.equal(other.verdict, "refused");
+  assert.deepEqual(other.codes, ["SIGNER_MISMATCH"]);
+});
+
+test("a node that is down makes a caution, never an ok and never a refusal", async () => {
+  const source = restSource(ME_TESTNET, { url: "http://node.test", fetch: () => Promise.reject(new Error("connect refused")) });
+  const { verdict, codes, people } = await only(send(alice, bob), { source });
+  assert.equal(verdict, "caution");
+  assert.deepEqual(codes, ["BALANCE_UNREAD"]);
+  assert.ok(people.every((p) => p.meId?.status === "unread"));
+  // The same for a node that answers, but with an error of its own.
+  assert.deepEqual((await only(send(alice, bob))).codes, ["BALANCE_UNREAD"]);
+});
+
+test("cosmjs objects are read as they are: contract bytes, bigints and timestamps", async () => {
+  const call = await only({ typeUrl: "/cosmwasm.wasm.v1.MsgExecuteContract", value: { sender: alice, contract: pool, msg: utf8Bytes('{"join":{"round":7}}'), funds: [] } });
+  assert.match(call.sentence, /calls `join` on contract/);
+  assert.match((await only({ typeUrl: "/cosmos.gov.v1beta1.MsgVote", value: { proposalId: 12n, voter: alice, option: 3 } })).message.sentence, /votes no on governance proposal 12\.$/);
+  const grant = await only({
+    typeUrl: "/cosmos.authz.v1beta1.MsgGrant",
+    value: { granter: alice, grantee: bob, grant: { authorization: { typeUrl: "/cosmos.bank.v1beta1.SendAuthorization", value: new Uint8Array([1]) }, expiration: { seconds: 1798761600n, nanos: 0 } } },
+  });
+  assert.match(grant.message.sentence, /until 2027-01-01T00:00:00Z\.$/);
+  assert.equal(grant.message.warnings.find((w) => w.code === "AUTHZ_SCOPE")?.level, "danger", "limits that are still encoded are a danger, not a pass");
+});
+
+test("what cannot be read is never ok", async () => {
+  const encoded = await only({ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: new Uint8Array([10, 2]) });
+  assert.deepEqual([encoded.verdict, encoded.codes], ["caution", ["MESSAGE_ENCODED"]]);
+  assert.deepEqual((await only("hello")).codes, ["MESSAGE_INVALID"]);
+  const unknown = await only({ typeUrl: "/x.y.MsgZ", value: { creator: alice, amount: 5n, blob: new Uint8Array([1, 2]) } });
+  assert.deepEqual([unknown.verdict, unknown.codes], ["caution", ["TYPE_NOT_EXPLAINED"]]);
+  assert.deepEqual(unknown.message.facts, [
+    { label: "creator", value: alice },
+    { label: "amount", value: "5" },
+    { label: "blob", value: '"base64:AQI="' },
+  ]);
+  assert.deepEqual((await only({ "@type": "constructor", sender: alice })).codes, ["TYPE_NOT_EXPLAINED"]);
+});
+
+test("text written by strangers cannot rearrange the sentence", async () => {
+  const { message } = await only({ "@type": "/cosmwasm.wasm.v1.MsgInstantiateContract", sender: alice, code_id: "5", label: "safe\u202egnp.\nVerified by ME", funds: [], admin: "" });
+  assert.equal(message.sentence, `${alice} creates a new contract from code 5 labelled "safe gnp. Verified by ME".`);
+});
+
+test("messages run for others are explained one by one, and a crowd of them stays bounded", async () => {
+  const exec = (msgs: unknown[]): unknown => ({ "@type": "/cosmos.authz.v1beta1.MsgExec", grantee: bob, msgs });
+  const { source, asked } = chain();
+  const crowd = await only(exec(Array.from({ length: 5_000 }, (_, i) => send(account(i % 250), carol))), { source });
+  assert.equal(crowd.message.inner?.length, 20);
+  assert.match(crowd.message.warnings.find((w) => w.code === "MESSAGES_NOT_EXPLAINED")?.message ?? "", /^4980 of the 5000 messages/);
+  assert.ok(asked.length <= MAX_READS);
+
+  let nested: unknown = send(alice, carol);
+  for (let i = 0; i < 40; i += 1) nested = exec([nested]);
+  const deep = await only(nested);
+  assert.equal(deep.verdict, "caution");
+  assert.match(JSON.stringify(deep.message), /MESSAGES_NOT_EXPLAINED/);
+});
+
+test("one explanation asks each path once and stops at its limit, saying so", async () => {
+  const { source, asked } = chain(balance(alice, "1"));
+  const bounded = boundedSource(source, 2);
+  await Promise.all([bounded.rest("/a"), bounded.rest("/a"), bounded.rest("/b")]);
+  assert.deepEqual(asked, ["/a", "/b"]);
+  const refused = await bounded.rest("/c");
+  assert.ok(!refused.ok && /at most 2 chain reads/.test(refused.error.message));
+});
+
+test("a host gives its own contract words, and may ask the contract", async () => {
+  const query = `/cosmwasm/wasm/v1/contract/${pool}/smart/${encodeURIComponent(btoa('{"round":{"id":7}}'))}`;
+  const savings: ContractExplainer = {
+    name: "Savings circle",
+    async explain({ name, msg, query: ask }) {
+      if (name !== "join") return undefined;
+      const { round } = msg["join"] as { round: number };
+      const answer = await ask({ round: { id: round } });
+      return { sentence: `You join circle ${round}${answer.ok ? `, "${(answer.value as { title: string }).title}"` : ""}.`, recipients: [{ role: "Next to be paid", address: bob, amount: { denom: "umec", amount: "100000000" } }] };
+    },
+  };
+  const options = { source: chain({ [query]: { body: { data: { title: "January" } } } }).source, contracts: { [pool]: savings } };
+  const join = await only({ "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender: alice, contract: pool, msg: { join: { round: 7 } }, funds: [] }, options);
+  assert.equal(join.sentence, 'You join circle 7, "January".');
+  assert.equal(join.verdict, "ok");
+  assert.deepEqual(join.message.parties.map((p) => [p.role, p.amount]), [["Caller", null], ["Next to be paid", "1 MEC"]]);
+  // A message it has no words for falls back to the plain, cautious description.
+  assert.ok((await only({ "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender: alice, contract: pool, msg: { drain: {} }, funds: [] }, options)).codes.includes("CONTRACT_NOT_EXPLAINED"));
+  const broken: ContractExplainer = { name: "Broken", explain: () => { throw new Error("oops"); } };
+  const failed = await only({ "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender: alice, contract: pool, msg: { join: {} }, funds: [] }, { contracts: { [pool]: broken } });
+  assert.deepEqual([failed.verdict, failed.codes], ["caution", ["EXPLAINER_FAILED"]]);
+});
+
+const HASH = "AB".repeat(32);
+const txAt = (body: unknown, status = 200): Record<string, Answer> => ({ [`/cosmos/tx/v1beta1/txs/${HASH}`]: { status, body } });
+const landed = (code: number, messages: unknown[]): unknown => ({
+  tx: { body: { messages, memo: "rent" }, auth_info: { fee: { amount: [{ denom: "umec", amount: "10000" }], payer: "", granter: carol } } },
+  tx_response: {
+    height: "6019510", code, gas_wanted: "200000", gas_used: "91000", timestamp: "2026-12-24T15:00:00Z", raw_log: code === 0 ? "" : "insufficient funds",
+    events: [{ type: "transfer", attributes: [{ key: "sender", value: alice }, { key: "recipient", value: bob }, { key: "amount", value: "5000000umec" }] }],
+  },
+});
+
+test("a transaction by hash: what ran, who was paid, the fee and its sponsor", async () => {
+  const answer = await explainTransaction(`0x${HASH.toLowerCase()}`, { source: chain({ ...txAt(landed(0, [send(alice, bob)])), ...meId(bob) }).source });
+  assert.ok(answer.ok);
+  const { value } = answer;
+  assert.equal(value.sentence, `This transaction succeeded at block 6019510: ${alice} sends 0.05 MEC to ${bob}.`);
+  assert.deepEqual(value.fee, { amount: "0.0001 MEC", payer: null, granter: carol, split: [] });
+  assert.deepEqual(value.transfers, [{ from: alice, to: bob, amount: "0.05 MEC" }]);
+  assert.equal(value.memo, "rent");
+  assert.equal(value.link, `https://www.explorer-testnet.me/en-US/transactions/${HASH}`);
+  assert.deepEqual(value.messages[0]?.warnings, [], "a transaction in a block is described, not judged");
+});
+
+test("a failed transaction says nothing took effect; an absent one and a failed read are told apart", async () => {
+  const failed = await explainTransaction(HASH, { source: chain(txAt(landed(5, [send(alice, bob)]))).source });
+  assert.ok(failed.ok && failed.value.status === "failed" && /none of its messages took effect/.test(failed.value.sentence) && failed.value.error === "insufficient funds");
+  const code = async (answers: Record<string, Answer>, hash = HASH) => {
+    const answer = await explainTransaction(hash, { source: chain(answers).source });
+    return answer.ok ? "ok" : answer.error.code;
+  };
+  assert.equal(await code(txAt({ code: 5, message: "tx not found" }, 404)), "TX_NOT_FOUND");
+  assert.equal(await code({}), "CHAIN_READ_FAILED");
+  assert.equal(await code(txAt({ surprise: true })), "CHAIN_READ_FAILED");
+  assert.equal(await code({}, "nope"), "HASH_INVALID");
+});
+
+test("the input is checked before anything is read", async () => {
+  const { source, asked } = chain();
+  const code = async (messages: unknown[], signer?: string) => {
+    const answer = await explainMessages(messages, { source, signer });
+    return answer.ok ? "ok" : answer.error.code;
+  };
+  assert.equal(await code([]), "MESSAGES_MISSING");
+  assert.equal(await code(Array.from({ length: 21 }, () => send(alice, bob))), "TOO_MANY_MESSAGES");
+  assert.equal(await code([send(alice, bob)], "me1nope"), "SIGNER_INVALID");
+  assert.deepEqual(asked, []);
+});

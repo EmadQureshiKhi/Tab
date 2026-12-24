@@ -19,11 +19,10 @@
 
 import { createHash } from "node:crypto";
 
-import { err, isMeAddress, ok, type Result } from "@tabai/shared";
+import { amountsText, BRIDGE_CHAINS } from "@trytabai/explain";
+import { attributesOf, err, eventsOf, isMeAddress, ok, txAbsent, txHashOf, type ChainEvent, type Result } from "@tabai/shared";
 
-import { amountsText } from "./explain-tool.js";
-import { BRIDGE_CHAINS } from "./messages.js";
-import { attributesOf, eventsOf, invalid, txAbsent, txHashOf, upstream, type ChainEvent, type ChainReads, type NetworkReads } from "./reads.js";
+import { invalid, upstream, type ChainReads, type NetworkReads } from "./reads.js";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : typeof value === "number" ? String(value) : "");
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);

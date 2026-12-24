@@ -1,7 +1,7 @@
 {
   "name": "@trytabai/explain",
   "version": "0.1.0",
-  "description": "Turns an ME Network transaction into plain words before it is signed: who pays whom, how much, and what the chain says about them. Deterministic, browser-safe, no network code of its own.",
+  "description": "Turns an ME Network transaction into plain words before it is signed: who pays whom, how much, and whether the chain would refuse it. Deterministic, and runs in Node and in a browser.",
   "keywords": [
     "me-network",
     "meta-earth",

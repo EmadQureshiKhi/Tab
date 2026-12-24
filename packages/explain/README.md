@@ -1,1 +1,125 @@
 # @trytabai/explain
+
+Turns ME Network transactions into plain words: who pays whom, how much, and whether the chain would refuse it.
+
+- Explain messages **before** a person signs them, with the reasons the chain would refuse them.
+- Explain a transaction that is **already in a block**, by its hash.
+- Knows ME Network's own messages: ME ID, regional staking, fixed deposits, groups, NFTs, regional votes and the bridge, next to bank sends, permissions, IBC and contract calls.
+- Gives your own contract its own words with one small function.
+- Uses no AI model: the same message and the same chain state always give the same words.
+
+It runs in Node 22 or later and in a browser, and it never signs or sends anything.
+
+```bash
+npm install @trytabai/explain
+```
+
+## Before signing
+
+```js
+import { explainMessages, ME_TESTNET, restSource } from "@trytabai/explain";
+
+const answer = await explainMessages(
+  [
+    {
+      "@type": "/cosmos.bank.v1beta1.MsgSend",
+      from_address: "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m",
+      to_address: "me1gvtxss79kgcu0spdq3elhlpsvjxy39l98szmsa",
+      amount: [{ denom: "umec", amount: "5000000" }],
+    },
+  ],
+  { source: restSource(ME_TESTNET) },
+);
+
+if (!answer.ok) throw new Error(answer.error.message);
+console.log(answer.value.verdict);
+console.log(answer.value.sentence);
+for (const reason of answer.value.refusals) console.log(reason);
+```
+
+Messages can be the chain's JSON, as above, or cosmjs objects (`{ typeUrl, value }`) just before they are signed.
+
+`verdict` is one of three words:
+
+| Verdict | Meaning |
+| --- | --- |
+| `ok` | Every check was made and nothing is wrong. |
+| `caution` | Something deserves a look, or could not be read. |
+| `refused` | The chain would refuse it now, and `refusals` says why. |
+
+A check that could not be made is never `ok`.
+If the node is down, the answer is `caution` with a warning that names what was not read.
+A message type this package does not know is also `caution`, with its fields listed.
+
+Each entry in `messages` has the sentence, the amounts, everyone involved with their ME ID status, and its `warnings`.
+Show the warnings with level `danger` or `refused` where they cannot be missed.
+
+## After the fact
+
+```js
+import { explainTransaction, ME_MAINNET, restSource } from "@trytabai/explain";
+
+const answer = await explainTransaction("34AFAE5CE477652FCC48DD8100E5D372B95017E5BE766318775EBC4F8821C683", {
+  source: restSource(ME_MAINNET),
+});
+
+console.log(answer.ok ? answer.value.sentence : answer.error.code);
+```
+
+`TX_NOT_FOUND` means the chain has no such transaction.
+`CHAIN_UNREACHABLE` and `CHAIN_READ_FAILED` mean nobody could say, so ask again.
+
+## Your own contract
+
+Without your help, a call to your contract reads "calls `join` on contract me1...".
+Give the package one function and people read your words instead.
+
+```js
+import { explainMessages, ME_TESTNET, restSource } from "@trytabai/explain";
+
+const POOL = "me1pnt3azljgwg2jndcnahx7u2w5w958gu3yzuayhs2rwe7zaj873pq7vt4gl";
+
+const savingsPool = {
+  name: "Kenya savings pool",
+  async explain({ name, msg, funds }) {
+    if (name !== "join") return undefined;
+    return {
+      sentence: `You join savings circle ${msg.join.circle} and pay in for this month.`,
+      facts: [{ label: "Paid in", value: funds.map((coin) => `${coin.amount} ${coin.denom}`).join(", ") }],
+      warnings: [{ level: "caution", code: "LOCKED", message: "You cannot take this back before your turn." }],
+    };
+  },
+};
+
+const answer = await explainMessages(
+  [{ "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender: "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m", contract: POOL, msg: { join: { circle: 7 } }, funds: [] }],
+  { source: restSource(ME_TESTNET), contracts: { [POOL]: savingsPool } },
+);
+
+console.log(answer.ok && answer.value.sentence);
+```
+
+Return `undefined` for a message you have no words for, and the plain wording is used.
+Your function also gets `query`, to ask the contract something first.
+Only add words for a contract you trust: they replace the package's own warning that it cannot vouch for that contract.
+
+Calls to Tab's contracts get their full sign sheet when you pass Tab's addresses as `tab`.
+
+## What staking on ME Network really does
+
+ME Network runs the Cosmos staking messages by its own rules, and this package follows the chain, not the message:
+
+- A stake always goes to the validator of the staker's own region, whatever validator the message names.
+- Unstaked MEC comes back at once to a holder of an ME ID, and after 7 days to anyone else.
+- The 1 MEC the chain stakes for a new ME ID stays locked.
+- Moving a stake to another validator and cancelling an unstake are always refused.
+
+## Reading the chain
+
+`restSource(network, { url, fetch, timeoutMs })` reads the network's public REST endpoint, or yours with `url`.
+ME Network's public mainnet endpoint is plain HTTP, so a page served over HTTPS must go through a server of its own.
+One explanation makes at most 150 reads, however large the message is.
+
+## Licence
+
+Apache-2.0.

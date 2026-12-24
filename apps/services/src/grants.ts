@@ -15,10 +15,9 @@
  */
 
 import { isNotFound } from "@tabai/chain";
-import { amountOf, type Deployment } from "@trytabai/explain";
+import { allowanceWords, amountOf, authorisationWords, holderOf, type Deployment, type WarningLevel } from "@trytabai/explain";
 import { err, isMeAddress, ok, type Result } from "@tabai/shared";
 
-import { allowanceWords, authorisationWords, holderOf, type Level } from "./messages.js";
 import { invalid, type ChainReads, type NetworkReads } from "./reads.js";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : typeof value === "number" ? String(value) : "");
@@ -33,7 +32,7 @@ export interface GrantLine {
   readonly sentence: string;
   readonly expiry: string | null;
   readonly expired: boolean;
-  readonly risk: Level;
+  readonly risk: WarningLevel;
   readonly note: string | null;
 }
 
