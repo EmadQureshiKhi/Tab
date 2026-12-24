@@ -181,7 +181,8 @@ export async function createTabMcpServer(options: TabMcpServerOptions = {}): Pro
         await server.connect(new StdioServerTransport());
         logger.info("serving on stdio", {
           tools: TAB_TOOLS.length,
-          agent: settings.agent ?? null,
+          // The key is read when something first needs it, so until then its source stands for the address.
+          agent: settings.agent ?? (settings.agentKey === undefined ? null : `the key from ${settings.sources["agentKey"] ?? "the options"}`),
           network: settings.network.chainId,
           book: settings.contracts.book ?? null,
         });

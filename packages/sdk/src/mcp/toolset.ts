@@ -50,7 +50,8 @@ import type { PaymentRequirements, PrepayPayer } from "../x402/wire.js";
 import { assetStringOf, formatAsset, parseAsset } from "./assets.js";
 import { createChainContext, type ChainContext, type McpChain, type McpSigning } from "./chain-context.js";
 import { createServiceDirectory, type DirectoryEntry, type DirectoryFetch } from "./directory.js";
-import { agentServicesFix, authoriseFix, serviceAllowed, serviceNotAllowedMessage } from "./authorise.js";
+import { creditAdvice } from "../credit-advice.js";
+import { agentServicesFix, atCapMessage, authoriseFix, readStatedFix, serviceAllowed, serviceNotAllowedMessage } from "./authorise.js";
 import { judgeCall, type CallCheck } from "./check.js";
 import { createBookVersionReader, type BookVersionReader } from "../me/book-version.js";
 import { applyJsonDefaults, validateJsonValue } from "./json-schema.js";
@@ -218,6 +219,8 @@ export interface TabSettleOutput {
   readonly amountBaseUnits: string;
   readonly dueBaseUnits?: string | null;
   readonly strategyId?: string | null;
+  /** The address the money comes from: the agent's own on its key, `null` when a named strategy pays. */
+  readonly payer?: string | null;
   readonly note?: string | null;
   readonly settledThroughSeq?: string | null;
   readonly settleLink?: string | null;
@@ -502,11 +505,17 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
    * Adds to an authorisation refusal the exact `tab authorise` line that fixes
    * it: this service, this denom, up to the owner's cap on the agent. When the
    * authorisation already stands at the cap, no agent command helps: the owner
-   * must raise the cap, and the message says so.
+   * must raise the cap, and the message says so. A Tab server says all this in
+   * its refusal; what it did not say is read from the book here.
    */
   const withAuthoriseFix = async (output: TabCallOutput, agent: string, serviceId: string, denom: string): Promise<TabCallOutput> => {
-    const error = output.error;
-    if (output.ok || error === undefined || !AUTHORISATION_CODES.has(error.code)) return output;
+    const refused = output.error;
+    if (output.ok || refused === undefined || !AUTHORISATION_CODES.has(refused.code)) return output;
+    if (refused.message.includes("only the owner can raise it")) return output;
+    const stated = readStatedFix(refused.message, serviceId, denom);
+    const error = { ...refused, message: stated.message };
+    const withFix = (fix: string): TabCallOutput => ({ ...output, error: { ...error, message: `${error.message}. Fix: run \`${fix}\` with this agent's key, then call again`, fix } });
+    if (stated.fix !== undefined) return withFix(stated.fix);
     let cap: bigint | undefined;
     const book = await context.book();
     if (book.ok) {
@@ -526,16 +535,12 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
           const listed = await chain.value.smartQuery<AuthorisationsResponse>(book.value.address, { authorisations: { agent, limit: 100 } });
           const current = listed.ok ? listed.value.authorisations.find((a) => a.service_id === serviceId && a.denom === denom) : undefined;
           if (current !== undefined && BigInt(current.max) >= cap) {
-            return {
-              ...output,
-              error: { ...error, message: `${error.message}. The authorisation already stands at the owner's cap of ${cap} ${denom} on this agent, so only the owner can raise it (in the Tab app)` },
-            };
+            return { ...output, error: { ...error, message: `${error.message}. ${atCapMessage(cap, denom)}` } };
           }
         }
       }
     }
-    const fix = authoriseFix(serviceId, denom, cap ?? "<base units up to the owner's cap>");
-    return { ...output, error: { ...error, message: `${error.message}. Fix: run \`${fix}\` with this agent's key, then call again`, fix } };
+    return withFix(authoriseFix(serviceId, denom, cap ?? "<base units up to the owner's cap>"));
   };
 
   /**
@@ -720,7 +725,7 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
           error: {
             category: "LIMIT",
             code: "LIMIT_EXCEEDED",
-            message: `this call needs ${charge.amount.toString(10)} base units and the person has ${charge.headroom.toString(10)} of headroom in the denom; settle with tab_settle (or ask the owner with its link) and call again`,
+            message: `this call needs ${charge.amount.toString(10)} base units and the person has ${charge.headroom.toString(10)} of headroom in the denom; ${creditAdvice({ open: charge.openAmount })}${charge.openAmount > 0n ? " (tab_settle pays, or gives the owner a link)" : ""}`,
             retryable: false,
             requiredBaseUnits: charge.amount.toString(10),
             headroomBaseUnits: charge.headroom.toString(10),
@@ -984,8 +989,10 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
       frozen: input.frozen,
       meId: input.meId,
       tier: input.tier,
-      headroom: headroom?.ok === true ? { headroom: BigInt(headroom.value.headroom), delinquent: headroom.value.delinquent } : null,
+      headroom: headroom?.ok === true ? { headroom: BigInt(headroom.value.headroom), limit: BigInt(headroom.value.limit), open: BigInt(headroom.value.open), delinquent: headroom.value.delinquent } : null,
       service: service.ok ? service.value.service : null,
+      registry: registry.value,
+      chainId,
       serviceId: input.serviceId,
       denom: input.denom,
       asset: formatAsset(chainId, input.denom),
@@ -1052,6 +1059,7 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     const link = settings.appUrl === undefined
       ? undefined
       : `${settings.appUrl}/settle?${new URLSearchParams({ did, service: serviceId, denom, through: String(through), amount: amountText, chain: chainId }).toString()}`;
+    const covers = `ME ID ${did}'s tab with ${serviceId} through delivery ${through}`;
     const ownerLink = (note: string): TabSettleOutput => {
       if (link === undefined) {
         return failure(tabError("VALIDATION", "APP_URL_UNCONFIGURED", "the owner must settle this tab, and no web app is configured to send them to; set NEXT_PUBLIC_APP_URL"), amountText, {
@@ -1077,6 +1085,8 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
     // A named strategy from tab.config settles instead of the Agent's own key.
     const named = input.value.strategyId ?? settings.strategyId;
     let strategy: PaymentStrategy;
+    // Whose money it is: the agent's own, unless a strategy of the operator's pays from somewhere only it knows.
+    let payer: string | null = null;
     if (named !== undefined) {
       const resolved = resolveStrategy(await strategiesFor(), named, asset.value);
       if (!resolved.ok) return failure(resolved.error, amountText);
@@ -1104,8 +1114,10 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
         });
       }
       strategy = createMeStrategy({ signing: signing.value as MeSigningClient, book: book.value, now });
+      payer = signing.value.address;
     }
 
+    const paidBy = payer === null ? `The payment strategy ${strategy.id}` : `The agent ${payer}, from its own balance,`;
     const request: SettleRequest = { agent, serviceId, asset: asset.value, amount };
     if (dryRun) {
       const quote = await strategy.quote(request);
@@ -1119,7 +1131,8 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
         amountBaseUnits: amountText,
         dueBaseUnits: dueAmount.toString(10),
         strategyId: strategy.id,
-        note: `Would pay ${amountText} ${denom} through delivery ${through}: ${quote.value.feeNote ?? "no fee note"}.`,
+        payer,
+        note: `${paidBy} would pay ${amountText} ${denom} for ${covers}: ${quote.value.feeNote ?? "no fee note"}.`,
         settledThroughSeq: through.toString(10),
         settleLink: link ?? null,
       };
@@ -1135,7 +1148,8 @@ export function createTabToolset(options: TabToolsetOptions): TabToolset {
       amountBaseUnits: receipt.value.amount.toString(10),
       dueBaseUnits: dueAmount.toString(10),
       strategyId: receipt.value.strategyId,
-      note: "Paid.",
+      payer,
+      note: `${paidBy} paid ${receipt.value.amount} ${denom} for ${covers}.`,
       settledThroughSeq: receipt.value.settledThroughSeq === null ? null : receipt.value.settledThroughSeq.toString(10),
       settleLink: null,
     };

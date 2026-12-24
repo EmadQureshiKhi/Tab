@@ -364,6 +364,24 @@ test("an owner at KYC level 1 gets no credit, said as such", async () => {
   assert.match(refused.body.error.message, /level 1 gets no credit/);
 });
 
+test("a refusal says its fix once, and a new customer with no credit is not told to settle", async () => {
+  const w = await world({ limit: 0n });
+  const none = await w.call();
+  assert.equal(none.status, 402);
+  assert.match(none.body.error.message, /^the person has 0 umec of headroom and this call costs \d+; their credit limit is 0: credit is at most the Bonds /);
+  assert.doesNotMatch(none.body.error.message, /settle/);
+
+  w.chain.auths.delete(`${w.agentKey.address} ${SERVICE} umec`);
+  const missing = (await w.call()).body.error.message;
+  assert.match(missing, /never authorised .*\. To fix it: tab authorise /);
+  assert.equal(missing.match(/tab authorise/g).length, 1);
+
+  w.chain.agents.get(w.agentKey.address).services = ["tab.elsewhere"];
+  const listed = (await w.call()).body.error.message;
+  assert.match(listed, /only the owner can add it, in the Tab app or with `tab agent update /);
+  assert.equal(listed.match(/tab agent update/g).length, 1);
+});
+
 // -------------------------------------------------------------------- prices
 
 test("a new price is learnt from the first call after it, whichever price that call signed", async () => {

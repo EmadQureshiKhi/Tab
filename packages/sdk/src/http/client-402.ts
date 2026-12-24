@@ -66,6 +66,7 @@ import {
   type ServiceId,
   type ToolName,
 } from "@tabai/shared";
+import { creditAdvice } from "../credit-advice.js";
 import { defaultLogger, type Logger } from "../logger.js";
 import { fail, upstreamError, validationError } from "../errors.js";
 import {
@@ -679,6 +680,8 @@ function hasPaymentRequired(headers: HeaderReader | HeaderRecord): boolean {
   }
 }
 
+const sentence = (clause: string): string => clause.charAt(0).toUpperCase() + clause.slice(1);
+
 /**
  * The `LIMIT` failure a standing `402` becomes.
  *
@@ -706,7 +709,7 @@ function limitExceeded(url: string, charge: ChargeAccrued | undefined, attempts:
   return fail(
     "LIMIT",
     "LIMIT_EXCEEDED",
-    `${url} answered 402 after ${attempts === 1 ? "one attempt with no repeat requested" : "both attempts"}.${shortfall} Settle the open tab to restore headroom; repeating the request will not.`,
+    `${url} answered 402 after ${attempts === 1 ? "one attempt with no repeat requested" : "both attempts"}.${shortfall} ${charge === undefined ? "Settle the open tab to restore headroom" : sentence(creditAdvice({ open: charge.openAmount }))}; repeating the request alone changes nothing.`,
     { retryable: false, details: { url, attempts, ...detail } },
   );
 }

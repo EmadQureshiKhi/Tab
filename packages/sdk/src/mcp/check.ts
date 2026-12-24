@@ -14,7 +14,8 @@
 
 import type { TabBookContractTypes, TabRegistryContractTypes } from "@tabai/chain";
 
-import { agentServicesFix, authoriseFix, serviceAllowed, serviceNotAllowedMessage } from "./authorise.js";
+import { creditAdvice } from "../credit-advice.js";
+import { agentServicesFix, atCapMessage, authoriseFix, serviceAllowed, serviceNotAllowedMessage, serviceUnknownMessage } from "./authorise.js";
 
 /** One reason a call would be refused. */
 export interface CallCheckReason {
@@ -44,7 +45,11 @@ export interface CallFacts {
   readonly frozen: boolean | null;
   readonly meId: "active" | "inactive" | "none" | "unreadable" | null;
   readonly tier: "refused" | "verified" | "credit" | "unknown" | null;
-  readonly headroom: { readonly headroom: bigint; readonly delinquent: boolean } | null;
+  /** The person's credit in `denom`: the limit, what they owe across services, and what is left. */
+  readonly headroom: { readonly headroom: bigint; readonly limit: bigint; readonly open: bigint; readonly delinquent: boolean } | null;
+  /** The tab-registry these facts were read from, and its chain. */
+  readonly registry: string;
+  readonly chainId: string;
   /** `null` when the registry holds no such service. */
   readonly service: TabRegistryContractTypes.ServiceInfo | null;
   readonly serviceId: string;
@@ -75,7 +80,7 @@ export function judgeCall(facts: CallFacts): CallCheck {
   else if (facts.meId === "unreadable") add("ME_ID_UNREADABLE", "the owner's ME ID could not be read just now; the book refuses only this person's calls while that lasts, so try again shortly");
   if (facts.headroom?.delinquent === true) add("DELINQUENT", "the person missed a settlement window: their credit is zero for every agent until the overdue delivery is settled (tab_settle)");
 
-  if (facts.service === null) add("SERVICE_UNKNOWN", `${serviceId} is not registered on tab-registry`);
+  if (facts.service === null) add("SERVICE_UNKNOWN", serviceUnknownMessage(serviceId, facts.registry, facts.chainId));
   else {
     if (facts.service.paused) add("SERVICE_PAUSED", `${serviceId} is paused in the registry; nothing is served or charged until curation resumes it`);
     if (!facts.service.collections.some((collection) => collection.denom === denom)) add("DENOM_NOT_ACCEPTED", `${serviceId} does not accept ${denom}`);
@@ -97,7 +102,10 @@ export function judgeCall(facts: CallFacts): CallCheck {
       if (auth === undefined) add("AUTHORISATION_MISSING", `this agent never authorised ${serviceId} in ${denom}`, authoriseFix(serviceId, denom, max));
       else if (auth.expiry <= facts.nowSeconds) add("AUTHORISATION_EXPIRED", `this agent's authorisation of ${serviceId} in ${denom} has expired`, authoriseFix(serviceId, denom, auth.max));
       else if (BigInt(auth.max) - BigInt(auth.spent) < need) {
-        add("AUTHORISATION_EXCEEDED", `this agent's authorisation of ${serviceId} has ${BigInt(auth.max) - BigInt(auth.spent)} ${denom} of room left`, authoriseFix(serviceId, denom, max));
+        const left = `this agent's authorisation of ${serviceId} has ${BigInt(auth.max) - BigInt(auth.spent)} ${denom} of room left`;
+        // One that stands at the owner's cap cannot be raised by the agent, so no command of its own is offered.
+        if (cap !== undefined && BigInt(auth.max) >= BigInt(cap.max_spend)) add("AUTHORISATION_EXCEEDED", `${left}. ${atCapMessage(BigInt(cap.max_spend), denom)}`);
+        else add("AUTHORISATION_EXCEEDED", left, authoriseFix(serviceId, denom, max));
       }
     }
   }
@@ -105,8 +113,8 @@ export function judgeCall(facts: CallFacts): CallCheck {
     add(
       "LIMIT_EXCEEDED",
       facts.tier === "verified"
-        ? `the owner's ME ID is at KYC level 1, which gets no credit: calls are only prepaid (a 402 offers it when a prepay ceiling is set)`
-        : `the person has ${facts.headroom.headroom} ${denom} of headroom${facts.price === null ? "" : ` and this call costs ${facts.price}`}; settle with tab_settle, then call again`,
+        ? "a person at KYC level 1 gets no credit; where a service takes prepaid calls, those are served (a 402 offers one)"
+        : `the person has ${facts.headroom.headroom} ${denom} of headroom${facts.price === null ? "" : ` and this call costs ${facts.price}`}; ${creditAdvice({ ...facts.headroom, ...(facts.price === null ? {} : { price: facts.price }) })}`,
     );
   }
   return {

@@ -314,8 +314,10 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
       frozen: owner.value.owner.frozen,
       meId: !id.value.found ? "none" : id.value.id.active ? "active" : "inactive",
       tier: !id.value.found ? "refused" : (["refused", "verified", "credit"] as const)[tierOf(id.value.id)],
-      headroom: { headroom: room > 0n ? room : 0n, delinquent: headroom.value.delinquent },
+      headroom: { headroom: room > 0n ? room : 0n, limit: BigInt(headroom.value.limit), open: BigInt(headroom.value.open) + pending(() => true), delinquent: headroom.value.delinquent },
       service: service.ok ? service.value.service : null,
+      registry,
+      chainId,
       serviceId,
       denom,
       asset: `${chainId}:${denom}`,
@@ -327,11 +329,10 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     if (reason?.code === "LIMIT_EXCEEDED") {
       const left = room > 0n ? room : 0n;
       const open = (tab.value === null ? 0n : BigInt(tab.value.open)) + onTab;
-      const why = id.value.found && tierOf(id.value.id) === 1 ? "an owner whose ME ID is at KYC level 1 gets no credit" : `the person has ${left} ${denom} of credit left and this call costs ${amount}`;
-      return fail("LIMIT", "LIMIT_EXCEEDED", `${why}: settle what is open, then call again`, { details: { requested: amount.toString(10), headroom: left.toString(10), openAmount: open.toString(10) } });
+      return fail("LIMIT", "LIMIT_EXCEEDED", reason.message, { details: { requested: amount.toString(10), headroom: left.toString(10), openAmount: open.toString(10) } });
     }
     if (reason !== undefined) {
-      return fail(CATEGORIES.get(reason.code) ?? "AUTHORISATION", reason.code, reason.fix === undefined ? reason.message : `${reason.message}. To fix it: ${reason.fix}`);
+      return fail(CATEGORIES.get(reason.code) ?? "AUTHORISATION", reason.code, reason.fix === undefined || reason.message.includes(reason.fix) ? reason.message : `${reason.message}. To fix it: ${reason.fix}`);
     }
 
     const call: Serving = { agent, did, serviceId, denom, nonce: claim.nonce, amount, expires, left: false };
