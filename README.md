@@ -146,6 +146,7 @@ It cannot say who is behind the agent, carry what they owe to their next key, or
   The service accepts (refund) or contests; the owner may escalate to the curation multisig; whoever stays silent past a deadline loses: a silent service refunds the payer, an owner who does not escalate a contest lets the service keep it, and a silent curation refunds the payer on version 1 and splits the escrow in half on version 2.
 - **Rounds, the second use of the same rail.** Reading a verified person inside a contract works for paying people out as well as for billing them, so a community can pay its helpers with it.
   An AI suggests a split from task records, code checks every address, ME ID and the total, the creator compares each amount with the records beside it, a quorum of verified approvers approves that exact split by its hash, and the contract pays only active ME IDs of the round's region.
+  The creator chooses the approvers and may be one of them, so a quorum shows that these named, verified people agreed, not that they are independent; in mainnet round 1 the two approvers were also the two payees, both of the team.
   Merkle mode lets a round pay thousands of payees, each claiming with a proof.
   The AI never decides who is paid, and the contract never judges whether the work was real.
 
@@ -179,8 +180,11 @@ The registry is the wasm admin of itself, tab-book, tab-bond and tab-rounds, so 
 **Two waits keep every change public.**
 Every change to a registered service or to the registry's own settings, a service owner's new prices as much as curation pausing a service, setting a tier, replacing the stewards or adjusting the wait itself, is queued on chain and applies only after the registry's timelock, 48 hours on mainnet.
 So anyone who relies on Tab sees each change coming and has two days to react before it lands, and curation can still tune that wait as the network grows, each adjustment announced 48 hours ahead like any other change.
-From version 2 the wait never goes below a floor that no change can lower: one day on mainnet after its migration.
-New contract code waits longer: 35 days, fixed when the contracts were created and lowered by no change, longer than every exit, so every person and service can settle, withdraw and leave before an upgrade runs.
+From version 2 the wait never goes below a floor that no timelock change can lower: one day on mainnet after its migration.
+New contract code waits longer: 35 days, fixed when the contracts were created and longer than every exit, so every person and service can settle, withdraw and leave before an upgrade runs.
+Only new registry code could change that delay or the floor, and it waits the same 35 days.
+From version 2 curation can also change the terms of every tab through the timelock, without new code: the fee up to 5%, the credit limits, the claim age and the dispute windows.
+On both versions it can cancel any queued change at once, a service owner's included.
 
 Every mainnet batch is printed with its id before it is sent, and `deploy/probe.mjs` and `deploy/mainnet.mjs` send only with `--approved-batch <id>` from the owner; `pnpm verify:chain` re-checks every mainnet transaction and code hash.
 
@@ -197,7 +201,7 @@ Every mainnet batch is printed with its id before it is sent, and `deploy/probe.
 | Disputes | at most 30% of a person's due at once, 16 open per tab |
 | Protocol fee | 0.5% |
 | Registry timelock | 1 hour at launch, then 48 hours through a queued change |
-| Migrate delay | 35 days, longer than every exit; it cannot be lowered, and `renounce_upgrades` ends upgrades for good |
+| Migrate delay | 35 days, longer than every exit; only new registry code, after this same wait, could change it, and `renounce_upgrades` ends upgrades for good |
 | Version 2 terms, from mainnet's migration | Half of each protocol fee kept in the cover pool, a 30-day lost-dispute cooldown, a 72-hour Bond credit grace and a 24-hour timelock floor ([Contract version 2](#contract-version-2)) |
 
 `pnpm --filter @tabai/sim sim run mainnet-usdt` (or `mainnet-mec`, `testnet`) replays these parameters against 90 days of everyday use and attack.
@@ -260,7 +264,7 @@ Mainnet runs version 1 until its own migration, which waits the registry's 35-da
 | Revoking and freezing | A call served before the agent was revoked or the owner froze is still billed while its claim is within the 300-second claim age, which can never be set above one hour |
 | Claims bound to their request | A claim may carry the hash of its exact HTTP request (`tab-on-me/claim/v2`), which the gateway checks and the book stores; clients choose the claim version from the version the book reports, and `tab_call` calls once more with a plain claim if a service refuses a bound one |
 | An unreadable ME ID | `record_deliveries` refuses only that owner's items (reject code 24) and records the rest |
-| The registry's timelock | Never below a floor that no change can lower: 24 hours on mainnet after its migration, 60 seconds on testnet |
+| The registry's timelock | Never below a floor that no timelock change can lower: 24 hours on mainnet after its migration, 60 seconds on testnet |
 | tab-book's terms | Curation changes them through the timelock with `set_book_terms`, without a code upgrade, with the fee capped at 5% (500 bps) and the claim age at one hour |
 | A new vault | Waits at least the migrate delay before it can be accepted, as long as new code would |
 | Round funders | A round records up to 50 contributors, and each gets back its pro rata share of what is not paid at close |
@@ -290,7 +294,7 @@ Each reads ME Network read-only (testnet or mainnet, `"network"` in the call) an
 
 | Service id | What it answers | Tools and price per call |
 |---|---|---|
-| `tab.explain` | What a transaction did or will do, in plain words: each message, who receives what, the ME ID status of the people involved, the fee and how ME Network split it; before signing, whether the chain would refuse it; an optional AI summary, checked so it never states a number the explanation does not | `explain.tx` 0.01 MEC, `explain.msgs` 0.01 MEC |
+| `tab.explain` | What a transaction did or will do, in plain words: each message, who receives what, the ME ID status of the people involved, the fee and how ME Network split it; before signing, whether the chain would refuse it; an optional AI summary, shown only when every number in it already stands in the explanation | `explain.tx` 0.01 MEC, `explain.msgs` 0.01 MEC |
 | `tab.watch` | Where a transaction stands, an address's balances and latest activity, and transfers over ME Network's bridge to and from BNB Smart Chain and Tron | `watch.tx` 0.005 MEC, `watch.address` 0.005 MEC, `watch.bridge` 0.01 MEC |
 | `tab.demo.c` (testnet) | Whether an address is a verified human: active ME ID, KYC level, region and the tier Tab gives it, for one address or up to 20; never names or other personal data | `meid.lookup` 0.02 MEC |
 | `tab.grants` | Every standing permission an address has given or holds: authz grants and fee allowances with their limits, expiries and risk, and the services a Tab agent key lets bill it | `grants.review` 0.01 MEC |
@@ -308,6 +312,7 @@ The full record, with every finding and its fix, is [SECURITY.md](SECURITY.md).
 - **Proofs and tests.** 847 contract tests on contract version 2 with randomised runs on tab-book, 98.4% line coverage of the four Tab contracts, the probe and their crates (the nine crates in SECURITY.md; CI measures the whole workspace and fails under 95%), 10 Kani proofs on the arithmetic under the credit formula, and mutation testing run by hand with the commands in [SECURITY.md](SECURITY.md#mutation-testing).
 - **Reproducible bytes.** `contracts/scripts/build.sh` gives the same wasm on macOS and Linux, `scripts/verify-onchain-code.mjs` checks every stored code against its recorded hash, and `contracts/scripts/rebuild-code.sh <code id>` rebuilds the earlier codes it lists from their source.
 - **Slow, visible upgrades.** Upgrades pass curation (2 of 3) and the registry's timelock, then wait a fixed migrate delay of 35 days, longer than every exit; `renounce_upgrades` ends upgrades for good.
+  This is about new code; from version 2 tab-book's terms change through the shorter timelock.
   On version 1 one change is quicker: curation can give the Bonds a vault after 23 days, twice the withdrawal notice, so an owner who sees the proposal has time to take their Bond out first ([Bond](https://docs.tabai.tech/services/bond)); version 2 makes a vault wait at least the migrate delay, so nothing that can take from a Bond arrives sooner than new code could.
 - **Private by default.** Tab reads only whether an ME ID is active, its KYC level and its region, never a name or a document, and the app carries no analytics or trackers ([Privacy](https://docs.tabai.tech/privacy)).
 - **Supply chain.** cargo-audit and cargo-deny, `forbid(unsafe_code)` in every Tab crate, and CI rebuilds and checks the contracts on every push to main and every pull request.
@@ -345,7 +350,7 @@ The full interface is [contracts/INTERFACES.md](contracts/INTERFACES.md); every 
 | `apps/services` | Tab's own paid services: transaction explainer, transaction and bridge watcher, ME ID check (testnet), authorisation reviewer | They only read the chain and answer calls |
 | `apps/indexer` | Folds every Tab event into Postgres and serves a read API; serves a credit figure only when its TypeScript port of the limit matches the contract's own query at the same height | Read only |
 | `apps/keeper` | Sends the permissionless calls that keep deadlines: `resolve_expired`, `mark_delinquent`, round `pay` and `close_round`, `refresh_limit`; pauses its delinquency marks after a chain halt | Each call is open to anyone and re-judged on chain |
-| `apps/ai` | Drafts a round's split from a task-record CSV with Claude, then checks in code that the amounts are whole and add up to the pool, that each address is in the records and listed once, and each payee's ME ID; the amounts themselves are for people to judge; a one-paragraph summary for the sign sheet, shown only after the explainer's own check accepts it | Its output is a proposal the creator reviews; approvers sign the exact hash; the contract re-reads every payee |
+| `apps/ai` | Drafts a round's split from a task-record CSV with Claude, then checks in code that the amounts are whole and add up to the pool, that each address is in the records and listed once, and each payee's ME ID; the amounts themselves are for people to judge; a one-paragraph summary for the sign sheet, shown only when every number in it already stands in the explanation | Its output is a proposal the creator reviews; approvers sign the exact hash; the contract re-reads every payee |
 | `apps/app` | The mobile-first web app and ME Pass mini program, with the explain-before-you-sign sheet before every signature | The person signs in their own wallet |
 | `packages/sdk` (`@trytabai/sdk` on npm) | The MCP server, the `tab` CLI, the 402 client and the server plugin | The agent's key is capped and revocable, and it is never the owner's key |
 | `packages/explain` | The deterministic explainer behind the sheet: every execute message of the contracts in plain words, with each recipient's ME ID | It renders; it signs nothing |
@@ -420,7 +425,7 @@ pnpm verify        # keyless: build, typecheck, lint, every test, contract tests
 ### Give an agent a tab (MCP)
 
 The SDK is on npm as `@trytabai/sdk`, and its command is `tab`: `npm install @trytabai/sdk` installs it, and `npx -y @trytabai/sdk <command>` runs any command below without installing.
-From this checkout the same commands run as `node packages/sdk/bin/tab.mjs`:
+From this checkout, after `pnpm install && pnpm build`, the same commands run as `node packages/sdk/bin/tab.mjs`:
 
 ```bash
 node packages/sdk/bin/tab.mjs agent new --owner-did <the owner's ME ID> --network testnet
