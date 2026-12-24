@@ -12,10 +12,15 @@
  * reports a different set of events at any position, the range's rows are
  * replaced and every projection is folded again from the whole log: the
  * projections are reorganisation-safe at the event-position level.
+ *
+ * Every transaction here also brings the events feed up to date (`feed.ts`):
+ * an event gets its place in the feed in the transaction that stores it, once,
+ * however often its range is read or the log is folded again.
  */
 
 import { decodeEvent, Values } from "./decode.js";
 import type { Db, Sql, Tx } from "./db.js";
+import { syncFeed } from "./feed.js";
 import { applyEvent, PROJECTION_TABLES, type Applied } from "./project.js";
 import { rowFingerprint, STATEFUL_EVENTS, type Batch, type Enrichment, type RawRow } from "./rows.js";
 
@@ -192,7 +197,9 @@ export async function applyBatch(sql: Sql, batch: Batch, expectedCursor: number 
   });
 }
 
+/** Gives the batch's new events their place in the feed and moves the cursor. */
 async function advance(tx: Tx, batch: Batch): Promise<void> {
+  await syncFeed(tx, { from: batch.fromHeight, to: batch.toHeight });
   await tx`UPDATE indexer.cursor SET last_height = ${batch.toHeight}, updated_at = now() WHERE stream = ${batch.stream}`;
 }
 
@@ -220,9 +227,17 @@ async function foldAll(tx: Tx): Promise<number> {
   return applied;
 }
 
-/** Folds the whole log again in one transaction. */
+/**
+ * Folds the whole log again in one transaction. The feed is not folded: its
+ * entries keep their numbers, and an event applied for the first time (a row
+ * {@link redecodeProblems} cleared) is appended to it.
+ */
 export async function rebuild(sql: Sql): Promise<number> {
-  return sql.begin((tx) => foldAll(tx));
+  return sql.begin(async (tx) => {
+    const applied = await foldAll(tx);
+    await syncFeed(tx, { from: 0, to: 0 });
+    return applied;
+  });
 }
 
 /**

@@ -4,6 +4,7 @@ import test from "node:test";
 import { ME_TESTNET } from "@tabai/shared";
 
 import { createApi } from "../src/api.js";
+import { migrations } from "../src/db.js";
 import { computeCredit, historyDifference } from "../src/credit.js";
 import { runTick } from "../src/ingest.js";
 import { CONTRACTS, FakeChain } from "./fake-chain.js";
@@ -180,7 +181,7 @@ test("the read API serves every view with provenance, in the shapes the SDK read
     assert.equal(health["status"], "ok");
     assert.equal(health["index"].lastHeight, chain.height - 1);
     assert.equal(health["index"].lagBlocks, 1);
-    assert.equal(health["schemaVersion"], 8);
+    assert.equal(health["schemaVersion"], (await migrations()).length);
     assert.equal((await get("/health"))["index"].lastHeight, health["index"].lastHeight);
     assert.equal((await get("/readyz"))["ready"], true);
 
