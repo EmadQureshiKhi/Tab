@@ -52,11 +52,13 @@
  * calls beside it are billed. A file whose calls are all like that is reported
  * and left as it is.
  *
- * A file that is not JSON is one whose write never ended, so nobody has a
- * result from it. A process killed inside the write leaves the file empty, or
- * as long as it was to be and all zeros, or part of what was written, even with
- * bytes of some other, deleted file behind it. It is removed, after a copy is
- * set aside when there is anything in it.
+ * A file that is not JSON, and is not a second later either, is taken for one
+ * whose write never ended, so nobody has a result from it. A process killed
+ * inside the write leaves the file empty, or as long as it was to be and all
+ * zeros, or part of what was written, even with bytes of some other, deleted
+ * file behind it. It is removed, after a copy is set aside when there is
+ * anything in it. Were a process beside this one still at that write, it would
+ * bill those calls all the same, only without a file until then.
  */
 
 import { mkdirSync } from "node:fs";
