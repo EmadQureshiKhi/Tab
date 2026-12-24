@@ -399,16 +399,26 @@ test("a client is the proxy's last hop when there is one, and never what a calle
   }
 });
 
-test("the limiter forgets old clients first and holds a bounded number", () => {
+test("the limiter forgets old clients first, holds a bounded number, and a flood does not slow it down", () => {
   let at = 0;
   const limiter = new RateLimiter(5, () => at);
-  for (let i = 0; i < 50_010; i += 1) limiter.take(`client ${i}`, 5);
-  assert.equal(limiter.clients, 50_000);
-  assert.equal(limiter.take("client 50009", 1).allowed, false);
+  const started = performance.now();
+  for (let i = 0; i < 200_000; i += 1) limiter.take(`client ${i}`, 5);
+  // It takes well under a second; walking the clients on every new one takes far longer.
+  assert.ok(performance.now() - started < 5_000);
+  assert.ok(limiter.clients <= 50_000);
+  assert.equal(limiter.take("client 199999", 1).allowed, false);
   assert.equal(limiter.take("client 0", 1).allowed, true, "the oldest was forgotten");
-  at += 60_000;
+  at += 59_000;
+  limiter.take("late", 5);
+  at += 1_000;
   limiter.take("another", 1);
-  assert.equal(limiter.clients, 1);
+  assert.equal(limiter.take("late", 1).allowed, false, "a window that has not ended is kept while others begin");
+  for (const client of ["b", "c"]) {
+    at += 60_000;
+    limiter.take(client, 1);
+  }
+  assert.equal(limiter.clients, 2);
 });
 
 test("an answer is remembered for its time, asked for once by many, and a failure is not kept", async () => {

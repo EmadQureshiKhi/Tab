@@ -20,7 +20,7 @@ import type { Context } from "hono";
 
 export const DEFAULT_PER_MINUTE = 120;
 const WINDOW_MS = 60_000;
-/** Clients remembered at once; past it the ones seen longest ago are forgotten first. */
+/** Clients remembered at once; past it the ones that came first are forgotten. */
 const MAX_CLIENTS = 50_000;
 
 export interface Allowance {
@@ -30,10 +30,17 @@ export interface Allowance {
   readonly resetSeconds: number;
 }
 
+type Windows = Map<string, { readonly start: number; used: number }>;
+
 export class RateLimiter {
   readonly perMinute: number;
   readonly #now: () => number;
-  readonly #windows = new Map<string, { start: number; used: number }>();
+  // In two halves, the older dropped whole once every window in it has ended or the newer is full:
+  // clients forgotten one by one would leave the map stepping over them on every new client.
+  #newer: Windows = new Map();
+  #older: Windows = new Map();
+  /** When the newer half was begun. */
+  #begun = 0;
 
   constructor(perMinute: number, now: () => number = Date.now) {
     this.perMinute = perMinute;
@@ -42,13 +49,15 @@ export class RateLimiter {
 
   take(client: string, cost: number): Allowance {
     const at = this.#now();
-    let window = this.#windows.get(client);
+    let window = this.#newer.get(client) ?? this.#older.get(client);
     if (window === undefined || at - window.start >= WINDOW_MS || at < window.start) {
       window = { start: at, used: 0 };
-      // Set again, so the map's order is the order windows started in.
-      this.#windows.delete(client);
-      this.#windows.set(client, window);
-      this.#forget(at);
+      if (at - this.#begun >= WINDOW_MS || at < this.#begun || this.#newer.size >= MAX_CLIENTS / 2) {
+        this.#older = this.#newer;
+        this.#newer = new Map();
+        this.#begun = at;
+      }
+      this.#newer.set(client, window);
     }
     const resetSeconds = Math.max(1, Math.ceil((window.start + WINDOW_MS - at) / 1000));
     if (window.used + cost > this.perMinute) return { allowed: false, remaining: Math.max(0, this.perMinute - window.used), resetSeconds };
@@ -56,15 +65,8 @@ export class RateLimiter {
     return { allowed: true, remaining: this.perMinute - window.used, resetSeconds };
   }
 
-  #forget(at: number): void {
-    for (const [client, window] of this.#windows) {
-      if (at - window.start < WINDOW_MS && this.#windows.size <= MAX_CLIENTS) return;
-      this.#windows.delete(client);
-    }
-  }
-
   get clients(): number {
-    return this.#windows.size;
+    return this.#newer.size + this.#older.size;
   }
 
   headers(allowance: Allowance): Record<string, string> {
