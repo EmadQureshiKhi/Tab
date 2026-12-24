@@ -35,6 +35,8 @@ export interface Payout {
   /** Base units. */
   readonly amount: bigint;
   readonly note: string;
+  /** The ME ID the payment is pinned to, once it is: a line of a sealed tree names one. */
+  readonly did?: string;
 }
 
 export interface PayoutList {

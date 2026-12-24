@@ -14,3 +14,4 @@ export * from "./key-file.js";
 export * from "./main.js";
 export * from "./delegate.js";
 export * from "./book-v2.js";
+export { runRound, DEFAULT_APPROVE_BY, DEFAULT_PAY_BY, type RoundOptions } from "./round.js";

@@ -94,7 +94,7 @@ export async function checkPayees(readId: MeIdReader, list: Pick<PayoutList, "pa
   }
   const payees = list.payouts.map((payout, index): PayeeStanding => {
     const lookup = (reads[index] as { value: MeIdLookup }).value;
-    const verdict = skipReasonOf(lookup, rules);
+    const verdict = skipReasonOf(lookup, rules, payout.did);
     return { payout, ...verdict, ...(lookup.found ? { did: lookup.id.did, kycLevel: lookup.id.kycLevel, region: lookup.id.regionId } : {}) };
   });
   const payable = payees.filter((payee) => payee.skip === undefined);

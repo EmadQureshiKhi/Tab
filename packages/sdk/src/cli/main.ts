@@ -58,6 +58,8 @@ import type { TabToolsetOptions } from "../mcp/toolset.js";
 import { runDelegate, runSettleAs, type DelegateOptions } from "./delegate.js";
 import { commitWarning, keyDirectory, keyFilePath, prepareKeyDirectory } from "./key-file.js";
 import { describeServices, parseServices, runAgentUpdate, runCover } from "./book-v2.js";
+import { runRound } from "./round.js";
+import type { TreeFetch } from "../rounds/tree.js";
 
 /** The name the help text uses: the package's `bin` entry. */
 export const CLI_NAME = "tab";
@@ -78,7 +80,7 @@ export interface CliOptions {
   readonly io?: CliIo;
   readonly env?: NodeJS.ProcessEnv;
   readonly cwd?: string;
-  /** Blocks `settle --broadcast`, the one command that spends, so a test can never broadcast. */
+  /** `false` refuses `--broadcast`, so a test can never send. */
   readonly allowBroadcast?: boolean;
   /** The fetch `doctor` reads REST and service endpoints with, so a test never reaches the network. */
   readonly fetchImpl?: IndexerFetch;
@@ -87,6 +89,10 @@ export interface CliOptions {
   readonly signingFor?: TabToolsetOptions["signingFor"];
   /** Milliseconds since the epoch, for expiries; injected in tests. */
   readonly now?: () => number;
+  /** The fetch `round` publishes and reads trees with; injected in tests. */
+  readonly treeFetch?: TreeFetch;
+  /** How `round` waits between looks at the chain; injected in tests. */
+  readonly wait?: (ms: number) => Promise<void>;
   /** Receives the listening server once `mcp --http` has bound it, so a test can close it. */
   readonly onServing?: (serving: ServingHttp) => void;
 }
@@ -100,7 +106,7 @@ export interface Flags {
   readonly booleans: ReadonlySet<string>;
 }
 
-const BOOLEAN_FLAGS = new Set(["help", "version", "json", "dry-run", "broadcast", "http"]);
+const BOOLEAN_FLAGS = new Set(["help", "version", "json", "dry-run", "broadcast", "http", "another"]);
 
 export function parseFlags(argv: readonly string[]): Result<Flags> {
   const positional: string[] = [];
@@ -170,6 +176,8 @@ Usage
   ${CLI_NAME} <command> [options]
 
 Commands
+  round              Payout rounds: check a payout list against live ME IDs, create and fund a round, approve its
+                     split, pay everyone, close it. A dry run unless --broadcast is given; safe to run again.
   mcp                Serve the four Tab tools over MCP. This is what an MCP client launches.
   connect            Write the tab server into an MCP client's config. Never writes a key.
   doctor             Check the installation. Every check is a keyless read.
@@ -191,6 +199,18 @@ Commands
                      never the agent key); revoke <me1..> ends it; list shows grants.
 
 Options
+  round      check --csv <file> --region <id> [--min-kyc <1-5>] [--denom <d>] [--json]
+             check --round <id> [--tree <file>] [--json]
+             create --csv <file> --title <t> --purpose <p> --region <id> --approvers <me1..,me1..> [--quorum 2]
+             [--min-kyc 1] [--approve-by 3d|<date>] [--pay-by 3d|<date>] [--pool <baseUnits>] [--refund-to <me1..>]
+             [--denom <d>] [--skips refuse|leave-out|keep] [--state <file>] [--another] [--indexer-url <url>]
+             approve <id> --tree <file>    rebuilds the tree and refuses one the chain does not hold
+             status <id> [--tree <file>]
+             claim <id> --tree <file> [--payee <me1..>] [--batch 25]
+             close <id> | cancel <id>
+             all that send: [--key-file <path>] [--key-style standard|evm] [--broadcast] [--json]
+             create writes <list>.<network>.round.json beside the list and the tree file; the same command
+             run again carries on from it. An indexer named with --indexer-url can stand in for --tree
   mcp        --http [--port <n>] [--host <h>] [--endpoint <p>]   serve streamable HTTP instead of stdio
   connect    --client <id> | --config <path> | --dry-run
              clients: ${detectMcpClients()
@@ -220,6 +240,7 @@ Options
              [--keys settle_own,settle_batch_own] [--key-file <path>] [--key-style standard|evm] [--dry-run] [--json]
              revoke <me1..> [--key-file <path>] [--key-style standard|evm] [--dry-run] [--json]
              list --owner <me1..> | --delegate <me1..> [--denom <d>] [--json]
+  every command  --network testnet|mainnet, over ME_CHAIN_ID
 
 Environment
   ME_CHAIN_ID                 mechain_400-1 for testnet (the default), me-chain for mainnet
@@ -228,8 +249,8 @@ Environment
                               the contracts Tab deployed on the network. Set them all for another deployment
   TAB_AGENT_MNEMONIC_FILE     a mode 600 file holding the Agent's own mnemonic (never the owner's)
   TAB_AGENT_FEE_GRANTER       the owner address that sponsors the Agent's gas, if any
-  TAB_OWNER_MNEMONIC_FILE     the person's own key, for delegate grant and revoke, agent update and cover fund
-                              (or --key-file)
+  TAB_OWNER_MNEMONIC_FILE     the person's own key, for round, delegate grant and revoke, agent update and
+                              cover fund (or --key-file)
   GATEWAY_OPERATOR_MNEMONIC_FILE  a service's operator key, for cover claim (or --key-file)
   TAB_DELEGATE_MNEMONIC_FILE  the delegate's key, for settle --as (or --key-file)
   TAB_SERVICE_DIRECTORY       where services are called: a JSON file or a gateway's /services URL
@@ -809,14 +830,25 @@ async function commandAuthorise(flags: Flags, options: CliOptions): Promise<numb
 // ---------------------------------------------------------------- entry
 
 /** Runs one invocation and answers a process exit code. Never throws. */
-export async function runCli(argv: readonly string[], options: CliOptions = {}): Promise<number> {
-  const io = options.io ?? processIo;
+export async function runCli(argv: readonly string[], given: CliOptions = {}): Promise<number> {
+  const io = given.io ?? processIo;
   const parsed = parseFlags(argv);
   if (!parsed.ok) {
     io.err(`tab: ${parsed.error.message}`);
     return 1;
   }
   const flags = parsed.value;
+  let options = given;
+  const named = flags.values["network"];
+  if (named !== undefined) {
+    // Every command takes `--network`, and a name that is not one is refused: falling back to a default could act on the wrong chain.
+    const network = chainConfig(named);
+    if (!network.ok) {
+      io.err(`tab: --network: ${network.error.message}`);
+      return 1;
+    }
+    options = { ...given, env: { ...(given.env ?? process.env), ME_CHAIN_ID: network.value.network.chainId } };
+  }
   const command = flags.positional[0];
 
   if (flags.booleans.has("version")) {
@@ -850,6 +882,13 @@ export async function runCli(argv: readonly string[], options: CliOptions = {}):
         return await runDelegate(flags, await delegateOptions(flags, options));
       case "cover":
         return await runCover(flags, await delegateOptions(flags, options));
+      case "round":
+        return await runRound(flags, {
+          ...(await delegateOptions(flags, options)),
+          ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+          ...(options.treeFetch === undefined ? {} : { treeFetch: options.treeFetch }),
+          ...(options.wait === undefined ? {} : { wait: options.wait }),
+        });
       default:
         io.err(`tab: \`${command}\` is not a command. Run \`${CLI_NAME} help\` for the list.`);
         return 1;
