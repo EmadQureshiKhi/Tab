@@ -2,8 +2,16 @@
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
   "tasks": {
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/deploy/records/testnet-contracts.json", "$TURBO_ROOT$/deploy/records/mainnet-contracts.json"]
+    },
     "test": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/contracts/packages/tab-types/src/common.rs"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/contracts/packages/tab-types/src/common.rs",
+        "$TURBO_ROOT$/deploy/records/testnet-contracts.json",
+        "$TURBO_ROOT$/deploy/records/mainnet-contracts.json"
+      ]
     }
   }
 }

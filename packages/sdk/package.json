@@ -1,6 +1,6 @@
 {
   "name": "@trytabai/sdk",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Post-paid billing for AI agents on ME Network: MCP server, CLI and TypeScript SDK. Call a priced tool now, settle later, keyed to the owner's verified ME ID.",
   "keywords": [
     "me-network",
@@ -56,6 +56,8 @@
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc -b",
+    "lint": "node scripts/deployments.mjs --check",
+    "deployments": "node scripts/deployments.mjs",
     "test": "tsc -b && node --test test/*.test.mjs",
     "bundle": "node ../../scripts/pack/bundle-workspace.mjs",
     "prepack": "rm -rf dist ../chain/dist ../shared/dist && tsc -b --force && node ../../scripts/pack/bundle-workspace.mjs",

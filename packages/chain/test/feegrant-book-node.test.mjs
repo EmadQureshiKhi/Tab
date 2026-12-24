@@ -352,6 +352,8 @@ test("mnemonic files: created 0600, never overwritten, refused when others can r
     assert.equal(made.kind, "ethsecp256k1");
     assert.equal((await stat(path)).mode & 0o777, 0o600);
     assert.equal((await readFile(path, "utf8")).trim().split(" ").length, 12);
+    const named = value(await createMnemonicFile((address) => join(dir, `${address}.mnemonic`)));
+    assert.equal(value(await loadKey({ mnemonicFile: join(dir, `${named.address}.mnemonic`) })).address, named.address, "a file named after its key's address");
     assert.equal((await createMnemonicFile(path)).ok, false, "never overwrites");
     const loaded = value(await loadKey({ mnemonicFile: path }, { kind: "ethsecp256k1" }));
     assert.equal(loaded.address, made.address);

@@ -31,7 +31,7 @@ import { ok } from "@tabai/shared";
 import { validationError } from "../errors.js";
 import type { Logger } from "../logger.js";
 import { createChainContext, type McpChain } from "../mcp/chain-context.js";
-import type { TabMcpSettings } from "../mcp/settings.js";
+import { CONTRACT_VARIABLES, DEPLOYMENT_SOURCE, type TabContracts, type TabMcpSettings } from "../mcp/settings.js";
 import {
   buildTabStanza,
   chooseMcpClient,
@@ -97,9 +97,11 @@ export function stanzaEnv(settings: TabMcpSettings, env: NodeJS.ProcessEnv, cwd:
   };
   copy("ME_RPC_URL", env["ME_RPC_URL"]);
   copy("ME_REST_URL", env["ME_REST_URL"]);
-  copy("TAB_BOOK_ADDRESS", settings.contracts.book);
-  copy("TAB_REGISTRY_ADDRESS", settings.contracts.registry);
-  copy("TAB_BOND_ADDRESS", settings.contracts.bond);
+  // Only an address somebody chose: Tab's own deployment is what the server uses
+  // when none is named, so writing it down would only pin a copy that can go stale.
+  for (const [kind, variable] of Object.entries(CONTRACT_VARIABLES) as [keyof TabContracts, string][]) {
+    if (settings.sources[kind]?.startsWith(DEPLOYMENT_SOURCE) !== true) copy(variable, settings.contracts[kind]);
+  }
   // An address is public, and without it tab_call has no Agent to meter against.
   copy("TAB_AGENT_ADDRESS", settings.agent ?? env["TAB_AGENT_ADDRESS"]);
   // The key's file path only; a mnemonic or private key in the environment is never copied.

@@ -128,19 +128,21 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorReport> {
 
   // ---- Tab's contracts
   let contractsOk = chain.ok;
-  for (const kind of ["book", "registry", "bond"] as const) {
+  for (const kind of ["book", "registry", "bond", "rounds"] as const) {
+    // An agent needs the book and the registry; the other two only some commands.
+    const needed = kind === "book" || kind === "registry";
     const address = context.contract(kind);
     if (!address.ok) {
-      checks.push(kind === "bond" ? warn(`tab-${kind}`, address.error.message) : bad(`tab-${kind}`, address.error.message));
-      if (kind !== "bond") contractsOk = false;
+      checks.push(needed ? bad(`tab-${kind}`, address.error.message) : warn(`tab-${kind}`, address.error.message));
+      if (needed) contractsOk = false;
       continue;
     }
     if (!chain.ok) continue;
     const config = await chain.value.smartQuery<Record<string, unknown>>(address.value, { config: {} });
-    if (config.ok) checks.push(pass(`tab-${kind}`, `${address.value} answers its config query`));
+    if (config.ok) checks.push(pass(`tab-${kind}`, `${address.value} answers its config query, from ${settings.sources[kind] ?? "the settings"}`));
     else {
       checks.push(bad(`tab-${kind}`, `${address.value} did not answer as tab-${kind}: ${config.error.message}`, "check the address and the network"));
-      contractsOk = false;
+      if (kind !== "rounds") contractsOk = false;
     }
   }
 

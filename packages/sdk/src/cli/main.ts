@@ -35,12 +35,11 @@
 import { resolve as resolvePath } from "node:path";
 
 import { chainConfig, createMnemonicFile, loadKeyFromEnv, signAddAgentConsent, type MeKey } from "@tabai/chain/node";
-import { isMeAddress, ok, type Result } from "@tabai/shared";
+import { ok, type Result } from "@tabai/shared";
 
 import { validationError } from "../errors.js";
-import { AGENT_KEY_PREFIX } from "../mcp/settings.js";
 import { TAB_MCP_SERVER_INFO, createTabMcpServer, stderrLogger, type ServingHttp } from "../mcp/server.js";
-import { resolveTabMcpSettings, type TabMcpSettings } from "../mcp/settings.js";
+import { AGENT_KEY_PREFIX, CONTRACT_VARIABLES, resolveContracts, resolveTabMcpSettings, type TabContracts, type TabMcpSettings } from "../mcp/settings.js";
 import { detectMcpClients } from "./client-config.js";
 import type { IndexerFetch } from "../mcp/indexer-client.js";
 import { runConnect } from "./connect.js";
@@ -57,6 +56,7 @@ import {
 } from "../mcp/authorise.js";
 import type { TabToolsetOptions } from "../mcp/toolset.js";
 import { runDelegate, runSettleAs, type DelegateOptions } from "./delegate.js";
+import { commitWarning, keyDirectory, keyFilePath, prepareKeyDirectory } from "./key-file.js";
 import { describeServices, parseServices, runAgentUpdate, runCover } from "./book-v2.js";
 
 /** The name the help text uses: the package's `bin` entry. */
@@ -173,8 +173,8 @@ Commands
   mcp                Serve the four Tab tools over MCP. This is what an MCP client launches.
   connect            Write the tab server into an MCP client's config. Never writes a key.
   doctor             Check the installation. Every check is a keyless read.
-  agent new          Create this agent's own key (mode 600 file, never printed) and print what its owner pastes
-                     into the Tab app: the address, the public key and the agent's signed consent.
+  agent new          Create this agent's own key (a mode 600 file in ~/.tab/keys, never printed) and print what its owner
+                     pastes into the Tab app: the address, the public key and the agent's signed consent.
   agent update       Set the services an agent may use (tab-book 0.6.0 on), signed with the owner's own key,
                      never the agent key; a service left out bills nothing, whatever the agent authorised.
   key                The agent key's address and public key (--new <path> creates a key without a consent).
@@ -224,7 +224,8 @@ Options
 Environment
   ME_CHAIN_ID                 mechain_400-1 for testnet (the default), me-chain for mainnet
   ME_RPC_URL, ME_REST_URL     the chain's endpoints; default to the network's public ones
-  TAB_BOOK_ADDRESS            tab-book, and TAB_REGISTRY_ADDRESS, TAB_BOND_ADDRESS
+  TAB_BOOK_ADDRESS            tab-book, and TAB_REGISTRY_ADDRESS, TAB_BOND_ADDRESS, TAB_ROUNDS_ADDRESS; with none set,
+                              the contracts Tab deployed on the network. Set them all for another deployment
   TAB_AGENT_MNEMONIC_FILE     a mode 600 file holding the Agent's own mnemonic (never the owner's)
   TAB_AGENT_FEE_GRANTER       the owner address that sponsors the Agent's gas, if any
   TAB_OWNER_MNEMONIC_FILE     the person's own key, for delegate grant and revoke, agent update and cover fund
@@ -552,6 +553,8 @@ async function commandKey(flags: Flags, options: CliOptions): Promise<number> {
       return 1;
     }
     key = made.value;
+    const exposed = commitWarning(resolvePath(created));
+    if (exposed !== undefined) io.err(exposed);
   } else {
     const loaded = await loadKeyFromEnv(options.env ?? process.env, AGENT_KEY_PREFIX);
     if (!loaded.ok) {
@@ -580,10 +583,12 @@ async function commandKey(flags: Flags, options: CliOptions): Promise<number> {
  * `tab agent new`: the one step on the agent's side before its owner adds it.
  *
  * Creates a fresh 24-word mnemonic in a new mode 600 file (default
- * `tab-agent.mnemonic` here; never over an existing file, never printed),
+ * `~/.tab/keys/<network>-<address>.mnemonic`, or `--out`, which is warned about
+ * when git could commit it; never over an existing file, never printed),
  * derives the standard secp256k1 agent key, and signs tab-book's add-agent
  * consent for the named owner (`tab-on-me/add-agent/v1`, chain id, tab-book
- * address, owner DID). It prints the three values the owner pastes into the
+ * address, owner DID). The book is `--book`, then `TAB_BOOK_ADDRESS`, then
+ * Tab's own on the network. It prints the three values the owner pastes into the
  * Tab app's add agent screen: address, public key (base64, 33 bytes) and
  * consent signature (base64, 64 bytes). Those three stdout lines never change,
  * since the app reads them. `--services` names the services the owner should
@@ -610,9 +615,15 @@ async function commandAgent(flags: Flags, options: CliOptions): Promise<number> 
     io.err(`tab agent new: ${network.error.message}`);
     return 1;
   }
-  const book = (flags.values["book"] ?? env["TAB_BOOK_ADDRESS"] ?? "").trim();
-  if (!isMeAddress(book)) {
-    io.err("tab agent new: name the tab-book contract with --book or TAB_BOOK_ADDRESS; the consent is bound to it");
+  const { chainId, key: networkName } = network.value.network;
+  const named: Partial<Record<keyof TabContracts, string>> = {};
+  for (const [kind, variable] of Object.entries(CONTRACT_VARIABLES) as [keyof TabContracts, string][]) {
+    const text = ((kind === "book" ? flags.values["book"] : undefined) ?? env[variable])?.trim();
+    if (text !== undefined && text !== "") named[kind] = text;
+  }
+  const book = resolveContracts(named, chainId).contracts.book;
+  if (book === undefined) {
+    io.err(`tab agent new: name the tab-book contract with --book or TAB_BOOK_ADDRESS${named.book === undefined ? "" : `, not ${named.book}`}; the consent is bound to it`);
     return 1;
   }
   const servicesText = flags.values["services"];
@@ -621,13 +632,25 @@ async function commandAgent(flags: Flags, options: CliOptions): Promise<number> 
     io.err(`tab agent new: ${services.error.message}`);
     return 1;
   }
-  const out = resolvePath(options.cwd ?? process.cwd(), flags.values["out"] ?? "tab-agent.mnemonic");
-  const made = await createMnemonicFile(out);
+  const directory = keyDirectory(env);
+  const chosen = flags.values["out"] === undefined ? undefined : resolvePath(options.cwd ?? process.cwd(), flags.values["out"]);
+  if (chosen === undefined) {
+    const prepared = prepareKeyDirectory(directory);
+    if (!prepared.ok) {
+      io.err(`tab agent new: ${prepared.error.message}`);
+      return 1;
+    }
+  }
+  const pathFor = (address: string): string => chosen ?? keyFilePath(directory, networkName, address);
+  const made = await createMnemonicFile(pathFor);
   if (!made.ok) {
     io.err(`tab agent new: ${made.error.message}`);
     return 1;
   }
-  const consent = signAddAgentConsent({ chainId: network.value.network.chainId, book, ownerDid }, made.value);
+  const out = pathFor(made.value.address);
+  const exposed = commitWarning(out);
+  if (exposed !== undefined) io.err(exposed);
+  const consent = signAddAgentConsent({ chainId, book, ownerDid }, made.value);
   if (!consent.ok) {
     io.err(`tab agent new: ${consent.error.message}`);
     return 1;
@@ -637,7 +660,7 @@ async function commandAgent(flags: Flags, options: CliOptions): Promise<number> 
     pubkey: Buffer.from(made.value.pubkey).toString("base64"),
     consent: Buffer.from(consent.value).toString("base64"),
     ownerDid,
-    chainId: network.value.network.chainId,
+    chainId,
     book,
     mnemonicFile: out,
     // The owner sets these when adding the agent (tab-book 0.6.0 on); the consent does not cover them.
@@ -652,6 +675,7 @@ async function commandAgent(flags: Flags, options: CliOptions): Promise<number> 
   io.out(`consent  ${printed.consent}`);
   io.err("");
   io.err(`Give these three lines to the owner of ME ID ${ownerDid}: they add this agent in the Tab app on ${printed.chainId}.`);
+  io.err(`The consent is for tab-book ${book}${named.book === undefined ? " (Tab's own)" : ""}.`);
   if (services !== undefined) {
     io.err(
       `Ask them to limit it to ${describeServices(services.value)} when they add it, or afterwards with: ${CLI_NAME} agent update ${printed.address} --services ${services.value.join(",")} (signed with their key; tab-book 0.6.0 on).`,
