@@ -375,6 +375,9 @@ importers:
       '@cosmjs/tendermint-rpc':
         specifier: 0.38.1
         version: 0.38.1
+      '@noble/hashes':
+        specifier: 2.5.0
+        version: 2.5.0
       '@tabai/shared':
         specifier: workspace:*
         version: link:../shared

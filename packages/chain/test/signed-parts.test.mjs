@@ -81,7 +81,7 @@ test("checkSignedExecute refuses any difference from the call asked for, naming 
   const call = executeMessage(fixture.sender, fixture.contract, { whoami: {} }, []);
   refused(checkSignedExecute({ ...parts, bodyBytes: bodyWith([call, call]) }, request), /2 contract calls, not 1/);
   const send = { typeUrl: "/cosmos.bank.v1beta1.MsgSend", value: { fromAddress: fixture.sender, toAddress: fixture.contract, amount: [{ denom: "umec", amount: "5" }] } };
-  refused(checkSignedExecute({ ...parts, bodyBytes: bodyWith([call, send]) }, request), /messages Tab did not ask for \(\/cosmos\.bank\.v1beta1\.MsgSend\)/);
+  refused(checkSignedExecute({ ...parts, bodyBytes: bodyWith([call, send]) }, request), /messages that were not asked for \(\/cosmos\.bank\.v1beta1\.MsgSend\)/);
   // The same call re-made by Tab, compact JSON: accepted (only the signature would no longer verify on chain).
   assert.equal(checkSignedExecute({ ...parts, bodyBytes: bodyWith([call]) }, request).ok, true);
   // Not a body at all.

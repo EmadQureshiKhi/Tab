@@ -20,9 +20,9 @@ import { MsgExecuteContract } from "cosmjs-types/cosmwasm/wasm/v1/tx";
 import { AuthInfo, TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { SignMode } from "cosmjs-types/cosmos/tx/signing/v1beta1/signing";
 
+import { addressOf, PUBKEY_TYPE_URL, type MeKeyKind } from "../address.js";
 import { invalidInput } from "../errors.js";
-import { addressOf, PUBKEY_TYPE_URL, type MeKeyKind } from "../keys.js";
-import { txHashOf, txRawBytes } from "./signing-client.js";
+import { txHashOf, txRawBytes } from "./raw.js";
 
 const EXECUTE_TYPE_URL = "/cosmwasm.wasm.v1.MsgExecuteContract";
 
@@ -202,15 +202,15 @@ export function sameJson(a: unknown, b: unknown): boolean {
 /**
  * The most a signed call may pay in network fees: 0.01 MEC, about a hundred
  * times what ME Pass chooses for one contract call. A wallet picks the fee
- * itself, so Tab checks it before sending the transaction on.
+ * itself, so it is checked before the transaction is sent on.
  */
 export const MAX_SIGNED_FEE_UMEC = 1_000_000n;
 
-/** Why a fee is refused, or `undefined` when it is one Tab sends on: at most {@link MAX_SIGNED_FEE_UMEC}, in umec only. */
+/** Why a fee is refused, or `undefined` when it is one to send on: at most {@link MAX_SIGNED_FEE_UMEC}, in umec only. */
 function feeProblem(fee: SignedTxReading["fee"]): string | undefined {
   for (const coin of fee.amount) {
     if (coin.denom !== "umec") return `its fee is paid in ${coin.denom}, not umec`;
-    if (!/^[0-9]+$/.test(coin.amount) || BigInt(coin.amount) > MAX_SIGNED_FEE_UMEC) return `its fee is ${coin.amount} umec, above the ${MAX_SIGNED_FEE_UMEC.toString(10)} umec Tab sends on`;
+    if (!/^[0-9]+$/.test(coin.amount) || BigInt(coin.amount) > MAX_SIGNED_FEE_UMEC) return `its fee is ${coin.amount} umec, above the ${MAX_SIGNED_FEE_UMEC.toString(10)} umec a signed call may pay`;
   }
   return undefined;
 }
@@ -246,7 +246,7 @@ function jsonClone(value: unknown): { readonly value: unknown } | undefined {
  */
 export function signedExecuteMismatches(reading: SignedTxReading, request: ExecuteRequest, signatures: number): string[] {
   const problems: string[] = [];
-  if (reading.otherMessages.length > 0) problems.push(`it carries messages Tab did not ask for (${reading.otherMessages.join(", ")})`);
+  if (reading.otherMessages.length > 0) problems.push(`it carries messages that were not asked for (${reading.otherMessages.join(", ")})`);
   if (reading.messages.length !== 1) problems.push(`it carries ${reading.messages.length} contract calls, not 1`);
   const fee = feeProblem(reading.fee);
   if (fee !== undefined) problems.push(fee);

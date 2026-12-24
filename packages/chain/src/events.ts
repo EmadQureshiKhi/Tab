@@ -12,13 +12,8 @@
  * batch records many deliveries), so every reader returns a list.
  */
 
+import type { RawEvent } from "./client.js";
 import { TAB_EVENTS, type TabEventAttribute, type TabEventName } from "./generated/events.js";
-
-/** A chain event as cosmjs and CometBFT report it. */
-export interface RawEvent {
-  readonly type: string;
-  readonly attributes: readonly { readonly key: string; readonly value: string }[];
-}
 
 /** One Tab event: its name, the contract that emitted it, and its attributes (`none` read as `null`). */
 export interface TabEvent<N extends TabEventName = TabEventName> {

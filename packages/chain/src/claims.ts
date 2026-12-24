@@ -25,7 +25,7 @@ import { toHex, toUtf8 } from "@cosmjs/encoding";
 import { isMeAddress, ok, UINT128_MAX, UINT64_MAX, type Result } from "@tabai/shared";
 
 import { invalidInput } from "./errors.js";
-import { addressOf, isCompressedPubkey } from "./keys.js";
+import { addressOf, isCompressedPubkey } from "./address.js";
 
 /** First line of every claim. */
 export const CLAIM_DOMAIN = "tab-on-me/claim/v1";

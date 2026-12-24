@@ -41,7 +41,8 @@ import { isMeAddress, ok, type Result } from "@tabai/shared";
 import { CHAIN_ERROR, chainFail, invalidInput } from "./errors.js";
 import type { MeChainClient } from "./client.js";
 import { restGet } from "./rest.js";
-import { executeMessage, normaliseFunds, type CoinInput, type MeSigningClient, type SendOptions, type TxOutcome } from "./tx/signing-client.js";
+import { normaliseFunds, type CoinInput } from "./tx/raw.js";
+import { executeMessage, type MeSigningClient, type SendOptions, type TxOutcome } from "./tx/signing-client.js";
 
 /** The message type a contract execution authorization covers; also what `MsgRevoke` names. */
 export const CONTRACT_EXECUTION_TYPE_URL = "/cosmwasm.wasm.v1.MsgExecuteContract";

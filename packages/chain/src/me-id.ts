@@ -22,14 +22,12 @@
  * `pubkey` is never read: on faucet-issued IDs it is the issuer's key.
  *
  * The same lookup through a contract is `whois` on the probe, which runs the
- * crate itself; {@link whois} reads that.
+ * crate itself (`whois.ts`).
  */
 
 import { isMeAddress, ok, type Result } from "@tabai/shared";
 
 import { CHAIN_ERROR, chainFail, invalidInput } from "./errors.js";
-import type { MeChainClient } from "./client.js";
-import type { QueryMsg as TabProbeQueryMsg, WhoisResponse } from "./generated/TabProbeContract.types.js";
 import type { MeChainConfig } from "./networks.js";
 import { restGet } from "./rest.js";
 
@@ -51,7 +49,7 @@ export interface MeId {
 /** The outcome of one lookup. */
 export type MeIdLookup = { readonly found: true; readonly id: MeId } | { readonly found: false };
 
-/** 0 refused, 1 verified (prepaid and payouts), 2 credit. */
+/** 0: no verified person (none, inactive, or KYC level 0). 1: KYC level 1. 2: KYC level 2 or above. */
 export type MeIdTier = 0 | 1 | 2;
 
 /** The text after which the chain's answer means "no ME ID". */
@@ -133,41 +131,4 @@ export async function readMeId(config: MeChainConfig, address: string): Promise<
     return chainFail("UPSTREAM", CHAIN_ERROR.readFailed, `reading the ME ID of ${address} failed: ${String(error)}`, { retryable: true });
   }
   return classifyMeIdAnswer(address, answer.status, answer.body);
-}
-
-/** The probe's `whois` answer, as the generated types give it. */
-export interface WhoisAnswer {
-  readonly address: string;
-  readonly lookup: MeIdLookup;
-  readonly tier: MeIdTier;
-}
-
-/**
- * The ME ID of `address` as a contract sees it, through the probe's `whois`
- * smart query (the `me-id` crate running on chain).
- */
-export async function whois(chain: MeChainClient, probe: string, address: string): Promise<Result<WhoisAnswer>> {
-  if (!isMeAddress(address)) return invalidInput(`${address} is not a me1 address`);
-  const query: TabProbeQueryMsg = { whois: { address } };
-  const answer = await chain.smartQuery<WhoisResponse>(probe, query);
-  if (!answer.ok) return answer;
-  const { lookup, tier } = answer.value;
-  if (tier !== 0 && tier !== 1 && tier !== 2) return malformed(`whois answered tier ${String(tier)}`);
-  if (lookup === "not_found") return ok({ address: answer.value.address, lookup: { found: false }, tier });
-  const found = lookup.found;
-  return ok({
-    address: answer.value.address,
-    lookup: {
-      found: true,
-      id: {
-        did: found.did,
-        address: found.address,
-        active: found.active,
-        kycLevel: found.kyc_level,
-        regionId: found.region_id,
-        subAccount: found.sub_account,
-      },
-    },
-    tier,
-  });
 }
