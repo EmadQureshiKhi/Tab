@@ -22,8 +22,8 @@ import { causeOf, isMeAddress, ok, type Result, type TabError } from "@tabai/sha
 import { meAccountParser } from "./accounts.js";
 import { CHAIN_ERROR, ChainError, chainFail, invalidInput, readFailed } from "./errors.js";
 import type { ICosmWasmClient } from "./contract-client.js";
-import { rawReaderAtHeight } from "./indexing.js";
 import type { MeChainConfig } from "./networks.js";
+import { rawReaderAtHeight } from "./raw-state.js";
 import { restGet } from "./rest.js";
 import { withReadRetry, type RetryOptions } from "./retry.js";
 import { classifyTxFailure } from "./tx/classify.js";
