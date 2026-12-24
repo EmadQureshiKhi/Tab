@@ -5,46 +5,14 @@ import { ME_TESTNET } from "@tabai/shared";
 
 import { createApi } from "../src/api.js";
 import { computeCredit, historyDifference } from "../src/credit.js";
-import type { Sql } from "../src/db.js";
 import { runTick } from "../src/ingest.js";
-import type { IndexerStatus } from "../src/service.js";
 import { CONTRACTS, FakeChain } from "./fake-chain.js";
 import { freshDatabase, postgresSkip } from "./pg.js";
-import { A, ACTORS, B, DID, MERKLE_ROUND, merkleStoryTree, playStory } from "./story.js";
+import { A, ACTORS, B, DID, MERKLE_ROUND, merkleStoryTree } from "./story.js";
+import { indexed, status } from "./world.js";
 
 const skip = await postgresSkip();
 if (skip !== false) console.log(`# indexer database tests skipped: ${skip}`);
-
-const status = (head: number): IndexerStatus => ({
-  running: true,
-  primed: true,
-  lastHeight: null,
-  head,
-  headTime: null,
-  lagBlocks: null,
-  headAgeSeconds: 0,
-  chain: "ok",
-  caughtUp: true,
-  ticks: 1,
-  eventsInserted: 0,
-  rebuilds: 0,
-  consecutiveFailures: 0,
-  lastError: null,
-  lastTickAt: null,
-  live: { state: "off", reconnects: 0, lastBlock: null, lastTx: null },
-});
-
-async function indexed(): Promise<{ sql: Sql; chain: FakeChain; at: Record<string, number> }> {
-  const sql = await freshDatabase();
-  const chain = new FakeChain(100);
-  const at = playStory(chain);
-  chain.idle(2);
-  for (;;) {
-    const report = await runTick({ sql, source: chain, state: chain, contracts: CONTRACTS }, { startHeight: 101, chunkHeights: 1000, confirmations: 1 });
-    if (report.caughtUp) break;
-  }
-  return { sql, chain, at };
-}
 
 const CONFIG = {
   credit: [{ denom: "umec", tier_two: { baseline: "200", ceiling: "2000" }, min_counterparty_contribution: null }],
