@@ -173,10 +173,13 @@ export class IndexerService {
       return report;
     } catch (error) {
       this.#failures += 1;
-      this.#lastError =
-        error instanceof TickFailed
-          ? { code: error.error.code, message: error.error.message }
-          : { code: "TICK_FAILED", message: error instanceof Error ? error.message : String(error) };
+      if (error instanceof TickFailed) {
+        this.#lastError = { code: error.error.code, message: error.error.message };
+      } else {
+        // The status is public (`/health`), so what the database said goes to the log alone.
+        process.stderr.write(`${JSON.stringify({ level: "error", event: "tick_failed", message: error instanceof Error ? error.message.slice(0, 500) : String(error) })}\n`);
+        this.#lastError = { code: "TICK_FAILED", message: "the tick failed; its cause is in the log" };
+      }
       return null;
     }
   }

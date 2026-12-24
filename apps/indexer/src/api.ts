@@ -67,14 +67,14 @@ import {
 
 import { computeCredit } from "./credit.js";
 import { schemaVersion, type Sql } from "./db.js";
-import { keyCursor, page, positionCursor, readKeyCursor, readPageSize, readPositionCursor } from "./paging.js";
+import { isPlainText, keyCursor, MAX_INTEGER, page, positionCursor, readKeyCursor, readPageSize, readPositionCursor } from "./paging.js";
 import type { TickReport } from "./ingest.js";
 import { createReads, provenance } from "./reads.js";
 import type { IndexerStatus } from "./service.js";
 import type { CreditChain } from "./source.js";
 import { DEFAULT_STREAM, problemRows, readCursor } from "./store.js";
 import { isSealedMerkle, projectedRound, storedClaim, storedDocumentText, storeTree, treeStored } from "./trees.js";
-import { createV1, type V1Deps } from "./v1/index.js";
+import { createV1, reportAs, type V1Deps } from "./v1/index.js";
 
 export interface ApiDeps {
   readonly sql: Sql;
@@ -90,6 +90,8 @@ export interface ApiDeps {
   readonly tick?: { readonly secret: string; readonly run: () => Promise<TickReport | null> } | undefined;
   /** The clock the keeper feeds default to, unix seconds. */
   readonly now?: () => number;
+  /** Where an unexpected failure is reported; the caller only learns that there was one. */
+  readonly report?: (error: unknown, path: string) => void;
   /** The public face at `/v1`; its own settings, with this API's database and network unless it names others. */
   readonly v1?: Partial<V1Deps> | undefined;
 }
@@ -221,7 +223,7 @@ function param(raw: string | undefined, kind: Kind, field: string): string | und
   if (raw === undefined || raw === "") return undefined;
   const okay =
     kind === "did"
-      ? raw.trim().length > 0 && raw.length <= 256
+      ? raw.trim().length > 0 && raw.length <= 256 && isPlainText(raw)
       : kind === "service"
         ? isServiceId(raw)
         : kind === "denom"
@@ -245,6 +247,7 @@ export function createApi(deps: ApiDeps): Hono {
   const app = new Hono();
   const sql = deps.sql;
   const stream = deps.stream ?? DEFAULT_STREAM;
+  const report = deps.report ?? reportAs("read_failed");
   const nowSeconds = deps.now ?? (() => Math.floor(Date.now() / 1000));
 
   const reads = createReads(deps);
@@ -255,7 +258,8 @@ export function createApi(deps: ApiDeps): Hono {
 
   app.onError((error, c) => {
     if (error instanceof BadRequest) return fail(c, error.error);
-    return fail(c, { category: "INTERNAL", code: "READ_FAILED", message: `the read failed: ${error.message.slice(0, 300)}`, retryable: true });
+    report(error, c.req.path);
+    return fail(c, { category: "INTERNAL", code: "READ_FAILED", message: "the read failed; try again", retryable: true });
   });
 
   app.get("/", (c) =>
@@ -340,6 +344,7 @@ export function createApi(deps: ApiDeps): Hono {
   app.get("/services", async (c) => {
     const size = unwrap(readPageSize(c.req.query("limit")));
     const after = unwrap(readKeyCursor(c.req.query("cursor")));
+    if (after !== null && !isServiceId(after)) throw new BadRequest(invalid("cursor", "the cursor does not name a service"));
     const ids = await reads.serviceIds(after, size);
     const cut = page(ids, size, keyCursor);
     return c.json({ index: await index(), services: await reads.services(cut.items), nextCursor: cut.nextCursor });
@@ -483,7 +488,7 @@ export function createApi(deps: ApiDeps): Hono {
     const size = unwrap(readPageSize(c.req.query("limit")));
     const after = unwrap(readPositionCursor(c.req.query("cursor")));
     const ref = c.req.query("ref");
-    if (ref !== undefined && (ref.length === 0 || ref.length > 256)) throw new BadRequest(invalid("ref", "ref must be 1 to 256 characters"));
+    if (ref !== undefined && (ref.length === 0 || ref.length > 256 || !isPlainText(ref))) throw new BadRequest(invalid("ref", "ref must be 1 to 256 characters, none of them a control character"));
     const payer = param(c.req.query("payer"), "address", "payer");
     const serviceId = param(c.req.query("serviceId"), "service", "serviceId");
     const rows = await sql`SELECT height, tx_index, event_index, tx_hash, ref, payer, service_id, denom, amount::text, fee::text, at
@@ -590,6 +595,7 @@ export function createApi(deps: ApiDeps): Hono {
   app.get("/rounds/:roundId/lines", async (c) => {
     const id = roundId(c);
     const version = param(c.req.query("splitVersion"), "uint", "splitVersion");
+    if (Number(version) > MAX_INTEGER) throw new BadRequest(invalid("splitVersion", "splitVersion is not a valid whole number"));
     const current = (await sql<{ split_version: number; mode: string }[]>`SELECT split_version, mode FROM indexer.round WHERE round_id = ${id}`)[0];
     if (current === undefined) return fail(c, notFound("ROUND_NOT_FOUND", `there is no round ${id}`));
     const splitVersion = version === undefined ? current.split_version : Number(version);

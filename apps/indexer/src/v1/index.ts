@@ -53,8 +53,9 @@ export const WEBHOOK_COST = 10;
 /** The largest body a webhook request may have. */
 const MAX_BODY_BYTES = 8 * 1024;
 
-const reportLine = (error: unknown, path: string): void => {
-  process.stderr.write(`${JSON.stringify({ level: "error", event: "v1_failed", path, message: error instanceof Error ? error.message.slice(0, 500) : String(error) })}\n`);
+/** Writes a failure to the log as `event`: the caller is told only that there was one. */
+export const reportAs = (event: string) => (error: unknown, path: string): void => {
+  process.stderr.write(`${JSON.stringify({ level: "error", event, path, message: error instanceof Error ? error.message.slice(0, 500) : String(error) })}\n`);
 };
 
 /** Postgres stopped the statement at the pool's limit. */
@@ -86,7 +87,7 @@ export function createV1(deps: V1Deps): Hono {
   const { sql, network } = deps;
   const reads = createReads({ sql, network, status: deps.status, ...(deps.stream === undefined ? {} : { stream: deps.stream }) });
   const limiter = new RateLimiter(deps.perMinute ?? DEFAULT_PER_MINUTE, deps.nowMs);
-  const report = deps.report ?? reportLine;
+  const report = deps.report ?? reportAs("v1_failed");
   const routes = createRoutes();
   const samples = new Remembered<Sample>(60_000, deps.nowMs === undefined ? {} : { now: deps.nowMs });
   const context: V1Context = {

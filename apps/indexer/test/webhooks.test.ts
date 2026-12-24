@@ -593,6 +593,11 @@ test("a request is refused when it was signed for something else, too long ago, 
     expect(await add({ url: "http://10.0.0.1/" }), 400, "URL_INVALID");
     expect(await add({ url: "http://user:secret@127.0.0.1/" }), 400, "URL_INVALID");
     expect(await add({ filter: { types: ["settled"] } }), 400, "FILTER_INVALID");
+    // Signed as sent, and still nothing a row can hold.
+    for (const bad of ["\u0000", "\u001f", "\ud800"]) {
+      expect(await add({ url: `${w.receiver.url}/${bad}` }), 400, "URL_INVALID");
+      expect(await add({ filter: { did: `a${bad}` } }), 400, "FILTER_INVALID");
+    }
     expect(await add({ tamper: { extra: 1 } }), 400, "EXTRA_INVALID");
     expect(await add({ tamper: { nonce: "short" } }), 400, "NONCE_INVALID");
     expect(await add({}, STRANGER), 403, "NO_PART_IN_TAB");

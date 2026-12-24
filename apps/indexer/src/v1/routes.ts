@@ -11,7 +11,7 @@ import type { ContractSet } from "../config.js";
 import type { CreditView } from "../credit.js";
 import { ANY_TYPE, isTypeFilter, MAX_FILTER_TYPES } from "../events.js";
 import { feedCursor, feedTip, readFeed, readFeedCursor } from "../feed.js";
-import { DEFAULT_PAGE_SIZE, keyCursor, MAX_PAGE_SIZE, page, positionCursor, readKeyCursor, readPositionCursor } from "../paging.js";
+import { DEFAULT_PAGE_SIZE, keyCursor, MAX_INTEGER, MAX_PAGE_SIZE, page, positionCursor, readKeyCursor, readPositionCursor } from "../paging.js";
 import type { Reads, Row } from "../reads.js";
 import { problemRows } from "../store.js";
 import { isSealedMerkle, projectedRound, storedClaim, storedDocumentText, treeStored, type ProjectedRound } from "../trees.js";
@@ -121,11 +121,15 @@ const compound = <T extends z.ZodType>(schema: T) => ({
   write: (value: z.input<T>): string => keyCursor(JSON.stringify(value)),
 });
 
-const TAB_KEY = compound(z.tuple([z.string(), z.string(), z.string()]));
-const DISPUTE_KEY = compound(z.tuple([z.int(), z.string(), z.string(), z.string(), z.int()]));
-const RECEIPT_KEY = compound(z.tuple([z.int(), z.int()]));
-const NUMBER_KEY = compound(z.int());
-const TEXT_KEY = compound(z.string());
+const LINE = z.int().max(MAX_INTEGER);
+const SERVICE_KEY = compound(s.ServiceId);
+const AGENT_KEY = compound(s.Address);
+const TAB_KEY = compound(z.tuple([s.Did, s.ServiceId, s.Denom]));
+const DISPUTE_KEY = compound(z.tuple([z.int(), s.Did, s.ServiceId, s.Denom, z.int()]));
+const HISTORY_KEY = compound(z.int());
+const ROUND_KEY = compound(z.int());
+const LINE_KEY = compound(LINE);
+const RECEIPT_KEY = compound(z.tuple([z.int(), LINE]));
 
 const positionOf = (row: Row): string => positionCursor({ height: Number(row["height"]), txIndex: Number(row["tx_index"]), eventIndex: Number(row["event_index"]) });
 const cut = <T>(rows: readonly T[], size: number, cursorOf: (row: T) => string, view: (row: T) => unknown): Answer => {
@@ -260,7 +264,7 @@ export function createRoutes(): readonly Route[] {
       example: () => "/services?tier=curated",
       handle: async (_params, query, { reads }) => {
         const size = sizeOf(query);
-        const { items, nextCursor } = page(await reads.serviceIds(TEXT_KEY.read(query.after), size, query.tier), size, TEXT_KEY.write);
+        const { items, nextCursor } = page(await reads.serviceIds(SERVICE_KEY.read(query.after), size, query.tier), size, SERVICE_KEY.write);
         return { data: (await reads.services(items)).map(serviceView), nextCursor };
       },
     }),
@@ -327,8 +331,8 @@ export function createRoutes(): readonly Route[] {
       example: (sample) => `/owners/${encodeURIComponent(sample.did)}/history/${sample.denom}`,
       handle: async ({ did, denom }, query, { reads }) => {
         const size = sizeOf(query);
-        const rows = await reads.history(did, denom, { after: NUMBER_KEY.read(query.after), size });
-        return cut(rows, size, (row) => NUMBER_KEY.write(Number(row.ordinal)), ({ ringIndex: _, ...record }) => ({ did, denom, ...traced(record) }));
+        const rows = await reads.history(did, denom, { after: HISTORY_KEY.read(query.after), size });
+        return cut(rows, size, (row) => HISTORY_KEY.write(Number(row.ordinal)), ({ ringIndex: _, ...record }) => ({ did, denom, ...traced(record) }));
       },
     }),
     route({
@@ -362,7 +366,7 @@ export function createRoutes(): readonly Route[] {
       example: (sample) => `/agents?did=${encodeURIComponent(sample.did)}`,
       handle: async (_params, query, { reads }) => {
         const size = sizeOf(query);
-        return cut(await reads.agents(query.did, TEXT_KEY.read(query.after), size), size, (agent) => TEXT_KEY.write(agent.agent), agentView);
+        return cut(await reads.agents(query.did, AGENT_KEY.read(query.after), size), size, (agent) => AGENT_KEY.write(agent.agent), agentView);
       },
     }),
     route({
@@ -498,8 +502,8 @@ export function createRoutes(): readonly Route[] {
       example: () => "/rounds",
       handle: async (_params, query, { reads }) => {
         const size = sizeOf(query);
-        const rows = await reads.rounds({ status: query.status, creator: query.creator }, NUMBER_KEY.read(query.after), size);
-        return cut(rows, size, (row) => NUMBER_KEY.write(Number(row["round_id"])), (row) => roundView(reads.views.round(row)));
+        const rows = await reads.rounds({ status: query.status, creator: query.creator }, ROUND_KEY.read(query.after), size);
+        return cut(rows, size, (row) => ROUND_KEY.write(Number(row["round_id"])), (row) => roundView(reads.views.round(row)));
       },
     }),
     route({
@@ -536,8 +540,8 @@ export function createRoutes(): readonly Route[] {
         if (round === undefined) throw missing("ROUND_NOT_FOUND", `there is no round ${roundId}`);
         const denom = (await reads.sql<{ denom: string }[]>`SELECT denom FROM indexer.round WHERE round_id = ${roundId}`)[0]?.denom;
         const stored = isSealedMerkle(round) && (await treeStored(reads.sql, roundId, round.split_version, round.root));
-        const rows = await reads.roundLines({ roundId, splitVersion: round.split_version, root: round.root, treeStored: stored }, NUMBER_KEY.read(query.after), size);
-        return cut(rows, size, (row) => NUMBER_KEY.write(Number(row["line_index"])), (row) => ({
+        const rows = await reads.roundLines({ roundId, splitVersion: round.split_version, root: round.root, treeStored: stored }, LINE_KEY.read(query.after), size);
+        return cut(rows, size, (row) => LINE_KEY.write(Number(row["line_index"])), (row) => ({
           roundId,
           splitVersion: round.split_version,
           index: row["line_index"],

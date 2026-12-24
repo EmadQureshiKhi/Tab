@@ -18,6 +18,7 @@ import type { Hono } from "hono";
 import { createApi } from "../src/api.js";
 import { openDatabase, type Sql } from "../src/db.js";
 import { PUBLIC_TYPES } from "../src/events.js";
+import { keyCursor } from "../src/paging.js";
 import { rebuild } from "../src/store.js";
 import type { V1Deps } from "../src/v1/index.js";
 import { readParameters, Refusal, Remembered } from "../src/v1/http.js";
@@ -168,6 +169,77 @@ test("every list pages to its end, one row at a time, without a gap or a repeat"
         assert.deepEqual(steps, whole, path);
       }
     }
+  } finally {
+    await sql.end();
+  }
+});
+
+/** What a parameter may be sent as and no row can hold, as it stands in a URL. */
+const UNSTORABLE = ["%00", "a%00b", "%1F", "%7F", "%FF", "%ED%A0%80", "2147483648", "9007199254740993", "9".repeat(40), "-1", "1e3", "\"", "x".repeat(300)];
+/** The same inside a cursor, for a part that is text and one that is a number. */
+const BAD_TEXTS = ["\u0000", "a\u0000b", "\u001f", "\ud800", ""];
+const BAD_NUMBERS = [2147483648, 999_999_999_999_999, 9007199254740993, -1, 1.5];
+
+/** Every way to replace one leaf of a value. */
+function* spoiled(value: unknown): Generator<unknown> {
+  if (Array.isArray(value)) for (const [at, part] of value.entries()) for (const bad of spoiled(part)) yield value.with(at, bad);
+  else yield* typeof value === "number" ? BAD_NUMBERS : BAD_TEXTS;
+}
+
+/** Every cursor made of `cursor` with one of its parts spoiled. */
+function* spoiledCursors(cursor: string): Generator<{ readonly token: string; readonly text: string }> {
+  const [version = "", ...parts] = Buffer.from(cursor, "base64url").toString("utf8").split("|");
+  const made =
+    parts[0] === "k"
+      ? [...spoiled(JSON.parse(parts.slice(1).join("|")))].map((key) => `${version}|k|${JSON.stringify(key)}`)
+      : [...spoiled(parts.map((part) => (/^\d+$/.test(part) ? Number(part) : part)))].map((key) => `${version}|${(key as unknown[]).join("|")}`);
+  for (const text of made) yield { token: Buffer.from(text, "utf8").toString("base64url"), text };
+}
+
+test("no parameter and no cursor, however wrong, is taken for a failure of this service", { skip }, async () => {
+  const failures: string[] = [];
+  const { sql, get } = await world({ report: (error, path) => failures.push(`${path}: ${String(error)}`) });
+  try {
+    let tried = 0;
+    const wrong: string[] = [];
+    const ask = async (path: string, what = path) => {
+      const { status: code, body } = await get(path);
+      tried += 1;
+      // Text no row can hold is refused by name; a number no row has may as well be answered with what there is.
+      if (code >= 500 || (code !== 400 && /%00|\\u0000/.test(what)) || (code !== 200 && !ErrorAnswer.safeParse(body).success)) wrong.push(`${code} ${what}`);
+    };
+    const cursors = new Set<string>();
+    for (const [id, paths] of Object.entries(REQUESTS)) {
+      const { params, query, path: template } = route(id);
+      const good = (paths[0] as string).split("?")[0]?.split("/") as string[];
+      for (const [at, part] of template.split("/").entries()) {
+        if (!part.startsWith("{")) continue;
+        assert.ok(Object.hasOwn(params.shape, part.slice(1, -1)));
+        for (const bad of UNSTORABLE) await ask(good.with(at, bad).join("/"));
+      }
+      // A list that asks for a filter is given it, so that the other parameters are reached.
+      const needed = new URLSearchParams((paths[0] as string).split("?")[1] ?? "");
+      for (const name of Object.keys(query.shape)) {
+        for (const bad of UNSTORABLE) {
+          const rest = [...needed].filter(([key]) => key !== name).map(([key, value]) => `&${key}=${encodeURIComponent(value)}`);
+          await ask(`${good.join("/")}?${name}=${bad}${rest.join("")}`);
+        }
+      }
+      if (!Object.hasOwn(query.shape, "after")) continue;
+      for (const path of paths) {
+        const list = `${path.replace(/[?&](limit|after)=\w+/g, "")}${path.includes("?") ? "&" : "?"}limit=1`.replace(/^([^?]*)&/, "$1?");
+        const { body } = await get(list);
+        // The story has one agent, so that list never pages by itself.
+        const nextCursor = body["nextCursor"] ?? (id === "listAgents" ? keyCursor(JSON.stringify(ACTORS.agent)) : null);
+        if (typeof nextCursor !== "string") continue;
+        for (const { token, text } of spoiledCursors(nextCursor)) await ask(`${list}&after=${token}`, `${list} after ${text}`);
+        cursors.add(id);
+        break;
+      }
+    }
+    assert.ok(tried > 700, `only ${tried} were tried`);
+    assert.deepEqual(ROUTES.filter((entry) => Object.hasOwn(entry.query.shape, "after") && !cursors.has(entry.id)).map((entry) => entry.id), []);
+    assert.deepEqual([wrong, failures], [[], []]);
   } finally {
     await sql.end();
   }

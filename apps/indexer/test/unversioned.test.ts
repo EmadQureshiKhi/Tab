@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { ME_TESTNET, treeDocument } from "@tabai/shared";
 
 import { createApi, ROUTES } from "../src/api.js";
+import { keyCursor, positionCursor } from "../src/paging.js";
 import { CONTRACTS } from "./fake-chain.js";
 import { postgresSkip } from "./pg.js";
 import { A, ACTORS, B, DID, MERKLE_ROUND, merkleStoryTree } from "./story.js";
@@ -73,6 +74,19 @@ const PATHS: Record<(typeof ROUTES)[number], readonly string[]> = {
   "/keeper/vault-refunds": [`/keeper/vault-refunds?vault=${CONTRACTS.vault}`],
 };
 
+/** Input no row can hold, for every parameter that takes text or a number: refused as what it is. */
+const REFUSED: readonly string[] = [
+  ...["/owners/X", "/owners/X/agents", "/owners/X/tabs", "/owners/X/history/umec", "/owners/X/credit/umec", `/tabs/X/${A}/umec`].flatMap((path) => ["%00", "a%00b", "%1F"].map((bad) => path.replace("X", bad))),
+  ...["/tabs", "/deliveries", "/settlements", "/delinquency", "/disputes"].map((path) => `${path}?did=%00`),
+  "/prepayments?ref=%00",
+  `/services?cursor=${keyCursor("\u0000")}`,
+  ...["/deliveries", "/settlements", "/prepayments", "/rejections", "/delinquency"].flatMap((path) =>
+    [{ height: 1, txIndex: 2147483648, eventIndex: 0 }, { height: 1, txIndex: 0, eventIndex: 999_999_999_999_999 }].map((position) => `${path}?cursor=${positionCursor(position)}`),
+  ),
+  "/rounds/1/lines?splitVersion=2147483648",
+  "/rounds/9999999999999999",
+];
+
 interface Answer {
   readonly status: number;
   readonly contentType: string | null;
@@ -102,6 +116,26 @@ test("every unversioned route answers exactly as recorded", { skip }, async () =
     assert.deepEqual(Object.keys(answers), Object.keys(golden));
     // Compared as text, so a field that moved, or a number that became text, is seen.
     for (const [path, answer] of Object.entries(answers)) assert.equal(JSON.stringify(answer), JSON.stringify(golden[path]), path);
+  } finally {
+    await sql.end();
+  }
+});
+
+test("what no row can hold is refused as a bad request, and a failure tells the caller nothing of the database", { skip }, async () => {
+  const { sql, chain } = await indexed();
+  const lines: string[] = [];
+  const app = createApi({ sql, network: ME_TESTNET, status: () => status(chain.height), report: (error, path) => lines.push(`${path}: ${String(error)}`) });
+  try {
+    for (const path of REFUSED) {
+      const answer = await read(await app.request(path));
+      assert.deepEqual([answer.status, (answer.body as { error: { category: string } }).error.category], [400, "VALIDATION"], path);
+    }
+    assert.deepEqual(lines, []);
+    await sql`DROP TABLE indexer.owner CASCADE`;
+    const failed = await read(await app.request("/owners/nobody"));
+    assert.deepEqual([failed.status, failed.body], [500, { error: { category: "INTERNAL", code: "READ_FAILED", message: "the read failed; try again" } }]);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0] ?? "", /^\/owners\/nobody: .*indexer\.owner/, "the detail is in the log");
   } finally {
     await sql.end();
   }

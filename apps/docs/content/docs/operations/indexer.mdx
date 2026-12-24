@@ -47,7 +47,9 @@ Endpoints must be public https addresses on port 443; the address is looked up a
 A message has five seconds, whatever the endpoint does, and an endpoint's turn is 50 messages or three seconds.
 Turns go round by address, not by subscription, and an endpoint that needed more than a second for a message in its last turn, or is failing, waits behind the others.
 A tick sends for up to 20 seconds and always ends within 27, so no endpoint can hold up the reading of the chain.
-`INDEXER_WEBHOOK_ALLOW_LOCAL` lifts that for tests on your own machine, and never belongs on a server.
+`INDEXER_WEBHOOK_ALLOW_LOCAL` also allows http and endpoints on your own machine, for tests there, and never belongs on a server.
+
+When the indexer itself fails, a caller learns only that it did (`READ_FAILED`, or `TICK_FAILED` in the status); the cause is in the log, under `read_failed`, `v1_failed` or `tick_failed`.
 
 ## Its own routes
 
