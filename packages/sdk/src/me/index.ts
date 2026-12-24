@@ -22,6 +22,7 @@ export * from "./claims.js";
 export * from "./tab-book-client.js";
 export * from "./admission.js";
 export * from "./service.js";
+export type { ClaimRef, ExpectedCall } from "./nonce-order.js";
 export * from "./strategy.js";
 export * from "./prepay.js";
 

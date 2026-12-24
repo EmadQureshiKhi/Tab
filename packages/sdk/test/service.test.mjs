@@ -157,8 +157,9 @@ test("a claim is served once, however it is repeated", async () => {
   assert.equal(w.recorded().length, 1);
 
   const restarted = value(await w.connect());
-  const again = await restarted.plugin.execute(new Request("https://acme.example/forecast", { headers }), () => new Response("sunny"));
-  assert.equal(again.kind, "refused", "a server that has forgotten everything asks the book");
+  const again = await restarted.plugin.execute(new Request("https://acme.example/forecast", { headers }), () => assert.fail("served"));
+  assert.equal(again.kind, "refused", "a server that has forgotten everything asks the book before it does the work");
+  assert.equal(again.outcome.error.code, "NONCE_NOT_INCREASING");
 });
 
 test("old, early, forged and mispriced claims are refused before any work", async () => {
@@ -350,6 +351,92 @@ test("one agent's deliveries go out in the order of its nonces, so a late one is
   const [first, second, third, fourth] = [await delivery({ nonce: 1n }), await delivery({ nonce: 2n }), await delivery({ nonce: 3n }), await delivery({ nonce: 4n })];
   const answers = await Promise.all([first, fourth, third, second].map((each) => client.recordDelivery(each)));
   assert.deepEqual(answers.map((answer) => answer.ok), [true, true, true, true]);
+  assert.equal(w.chain.executed.length, 1);
+});
+
+test("calls one agent makes at once are all billed, whatever order they arrive and finish in", async () => {
+  const w = await world({ blockMs: 10 });
+  const after = (ms) => () => wait(ms).then(() => new Response("sunny"));
+  const answers = await Promise.all([
+    w.call({ nonce: 4n, handler: after(0) }),
+    w.call({ nonce: 2n, handler: after(60) }),
+    w.call({ nonce: 3n, handler: after(5) }),
+    w.call({ nonce: 1n, handler: after(30) }),
+  ]);
+  for (const answer of answers) assert.equal((await answer.metering).kind, "charged");
+  assert.deepEqual(w.chain.executed.flatMap(({ msg }) => msg.record_deliveries.items.map((item) => item.nonce)), [1, 2, 3, 4]);
+  assert.equal((await w.call({ nonce: 3n })).code, "NONCE_NOT_INCREASING");
+});
+
+test("calls at once are all billed when the node answers their reads in any order, as a real one does", async () => {
+  for (const release of ["after-metering", "before-metering"]) {
+    const w = await world({ release });
+    const read = w.chain.smartQuery.bind(w.chain);
+    let seed = 7;
+    let agentReads = 0;
+    w.chain.smartQuery = async (...query) => {
+      if ("agent" in query[1]) agentReads += 1;
+      seed = (seed * 48_271) % 2_147_483_647;
+      await wait(seed % 25);
+      return read(...query);
+    };
+    const answers = await Promise.all(Array.from({ length: 12 }, () => w.call()));
+    assert.deepEqual(answers.map((answer) => answer.code ?? "served"), Array(12).fill("served"), release);
+    for (const answer of answers) assert.equal((await answer.metering).kind, "charged");
+    assert.equal(w.recorded().length, 12);
+    assert.equal(agentReads, 13, "its key once, which gives every call its place at once, and its limits for each call");
+  }
+});
+
+test("a call that is refused leaves its claim unused, so it can be sent again once the reason is gone", async () => {
+  const w = await world();
+  const headers = { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) };
+  w.chain.freeze(DID);
+  assert.equal((await w.call({ headers })).code, "OWNER_FROZEN");
+  w.chain.freeze(DID, false);
+  assert.equal((await w.call({ headers })).kind, "delivered");
+  assert.equal((await w.call({ headers })).code, "NONCE_NOT_INCREASING");
+});
+
+test("a quick call signed after a slow one does not get the slow one for nothing", async () => {
+  const w = await world();
+  let finish;
+  const slow = w.call({ nonce: 1n, handler: () => new Promise((resolve) => (finish = () => resolve(new Response("slow")))) });
+  while (finish === undefined) await wait(1);
+  const quick = w.call({ nonce: 2n });
+  await wait(40);
+  assert.equal(w.chain.executed.length, 0, "the quick one waits");
+  finish();
+  assert.equal((await (await slow).metering).kind, "charged");
+  assert.equal((await (await quick).metering).kind, "charged");
+});
+
+test("a call that fails stops holding up the ones signed after it", async () => {
+  const w = await world();
+  let fail;
+  const failing = w.call({ nonce: 1n, handler: () => new Promise((_, reject) => (fail = () => reject(new Error("boom")))) });
+  while (fail === undefined) await wait(1);
+  const next = w.call({ nonce: 2n });
+  await wait(20);
+  fail();
+  assert.equal((await failing).kind, "handler-failed");
+  assert.equal((await (await next).metering).kind, "charged");
+  assert.equal((await w.call({ nonce: 1n })).code, "NONCE_NOT_INCREASING");
+});
+
+test("a delivery waits no longer than its own claim lasts, and what was passed is given away without a transaction", async () => {
+  const w = await world();
+  const { client, delivery } = await recorder(w);
+  const [slow, quick] = [await delivery({ nonce: 1n }), await delivery({ nonce: 2n })];
+  const recordBy = w.clock.ms / 1000 + 0.05;
+  const first = value(client.expect({ agent: slow.agent, serviceId: SERVICE, nonce: 1n }, recordBy));
+  value(client.expect({ agent: slow.agent, serviceId: SERVICE, nonce: 2n }, recordBy));
+  const started = performance.now();
+  assert.equal((await client.recordDelivery(quick)).ok, true);
+  assert.ok(performance.now() - started >= 45);
+  const passed = await client.recordDelivery(slow);
+  assert.deepEqual([passed.error.code, passed.error.details.disposition], ["DELIVERY_OUT_OF_ORDER", "deliver-anyway"]);
+  first.done();
   assert.equal(w.chain.executed.length, 1);
 });
 

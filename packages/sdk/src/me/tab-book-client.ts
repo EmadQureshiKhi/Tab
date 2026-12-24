@@ -5,8 +5,15 @@
  * A key can have only one transaction on its way at a time: the chain takes one
  * per account sequence. So `recordDelivery` calls wait in line, and whatever
  * arrives while one transaction is on its way goes together in the next, up to
- * 50 deliveries at once, each agent's in the order of its nonces (the book
- * refuses a nonce below one it has seen). A call on its own is sent at once.
+ * 50 deliveries at once. A call on its own is sent at once.
+ *
+ * The book refuses a nonce below one it has seen from the same agent for the same
+ * service, so an agent that makes several calls at once needs them recorded in
+ * the order it signed them, whichever finishes first. An admission announces each
+ * call it lets through with `expect`, and a delivery then waits for the ones
+ * signed before it that are still being served, until its own claim is about to
+ * run out. A shorter wait would let an agent sign a slow call first and a quick
+ * one second, and have the slow one for nothing.
  *
  * Each answer is read from the book's events: a `tab_delivery_recorded` becomes the
  * receipt; a `tab_delivery_rejected` becomes the `TabError` the rejection table
@@ -41,6 +48,7 @@ import {
 } from "../server/metering.js";
 import { createBookVersionReader, type BookVersionReader } from "./book-version.js";
 import { claimWireBytes } from "./claims.js";
+import { NonceOrder, type ClaimRef, type ExpectedCall } from "./nonce-order.js";
 
 export interface MeTabBookClientOptions {
   /** Signs as the service's operator. */
@@ -67,6 +75,13 @@ export interface MeTabBookClientOptions {
 export interface MeTabBookClient extends TabBookClient {
   /** Resolves once everything handed over so far is recorded or refused. Await it before the process exits. */
   drained(): Promise<void>;
+  /**
+   * Announces a call that may be served, and refuses a nonce this process has
+   * used. `recordBy`, in Unix seconds, is when the claim has to be on its way at
+   * the latest. Announce only a claim whose signature was checked: whatever is
+   * announced holds up the agent's later calls.
+   */
+  expect(claim: ClaimRef, recordBy: number): Result<ExpectedCall>;
   /** Whether a transaction could not be sent or never landed in the last minute (no money for fees, a paused chain, an unreachable node): what is served now would likely go unbilled. */
   failing(): boolean;
 }
@@ -77,8 +92,11 @@ const FAILING_FOR_MS = 60_000;
 
 /** One delivery waiting its turn. */
 interface Waiting {
-  readonly item: DeliveryInput;
+  readonly item: DeliveryInput & ClaimRef;
   readonly answer: (outcome: Result<ItemOutcome>) => void;
+  /** Set once it must go, whatever was signed before it. */
+  due?: boolean;
+  timer?: ReturnType<typeof setTimeout>;
 }
 
 type ItemOutcome = { readonly txHash: string; readonly recorded?: DeliveryRecorded; readonly rejected?: DeliveryRejected };
@@ -143,16 +161,24 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBoo
   let failedAt: number | undefined;
   let working: Promise<void> | undefined;
 
+  /** Wakes the line when everything in it was waiting. */
+  let wake: () => void = () => undefined;
+  const order = new NonceOrder(() => wake());
+
+  const mayGo = (waiting: Waiting): boolean => waiting.due === true || order.waitsUntil(waiting.item) === undefined;
+
   /** Takes the next batch: first come first served, but an agent's lowest nonce always before its higher ones. */
   const takeBatch = (): Waiting[] => {
     const batch: Waiting[] = [];
-    while (batch.length < MAX_BATCH && line.length > 0) {
-      const { agent, serviceId } = (line[0] as Waiting).item;
-      let lowest = 0;
-      line.forEach(({ item }, at) => {
-        if (item.agent === agent && item.serviceId === serviceId && item.nonce < (line[lowest] as Waiting).item.nonce) lowest = at;
-      });
-      batch.push(...line.splice(lowest, 1));
+    while (batch.length < MAX_BATCH) {
+      let next = line.find(mayGo);
+      if (next === undefined) break;
+      const { agent, serviceId } = next.item;
+      for (const waiting of line) if (waiting.item.agent === agent && waiting.item.serviceId === serviceId && waiting.item.nonce < next.item.nonce) next = waiting;
+      line.splice(line.indexOf(next), 1);
+      clearTimeout(next.timer);
+      order.sent(next.item);
+      batch.push(next);
     }
     return batch;
   };
@@ -189,6 +215,10 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBoo
 
   const work = async (): Promise<void> => {
     while (line.length > 0) {
+      if (!line.some(mayGo)) {
+        await new Promise<void>((resolve) => (wake = resolve));
+        continue;
+      }
       if (options.gatherMs !== undefined && options.gatherMs > 0) await new Promise((resolve) => setTimeout(resolve, options.gatherMs));
       // Taken when the key is free, not before: what arrives during the wait goes along.
       await inTurn(signing, async () => {
@@ -200,9 +230,19 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBoo
     working = undefined;
   };
 
-  const enqueue = (item: DeliveryInput): Promise<Result<ItemOutcome>> =>
+  const enqueue = (item: Waiting["item"]): Promise<Result<ItemOutcome>> =>
     new Promise((answer) => {
-      line.push({ item, answer });
+      const waiting: Waiting = { item, answer };
+      order.handedOver(item);
+      const until = order.waitsUntil(item);
+      if (until !== undefined) {
+        waiting.timer = setTimeout(() => {
+          waiting.due = true;
+          wake();
+        }, Math.max(0, until * 1000 - now()));
+      }
+      line.push(waiting);
+      wake();
       working ??= work();
     });
 
@@ -213,6 +253,15 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBoo
       const caps = await versions.capabilities();
       if (!caps.ok) return { ok: false, error: bookVersionUnreadable(caps.error.message) };
       if (!caps.value.requestHashes) return { ok: false, error: requestHashUnsupported(caps.value.version) };
+    }
+    const claim: ClaimRef = { agent: delivery.agent, serviceId: delivery.serviceId, nonce: delivery.claim.nonce };
+    if (order.passed(claim)) {
+      return {
+        ok: false,
+        error: tabError("CONFLICT", "DELIVERY_OUT_OF_ORDER", "a call this agent signed later was recorded first, because this one took longer than a claim lasts, so the book will not take it", {
+          details: { disposition: "deliver-anyway" },
+        }),
+      };
     }
     const outcome = await enqueue({
       agent: delivery.agent,
@@ -292,6 +341,7 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBoo
       return recording;
     },
     openAmountOf,
+    expect: (claim, recordBy) => order.expect(claim, recordBy),
     async drained() {
       while (unfinished.size > 0) await Promise.allSettled(unfinished);
     },

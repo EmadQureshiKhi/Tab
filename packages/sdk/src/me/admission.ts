@@ -3,19 +3,19 @@
  * {@link CallAdmission} for a Service that bills through tab-book itself.
  *
  * The book decides at record time, after the work is done, and a call it will
- * not record is a call given away. So this checks what the book will check, live,
- * cheapest first:
+ * not record is a call given away. So this checks what the book will check:
  *
- * 1. the claim is fresh, with room left for the work and a block or two, of a
- *    kind the book takes at its version, and the price is the registry's;
+ * 1. the claim is fresh, with room left for the work and a block or two, and of
+ *    a kind the book takes at its version;
  * 2. it is signed by the agent, or by a delegate the agent named, over this
- *    service, tool, price and number of units (and over this request, when the
- *    caller bound it and `bodyOf` is given);
- * 3. the agent, its owner and the owner's ME ID may be billed, and the owner's
+ *    service, tool, price and number of units. Its nonce then has its place in
+ *    the order the agent's calls are recorded in, so calls made at once may
+ *    arrive in any order, and a claim is served once however often it is sent;
+ * 3. the price is the registry's, the claim is bound to this request (when the
+ *    caller bound it and `bodyOf` is given), and the book has not seen the nonce;
+ * 4. the agent, its owner and the owner's ME ID may be billed, and the owner's
  *    cap, the agent's authorisation and the person's credit (with what they have
- *    prepaid here) have room for it on top of the calls still being served;
- * 4. its nonce has not been used, here or on the book. This comes last and uses
- *    the nonce up, so a claim is served once however often it is sent.
+ *    prepaid here) have room for it on top of the calls still being served.
  *
  * What it cannot see is another process: two servers of one service each keep
  * their own list of nonces and of calls being served. The book still records a
@@ -29,7 +29,7 @@ import { ok, type ErrorCategory, type Result, type TabError } from "@tabai/share
 
 import { fail, tabError } from "../errors.js";
 import { judgeCall } from "../mcp/check.js";
-import { DELIVERY_REJECTIONS } from "../server/metering.js";
+import { DELIVERY_REJECTIONS, type MeteredDelivery } from "../server/metering.js";
 import type { AdmissionCall, Admitted, CallAdmission, MeteredRequest } from "../server/post-paid.js";
 import type { BookVersionReader } from "./book-version.js";
 import { claimWireBytes, createMeClaimVerifier, requestHashOf } from "./claims.js";
@@ -41,6 +41,8 @@ const DEFAULT_CLAIM_AGE_SECS = 300;
 const MAX_FUTURE_SECS = 60;
 /** What is left of a claim's window for doing the work and getting it into a block. */
 const RECORD_MARGIN_SECS = 60;
+/** The end of a claim's window that is kept for its transaction alone. */
+const SEND_MARGIN_SECS = 30;
 const CONFIG_TTL_MS = 300_000;
 
 export interface MeAdmissionOptions {
@@ -52,8 +54,8 @@ export interface MeAdmissionOptions {
   readonly operator: string;
   /** What the book takes at its version, so a bound claim it cannot take is refused before the work and not after. */
   readonly versions?: Pick<BookVersionReader, "capabilities">;
-  /** Refuses calls while recording is failing. */
-  readonly recording?: Pick<MeTabBookClient, "failing">;
+  /** Records what is served. Its nonces are kept there, and calls are refused while it is failing. */
+  readonly recording: Pick<MeTabBookClient, "failing" | "expect">;
   /**
    * Reads a request's body, so a claim bound to its request is compared with the
    * request it came with, as this server sees it: method, path and query, body.
@@ -82,22 +84,41 @@ interface Serving {
 const CATEGORIES: ReadonlyMap<string, ErrorCategory> = new Map(Object.values(DELIVERY_REJECTIONS).map((row) => [row.code, row.category]));
 
 export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
-  const { chain, book, registry, operator } = options;
+  const { chain, book, registry, operator, recording } = options;
   const now = options.now ?? Date.now;
   const seconds = (): number => Math.floor(now() / 1000);
   const readId = options.readId ?? ((address: string) => readMeId(chain.config, address));
   const serving = new Set<Serving>();
-  /** The highest nonce this process admitted, per agent and service. */
-  const highest = new Map<string, bigint>();
-  let maxAge: { readonly secs: number; readonly at: number } | undefined;
 
-  const claimAge = async (): Promise<number> => {
-    if (maxAge !== undefined && now() - maxAge.at < CONFIG_TTL_MS) return maxAge.secs;
+  // Reads that calls share while one is on its way. Besides sparing the node, this keeps calls
+  // that arrive together in the order they arrived up to the moment they take their place.
+  let maxAge: { readonly secs: number; readonly at: number } | undefined;
+  let readingAge: Promise<number> | undefined;
+  const agents = new Map<string, Promise<Result<Book.AgentInfo | null>>>();
+
+  const readAge = async (): Promise<number> => {
     const config = await book.config();
     const secs = config.ok ? config.value.claim_max_age_secs : undefined;
     if (typeof secs !== "number") return maxAge?.secs ?? DEFAULT_CLAIM_AGE_SECS;
     maxAge = { secs, at: now() };
     return secs;
+  };
+  const claimAge = async (): Promise<number> => {
+    if (maxAge !== undefined && now() - maxAge.at < CONFIG_TTL_MS) return maxAge.secs;
+    readingAge ??= readAge().finally(() => (readingAge = undefined));
+    return readingAge;
+  };
+
+  /** An agent as it was first read: good for its key, which never changes, and its person; nothing else. */
+  const identityOf = (agent: string): Promise<Result<Book.AgentInfo | null>> => {
+    const known = agents.get(agent);
+    if (known !== undefined) return known;
+    const reading = book.agent(agent).then((read) => {
+      if (!read.ok || read.value === null) agents.delete(agent);
+      return read;
+    });
+    agents.set(agent, reading);
+    return reading;
   };
 
   /** A read that failed says nothing about the caller: refuse for now, and say it may be tried again. */
@@ -106,8 +127,7 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
   const admit = async ({ request, delivery }: AdmissionCall): Promise<Result<Admitted>> => {
     const { agent, serviceId, claim, tool, units, expectedUnitPrice: unitPrice } = delivery;
     const { denom, chainId } = delivery.asset;
-    const amount = BigInt(units) * unitPrice;
-    if (options.recording?.failing() === true) {
+    if (recording.failing()) {
       return fail("UNAVAILABLE", "RECORDING_FAILING", "this service could not record its last calls on chain, so it takes none on credit for a minute; nothing was charged", { retryable: true, retryAfterMs: 60_000 });
     }
 
@@ -125,58 +145,97 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
       if (!version.value.requestHashes) return { ok: false, error: requestHashUnsupported(version.value.version) };
     }
 
-    // The price comes before the signature: an agent that signed a new price this server has not
-    // read yet would otherwise be told its signature is wrong, and nothing would ever read it.
-    const [agentInfo, price] = await Promise.all([book.agent(agent), registryPrice(chain, registry, serviceId, tool, denom)]);
-    if (!agentInfo.ok) return unread(agentInfo.error);
-    if (!price.ok && !isNotFound(price.error)) return unread(price.error);
-    const listed = price.ok ? price.value : null;
-    options.onPrice?.(tool, listed);
-    if (listed === null) return fail("NOT_FOUND", "PRICE_UNKNOWN", `${serviceId} lists no price for ${tool} in ${denom} on tab-registry, so this call cannot be billed; nothing was served or charged`, { details: { requested: "0" } });
-    if (listed !== unitPrice) {
-      return fail("CONFLICT", "PRICE_CHANGED_MID_CALL", `the price of ${tool} is ${listed} ${denom} now: sign that, and call again`, {
-        retryable: true,
-        details: { requested: (BigInt(units) * listed).toString(10), unitPrice: listed.toString(10), denom },
-      });
-    }
-    const verifier = createMeClaimVerifier({ book: { address: book.address, agent: () => Promise.resolve(agentInfo), delegates: (address) => book.delegates(address) }, chainId, nowSeconds: seconds });
+    const identity = await identityOf(agent);
+    if (!identity.ok) return unread(identity.error);
+    if (identity.value === null) return fail("AUTHORISATION", "AGENT_UNKNOWN", "the owner must add this agent key before it can be charged");
+    const { did } = identity.value;
+    const verifier = createMeClaimVerifier({ book: { address: book.address, agent: () => Promise.resolve(identity), delegates: (address) => book.delegates(address) }, chainId, nowSeconds: seconds });
     const verified = await verifier.verify({ ...claim, agent, serviceId, denom, tool, units, unitPrice });
     if (!verified.ok) {
       if (verified.error.category !== "AUTHORISATION") return unread(verified.error);
+      // An agent that signed a new price this server has not read yet is told the price, not that its signature is wrong.
+      const price = await priceOf(tool, denom, units, unitPrice, serviceId);
+      if (!price.ok) return price;
       return verified.error.code === "CLAIM_SIGNATURE_INVALID"
         ? fail("AUTHORISATION", "CLAIM_SIGNATURE_INVALID", `the claim is not signed over this call: sign ${units} of ${tool} at ${unitPrice} ${denom} for ${serviceId}, with the agent's key or an unexpired delegate it named`, {
             details: { tool, units, unitPrice: unitPrice.toString(10), denom },
           })
         : verified;
     }
+    const place = recording.expect({ agent, serviceId, nonce: claim.nonce }, Number(claim.issuedAt) + age - Math.min(SEND_MARGIN_SECS, Math.floor(age / 4)));
+    if (!place.ok) return place;
+    let call: Serving | undefined;
+    try {
+      const judged = await judge(request, delivery, did);
+      if (!judged.ok) return judged;
+      call = judged.value;
+    } finally {
+      if (call === undefined) place.value.withdraw();
+    }
+    const admitted = call;
+    return ok({
+      done() {
+        serving.delete(admitted);
+        place.value.done();
+      },
+    });
+  };
+
+  /** The registry's price, as a refusal when it is not the one this call was priced at. */
+  const priceOf = async (tool: string, denom: string, units: number, unitPrice: bigint, serviceId: string): Promise<Result<void>> => {
+    const price = await registryPrice(chain, registry, serviceId, tool, denom);
+    if (!price.ok && !isNotFound(price.error)) return unread(price.error);
+    const listed = price.ok ? price.value : null;
+    options.onPrice?.(tool, listed);
+    if (listed === null) return fail("NOT_FOUND", "PRICE_UNKNOWN", `${serviceId} lists no price for ${tool} in ${denom} on tab-registry, so this call cannot be billed; nothing was served or charged`, { details: { requested: "0" } });
+    if (listed === unitPrice) return ok(undefined);
+    return fail("CONFLICT", "PRICE_CHANGED_MID_CALL", `the price of ${tool} is ${listed} ${denom} now: sign that, and call again`, {
+      retryable: true,
+      details: { requested: (BigInt(units) * listed).toString(10), unitPrice: listed.toString(10), denom },
+    });
+  };
+
+  /** Everything that is read live, for a claim whose signature is good. An admitted call counts against its limits from here on. */
+  const judge = async (request: MeteredRequest, delivery: MeteredDelivery, did: string): Promise<Result<Serving>> => {
+    const { agent, serviceId, claim, tool, units, expectedUnitPrice: unitPrice } = delivery;
+    const { denom, chainId } = delivery.asset;
+    const amount = BigInt(units) * unitPrice;
     if (options.bodyOf !== undefined && claim.requestHash !== undefined) {
       const hash = requestHashOf(request.method, request.url, await options.bodyOf(request));
       if (!hash.ok) return hash;
       if (toHex(hash.value) !== claim.requestHash.toLowerCase()) return fail("AUTHORISATION", "REQUEST_HASH_MISMATCH", "the claim is bound to another request: sign the method, path, query and body that are sent");
     }
 
-    // ---- who would be billed, as the chain has them now
-    const info = agentInfo.value;
-    if (info === null) return fail("AUTHORISATION", "AGENT_UNKNOWN", "the owner must add this agent key before it can be charged");
-    const { did } = info;
     const pair = `${agent} ${serviceId}`;
-    // A call being served may have been recorded already, and the figures read next then count it.
-    // Its nonce is read first, so it is left out here only when they are sure to.
+    // A call being served may have been recorded already, and the figures read further down then count it.
+    // Its nonce is read before them, so it is left out here only when they are sure to.
     const same = [...serving].filter((call) => call.did === did && call.denom === denom);
+    const pairs = [...new Set([pair, ...same.map((call) => `${call.agent} ${call.serviceId}`)])];
+    const [price, ...lasts] = await Promise.all([
+      priceOf(tool, denom, units, unitPrice, serviceId),
+      ...pairs.map((each) => {
+        const [ofAgent, ofService] = each.split(" ") as [string, string];
+        return book.nonce(ofAgent, ofService);
+      }),
+    ]);
+    if (!price.ok) return price;
     const nonces = new Map<string, bigint>();
-    for (const other of new Set([pair, ...same.map((call) => `${call.agent} ${call.serviceId}`)])) {
-      const [otherAgent, otherService] = other.split(" ") as [string, string];
-      const last = await book.nonce(otherAgent, otherService);
+    for (const [at, last] of lasts.entries()) {
       if (!last.ok) return unread(last.error);
-      nonces.set(other, last.value);
+      nonces.set(pairs[at] as string, last.value);
     }
-    const [owner, auth, headroom, tab, service] = await Promise.all([
+    const last = nonces.get(pair) ?? 0n;
+    if (claim.nonce <= last) return fail("AUTHORISATION", "NONCE_NOT_INCREASING", `the claim's nonce ${claim.nonce} is not above ${last}, the last one the book recorded for this service: a claim pays for one call, so sign a new one`);
+
+    const [agentInfo, owner, auth, headroom, tab, service] = await Promise.all([
+      book.agent(agent),
       chain.smartQuery<Book.OwnerResponse>(book.address, { owner: { did } }),
       findAuthorisation(chain, book.address, agent, serviceId, denom),
       book.headroom(did, denom),
       book.tab(did, serviceId, denom),
       chain.smartQuery<Registry.ServiceResponse>(registry, { service: { service_id: serviceId } }),
     ]);
+    if (!agentInfo.ok) return unread(agentInfo.error);
     if (!owner.ok) return unread(owner.error);
     if (!auth.ok) return unread(auth.error);
     if (!headroom.ok) return unread(headroom.error);
@@ -204,7 +263,7 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     const room = BigInt(headroom.value.headroom) + prepaid - pending(() => true);
     const judged = judgeCall({
       agent,
-      agentInfo: { ...info, caps: info.caps.map((cap) => (cap.denom === denom ? { ...cap, spent: (BigInt(cap.spent) + ofAgent).toString(10) } : cap)) },
+      agentInfo: agentInfo.value === null ? null : { ...agentInfo.value, caps: agentInfo.value.caps.map((cap) => (cap.denom === denom ? { ...cap, spent: (BigInt(cap.spent) + ofAgent).toString(10) } : cap)) },
       authorisation: auth.value === undefined ? undefined : { ...auth.value, spent: (BigInt(auth.value.spent) + ofPair).toString(10) },
       frozen: owner.value.owner.frozen,
       meId: !id.value.found ? "none" : id.value.id.active ? "active" : "inactive",
@@ -229,14 +288,9 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
       return fail(CATEGORIES.get(reason.code) ?? "AUTHORISATION", reason.code, reason.fix === undefined ? reason.message : `${reason.message}. To fix it: ${reason.fix}`);
     }
 
-    const seen = nonces.get(pair) ?? 0n;
-    const mine = highest.get(pair) ?? 0n;
-    const last = mine > seen ? mine : seen;
-    if (claim.nonce <= last) return fail("AUTHORISATION", "NONCE_NOT_INCREASING", `the claim's nonce ${claim.nonce} is not above ${last}, the last one used with this service: a claim pays for one call, so sign a new one`);
-    highest.set(pair, claim.nonce);
     const call: Serving = { agent, did, serviceId, denom, nonce: claim.nonce, amount };
     serving.add(call);
-    return ok({ done: () => void serving.delete(call) });
+    return ok(call);
   };
 
   return { admit };
