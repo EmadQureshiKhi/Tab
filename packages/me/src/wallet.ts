@@ -61,11 +61,12 @@ export interface ExecuteOptions {
   /**
    * Called with the hash as soon as it is known, so an app can keep it.
    *
-   * With ME Pass, Keplr and a key that is before anything is sent: it is waited
-   * for, and when it throws nothing is sent (`not_recorded`). A key that has to
-   * sign again, because another transaction of its own came first, calls it
-   * again, and the last hash is the one that was sent. The extension sends by
-   * itself and gives the hash afterwards, so there a throw changes nothing.
+   * With Keplr, a key, and a transaction ME Pass signed, that is before anything
+   * is sent: it is waited for, and when it throws nothing is sent
+   * (`not_recorded`). A key that has to sign again, because another transaction
+   * of its own came first, calls it again, and the last hash is the one that was
+   * sent. A wallet that sends by itself, as the extension does, gives the hash
+   * afterwards, so there a throw changes nothing.
    */
   readonly onHash?: ((hash: string) => void | Promise<void>) | undefined;
 }

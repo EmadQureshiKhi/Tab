@@ -197,7 +197,7 @@ One above 0.01 MEC, about a hundred times what a contract call costs, is refused
 
 `onHash` is given the hash before the transaction is sent, so your app can keep it first: when it throws, nothing is sent (`not_recorded`).
 A key that has to sign again calls it again, and the last hash is the one that was sent.
-The extension sends by itself, so there `onHash` comes afterwards, and what it throws changes nothing.
+A wallet that sends by itself, as the extension does, can only give the hash afterwards, and what `onHash` throws then changes nothing.
 
 An error's `code` is one of `bad_input`, `rejected`, `timeout`, `unavailable`, `popup_blocked`, `unsupported`, `wrong_address_style`, `wrong_network`, `needs_proxy`, `node_unreachable`, `account_not_found`, `insufficient_funds`, `fee_grant_unavailable`, `fee_too_high`, `refused_by_chain`, `not_what_was_asked`, `not_recorded`, `already_sent`, `not_in_block`, `other_call_in_block` and `unknown_answer`.
 When a transaction was sent before something failed, `error.txHash` is its hash.
