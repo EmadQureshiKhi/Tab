@@ -51,6 +51,9 @@ export class FakeRoundsChain {
     this.unindexed = new Set();
     this.broadcasts = 0;
     this.idReads = 0;
+    /** The network's regions, or `{ status, body }` for a node that answers something else. */
+    this.regions = ["me_earth", "ken", "ind"];
+    this.regionReads = 0;
     this.config = { network: network === "testnet" ? ME_TESTNET : ME_MAINNET, rpcUrl: "https://rpc.example", restUrl: "https://rest.example", fetch: (url) => this.#rest(url) };
   }
 
@@ -65,9 +68,15 @@ export class FakeRoundsChain {
   }
 
   async #rest(input) {
-    this.idReads += 1;
-    const address = new URL(input).searchParams.get("address");
+    const { pathname, searchParams } = new URL(input);
     const reply = (status, body) => ({ status, text: async () => JSON.stringify(body) });
+    if (pathname === "/metaearth/wstaking/all-region") {
+      this.regionReads += 1;
+      if (!Array.isArray(this.regions)) return reply(this.regions.status, this.regions.body);
+      return reply(200, { region: this.regions.map((regionId) => ({ regionId, name: regionId.toUpperCase() })), pagination: { next_key: null, total: String(this.regions.length) } });
+    }
+    this.idReads += 1;
+    const address = searchParams.get("address");
     if (this.unreadable.has(address)) return reply(400, { code: 3, message: "rpc error: code = Unknown desc = broken" });
     const id = this.meIds.get(address);
     if (id === undefined) return reply(500, { code: 2, message: "codespace did code 111: DID not found", details: [] });

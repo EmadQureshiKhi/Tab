@@ -79,7 +79,8 @@ test("tab round takes a list from check to close, and says what is next at every
   const tree = readdirSync(w.cwd).find((name) => name.startsWith("tab-round-1-split-1-tree-"));
   assert.ok(tree !== undefined && existsSync(join(w.cwd, "march.testnet.round.json")));
   // The printed command reaches the same contract from another machine.
-  assert.ok(made.err.includes(`TAB_ROUNDS_ADDRESS=${ROUNDS} tab round approve 1 --tree ${tree} --key-file <their key file>`), made.err);
+  assert.ok(made.err.includes(`TAB_ROUNDS_ADDRESS=${ROUNDS} tab round approve 1 --tree ${tree} --csv march.csv --key-file <their key file>`), made.err);
+  assert.ok(made.err.includes(`TAB_ROUNDS_ADDRESS=${ROUNDS} tab round cancel 1 --key-file <your key file> --broadcast`), made.err);
   assert.equal(w.chain.rounds[0].approve_by, 1_800_000_000 + 86_400);
   assert.equal(w.chain.rounds[0].pay_by, w.chain.rounds[0].approve_by + 2 * 86_400, "--pay-by counts from the approval deadline");
 
@@ -97,8 +98,12 @@ test("tab round takes a list from check to close, and says what is next at every
   assert.match(one.err, /Approved by .*Transaction [0-9A-F]{64}\n1 more approval is needed/);
   assert.match((await w.run("first", ["approve", "1", "--tree", tree, "--broadcast"])).err, /already approved this split\. Nothing was sent/);
   assert.match((await w.run(null, ["status", "1"])).err, /Next {7}1 more approval by/);
-  const two = JSON.parse((await w.run("second", ["approve", "1", "--tree", tree, "--broadcast", "--json"])).out);
-  assert.deepEqual([two.action, two.status, two.total], ["approved", "approved", "750000000"]);
+  const two = await w.run("second", ["approve", "1", "--tree", tree, "--broadcast"]);
+  const claimLine = `TAB_ROUNDS_ADDRESS=${ROUNDS} tab round claim 1 --tree <the tree file> --key-file <any key file> --broadcast`;
+  assert.ok(two.err.includes(`The round is approved: anyone can now pay it with ${claimLine}`), two.err);
+  const said = JSON.parse((await w.run("second", ["approve", "1", "--tree", tree, "--broadcast", "--json"])).out);
+  assert.deepEqual([said.action, said.status, said.total], ["already_approved", "approved", "750000000"]);
+  assert.ok((await w.run(null, ["status", "1"])).err.includes(claimLine));
 
   assert.match((await w.run("first", ["approve", "1", "--tree", tree])).err, /The round is approved: there is nothing left to approve/);
 
@@ -110,6 +115,7 @@ test("tab round takes a list from check to close, and says what is next at every
   assert.deepEqual([rest.code, JSON.parse(rest.out).paidTotal], [0, "500000000"]);
   assert.match((await w.run("stranger", ["claim", "1", "--tree", tree, "--broadcast"])).err, /nobody to pay now/);
 
+  assert.ok((await w.run(null, ["status", "1"])).err.includes(`TAB_ROUNDS_ADDRESS=${ROUNDS} tab round close 1 --key-file <any key file> --broadcast`));
   const closed = await w.run("stranger", ["close", "1", "--broadcast"]);
   assert.match(closed.err, /Closed\. Transaction [0-9A-F]{64}/);
   const over = JSON.parse((await w.run(null, ["status", "1", "--json"])).out);
@@ -147,6 +153,74 @@ test("tab round check names who would be skipped, and answers 1", async () => {
   const bad = await w.run(null, ["check", "--csv", "march.csv", "--region", "me_earth"]);
   assert.equal(bad.code, 1);
   assert.match(bad.err, /line 3: "me1bad".*line 4: 1\.123456789/s);
+});
+
+test("tab round check and create say when nobody is in the region, or there is no such region", async () => {
+  const w = world();
+  const inRegion = (region) => w.create.map((arg) => (arg === "me_earth" ? region : arg));
+  const check = await w.run(null, ["check", "--csv", "march.csv", "--region", "kenya"]);
+  assert.equal(check.code, 1);
+  assert.match(check.err, /\nRegion {5}ME Network Testnet has no region "kenya"; its regions are ind, ken, me_earth\n/);
+  assert.match(JSON.parse((await w.run(null, ["check", "--csv", "march.csv", "--region", "ken", "--json"])).out).regionProblem, /^nobody on the list has an ME ID in region ken; theirs are in me_earth\./);
+  assert.equal(JSON.parse((await w.run(null, ["check", "--csv", "march.csv", "--region", "me_earth", "--json"])).out).regionProblem, null);
+
+  const unknown = await w.run("creator", [...inRegion("kenya"), "--broadcast"]);
+  assert.deepEqual([unknown.code, unknown.err.includes('REGION_UNKNOWN: ME Network Testnet has no region "kenya"')], [1, true], unknown.err);
+  const empty = await w.run("creator", inRegion("ken"));
+  assert.match(empty.err, /PAYEES_WOULD_BE_SKIPPED: the round would skip 3 of 3 people: nobody on the list, and no approver, has an ME ID in region ken; theirs are in me_earth.*\n {2}line 2: /);
+  const kept = await w.run("creator", [...inRegion("ken"), "--skips", "keep"]);
+  assert.equal(kept.code, 0, kept.err);
+  assert.match(kept.err, /\nRegion {5}nobody on the list, and no approver, has an ME ID in region ken/);
+  assert.equal(w.chain.broadcasts, 0);
+});
+
+test("tab round approve shows the notes of the creator's list, and signs nothing when the list is another", async () => {
+  const w = world();
+  const dry = await w.run("creator", w.create);
+  for (const [index, address] of w.payees.entries()) assert.match(dry.err, new RegExp(`line ${index + 2} {2}${address} .* {2}"job ${index + 1}"`), "the rehearsal shows the notes too");
+  const made = await w.run("creator", [...w.create, "--broadcast"]);
+  assert.match(made.err, /It does not hold the notes\. .*send them your list as well, privately/);
+  const tree = readdirSync(w.cwd).find((name) => name.includes("-tree-"));
+
+  const without = await w.run("first", ["approve", "1", "--tree", tree]);
+  assert.match(without.err, /Notes {6}3 lines have notes, which the tree file does not hold: .*add --csv <file>/);
+  assert.doesNotMatch(without.err, /job 1/);
+  const seen = await w.run("first", ["approve", "1", "--tree", tree, "--csv", "march.csv"]);
+  assert.equal(seen.code, 0, seen.err);
+  for (const [index, address] of w.payees.entries()) assert.match(seen.err, new RegExp(`${address} .* {2}"job ${index + 1}"`));
+  assert.match(seen.err, /Notes {6}from march\.csv, where every address, amount and note is the one the round sealed/);
+  const json = JSON.parse((await w.run("first", ["approve", "1", "--tree", tree, "--csv", "march.csv", "--json"])).out);
+  assert.deepEqual([json.lines.map((line) => line.note).sort(), json.notPaid], [["job 1", "job 2", "job 3"], []]);
+
+  const rows = w.payees.map((address, index) => `${address},${index + 1}.5,job ${index + 1}`);
+  const sent = w.chain.broadcasts;
+  for (const [name, list, words] of [
+    ["note.csv", rows.with(1, `${w.payees[1]},2.5,a favour`), new RegExp(`LIST_MISMATCH: .*the note for ${w.payees[1]} is "a favour" on the list.*Nothing was signed\\. Ask its creator`)],
+    ["amount.csv", rows.with(1, `${w.payees[1]},2,job 2`), /LIST_MISMATCH: .*the list pays .* 2 MEC \(200000000 umec\), and the round 2\.5 MEC/],
+    ["short.csv", rows.slice(1), new RegExp(`LIST_MISMATCH: .*the round pays ${w.payees[0]} .*, who is not on the list`)],
+  ]) {
+    w.csv(list, name);
+    const refused = await w.run("first", ["approve", "1", "--tree", tree, "--csv", name, "--broadcast"]);
+    assert.equal(refused.code, 1);
+    assert.match(refused.err, words);
+  }
+  assert.match((await w.run("first", ["approve", "1", "--tree", tree, "--csv", "nowhere.csv", "--broadcast"])).err, /CSV_UNREADABLE/);
+  assert.equal(w.chain.broadcasts, sent, "nothing was signed");
+
+  w.csv([...rows, `${meAddress(9)},1,joined late`], "longer.csv");
+  const longer = await w.run("first", ["approve", "1", "--tree", tree, "--csv", "longer.csv", "--broadcast"]);
+  assert.equal(longer.code, 0, longer.err);
+  assert.match(longer.err, new RegExp(`Not paid {3}line 5 of the list, ${meAddress(9)} {2}1 MEC \\(100000000 umec\\) {2}"joined late": this round does not pay them`));
+  assert.match(longer.err, /Approved by /);
+});
+
+test("a round without notes says nothing about them", async () => {
+  const w = world();
+  w.csv(w.payees.map((address) => `${address},1,`));
+  const made = await w.run("creator", [...w.create, "--broadcast"]);
+  assert.doesNotMatch(made.err, /notes|--csv/);
+  const tree = readdirSync(w.cwd).find((name) => name.includes("-tree-"));
+  assert.doesNotMatch((await w.run("first", ["approve", "1", "--tree", tree])).err, /notes/i);
 });
 
 test("tab round approve signs nothing on a tree the chain does not hold", async () => {
@@ -285,6 +359,7 @@ test("nothing in a list, a record or a round can steer the terminal or draw a li
   w.chain.rounds[0].title = hostile;
   const tree = readdirSync(w.cwd).find((name) => name.includes("-tree-"));
   clean(await w.run("first", ["approve", "1", "--tree", tree]));
+  clean(await w.run("first", ["approve", "1", "--tree", tree, "--csv", "march.csv"]));
   clean(await w.run(null, ["status", "1"]));
   assert.equal(JSON.parse(clean(await w.run(null, ["status", "1", "--json"])).out).title, hostile);
 

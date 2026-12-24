@@ -5,7 +5,7 @@
  * const list = readPayoutCsv(csvText);
  * const rounds = createRoundsClient({ chain, signing });
  * const created = await rounds.create(
- *   { payouts: list.value, title, purpose, region: "ken", approvers, quorum: 2, approveBy, payBy },
+ *   { payouts: list.value, title, purpose, region: "me_earth", approvers, quorum: 2, approveBy, payBy },
  *   { store: fileRoundStore("march.round.json") },
  * );
  * ```
@@ -22,6 +22,7 @@ import { isMeAddress, isMeChainId, ok, TAB_DEPLOYMENTS, type MerkleTree, type Re
 import { fail, validationError } from "../errors.js";
 import { planClaim, sendClaims, type ClaimPlan, type ClaimResult, type RoundsSender } from "./claim.js";
 import { differencesFrom, planRound, runRound, type NewRound, type RoundCreated, type RoundPlan, type RunOptions } from "./create.js";
+import { checkNotes, type TreeNotes } from "./notes.js";
 import type { RoundsSigner } from "./once.js";
 import type { PayoutList } from "./payouts.js";
 import { readApprovals, readConfig, readRound, type RoundsChain, type RoundsConfig, type RoundsContext } from "./reads.js";
@@ -36,7 +37,7 @@ export type RoundsSigning = RoundsSigner & RoundsSender;
 export interface RoundsClientOptions {
   /** A connected `MeChainClient`. */
   readonly chain: RoundsChain;
-  /** The tab-rounds contract. Default: Tab's own on the chain's network. */
+  /** The tab-rounds contract. Default: Tab's own on the chain's network. No environment variable is read here. */
   readonly contract?: string;
   /** Needed only by the calls that send. Each acts as this key's address. */
   readonly signing?: RoundsSigning;
@@ -71,7 +72,20 @@ export interface RoundAction {
   readonly txHash?: string;
 }
 
+/** The list a tree was made from, as its creator hands it over: `readPayoutCsv` or `payoutsFrom` reads one. */
+export interface ReviewOptions {
+  readonly list?: Pick<PayoutList, "payouts" | "denom">;
+}
+
+export interface RoundReview {
+  readonly round: RoundInfo;
+  readonly tree: MerkleTree;
+  /** What each line is for, when a list was given and every address, amount and note on it is the one sealed. */
+  readonly notes?: TreeNotes;
+}
+
 export interface RoundsClient {
+  /** The tab-rounds contract every call reads and sends to. */
   readonly contract: string;
   /** What the contract itself says it can do. */
   config(): Promise<Result<RoundsConfig>>;
@@ -87,10 +101,15 @@ export interface RoundsClient {
    */
   create(round: NewRound | undefined, options: CreateOptions): Promise<Result<CreateResult>>;
   status(roundId: number, tree?: unknown): Promise<Result<RoundStatusReport>>;
-  /** Rebuilds a tree from its lines and checks it against the round on chain. What an approver does before signing. */
-  review(roundId: number, tree: unknown): Promise<Result<{ readonly round: RoundInfo; readonly tree: MerkleTree }>>;
-  /** Reviews the tree and approves exactly it, or refuses to sign. */
-  approve(roundId: number, tree: unknown): Promise<Result<RoundAction>>;
+  /**
+   * Rebuilds a tree from its lines and checks it against the round on chain.
+   * What an approver does before signing. The tree holds only the hash of each
+   * note: with `list`, the notes are read from it, once all of it agrees with
+   * the tree.
+   */
+  review(roundId: number, tree: unknown, options?: ReviewOptions): Promise<Result<RoundReview>>;
+  /** Reviews the tree, and the list when one is given, and approves exactly that tree, or refuses to sign. */
+  approve(roundId: number, tree: unknown, options?: ReviewOptions): Promise<Result<RoundAction>>;
   /** Who can be paid now. Moves nothing. */
   planClaim(roundId: number, tree: unknown, options?: { readonly payee?: string }): Promise<Result<ClaimPlan>>;
   /** Pays one person, or everyone who can be paid, in batches. Anyone may send it. */
@@ -133,11 +152,14 @@ export function createRoundsClient(options: RoundsClientOptions): Result<RoundsC
     return after.ok ? ok({ round: after.value.round, txHash: sent.value.hash }) : after;
   };
 
-  const review: RoundsClient["review"] = async (roundId, document) => {
+  const review: RoundsClient["review"] = async (roundId, document, { list } = {}) => {
     const read = await readRound(context, roundId);
     if (!read.ok) return read;
-    const tree = checkTree(document, read.value.round);
-    return tree.ok ? ok({ round: read.value.round, tree: tree.value }) : tree;
+    const { round } = read.value;
+    const tree = checkTree(document, round);
+    if (!tree.ok || list === undefined) return tree.ok ? ok({ round, tree: tree.value }) : tree;
+    const notes = checkNotes(tree.value, round.denom, list);
+    return notes.ok ? ok({ round, tree: tree.value, notes: notes.value }) : notes;
   };
 
   return ok({
@@ -147,7 +169,7 @@ export function createRoundsClient(options: RoundsClientOptions): Result<RoundsC
       const read = await readRound(context, roundId);
       return read.ok ? ok(read.value.round) : read;
     },
-    check: (payouts, rules) => checkPayees(context.readId, payouts, rules),
+    check: (payouts, rules) => checkPayees(context, payouts, rules),
     async plan(round, creator) {
       const by = creator ?? signing?.address;
       if (by === undefined) return validationError("SIGNER_MISSING", "name the creator, or create the client with `signing`");
@@ -197,10 +219,10 @@ export function createRoundsClient(options: RoundsClientOptions): Result<RoundsC
     status: (roundId, document) => readStatus(context, roundId, document),
     review,
 
-    async approve(roundId, document) {
+    async approve(roundId, document, options) {
       const by = signer();
       if (!by.ok) return by;
-      const reviewed = await review(roundId, document);
+      const reviewed = await review(roundId, document, options);
       if (!reviewed.ok) return reviewed;
       const { round, tree } = reviewed.value;
       const { address } = by.value;

@@ -7,11 +7,12 @@
  * before any money moves, not a promise.
  */
 
-import type { MeIdLookup } from "@tabai/chain";
+import type { MeChainConfig, MeIdLookup } from "@tabai/chain";
 import { ok, type Result } from "@tabai/shared";
 
 import { upstreamError } from "../errors.js";
 import type { Payout, PayoutList } from "./payouts.js";
+import { regionProblem, type RegionProblem } from "./regions.js";
 
 /** Whom a round pays: an active ME ID in exactly this region, at this KYC level or above. */
 export interface PayeeRules {
@@ -48,6 +49,8 @@ export interface PayoutCheck {
   readonly skipped: readonly PayeeStanding[];
   readonly payableTotal: bigint;
   readonly skippedTotal: bigint;
+  /** Set when nobody here is in the region asked for: the region itself may be the mistake. */
+  readonly regionProblem?: RegionProblem;
 }
 
 /** The contract's verdict on one ME ID. `did` is the ME ID the payout is pinned to, when it is. */
@@ -79,10 +82,15 @@ const READS_AT_ONCE = 8;
 /**
  * Reads every payee's live ME ID and sorts out who would be paid. A read that
  * fails is never taken as "no ME ID": the whole check fails instead, naming
- * the lines, and can be run again.
+ * the lines, and can be run again. `approvers` are the regions of a new round's approvers.
  */
-export async function checkPayees(readId: MeIdReader, list: Pick<PayoutList, "payouts" | "denom">, rules: PayeeRules): Promise<Result<PayoutCheck>> {
-  const reads = await pooled(list.payouts, READS_AT_ONCE, (payout) => readId(payout.address));
+export async function checkPayees(
+  context: { readonly readId: MeIdReader; readonly chain: { readonly config: MeChainConfig } },
+  list: Pick<PayoutList, "payouts" | "denom">,
+  rules: PayeeRules,
+  approvers?: readonly string[],
+): Promise<Result<PayoutCheck>> {
+  const reads = await pooled(list.payouts, READS_AT_ONCE, (payout) => context.readId(payout.address));
   const unread = list.payouts.flatMap((payout, index) => (reads[index]?.ok === true ? [] : [payout.line]));
   const failed = reads.find((read) => !read.ok);
   if (failed !== undefined && !failed.ok) {
@@ -100,5 +108,6 @@ export async function checkPayees(readId: MeIdReader, list: Pick<PayoutList, "pa
   const payable = payees.filter((payee) => payee.skip === undefined);
   const skipped = payees.filter((payee) => payee.skip !== undefined);
   const sum = (part: readonly PayeeStanding[]): bigint => part.reduce((total, payee) => total + payee.payout.amount, 0n);
-  return ok({ rules, denom: list.denom, payees, payable, skipped, payableTotal: sum(payable), skippedTotal: sum(skipped) });
+  const problem = await regionProblem(context.chain.config, rules.region, payees.flatMap((payee) => payee.region ?? []), approvers);
+  return ok({ rules, denom: list.denom, payees, payable, skipped, payableTotal: sum(payable), skippedTotal: sum(skipped), ...(problem === undefined ? {} : { regionProblem: problem }) });
 }

@@ -52,7 +52,7 @@ export interface NewRound {
   readonly title: string;
   /** What the round pays for. The chain holds its SHA-256. */
   readonly purpose: string;
-  /** The region every payee's ME ID must be in, such as `ken`. */
+  /** The region every payee's ME ID must be in: `me_earth` for test ME IDs, `ken` for Kenya on mainnet. */
   readonly region: string;
   /** The KYC level every payee needs, 1 to 5. Default 1. */
   readonly minKyc?: number;
@@ -86,7 +86,7 @@ function checkShape(input: NewRound, creator: string, contract: string, now: num
   const minKyc = input.minKyc ?? 1;
   if (title.trim() === "" || Buffer.byteLength(title, "utf8") > ROUND_LIMITS.maxTitleBytes || /[\u0000-\u001f\u007f-\u009f]/.test(title)) return invalid(`the title must be 1 to ${ROUND_LIMITS.maxTitleBytes} bytes of printable text`);
   if (purpose.trim() === "") return invalid("say what the round pays for: its purpose");
-  if (!/^[a-z0-9_]{1,32}$/.test(region)) return invalid(`"${region}" is not a region id such as ken or me_earth`);
+  if (!/^[a-z0-9_]{1,32}$/.test(region)) return invalid(`"${region}" is not a region id; they look like me_earth, or ken for Kenya on mainnet`);
   if (!Number.isInteger(minKyc) || minKyc < 1 || minKyc > 5) return invalid("the KYC level payees need is 1 to 5");
   if (!isDenom(input.payouts.denom)) return invalid(`${input.payouts.denom} is not a coin a round can pay`);
   if (approvers.length < ROUND_LIMITS.minApprovers || approvers.length > ROUND_LIMITS.maxApprovers) return invalid(`a round needs ${ROUND_LIMITS.minApprovers} to ${ROUND_LIMITS.maxApprovers} approvers, and ${approvers.length} ${approvers.length === 1 ? "is" : "are"} named`);
@@ -112,9 +112,10 @@ const nameLines = (payees: readonly PayeeStanding[], shown = 20): string =>
     .map((payee) => `\n  line ${payee.payout.line}: ${payee.payout.address}: ${plainLine(payee.words)}`)
     .join("") + (payees.length > shown ? `\n  and ${payees.length - shown} more` : "");
 
-/** The creator and every approver need an active ME ID at KYC level 1 or more, and each approver their own. */
-async function checkPeople(context: RoundsContext, creator: string, approvers: readonly string[]): Promise<Result<void>> {
+/** The creator and every approver need an active ME ID at KYC level 1 or more, and each approver their own. Answers the approvers' regions. */
+async function checkPeople(context: RoundsContext, creator: string, approvers: readonly string[]): Promise<Result<readonly string[]>> {
   const people = [creator, ...approvers];
+  const regions: string[] = [];
   const reads = await pooled(people, 4, (address) => context.readId(address));
   const holders = new Map<string, string>();
   for (const [index, address] of people.entries()) {
@@ -129,8 +130,9 @@ async function checkPeople(context: RoundsContext, creator: string, approvers: r
     const other = holders.get(did);
     if (other !== undefined) return invalid(`the approvers ${other} and ${address} hold the same ME ID ${did}; each must be another person`);
     holders.set(did, address);
+    regions.push(regionId);
   }
-  return ok(undefined);
+  return ok(regions);
 }
 
 const treeLines = (payees: readonly RoundPayeeRecord[]) => payees.map((payee) => ({ address: payee.address, did: payee.did, amount: payee.amount, note_hash: sha256Hex(payee.note) }));
@@ -151,13 +153,17 @@ export async function planRound(context: RoundsContext, creator: string, input: 
   const minKyc = input.minKyc ?? 1;
   const people = await checkPeople(context, creator, input.approvers);
   if (!people.ok) return people;
-  const checked = await checkPayees(context.readId, payouts, { region: input.region, minKyc });
+  const checked = await checkPayees(context, payouts, { region: input.region, minKyc }, people.value);
   if (!checked.ok) return checked;
   const check = checked.value;
+  const { regionProblem } = check;
+  // Whatever is done about the people skipped, a region the network does not have never pays anyone.
+  if (regionProblem?.code === "REGION_UNKNOWN") return validationError("REGION_UNKNOWN", regionProblem.message);
+  const why = regionProblem === undefined ? "" : ` ${regionProblem.message}.`;
 
   const policy = input.skips ?? "refuse";
   if (policy === "refuse" && check.skipped.length > 0) {
-    return fail("CONFLICT", "PAYEES_WOULD_BE_SKIPPED", `the round would skip ${check.skipped.length} of ${check.payees.length} people:${nameLines(check.skipped)}\nLeave them out, or keep those whose ME ID may qualify by the time they are paid.`, {
+    return fail("CONFLICT", "PAYEES_WOULD_BE_SKIPPED", `the round would skip ${check.skipped.length} of ${check.payees.length} people:${why}${nameLines(check.skipped)}\nLeave them out, or keep those whose ME ID may qualify by the time they are paid.`, {
       details: { lines: check.skipped.slice(0, 200).map((payee) => payee.payout.line).join(",") },
     });
   }
@@ -168,7 +174,7 @@ export async function planRound(context: RoundsContext, creator: string, input: 
     });
   }
   const kept = policy === "keep" ? check.payees : check.payable;
-  if (kept.length === 0) return fail("CONFLICT", "NOBODY_TO_PAY", `nobody on the list would be paid:${nameLines(check.skipped)}`);
+  if (kept.length === 0) return fail("CONFLICT", "NOBODY_TO_PAY", `nobody on the list would be paid:${why}${nameLines(check.skipped)}`);
   const total = kept.reduce((sum, payee) => sum + payee.payout.amount, 0n);
   const pool = input.pool ?? total;
   if (pool < total) return invalid(`the pool of ${payoutWords(pool, payouts.denom)} is less than the ${payoutWords(total, payouts.denom)} the split pays`);

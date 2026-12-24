@@ -224,14 +224,18 @@ Options
              create --csv <file> --title <t> --purpose <p> --region <id> --approvers <me1..,me1..> [--quorum 2]
              [--min-kyc 1] [--approve-by 3d|<date>] [--pay-by 3d|<date>] [--pool <baseUnits>] [--refund-to <me1..>]
              [--denom <d>] [--skips refuse|leave-out|keep] [--state <file>] [--another] [--indexer-url <url>]
-             approve <id> --tree <file>    rebuilds the tree and refuses one the chain does not hold
+             approve <id> --tree <file> [--csv <file>]    rebuilds the tree and refuses one the chain does not hold;
+             with the creator's payout list it checks every line against the tree and shows the notes, which the
+             tree does not hold
              status <id> [--tree <file>]
              claim <id> --tree <file> [--payee <me1..>] [--batch 25]
              close <id> | cancel <id>
              all that send: [--key-file <path>] [--key-style standard|evm] [--broadcast] [--json]
              create writes <list>.<network>.round.json beside the list and the tree file; the same command
              run again carries on from it, and stops if that record pays anything but this list. --state
-             <file> alone carries on with a record as it stands.
+             <file> alone carries on with a record as it stands. While you have an open round of the same title,
+             purpose, region and coin, create stops in case this is that one again; --another says it is not.
+             --region is an id such as me_earth (test ME IDs) or, on mainnet, ken; check says when there is none like it.
              An indexer named with --indexer-url can stand in for --tree
   mcp        --http [--port <n>] [--host <h>] [--endpoint <p>]   serve streamable HTTP instead of stdio
   connect    --client <id> | --config <path> | --dry-run
