@@ -168,7 +168,7 @@ Branch coverage needs a nightly compiler (`--branch`), so it was measured with n
 | tab-merkle | 100.00% (584/584) | 97.47% | 100.00% | 100.00% (38/38) |
 | **All of the above** | **98.43% (12382/12579)** | **88.11%** | **94.33%** | **93.11% (1406/1510)** |
 
-The test harness (`me-testing`, `tab-testing`, `tests-integration`) and the schema tool are left out of the totals; over the whole workspace, which is what CI measures against its 95% floor, line coverage is 96.27% (17041/17701, measured on 2026-12-24).
+The test harness (`me-testing`, `tab-testing`, `tests-integration`) and the schema tool are left out of the totals; over the whole workspace, which is what CI measures against its 95% floor, line coverage is 96.29% (17041/17698, measured on 2026-12-24).
 tab-vault, phase two on testnet, measures 93.30% of lines (2466/2643) and 83.10% of branches (241/290).
 
 ```sh
