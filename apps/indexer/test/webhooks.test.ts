@@ -1065,6 +1065,9 @@ test("a send that never ends holds back neither the drain, nor the ingest of a p
   }
 });
 
+/** How many others may start their message between a worker's claim of a turn and its own first message: what the log below shows. */
+const BESIDE = 3;
+
 /** Subscriptions put straight into the table, one per name, and a sender whose endpoints take the time their name says. */
 async function crowd(w: World, names: readonly (readonly [address: string, name: string])[], takes: (name: string) => number, turnMs: number) {
   const log: string[] = [];
@@ -1089,21 +1092,23 @@ test("thirty slow endpoints of one party hold back nobody else's", { skip, timeo
   try {
     // Six addresses with five each, all before the one that answers at once.
     const slow = Array.from({ length: 30 }, (_, i) => [`me1slow${i % 6}`, `slow ${i}`] as const);
-    let slowTakes = 90;
-    const { sender, log } = await crowd(w, [...slow, ["me1quick", "quick"]], (name) => (name === "quick" ? 0 : slowTakes), 60);
-    const events = 3;
+    // One message is more than a turn for them, and the quick one is far from the 100 ms that count as slow, on a busy machine too.
+    let slowTakes = 320;
+    const { sender, log } = await crowd(w, [...slow, ["me1quick", "quick"]], (name) => (name === "quick" ? 0 : slowTakes), 300);
     const slowOnes = async () => (await w.sql<{ url: string }[]>`SELECT url FROM indexer.webhook WHERE slow ORDER BY id`).map((row) => row.url);
-    for (let i = 0; i < events; i += 1) await w.happen(frozen());
+    await w.happen(frozen());
     await sender.drain();
     // Nobody is known to be slow yet, so it is one turn for each of the seven addresses.
-    assert.ok(log.indexOf("quick") >= 0 && log.indexOf("quick") <= 6, `the quick one came at ${log.indexOf("quick")}`);
+    assert.ok(log.indexOf("quick") >= 0 && log.indexOf("quick") <= 6 + BESIDE, `the quick one came at ${log.indexOf("quick")}`);
     assert.deepEqual(await slowOnes(), slow.map(([, name]) => name));
 
-    // Now they are known, and wait behind it: at most the other three workers started one of them beside it.
+    // Now they are known, and wait behind it, even when it is the one that had a turn last.
+    await w.sql`UPDATE indexer.webhook SET last_turn = nextval('indexer.webhook_turn') WHERE url = 'quick'`;
     log.length = 0;
+    const events = 3;
     for (let i = 0; i < events; i += 1) await w.happen(frozen());
     await sender.drain(500);
-    assert.ok(log.indexOf("quick") >= 0 && log.indexOf("quick") <= 3, `the quick one came at ${log.indexOf("quick")}`);
+    assert.ok(log.indexOf("quick") >= 0 && log.indexOf("quick") <= BESIDE, `the quick one came at ${log.indexOf("quick")}`);
     assert.equal(log.filter((name) => name === "quick").length, events);
 
     // One that answers in time again is no longer slow.
@@ -1127,12 +1132,12 @@ test("a turn ends by its time, and an address has one turn whether it holds one 
     for (const [, name] of busy) assert.ok(before.filter((other) => other === name).length < 20, `${name} was sent all it had first`);
     assert.equal(log.length, 7 * 20, "nothing is left out");
 
-    // Five of one address and one of another, all quick: the first two turns are the two addresses'.
+    // Five of one address and one of another, all quick: the first two turns are the two addresses', so only the other workers' first messages can come before.
     await w.sql`DELETE FROM indexer.webhook`;
     const two = await crowd(w, [...Array.from({ length: 5 }, (_, i) => ["me1five", `five ${i}`] as const), ["me1one", "one"]], () => 60, 200);
     await w.happen(frozen());
     await two.sender.drain();
-    assert.ok(two.log.indexOf("one") <= 1, `it came at ${two.log.indexOf("one")}`);
+    assert.ok(two.log.indexOf("one") <= BESIDE, `it came at ${two.log.indexOf("one")}`);
     assert.equal(new Set(two.log).size, 6);
   } finally {
     await w.end();
