@@ -166,6 +166,7 @@ The same facts are data: `wallet.supports`, or `WALLETS.keplr` before anyone con
 | Contract calls, with coins attached | yes | yes | yes | yes |
 | A memo (`memo`) | no | yes | yes | yes |
 | Someone else pays the fee (`feeGranter`) | no | no | yes | yes |
+| A ceiling for the fee (`maxFee`) | no | no | yes | yes |
 | Any other message (`submitMessages`) | no | no | yes | yes |
 | Address style | does not say | does not say | `wallet.keyStyle` | `wallet.keyStyle` |
 
@@ -178,8 +179,8 @@ What a wallet cannot do is refused with the code `unsupported` before the person
 | `detectWallets({ appName })` | Each wallet, whether it is here, and if not, why, as a sentence |
 | `connectWallet(kind, { network, proxy, appName })` | A wallet: `address`, `name`, `keyStyle`, `supports`, `execute`, `submit` |
 | `keyWallet({ mnemonic }, { network, keyStyle })` | The same, over a key you hold |
-| `wallet.execute(contract, msg, funds, { memo, feeGranter, onHash })` | Signs, sends, and waits for the block: `hash`, `height`, `events` |
-| `wallet.submit(contract, msg, funds, { memo, feeGranter, onHash })` | Signs and sends: `hash`. Follow it yourself |
+| `wallet.execute(contract, msg, funds, { memo, feeGranter, maxFee, onHash })` | Signs, sends, waits for the block, and checks that what is in it is this call: `hash`, `height`, `events` |
+| `wallet.submit(contract, msg, funds, { memo, feeGranter, maxFee, onHash })` | Signs and sends: `hash`. Follow it yourself |
 | `signsAnyMessage(wallet)` | Whether it also has `submitMessages(messages)`, for messages that are not a contract call |
 | `followTx(hash, { network, onUpdate })` | Every step of a transaction: `pending`, `included`, `final`, `failed` or `not_found` |
 | `waitForTx(hash, { network })` | The transaction in its block, or the reason it failed |
@@ -191,7 +192,14 @@ What a wallet cannot do is refused with the code `unsupported` before the person
 Coins are `{ denom, amount }` in whole base units: `umec` has 8 decimals, so 1 MEC is `"100000000"`.
 USDT is `uusdt`, 6 decimals, on Mainnet only.
 
-An error's `code` is one of `bad_input`, `rejected`, `timeout`, `unavailable`, `popup_blocked`, `unsupported`, `wrong_address_style`, `wrong_network`, `needs_proxy`, `node_unreachable`, `account_not_found`, `insufficient_funds`, `fee_grant_unavailable`, `refused_by_chain`, `not_what_was_asked`, `not_in_block` and `unknown_answer`.
+With Keplr or a key of your own, the network fee follows from what the network's node says.
+One above 0.01 MEC, about a hundred times what a contract call costs, is refused before anything is signed (`fee_too_high`); `maxFee`, a bigint in `umec`, sets another ceiling.
+
+`onHash` is given the hash before the transaction is sent, so your app can keep it first: when it throws, nothing is sent (`not_recorded`).
+A key that has to sign again calls it again, and the last hash is the one that was sent.
+The extension sends by itself, so there `onHash` comes afterwards, and what it throws changes nothing.
+
+An error's `code` is one of `bad_input`, `rejected`, `timeout`, `unavailable`, `popup_blocked`, `unsupported`, `wrong_address_style`, `wrong_network`, `needs_proxy`, `node_unreachable`, `account_not_found`, `insufficient_funds`, `fee_grant_unavailable`, `fee_too_high`, `refused_by_chain`, `not_what_was_asked`, `not_recorded`, `already_sent`, `not_in_block`, `other_call_in_block` and `unknown_answer`.
 When a transaction was sent before something failed, `error.txHash` is its hash.
 
 ## Opening your app inside ME Pass
@@ -267,6 +275,16 @@ With none, the connection's own address counts, which is right for a server with
 - **ME Pass signs and does not send.**
   It hands back the signed transaction.
   This package checks that it is exactly the call you asked for, signed by the person's own key, and sends it once; anything else is `not_what_was_asked`, and nothing is sent.
+- **The extension signs and sends.**
+  It hands back only a hash, so what it sent can be compared with your call only once it is in a block.
+  `execute` does that, with every wallet, and answers `other_call_in_block` when the signer, the contract, the message or the coins differ.
+  After `submit` that is yours to do: `followTx` gives the transaction's `messages`.
+- **The same call twice can be one transaction.**
+  Signed again before the first is in a block, it comes out as the very same transaction, and the network takes that once.
+  The second then answers `already_sent` with the first one's hash, and is never a success of its own.
+  To pay the same amount to the same person again, wait for the first one's block or, where the wallet takes one, give the second a `memo` of its own.
+- **After an unclear answer, look before you try again.**
+  When the extension times out or fails without a clear refusal, it may have sent the transaction, and its activity list says.
 - **ME Pass and the extension choose the network.**
   ME Pass signs for Mainnet.
   The extension signs for whichever network it is set to and does not tell the page, so a call can land on the other network: `not_in_block` says so.

@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { copyFileSync, rmSync } from "node:fs";
+import { copyFileSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -114,6 +114,7 @@ test("what the README says in its tables is what the package has", () => {
   const yes = (value) => (value ? "yes" : "no");
   assert.deepEqual(row("A memo"), wallets.map((wallet) => yes(wallet.memo)));
   assert.deepEqual(row("Someone else pays"), wallets.map((wallet) => yes(wallet.feeGranter)));
+  assert.deepEqual(row("A ceiling for the fee"), wallets.map((wallet) => yes(wallet.feeGranter)));
   assert.deepEqual(row("Any other message"), wallets.map((wallet) => yes(wallet.anyMessage)));
   assert.deepEqual(row("Networks"), wallets.map((wallet) => wallet.networks.map((name) => name[0].toUpperCase() + name.slice(1)).join(" and ")));
   // Every call and constant the interface table names is exported.
@@ -121,4 +122,9 @@ test("what the README says in its tables is what the package has", () => {
   const named = [...table.matchAll(/^\| ((?:`[^`]+`(?:, )?)+)/gm)].flatMap(([, cell]) => [...cell.matchAll(/`([\w.]+)/g)].map(([, name]) => name)).filter((name) => !name.startsWith("wallet."));
   assert.ok(named.length >= 12);
   assert.deepEqual(named.filter((name) => !(name in me)), []);
+  // Every error code is listed, and nothing else is.
+  const listed = [...text.slice(text.indexOf("An error's `code` is one of"), text.indexOf("When a transaction was sent before")).matchAll(/`([a-z_]+)`/g)].map(([, code]) => code).filter((code) => code !== "code");
+  const types = readFileSync(new URL("../src/error.ts", import.meta.url), "utf8");
+  const union = types.slice(types.indexOf("export type MeErrorCode"), types.indexOf("export interface MeErrorDetails"));
+  assert.deepEqual(listed.sort(), [...union.matchAll(/^\s+\| "([a-z_]+)"/gm)].map(([, code]) => code).sort());
 });

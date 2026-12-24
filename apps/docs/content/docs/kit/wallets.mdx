@@ -43,13 +43,17 @@ It answers `{ ok: true, value }` or `{ ok: false, error }`, and the error has a 
 | Who picks the network | ME Pass | The person, in the extension | Your page | Your code |
 | Contract calls with coins attached | Yes | Yes | Yes | Yes |
 | Someone else pays the fee | No | No | Yes | Yes |
+| A ceiling for the fee | No | No | Yes | Yes |
 | Any other message | No | No | Yes | Yes |
 
 What a wallet cannot do is refused with the code `unsupported` before the person is asked.
 
-## Three things it takes care of
+## What it takes care of
 
 - **ME Pass signs and does not send.** It hands back a signed transaction. The package checks that it is exactly the call you asked for, signed by that person's own key, and sends it once. Anything else is refused and nothing is sent.
+- **The extension signs and sends.** It hands back only a hash, so `execute` compares what is in the block with your call before it answers with a success. After `submit`, that check is yours.
+- **A wrong node cannot set your fee.** With Keplr or a key of your own, a fee above 0.01 MEC is refused before anything is signed, unless the call names a higher `maxFee`.
+- **One transaction is never counted twice.** The same call signed again before the first is in a block can come out as the very same transaction, which the network takes once. The second then answers `already_sent`, with the first one's hash. To pay the same thing twice, wait for the block or give the second a `memo` of its own.
 - **One key, two addresses.** Newer ME Pass wallets show an EVM-style address and older ones a standard one. Both work, and `wallet.keyStyle` says which one Keplr uses.
 - **An outage is not "no ME ID".** `readMeId` answers `null` only when the chain said there is none. An error means nobody knows.
 
