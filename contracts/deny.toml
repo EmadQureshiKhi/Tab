@@ -59,7 +59,8 @@ allow = [
 confidence-threshold = 0.93
 
 [licenses.private]
-# Our own crates are publish = false and PolyForm Noncommercial 1.0.0 (see Cargo.toml).
+# Our own unpublished crates are PolyForm Noncommercial 1.0.0 (see Cargo.toml).
+# me-id and me-testing are published under Apache-2.0, which the list above allows.
 ignore = true
 
 [bans]

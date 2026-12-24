@@ -68,13 +68,26 @@ A contract that reads it as "no ME ID" turns real people away, or skips their pa
 
 ## Traps
 
-- **Read it live, every time.** A level can rise and an ME ID can be suspended or moved to a new address, so never store a level or a status and trust it later. `MeIdCache` is for one execute; never save it.
-- **Key by `did`, not by address.** A person can make any number of addresses, and can move their ME ID to a new one. The number stays the same.
-- **Main address only.** The chain finds an ME ID by its main address. The EVM-form sub-account of the same person answers "not found", so ask people to use their main address.
-- **Pass a validated address.** Use `info.sender`, or `deps.api.addr_validate` on input: the record must name exactly the address you asked about.
-- **Never use the record's public key.** The chain's record has a `pubkey` field, and this crate leaves it out on purpose. On testnet, ME IDs from the faucet carry the issuer's key there, not the holder's, so checking a signature against it proves nothing.
-- **Mind empty attributes.** ME Hub fails a transaction whose contract emits an empty attribute value, and `region_id` and `sub_account` can be empty.
-- **No floats.** ME Hub refuses a contract with any float instruction. In your own message types leave out `f32` and `f64`, and also `#[serde(untagged)]` and `#[serde(flatten)]`, which pull float code in without showing it. This crate has none.
+- **Read it live, every time.**
+  A level can rise and an ME ID can be suspended or moved to a new address, so never store a level or a status and trust it later.
+  `MeIdCache` is for one execute; never save it.
+- **Key by `did`, not by address.**
+  A person can make any number of addresses, and can move their ME ID to a new one.
+  The number stays the same.
+- **Main address only.**
+  The chain finds an ME ID by its main address.
+  The EVM-form sub-account of the same person answers "not found", so ask people to use their main address.
+- **Pass a validated address.**
+  Use `info.sender`, or `deps.api.addr_validate` on input: the record must name exactly the address you asked about.
+- **Never use the record's public key.**
+  The chain's record has a `pubkey` field, and this crate leaves it out on purpose.
+  On testnet, ME IDs from the faucet carry the issuer's key there, not the holder's, so checking a signature against it proves nothing.
+- **Mind empty attributes.**
+  ME Hub fails a transaction whose contract emits an empty attribute value, and `region_id` and `sub_account` can be empty.
+- **No floats.**
+  ME Hub refuses a contract with any float instruction.
+  In your own message types leave out `f32` and `f64`, and also `#[serde(untagged)]` and `#[serde(flatten)]`, which pull float code in without showing it.
+  This crate has none.
 
 ## Versions
 

@@ -2,14 +2,39 @@
 
 use cosmwasm_schema::cw_serde;
 use cosmwasm_std::{
-    coin, coins, to_json_binary, to_json_vec, Binary, ContractResult, CosmosMsg, Deps, DepsMut,
-    Empty, Env, MessageInfo, QueryRequest, Response, StdError, StdResult, SystemResult,
+    coin, coins, to_json_binary, to_json_vec, Binary, Coin, ContractResult, CosmosMsg, CustomMsg,
+    Deps, DepsMut, Empty, Env, MessageInfo, QueryRequest, Response, StdError, StdResult,
+    SystemResult,
 };
-use cw_multi_test::{ContractWrapper, Executor};
-use tab_testing::{
-    DidRecord, MeChain, DID_NOT_FOUND_ERROR, DID_QUERY_PATH, INVALID_ADDRESS_ERROR, MEC, UMEC,
+use me_testing::cw_multi_test::{AppResponse, ContractWrapper, Executor};
+use me_testing::{
+    DidRecord, DID_NOT_FOUND_ERROR, DID_QUERY_PATH, INVALID_ADDRESS_ERROR, MEC, UMEC,
 };
-use tab_types::{MeMsg, MultiSendOutput};
+
+// ------------------------------------------------------------------ a contract's own message type
+
+/// ME Network's custom message, as a contract may write it for itself. Only
+/// its JSON matters to the chain, so `Other` is a message ME does not know.
+#[cw_serde]
+enum MeMsg {
+    MultiSend {
+        amount: Vec<Coin>,
+        output: Vec<MultiSendOutput>,
+    },
+    Other {
+        amount: Vec<Coin>,
+    },
+}
+
+#[cw_serde]
+struct MultiSendOutput {
+    address: String,
+    amount: Vec<Coin>,
+}
+
+impl CustomMsg for MeMsg {}
+
+type MeChain = me_testing::MeChain<MeMsg>;
 
 // ------------------------------------------------------------------ a probe contract
 
@@ -253,7 +278,7 @@ fn out(address: &cosmwasm_std::Addr, amount: Vec<cosmwasm_std::Coin>) -> MultiSe
 }
 
 impl Setup {
-    fn send(&mut self, msg: MeMsg) -> anyhow::Result<cw_multi_test::AppResponse> {
+    fn send(&mut self, msg: MeMsg) -> anyhow::Result<AppResponse> {
         let sender = self.chain.people.level_two.clone();
         self.chain.app.execute_contract(
             sender,
@@ -278,6 +303,21 @@ fn multi_send_pays_every_output_from_the_contract() {
     assert_eq!(s.chain.balance(&a, UMEC), MEC);
     assert_eq!(s.chain.balance(&b, UMEC), 2 * MEC);
     assert_eq!(s.chain.balance(&probe, UMEC), 7 * MEC);
+}
+
+/// me-hub answers `unknown variant of MeMsg` for any custom message but `multi_send`.
+#[test]
+fn any_other_custom_message_fails() {
+    let mut s = setup();
+    let err = s
+        .send(MeMsg::Other {
+            amount: coins(1, UMEC),
+        })
+        .unwrap_err();
+    assert!(
+        format!("{err:#}").contains("unknown variant of MeMsg"),
+        "{err:#}"
+    );
 }
 
 #[test]
@@ -404,10 +444,10 @@ fn accounts_are_20_byte_me_addresses_and_validation_is_strict() {
 }
 
 #[test]
-fn the_cast_starts_funded_at_genesis() {
+fn the_people_start_funded_at_genesis() {
     let mut chain = MeChain::new();
     for who in chain.people.all() {
-        assert_eq!(chain.balance(who, UMEC), tab_testing::STARTING_MEC * MEC);
+        assert_eq!(chain.balance(who, UMEC), me_testing::STARTING_MEC * MEC);
     }
     let t0 = chain.app.block_info().time.seconds();
     chain.advance(60);
@@ -418,12 +458,7 @@ fn the_cast_starts_funded_at_genesis() {
 // ------------------------------------------------------------------ the chain rules
 
 impl Setup {
-    fn emit(
-        &mut self,
-        ty: Option<&str>,
-        key: &str,
-        value: &str,
-    ) -> anyhow::Result<cw_multi_test::AppResponse> {
+    fn emit(&mut self, ty: Option<&str>, key: &str, value: &str) -> anyhow::Result<AppResponse> {
         let sender = self.chain.people.level_two.clone();
         let msg = ProbeExecute::Emit {
             ty: ty.map(String::from),
@@ -442,11 +477,11 @@ impl Setup {
 fn events_are_checked_like_wasmd_0_43() {
     let mut s = setup();
     assert!(s.emit(None, "fine", "value").is_ok());
-    assert!(s.emit(Some("tab_ok"), "fine", "value").is_ok());
+    assert!(s.emit(Some("my_event"), "fine", "value").is_ok());
     for (ty, key, value) in [
         (None, "region", ""),
         (None, "region", "   "),
-        (Some("tab_x"), "sub_account", ""),
+        (Some("my_event"), "sub_account", ""),
         (Some("ab"), "k", "v"),
         (Some(" ab "), "k", "v"),
     ] {
@@ -501,4 +536,106 @@ fn mixed_case_addresses_are_invalid() {
     assert_ne!(mixed, lower);
     assert_eq!(s.did(&mixed).text, INVALID_ADDRESS_ERROR);
     assert!(s.did(&lower.to_uppercase()).ok);
+}
+
+// ------------------------------------------------------------------ contracts with no custom message
+
+/// A contract that returns a plain `Response`, on a chain that needs no type named.
+mod plain {
+    use super::*;
+
+    pub fn instantiate(_: DepsMut, _: Env, _: MessageInfo, _: Empty) -> StdResult<Response> {
+        Ok(Response::new())
+    }
+
+    /// Sends the caller's coins to `msg`, an address.
+    pub fn execute(_: DepsMut, _: Env, info: MessageInfo, msg: String) -> StdResult<Response> {
+        Ok(Response::new().add_message(cosmwasm_std::BankMsg::Send {
+            to_address: msg,
+            amount: info.funds,
+        }))
+    }
+
+    pub fn query(_: Deps, _: Env, _: Empty) -> StdResult<Binary> {
+        to_json_binary("hello")
+    }
+}
+
+#[test]
+fn a_contract_with_no_custom_message_runs_on_the_default_chain() {
+    let mut chain: me_testing::MeChain = me_testing::MeChain::new();
+    let code = chain.app.store_code(Box::new(ContractWrapper::new(
+        plain::execute,
+        plain::instantiate,
+        plain::query,
+    )));
+    let who = chain.people.level_one.clone();
+    let contract = chain
+        .app
+        .instantiate_contract(code, who.clone(), &Empty {}, &[], "plain", None)
+        .unwrap();
+    assert!(contract.as_str().starts_with("me1"));
+    let friend = chain.account("friend");
+    chain
+        .app
+        .execute_contract(who.clone(), contract.clone(), &friend, &coins(7, UMEC))
+        .unwrap();
+    assert_eq!(chain.balance(&friend, UMEC), 7);
+
+    // The chain cannot read an empty custom message, and neither can this one.
+    let err = chain
+        .app
+        .execute(who, CosmosMsg::Custom(Empty {}))
+        .unwrap_err();
+    assert!(
+        format!("{err:#}").contains("unknown variant of MeMsg"),
+        "{err:#}"
+    );
+}
+
+#[test]
+fn a_plain_contract_can_share_a_chain_with_one_that_sends_multi_send() {
+    let mut s = setup();
+    let code = s
+        .chain
+        .app
+        .store_code(Box::new(ContractWrapper::new_with_empty(
+            plain::execute,
+            plain::instantiate,
+            plain::query,
+        )));
+    let who = s.chain.people.level_two.clone();
+    let plain = s
+        .chain
+        .app
+        .instantiate_contract(code, who, &Empty {}, &[], "plain", None)
+        .unwrap();
+    let said: String = s
+        .chain
+        .app
+        .wrap()
+        .query_wasm_smart(&plain, &Empty {})
+        .unwrap();
+    assert_eq!(said, "hello");
+}
+
+#[test]
+fn stargate_messages_are_not_run() {
+    let mut s = setup();
+    let who = s.chain.people.level_two.clone();
+    let err = s
+        .chain
+        .app
+        .execute(
+            who,
+            CosmosMsg::Stargate {
+                type_url: "/cosmos.bank.v1beta1.MsgSend".into(),
+                value: Binary::default(),
+            },
+        )
+        .unwrap_err();
+    assert!(
+        format!("{err:#}").contains("no Stargate messages"),
+        "{err:#}"
+    );
 }

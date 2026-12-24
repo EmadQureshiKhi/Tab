@@ -1,15 +1,28 @@
-//! A custom-message module that executes [`MeMsg::MultiSend`] the way ME Network does.
+//! ME Network's one custom message, `multi_send`, run the way the chain runs it.
 //!
-//! On chain the message becomes one bank `MsgMultiSend` with the contract as
-//! its single input. This module applies the same rules before moving funds:
+//! me-hub decodes a contract's custom message from its JSON
+//! (`app/keepers/wasm_me_msg.go`), and knows one:
+//!
+//! ```json
+//! {"multi_send": {"amount": [{"denom": "umec", "amount": "3"}],
+//!                 "output": [{"address": "me1...", "amount": [{"denom": "umec", "amount": "3"}]}]}}
+//! ```
+//!
+//! [`MultiSendModule`] also reads the JSON, so a contract keeps its own type for
+//! the message: whatever serialises to that shape works here if it works there,
+//! and any other custom message fails here as it does there.
+//!
+//! The chain turns it into one bank `MsgMultiSend` with the contract as its
+//! single input. This module applies the same rules before moving funds:
 //! an empty output list is a no-op; otherwise every coin list must be
 //! non-empty, positive, sorted by denom without duplicates and use valid
 //! denoms, every address must be valid, normalised and not a blocked module
-//! account, and the input must equal
-//! the sum of the outputs. Any failure fails the whole message, and with it the
-//! transaction. Funds then move as one bank send per output.
+//! account, and the input must equal the sum of the outputs. Any failure fails
+//! the whole message, and with it the transaction. Funds then move as one bank
+//! send per output.
 
 use std::collections::BTreeMap;
+use std::marker::PhantomData;
 
 use anyhow::{bail, Context};
 use cosmwasm_std::{
@@ -18,11 +31,60 @@ use cosmwasm_std::{
 };
 use cw_multi_test::{AppResponse, CosmosRouter, Module};
 use serde::de::DeserializeOwned;
-use tab_types::MeMsg;
+use serde::Deserialize;
 
-/// The module. Stateless.
-#[derive(Default)]
-pub struct MeMsgModule;
+use crate::accounts::is_blocked_module_account;
+use crate::bank::blocked_error;
+
+/// The module, for contracts whose custom message is `C`: `Empty` for a
+/// contract that sends none. Stateless.
+pub struct MultiSendModule<C>(PhantomData<C>);
+
+impl<C> MultiSendModule<C> {
+    /// The module.
+    pub const fn new() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<C> Default for MultiSendModule<C> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The custom message as the chain reads it: fields it does not know are
+/// ignored, and a missing list is an empty one.
+#[derive(Deserialize)]
+struct MeMsg {
+    multi_send: Option<MultiSend>,
+}
+
+#[derive(Deserialize)]
+struct MultiSend {
+    #[serde(default)]
+    amount: Vec<Coin>,
+    #[serde(default)]
+    output: Vec<Output>,
+}
+
+#[derive(Deserialize)]
+struct Output {
+    #[serde(default)]
+    address: String,
+    #[serde(default)]
+    amount: Vec<Coin>,
+}
+
+/// Cosmos SDK denom rule: `[a-zA-Z][a-zA-Z0-9/:._-]{2,127}`.
+pub fn is_valid_denom(denom: &str) -> bool {
+    let bytes = denom.as_bytes();
+    (3..=128).contains(&bytes.len())
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1..]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b':' | b'.' | b'_' | b'-'))
+}
 
 fn check_coins(coins: &[Coin], what: &str) -> anyhow::Result<()> {
     if coins.is_empty() {
@@ -32,7 +94,7 @@ fn check_coins(coins: &[Coin], what: &str) -> anyhow::Result<()> {
         if coin.amount.is_zero() {
             bail!("{what}: {}{}: invalid coins", coin.amount, coin.denom);
         }
-        if !tab_types::multi_send::is_valid_denom(&coin.denom) {
+        if !is_valid_denom(&coin.denom) {
             bail!("{what}: invalid denom: {}", coin.denom);
         }
     }
@@ -52,8 +114,11 @@ fn add_all(sum: &mut BTreeMap<String, Uint128>, coins: &[Coin]) -> anyhow::Resul
     Ok(())
 }
 
-impl Module for MeMsgModule {
-    type ExecT = MeMsg;
+impl<C> Module for MultiSendModule<C>
+where
+    C: CustomMsg + DeserializeOwned + 'static,
+{
+    type ExecT = C;
     type QueryT = Empty;
     type SudoT = Empty;
 
@@ -64,13 +129,20 @@ impl Module for MeMsgModule {
         router: &dyn CosmosRouter<ExecC = ExecC, QueryC = QueryC>,
         block: &BlockInfo,
         sender: Addr,
-        msg: MeMsg,
+        msg: C,
     ) -> anyhow::Result<AppResponse>
     where
         ExecC: CustomMsg + DeserializeOwned + 'static,
         QueryC: CustomQuery + DeserializeOwned + 'static,
     {
-        let MeMsg::MultiSend { amount, output } = msg;
+        let json = serde_json::to_string(&msg)?;
+        let msg: MeMsg = serde_json::from_str(&json)
+            .with_context(|| format!("the chain cannot read this custom message: {json}"))?;
+        let Some(MultiSend { amount, output }) = msg.multi_send else {
+            bail!(
+                "unknown variant of MeMsg (ME Network's one custom message is multi_send): {json}"
+            );
+        };
         if output.is_empty() {
             return Ok(AppResponse::default());
         }
@@ -79,8 +151,8 @@ impl Module for MeMsgModule {
         for out in &output {
             api.addr_validate(&out.address)
                 .with_context(|| format!("invalid output address {}", out.address))?;
-            if tab_types::accounts::is_blocked_module_account(api, &out.address) {
-                bail!("{}", crate::bank::blocked_error(&out.address));
+            if is_blocked_module_account(api, &out.address) {
+                bail!("{}", blocked_error(&out.address));
             }
             check_coins(&out.amount, &format!("output {}", out.address))?;
             add_all(&mut outputs_sum, &out.amount)?;
@@ -133,5 +205,20 @@ impl Module for MeMsgModule {
         QueryC: CustomQuery + DeserializeOwned + 'static,
     {
         bail!("no sudo on the custom module")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_valid_denom;
+
+    #[test]
+    fn denoms_follow_the_sdk_rule() {
+        for good in ["umec", "uusdt", "ibc/E811D85E0380", &"u".repeat(128)] {
+            assert!(is_valid_denom(good), "{good}");
+        }
+        for bad in ["", "um", "1mec", "u mec", "umec!", &"u".repeat(129)] {
+            assert!(!is_valid_denom(bad), "{bad:?}");
+        }
     }
 }

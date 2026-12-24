@@ -34,6 +34,7 @@ serde_json = "1"
 
 # Workspace crates.
 me-id = { path = "packages/me-id" }
+me-testing = { path = "packages/me-testing" }
 tab-limit = { path = "packages/tab-limit" }
 tab-types = { path = "packages/tab-types" }
 tab-merkle = { path = "packages/tab-merkle" }

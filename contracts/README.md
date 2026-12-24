@@ -6,10 +6,11 @@ This source is contract version 2 (tab-book 0.6.0, tab-registry 0.3.0, tab-bond 
 | Path | What it is |
 |---|---|
 | `packages/tab-types` | Every contract interface (messages, responses, claim format, events, reject codes, blocked accounts) and ME Network's `multi_send` custom message |
-| `packages/me-id` | Reads a person's ME ID on chain through the `/metaearth.did.Query/Did` Stargate query, with a tier and a per-execute cache |
+| `packages/me-id` | Reads a person's ME ID on chain through the `/metaearth.did.Query/Did` Stargate query, with a tier and a per-execute cache; made for anyone's contracts, so it is Apache-2.0 and ready for crates.io ([README](packages/me-id/README.md)) |
+| `packages/me-testing` | A cw-multi-test chain that behaves like ME Network for ME ID reads, `multi_send`, blocked accounts and event rules; for anyone's tests, Apache-2.0 and ready for crates.io ([README](packages/me-testing/README.md)) |
 | `packages/tab-merkle` | Merkle payout trees of tab-rounds' Merkle mode (leaf, node and padding hashes, proofs, the tree split hash; version 2 adds a sum to every node and binds the total into the root) with golden vectors; a crate of its own so that only tab-rounds links it |
 | `packages/tab-limit` | The pure, integer-only credit limit, with property tests and golden vectors for other implementations |
-| `packages/tab-testing` | Test-only cw-multi-test harness that behaves like ME Network for ME ID reads, `multi_send`, blocked accounts and event rules |
+| `packages/tab-testing` | `me-testing` with Tab's custom message type filled in, which every contract test here builds on; its tests hold `me-testing` to `tab-types`' rules and run the code in both published READMEs |
 | `contracts/tab-probe` | Live ME ID reads and gas measurements |
 | `contracts/tab-registry` | Services, prices, collections, windows, tier and pause behind one timelocked change queue; migrates the Tab contracts it administers; from 0.3.0 a timelock floor no change lowers, and tab-book's terms through the same queue (`set_book_terms`) |
 | `contracts/tab-bond` | Service Bonds: deposits, notice-period withdrawals, vault takes and the two-step (replaceable) vault; from 0.4.0 a credit grace for withdrawal requests, and a vault wait of at least the migrate delay |
@@ -156,7 +157,10 @@ Read with `deploy/did-check.mjs`, which sends nothing; the raw answers are in `d
 - Property tests: the limit never exceeds the Bond cap or the ceiling, a settlement never lowers it, a later evaluation never lowers it, record order does not matter, the integer result never exceeds the exact rational result, wide and long inputs (up to 40 services, dust amounts, histories near 512) refuse only as documented, a repeated Bond is always refused, each counterparty adds at most its own Bond, raising a Bond never lowers the limit, and keeping the Bonds the limit relies on keeps it (up to the bond cap of what is left).
 - `golden/vectors.json` holds 106 cases and an age-weight table, every integer a decimal string; the test fails if the file drifts from the code.
 
-## Test harness (`tab-testing`)
+## Test harness (`me-testing`, `tab-testing`)
+
+`me-testing` is the harness, and depends on no other crate here.
+`tab-testing` names Tab's message type once, so that Tab's tests need no type parameter.
 
 ```rust
 let mut chain = tab_testing::MeChain::new();          // App with the ME modules and a funded cast
@@ -169,9 +173,9 @@ assert_eq!(chain.dids.reads_of(&chain.people.level_two), 1);
 - The people cover level 2 (with a bound sub-account), a second level 2, level 1, inactive, wrong region (`nga` against home `ken`), no ID, the sub-account itself, and an address whose read fails with `codespace: undefined, code: 1`.
 - `DidStargate` answers from a shared `DidTable` with the chain's exact texts; its request decoder is independent of `me-id`, and mixed-case addresses are invalid as on chain.
 - `CheckedWasm` fails any contract call whose events wasmd 0.43 would refuse (empty attribute values, custom event types of two characters or fewer), sub-messages included; `me_app` always uses it, so no test can skip the rule.
-- `MeBank` refuses to pay ME's blocked module accounts, and `MeMsgModule` executes `MeMsg::MultiSend` as bank sends after the bank's checks (sum, positive sorted coins, valid normalised addresses, no blocked recipient).
+- `MeBank` refuses to pay ME's blocked module accounts, and `MultiSendModule` reads the custom message from its JSON, as ME Hub does, and runs `multi_send` as bank sends after the bank's checks (sum, positive sorted coins, valid normalised addresses, no blocked recipient).
 - `MeApi` uses `me` bech32 addresses, 20 bytes for accounts and 32 for contracts, and refuses non-normalised input as the chain does.
-- The harness differs from the chain in one way: a non-whitelisted Stargate path is a system error on chain but a contract error here.
+- Where the harness differs from the chain is listed in [its README](packages/me-testing/README.md#where-it-differs-from-the-chain).
 
 ## `tab-probe`
 
