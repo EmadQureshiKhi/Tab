@@ -429,10 +429,39 @@ test("tab_status check names every reason, with no fix the agent cannot make", a
   const out = await statusOf(w, { serviceId: "tab.unknown", tool: "t" });
   assert.deepEqual(out.check.reasons.map((r) => r.code), ["OWNER_FROZEN", "SERVICE_UNKNOWN", "AUTHORISATION_MISSING", "LIMIT_EXCEEDED"]);
   assert.equal(out.check.reasons[0].fix, undefined);
+  assert.equal(out.check.reasons[1].message, `tab.unknown is not registered on the tab-registry at ${w.fake.registry} (mechain_400-1); check the service id, the network, and TAB_REGISTRY_ADDRESS if it is set`);
   // An agent the book does not know still gets its check.
   const stranger = await statusOf(w, { agent: w.owner.address, serviceId: "tab.demo.a" });
   assert.equal(stranger.error.code, "AGENT_NOT_REGISTERED");
   assert.deepEqual(stranger.check.reasons.map((r) => r.code), ["AGENT_UNKNOWN"]);
+});
+
+test("tab_status offers no command for an authorisation already at the owner's cap: only the owner can raise it", async () => {
+  const w = await world();
+  w.fake.authorise(w.agent, "tab.demo.a", "umec", 1n);
+  const small = await statusOf(w, { serviceId: "tab.demo.a", tool: "t" });
+  assert.deepEqual([small.check.reasons[0].code, small.check.reasons[0].fix], ["AUTHORISATION_EXCEEDED", "tab authorise tab.demo.a --denom umec --max 40000000 --expiry 30d"]);
+  w.fake.agents.get(w.agent).caps.get("umec").max = 500_000n;
+  w.fake.authorise(w.agent, "tab.demo.a", "umec", 500_000n);
+  const { reasons } = (await statusOf(w, { serviceId: "tab.demo.a", tool: "t" })).check;
+  const [used] = reasons.filter((reason) => reason.code === "AUTHORISATION_EXCEEDED");
+  assert.equal(used.fix, undefined);
+  assert.match(used.message, /already stands at the owner's cap of 500000 umec on this agent, so only the owner can raise it/);
+});
+
+test("a person out of credit is told to settle only when that would help", async () => {
+  const w = await world();
+  const reason = async () => (await statusOf(w, { serviceId: "tab.demo.a", tool: "t" })).check.reasons.find(({ code }) => code === "LIMIT_EXCEEDED")?.message;
+  w.fake.setLimit(DID, "umec", 0n);
+  assert.equal(
+    await reason(),
+    "the person has 0 umec of headroom and this call costs 1000000; their credit limit is 0: credit is at most the Bonds of the services the person's agents have authorised, so it rises when an agent authorises a service that has posted one, or when this service posts one",
+  );
+  w.fake.setLimit(DID, "umec", 999_999n);
+  assert.match(await reason(), /settling does not help, since the call costs more than their whole limit of 999999$/);
+  w.fake.setLimit(DID, "umec", 1_500_000n);
+  await w.deliver(1);
+  assert.match(await reason(), /has 500000 umec of headroom and this call costs 1000000; settle what is open, then call again$/);
 });
 
 test("tab_status reports a split dispute on a 0.6.0 book within its published schema", async () => {

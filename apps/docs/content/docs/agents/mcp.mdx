@@ -12,14 +12,49 @@ That line starts Tab's MCP server over stdio from npm (`@trytabai/sdk`, whose co
 
 ## Setup
 
-1. Create the agent's own key: `tab agent new --owner-did <did> --network testnet` (see [the CLI](/agents/cli)).
-2. The owner adds the agent in the app with a cap per denom and an expiry ([consent](/agents/consent) explains what they sign).
-3. Write the MCP client's config: `tab connect --client claude-code` (or `claude-desktop`, `cursor`, `windsurf`, `vscode`, or `--config <path>`).
-   The entry carries `TAB_AGENT_MNEMONIC_FILE`, a path, never the key.
-4. Check everything with `tab doctor`.
-5. Authorise each service the agent will buy from, once: `tab authorise <service_id> --max <base units> [--denom umec] [--expiry 30d]`, signed with the agent's key after showing the owner's cap and the person's limit.
+1. The owner registers in the [app](https://tabai.tech/agents), once, from the address that holds their ME ID.
+   Buying on credit needs KYC level 2; on testnet the [faucet](https://www.mec.me/en-US/faucet) gives that as "Advanced Verification".
+2. Create the agent's own key: `tab agent new --owner-did <did> --network testnet` (see [the CLI](/agents/cli)).
+   It prints where the key file is, the agent's address, its public key and its consent.
+3. The owner adds the agent in the app with a cap per denom and an expiry ([consent](/agents/consent) explains what they sign).
+4. Send the agent's address a little MEC for its own network fees; 0.005 is plenty.
+   Or the owner pays them with a fee grant, named by `TAB_AGENT_FEE_GRANTER`.
+5. Write the MCP client's config: `tab connect --client claude-code` (or `claude-desktop`, `cursor`, `windsurf`, `vscode`, or `--config <path>`), with `TAB_AGENT_MNEMONIC_FILE` set to the key file.
+   The entry carries that path, never the key.
+6. Authorise each service the agent will buy from, once: `tab authorise <service_id> --max <base units> [--denom umec] [--expiry 30d]`, signed with the agent's key after showing the owner's cap and the person's limit.
+   A new person's limit is 0 until this: it rests on the Bonds of the services their agents have authorised.
+7. Check everything with `tab doctor`.
 
-The server reads its configuration from the environment: `ME_CHAIN_ID` (testnet unless you say otherwise), `TAB_SERVICE_DIRECTORY` (where services are called) and `NEXT_PUBLIC_APP_URL`, and optionally `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS` and `TAB_BOND_ADDRESS` (for contracts other than Tab's own, which are built in; set them together), `ME_RPC_URL`, `ME_REST_URL`, `INDEXER_API_URL`, `TAB_PREPAY_MAX_BASE_UNITS`, `TAB_AGENT_FEE_GRANTER` and `TAB_AUTO_SETTLE_AT`.
+To do the owner's steps from code instead, see [every step of a tab](/concepts/tabs#every-step-from-code).
+
+### Where services are called
+
+The chain keeps a service's prices and not its address.
+`TAB_SERVICE_DIRECTORY` says where to call: a gateway's `/services` address, or a JSON file like this one.
+
+```json
+{
+  "services": [
+    {
+      "serviceId": "acme.weather",
+      "endpoint": "https://api.acme.example",
+      "name": "Acme Weather",
+      "description": "City forecasts.",
+      "tools": [{ "tool": "forecast", "description": "Send {\"city\": \"Nairobi\"}; get today's forecast." }]
+    }
+  ]
+}
+```
+
+- `serviceId` and `endpoint` are required; a call goes to `POST <endpoint>/meter/<tool>`.
+- `name`, `description` and `tools` are what the agent reads in `tab_discover`.
+  Leave them out and it sees `null`, and has no way to know what to send.
+- An endpoint must be `https`, except on this machine.
+- A directory cannot change a price: prices, tiers and Bonds are always read from the chain.
+
+### Settings
+
+The server reads its configuration from the environment: `ME_CHAIN_ID` (testnet unless you say otherwise), `TAB_SERVICE_DIRECTORY` and `NEXT_PUBLIC_APP_URL`, and optionally `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS` and `TAB_BOND_ADDRESS` (for contracts other than Tab's own, which are built in; set them together), `ME_RPC_URL`, `ME_REST_URL`, `INDEXER_API_URL`, `TAB_PREPAY_MAX_BASE_UNITS`, `TAB_AGENT_FEE_GRANTER` and `TAB_AUTO_SETTLE_AT`.
 `TAB_CONFIG` may name a `tab.config.mjs` that declares service endpoints and factories for a claim signer, a prepay payer and payment strategies.
 That file is code and runs beside the agent's key, so it loads only when named here, never because it is in the working directory, and no tool call can make the server load one.
 
@@ -30,11 +65,12 @@ That file is code and runs beside the agent's key, so it loads only when named h
 | `tab_discover` | Reads tab-registry and tab-bond: every service with its tools, on-chain prices, tier, windows and Bonds, plus its endpoint from the directory |
 | `tab_status` | Reads tab-book and the owner's ME ID: status, KYC level, region, tier, credit limit, open amount, headroom, delinquency, tabs, disputes and settlements, with the book's version (`bookVersion`) and the services the owner lets the agent use (`agentInfo.services`, `null` for any); with `serviceId` (and optionally `tool`) it adds a `check` block saying whether a call to that service would be served now and, if not, every reason why with its fix |
 | `tab_call` | Signs a claim with the agent's key at the registry price, calls the service, and returns the result with the charge and the new position; on a tab-book at 0.6.0 or later the claim is bound to the exact request |
-| `tab_settle` | Settles a tab: from the agent's key when it holds enough, else (or in `link` mode) a link to the owner's settle screen; `dryRun` sends nothing |
+| `tab_settle` | Settles a tab: from the agent's key when it holds enough, else (or in `link` mode) a link to the owner's settle screen; `payer` says whose money it is, and `dryRun` sends nothing |
 
 - Amounts are decimal strings of base units, never numbers, because a `Uint128` does not survive a double.
 - No tool throws: a failure is a schema-valid answer with `error: { category, code, message }`, and `tab_call` and `tab_settle` carry a required `ok`.
 - `LIMIT_EXCEEDED` carries `requiredBaseUnits` and `headroomBaseUnits`, so a model can decide to settle rather than guess.
+  When nothing is owed, its message says what does raise the limit: authorising a service with a Bond.
 - `AUTHORISATION_MISSING`, `AUTHORISATION_EXPIRED` and `AUTHORISATION_EXCEEDED` carry a `fix` field with the exact `tab authorise` line for that service and denom, up to the owner's cap; it is a command for the person or operator, not a tool call.
   When the authorisation already stands at the cap, the message says only the owner can raise it.
 - `SERVICE_NOT_ALLOWED` (tab-book 0.6.0 on) means the owner listed the services this agent may use and left this one out: no authorisation by the agent helps, and the `fix` field is the owner's `tab agent update` line, signed with the owner's key.

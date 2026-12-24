@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import { connectMeService, expressTabPostPaid } from "@trytabai/sdk";
 
 import { createApi, toolOf } from "./api.mjs";
+import { otherContracts } from "./chain.mjs";
+import { mec } from "./plan.mjs";
 import { tools } from "./tools.mjs";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
@@ -15,8 +17,11 @@ if (!SERVICE_ID || !OPERATOR_MNEMONIC_FILE) {
 const service = await connectMeService({
   serviceId: SERVICE_ID,
   network: ME_NETWORK,
+  contracts: otherContracts(process.env),
   key: { mnemonicFile: OPERATOR_MNEMONIC_FILE },
   toolOf: (request) => toolOf(request.url),
+  onCharge: ({ agent, tool, amount, txHash }) => console.log(`charged ${mec(amount)} for ${tool} to ${agent}: ${txHash}`),
+  onRefused: ({ agent = "somebody", quote, error }) => console.log(`refused ${quote.tool} to ${agent}: ${error.code}: ${error.message}`),
   onMeteringFailed: ({ agent, error }) => console.error(`a call by ${agent} was served and not charged: ${error.code}: ${error.message}`),
 });
 if (!service.ok) {

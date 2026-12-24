@@ -153,7 +153,18 @@ test("tab_call answers a 402 with LIMIT_EXCEEDED and both figures, and never thr
   assert.equal(output.error.code, "LIMIT_EXCEEDED");
   assert.equal(output.error.requiredBaseUnits, "50000", "the model is told what the call needs");
   assert.equal(output.error.headroomBaseUnits, "0", "and what it has, so it can decide to settle");
+  assert.match(output.error.message, /settle what is open, then call again \(tab_settle pays, or gives the owner a link\)/);
   assert.equal(output.result, undefined);
+
+  // A new customer owes nothing, so settling is not what they are told to do.
+  const nothingOwed = createTabToolset({
+    settings: settings({ services: [{ serviceId: SERVICE_ID, endpoint: "http://service.test" }] }),
+    fetchImpl: serviceFetch({ status: 402, amount: "50000", openAmount: "0", headroom: "0" }),
+    logger: silent,
+  });
+  const { message } = (await nothingOwed.call({ serviceId: SERVICE_ID, tool: TOOL })).error;
+  assert.match(message, /nothing is open on this tab, so settling it does not help: credit is at most the Bonds of the services the person's agents have authorised/);
+  assert.doesNotMatch(message, /tab_settle/);
 });
 
 test("tab_call passes a Tab-speaking Service's own refusal through, and maps a plain status otherwise", async () => {

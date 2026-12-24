@@ -12,16 +12,33 @@ A service with no Bond adds nothing to its callers' Bond cap: someone whose serv
 `deposit{service_id}` with exactly one coin, in a denom the service accepts.
 Anyone may deposit for a registered service, but only its owner can ever withdraw.
 
+```json
+{ "deposit": { "service_id": "my.api" } }
+```
+
+It goes to tab-bond, with the coins beside it ([how to send a message](/services/register#the-message)).
+
 ## Withdraw
 
 1. The owner sends `request_withdraw{service_id, denom, amount}`, which starts a notice period.
 2. After the notice, `withdraw{service_id, denom}` pays it out; `cancel_withdraw` stops it.
 
+```json
+{ "request_withdraw": { "service_id": "my.api", "denom": "umec", "amount": "1500000" } }
+{ "withdraw": { "service_id": "my.api", "denom": "umec" } }
+```
+
+- `ledger{service_id}` answers with `notice_ends`, the Unix time from which `withdraw` works.
+  A second request while one waits starts the notice again for all of it.
 - The notice is fixed at instantiation and covers the longest settlement window plus the response, escalation and ruling windows (at most 90 days), so a service cannot pull its Bond out from under tabs and disputes still running.
 - The notice is also shorter than the registry's migrate delay, so an owner who starts withdrawing when a migration is queued has the Bond out before it can land.
 - A pending withdrawal still bears first loss until it is paid out.
 - On [contract version 2](/contracts/version-2#credit) a requested amount keeps counting toward its users' credit for the Bond's credit grace (72 hours on mainnet's terms, the longest settlement window; 300 seconds on testnet), which is shorter than the notice; on version 1 it stops counting at the request.
 - A withdrawal that would leave the free Bond below what the vault requires is refused.
+
+### From the command line
+
+In the [`bill-an-api`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/bill-an-api) starter, `npm run register -- --take-back --send` asks for the whole Bond, and the same command after the notice collects it.
 
 ### In the app
 

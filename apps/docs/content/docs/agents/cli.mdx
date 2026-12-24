@@ -8,12 +8,13 @@ Human-readable lines go to stderr and machine-readable output to stdout, so `--j
 
 Every command takes `--network testnet|mainnet`, over `ME_CHAIN_ID`; testnet is the default.
 Tab's own contracts on each network are built in, so there is nothing to configure first.
+`tab <command> --help` prints that command alone, and a command refuses an option it does not read, before it does anything.
 
 | Command | What it does |
 |---|---|
 | `tab round check --csv <file> --region <id>` | Who a payout list would pay, and who not and why, by their live ME IDs; needs no key ([Pay a list of people](/kit/payouts)) |
 | `tab round create --csv <file> --title <t> --purpose <p> --region <id> --approvers <me1..,me1..> [--skips refuse\|leave-out\|keep] --key-file <path> --broadcast` | Creates a round, puts the pool in and seals the list; safe to run again, and writes the tree file the approvers need |
-| `tab round approve <id> --tree <file>` | An approver's signature, after working the list's hash out again and comparing it with the chain |
+| `tab round approve <id> --tree <file> [--csv <file>]` | An approver's signature, after working the list's hash out again and comparing it with the chain; with the creator's list it checks every line and shows the notes |
 | `tab round claim <id> --tree <file> [--payee <me1..>]` and `tab round close <id> \| cancel <id>` | Pays everyone left, or one person; returns what is left to those who funded it |
 | `tab round status <id>` | Where a round stands and what happens next |
 | `tab mcp` | Serves the four tools over MCP on stdio; `--http` serves streamable HTTP on 127.0.0.1:44014 |
@@ -25,7 +26,8 @@ Tab's own contracts on each network are built in, so there is nothing to configu
 | `tab authorise --revoke <service_id> [--denom <d>] [--json]` | Ends that authorisation |
 | `tab doctor [--client <id> \| --config <path>] [--json]` | Checks that sign nothing: the key, the network, the contracts, the agent's registration and expiry, frozen state, its authorisations, and its balance or fee grant for gas |
 | `tab status --agent <me1..> --did <id> --asset <chainId:denom> [--service <id> [--tool <name>]]` | What the person owes, may still spend, and has settled, with the book's version and the agent's services list; `--service` also says whether a call to that service would be served now, and every reason why not with its fix |
-| `tab settle --service <id> [--amount <baseUnits>] [--mode auto\|agent\|link] --broadcast` | Pays down a tab; a dry run unless `--broadcast` is given |
+| `tab settle --key-file <the owner's key file> [--service <id>] [--denom <d>] --broadcast` | The person who owes pays their own due tabs, from their own balance: one service, or all of them; says who pays what to whom first, and is a dry run unless `--broadcast` |
+| `tab settle --service <id> [--amount <baseUnits>] [--mode auto\|agent\|link] --broadcast` | The agent pays, from its own balance, or prints the owner's settle link when it holds too little; a dry run unless `--broadcast` |
 | `tab delegate grant <me1..> --budget <baseUnits> [--expiry 7d\|<date>] [--calls <n>] [--dry-run]` | [Delegated settlement](/concepts/delegated-settlement): lets an address settle your tabs from your balance, signed with your own key (`TAB_OWNER_MNEMONIC_FILE` or `--key-file`), never the agent key |
 | `tab delegate revoke <me1..>` and `tab delegate list --owner <me1..> \| --delegate <me1..>` | Ends a settlement grant; lists grants |
 | `tab settle --as <owner me1..> [--service <id>] --broadcast` | The delegate's side: settles that person's own due tabs within their grant (`TAB_DELEGATE_MNEMONIC_FILE` or `--key-file`); a dry run unless `--broadcast` |

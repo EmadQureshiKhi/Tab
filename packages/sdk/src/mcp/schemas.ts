@@ -213,6 +213,7 @@ const SETTLE_OUTPUT_PROPERTIES: Readonly<Record<string, JsonSchema>> = {
   amountBaseUnits: baseUnits("What was paid, or would be paid."),
   dueBaseUnits: nullableString("The amount due through the last delivery, as tab-book computes it."),
   strategyId: nullableString("The payment strategy that settled, or would settle on a dry run."),
+  payer: nullableString("The address the money comes from: this agent's own when its key pays. Null when the owner pays from the link, or a named strategy does."),
   note: nullableString("What happened or would happen, in one or two sentences."),
   settledThroughSeq: nullableString("The last delivery sequence the settlement covers."),
   settleLink: nullableString("The owner's settle screen for this tab, when the owner must pay."),

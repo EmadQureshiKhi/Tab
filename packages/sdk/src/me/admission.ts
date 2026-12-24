@@ -61,6 +61,8 @@ export interface MeAdmissionOptions {
   readonly registry: string;
   /** The address that will record the deliveries. The book takes them only from the service's operator. */
   readonly operator: string;
+  /** The book's config as the caller has just read it, so that the first call does not wait for it. */
+  readonly terms?: Pick<Book.ConfigResponse, "claim_max_age_secs">;
   /** What the book takes at its version, so a bound claim it cannot take is refused before the work and not after. */
   readonly versions?: Pick<BookVersionReader, "capabilities">;
   /** Records what is served. Its nonces are kept there, and calls are refused while it is failing. */
@@ -105,7 +107,8 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
 
   // Reads that calls share while one is on its way. Besides sparing the node, this keeps calls
   // that arrive together in the order they arrived up to the moment they take their place.
-  let maxAge: { readonly secs: number; readonly at: number } | undefined;
+  const startAge = options.terms?.claim_max_age_secs;
+  let maxAge: { readonly secs: number; readonly at: number } | undefined = typeof startAge === "number" ? { secs: startAge, at: now() } : undefined;
   let readingAge: Promise<number> | undefined;
   const agents = new Map<string, Book.AgentInfo>();
   const unproven = new Map<string, Promise<Result<unknown>>>();
@@ -162,6 +165,8 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     }
 
     // ---- the claim
+    // Both are kept for minutes, and are read at once when they are read.
+    const reading = claim.requestHash === undefined ? undefined : options.versions?.capabilities();
     const age = await claimAge();
     // A short window keeps at least half of itself for the work.
     const arrival = Math.min(MAX_ARRIVAL_SECS, Math.floor(age / 4));
@@ -172,8 +177,8 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     const expires = Number(claim.issuedAt) + age;
     const wire = claimWireBytes(claim);
     if (!wire.ok) return wire;
-    if (claim.requestHash !== undefined && options.versions !== undefined) {
-      const version = await options.versions.capabilities();
+    const version = await reading;
+    if (version !== undefined) {
       if (!version.ok) return { ok: false, error: bookVersionUnreadable(version.error.message) };
       if (!version.value.requestHashes) return { ok: false, error: requestHashUnsupported(version.value.version) };
     }
@@ -251,14 +256,17 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     // Its nonce is read before them, so it is left out here only when they are sure to.
     const same = [...serving].filter((call) => call.did === did && call.denom === denom);
     const pairs = [...new Set([pair, ...same.map((call) => `${call.agent} ${call.serviceId}`)])];
-    const [price, ...lasts] = await Promise.all([
+    // The owner is read here for the address of their ME ID, which is then read beside the figures.
+    const [price, owner, ...lasts] = await Promise.all([
       priceOf(tool, denom, units, unitPrice, serviceId),
+      chain.smartQuery<Book.OwnerResponse>(book.address, { owner: { did } }),
       ...pairs.map((each) => {
         const [ofAgent, ofService] = each.split(" ") as [string, string];
         return book.nonce(ofAgent, ofService);
       }),
     ]);
     if (!price.ok) return price;
+    if (!owner.ok) return unread(owner.error);
     const nonces = new Map<string, bigint>();
     for (const [at, last] of lasts.entries()) {
       if (!last.ok) return unread(last.error);
@@ -267,21 +275,19 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     const last = nonces.get(pair) ?? 0n;
     if (claim.nonce <= last) return fail("AUTHORISATION", "NONCE_NOT_INCREASING", `the claim's nonce ${claim.nonce} is not above ${last}, the last one the book recorded for this service: a claim pays for one call, so sign a new one`);
 
-    const [agentInfo, owner, auth, headroom, tab, service] = await Promise.all([
+    const [agentInfo, id, auth, headroom, tab, service] = await Promise.all([
       book.agent(agent),
-      chain.smartQuery<Book.OwnerResponse>(book.address, { owner: { did } }),
+      readId(owner.value.owner.main),
       findAuthorisation(chain, book.address, agent, serviceId, denom),
       book.headroom(did, denom),
       book.tab(did, serviceId, denom),
       chain.smartQuery<Registry.ServiceResponse>(registry, { service: { service_id: serviceId } }),
     ]);
     if (!agentInfo.ok) return unread(agentInfo.error);
-    if (!owner.ok) return unread(owner.error);
     if (!auth.ok) return unread(auth.error);
     if (!headroom.ok) return unread(headroom.error);
     if (!tab.ok) return unread(tab.error);
     if (!service.ok && !isNotFound(service.error)) return unread(service.error);
-    const id = await readId(owner.value.owner.main);
     if (!id.ok) return unread(tabError("UNAVAILABLE", "ME_ID_UNREADABLE", "the owner's ME ID could not be read just now, so this call was not served; try again"));
 
     if (service.ok && service.value.service.operator !== operator) {
@@ -308,8 +314,10 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
       frozen: owner.value.owner.frozen,
       meId: !id.value.found ? "none" : id.value.id.active ? "active" : "inactive",
       tier: !id.value.found ? "refused" : (["refused", "verified", "credit"] as const)[tierOf(id.value.id)],
-      headroom: { headroom: room > 0n ? room : 0n, delinquent: headroom.value.delinquent },
+      headroom: { headroom: room > 0n ? room : 0n, limit: BigInt(headroom.value.limit), open: BigInt(headroom.value.open) + pending(() => true), delinquent: headroom.value.delinquent },
       service: service.ok ? service.value.service : null,
+      registry,
+      chainId,
       serviceId,
       denom,
       asset: `${chainId}:${denom}`,
@@ -321,11 +329,10 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     if (reason?.code === "LIMIT_EXCEEDED") {
       const left = room > 0n ? room : 0n;
       const open = (tab.value === null ? 0n : BigInt(tab.value.open)) + onTab;
-      const why = id.value.found && tierOf(id.value.id) === 1 ? "an owner whose ME ID is at KYC level 1 gets no credit" : `the person has ${left} ${denom} of credit left and this call costs ${amount}`;
-      return fail("LIMIT", "LIMIT_EXCEEDED", `${why}: settle what is open, then call again`, { details: { requested: amount.toString(10), headroom: left.toString(10), openAmount: open.toString(10) } });
+      return fail("LIMIT", "LIMIT_EXCEEDED", reason.message, { details: { requested: amount.toString(10), headroom: left.toString(10), openAmount: open.toString(10) } });
     }
     if (reason !== undefined) {
-      return fail(CATEGORIES.get(reason.code) ?? "AUTHORISATION", reason.code, reason.fix === undefined ? reason.message : `${reason.message}. To fix it: ${reason.fix}`);
+      return fail(CATEGORIES.get(reason.code) ?? "AUTHORISATION", reason.code, reason.fix === undefined || reason.message.includes(reason.fix) ? reason.message : `${reason.message}. To fix it: ${reason.fix}`);
     }
 
     const call: Serving = { agent, did, serviceId, denom, nonce: claim.nonce, amount, expires, left: false };

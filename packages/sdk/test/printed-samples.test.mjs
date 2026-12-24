@@ -35,7 +35,9 @@ async function start(t, code, { sdk = SDK, before = "" } = {}) {
   writeFileSync(file, `${before}\n${code.replace('"@trytabai/sdk"', JSON.stringify(sdk)).replace(listening, ".listen(0, '127.0.0.1', function () { console.log(this.address().port); });")}`);
   const child = spawn(process.execPath, [file], { env: { ...process.env, TAB_WEBHOOK_SECRET: SECRET }, stdio: ["ignore", "pipe", "pipe"] });
   let errors = "";
+  let printed = "";
   child.stderr.on("data", (chunk) => (errors += chunk));
+  child.stdout.on("data", (chunk) => (printed += chunk));
   t.after(() => {
     child.kill("SIGKILL");
     rmSync(folder, { recursive: true, force: true });
@@ -54,6 +56,7 @@ async function start(t, code, { sdk = SDK, before = "" } = {}) {
         socket.on("data", (chunk) => (got += chunk)).on("error", () => {}).on("close", () => done(got.split("\r\n")[0]));
       }),
     alive: () => assert.equal(child.exitCode, null, errors),
+    printed: () => printed,
   };
 }
 
@@ -84,8 +87,8 @@ for (const page of ["README", "bill-your-api.mdx"]) {
     const stand = `
       import { tabPostPaid } from ${JSON.stringify(SDK)};
       export * from ${JSON.stringify(SDK)};
-      export const connectMeService = async ({ serviceId, toolOf }) => ({ ok: true, value: { drained: async () => {}, plugin: tabPostPaid({
-        serviceId,
+      export const connectMeService = async ({ serviceId, toolOf, onCharge, onRefused }) => ({ ok: true, value: { drained: async () => {}, plugin: tabPostPaid({
+        serviceId, onCharge, onRefused,
         asset: { chainId: "mechain_400-1", denom: "umec", decimals: 8, symbol: "MEC" },
         priceOf: (request) => ({ tool: toolOf(request), units: 1, unitPrice: 1n }),
         tabBook: {},
@@ -97,6 +100,7 @@ for (const page of ["README", "bill-your-api.mdx"]) {
       assert.match(await server.raw(`POST ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`), /^HTTP\/1\.1 4\d\d /, target);
     }
     assert.equal((await fetch(`${server.url}/meter/forecast`, { method: "POST" })).status, 403);
+    assert.match(server.printed(), /refused forecast to somebody: METERING_CLAIM_MISSING: /, "it says who was refused, also when the request names nobody");
     server.alive();
   });
 }

@@ -30,11 +30,15 @@ const outsideQuotes = (words: string, change: (part: string) => string): string 
     .map((part, index) => (index % 2 === 1 ? part : change(part)))
     .join("");
 
+/** What the signer's own device made of a list, which says nothing to a later reader. */
+const ON_THIS_DEVICE = /, (?:which this device could not check|rebuilt and checked on this device)/g;
+
 const matching = (found: string, word: string): string => (/^[A-Z]/.test(found) ? word.charAt(0).toUpperCase() + word.slice(1) : word);
 
 const theirs = (words: string): string =>
   outsideQuotes(words, (part) =>
     part
+      .replace(ON_THIS_DEVICE, "")
       .replace(word("this address"), "their address")
       .replace(YOURSELF, "themselves")
       .replace(YOURS, "theirs")
@@ -61,7 +65,7 @@ export function namedLabel(label: string): string {
   return matching("A", theirs(said));
 }
 
-/** The whole sheet in words for anybody, without the warnings: they judge the message against the contracts as they are now. `payer` paid the network fee; `null` when the chain names nobody. */
+/** The whole sheet in words for anybody, without the warnings: they are for somebody who has not signed yet. `payer` paid the network fee; `null` when the chain names nobody. */
 export function namedSheet(sheet: ExplainedMessage, payer: string | null): ExplainedMessage {
   const who = sheet.sender;
   const person = <T extends { readonly role: string; readonly note: string | null }>(line: T): T => ({ ...line, role: namedLabel(line.role), note: line.note === null ? null : theirs(line.note) });

@@ -21,6 +21,30 @@ the owner's DID
 `tab agent new` prints the signature as `consent` beside the address and public key; the owner pastes all three into the app's add-agent screen, which checks the key against its address before the explain sheet opens.
 Because the DID and the book's address are in the signed bytes, a consent cannot be replayed to another person or another deployment.
 
+The message the owner signs, to tab-book, takes those three and the owner's terms:
+
+```json
+{
+  "add_agent": {
+    "agent": "me1... (the agent's address)",
+    "pubkey": "AiSx... (its public key, base64)",
+    "signature": "o3Fz... (what tab agent new prints as `consent`)",
+    "label": "Research agent",
+    "caps": [{ "denom": "umec", "max_spend": "1000000" }],
+    "expiry": 1830297600
+  }
+}
+```
+
+- `signature` is the consent; there is no field named `consent`.
+- `label` must be there: at most 64 bytes of text, for the owner to tell agents apart.
+- A cap is the most the agent may ever spend in a denom, in base units; without one for a denom it can spend nothing in it.
+- `expiry` is in Unix seconds.
+- `services`, optional and from tab-book 0.6.0, lists the services the agent may use.
+
+From code, `signAddAgentConsent({ chainId, book, ownerDid }, agentKey)` in `@trytabai/sdk` gives the signature's bytes; send them as base64.
+[Every step of a tab](/concepts/tabs#every-step-from-code) has the messages before and after this one.
+
 ## Metering claims
 
 Every call carries a claim over these eleven lines:

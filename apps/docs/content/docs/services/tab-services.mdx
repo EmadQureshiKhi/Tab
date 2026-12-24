@@ -14,7 +14,7 @@ A read the node could not answer is a 502 (`CHAIN_READ_FAILED`, or `MEID_READ_FA
 
 | Tool | Price | Send | Get |
 |---|---|---|---|
-| `explain.tx` | 0.01 MEC | `{"hash": "<64 hex>", "summary"?: true}` | Whether it succeeded, each message in one sentence, every bank transfer it made, the people involved with their ME ID status, the fee and how ME Network split it (app developer, region, global DAO pool), and the chain's error if it failed |
+| `explain.tx` | 0.01 MEC | `{"hash": "<64 hex>", "summary"?: true}` | Whether it succeeded, each message in one sentence, every bank transfer it made and who paid it, the people involved with their ME ID status, the fee and everyone ME Network shared it among, and the chain's error if it failed |
 | `explain.msgs` | 0.01 MEC | `{"messages": [...], "signer"?: "me1...", "summary"?: true}` | Each message explained before it is signed, and a verdict: `refused` with the reasons the chain would give, `caution`, or `ok` |
 
 Messages are given in the chain's JSON form (`{"@type": "/cosmos.bank.v1beta1.MsgSend", ...}`) or as cosmjs `{"typeUrl", "value"}` objects.

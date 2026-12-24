@@ -1,5 +1,6 @@
 /**
- * `tab delegate grant|revoke|list` and the delegate's `tab settle --as`, over
+ * `tab delegate grant|revoke|list`, the delegate's `tab settle --as`, and the
+ * owner's `tab settle --key-file`, over
  * the contracts' stand-in (which keeps authz grants and judges MsgExec the way
  * wasmd 0.43 does).
  */
@@ -12,6 +13,7 @@ import test from "node:test";
 
 import { fromHex } from "@cosmjs/encoding";
 import { MeKey, signClaim, TabBook } from "@tabai/chain";
+import { createMnemonicFile } from "@tabai/chain/node";
 import { FakeMeChain } from "@tabai/chain/testing";
 
 import { runCli } from "../dist/cli/index.js";
@@ -26,9 +28,8 @@ const value = (result) => {
   return result.value;
 };
 
-async function world() {
+async function world({ owner = value(MeKey.fromPrivateKey(fromHex(OWNER_HEX))) } = {}) {
   const chain = new FakeMeChain({ time: NOW_MS / 1000 });
-  const owner = value(MeKey.fromPrivateKey(fromHex(OWNER_HEX)));
   const delegate = value(MeKey.fromPrivateKey(fromHex(DELEGATE_HEX), { kind: "ethsecp256k1" }));
   const agentKey = value(MeKey.fromPrivateKey(fromHex(AGENT_HEX)));
   const operator = value(MeKey.fromPrivateKey(fromHex("7a".repeat(32))));
@@ -68,7 +69,7 @@ async function world() {
     });
     return { code, out: out.join("\n"), err: err.join("\n") };
   };
-  return { chain, owner, delegate, deliver, run };
+  return { chain, owner, delegate, operator, agent, deliver, run };
 }
 
 test("a person grants a delegate, the delegate settles their tab from their balance, and the revoke ends it", async () => {
@@ -145,4 +146,53 @@ test("the delegate commands refuse what they should, before signing", async () =
   assert.match((await w.run(["settle", "--as", "nope"])).err, /--as names/);
   assert.equal((await w.run(["settle", "--as", w.owner.address, "--broadcast"])).code, 1, "no grant yet");
   assert.equal(w.chain.authzGrants.size, 0);
+});
+
+test("the owner settles their own tab with --key-file: the payer, the payee and the exact due are said before anything is sent", async () => {
+  const keyFile = join(mkdtempSync(join(tmpdir(), "tab-owner-")), "owner.mnemonic");
+  const owner = value(await createMnemonicFile(keyFile));
+  const w = await world({ owner });
+  const idle = await w.run(["settle", "--key-file", keyFile, "--json"]);
+  assert.deepEqual([idle.code, JSON.parse(idle.out).outcome], [0, "nothing"]);
+
+  await w.deliver(1n);
+  await w.deliver(2n);
+  const before = w.chain.balance(owner.address, "umec");
+  const plan = await w.run(["settle", "--key-file", keyFile, "--service", "tab.demo.a"]);
+  assert.equal(plan.code, 0, plan.err);
+  assert.match(plan.err, new RegExp(`Payer      ${owner.address}, the owner \\(ME ID ${DID}\\), who holds ${before} umec`));
+  assert.match(plan.err, new RegExp(`Pays       3000000 umec to tab\\.demo\\.a, which collects at ${w.operator.address}, for its tab through delivery 2`));
+  assert.match(plan.err, new RegExp(`Dry run\\. Nothing was sent\\. Add --broadcast and ${owner.address} pays 3000000 umec and the network fee`));
+  assert.equal(w.chain.balance(owner.address, "umec"), before, "a dry run sends nothing");
+  assert.match((await w.run(["settle", "--key-file", keyFile, "--denom", "uusdt"])).err, /nothing is due on .* in uusdt/);
+
+  const sent = await w.run(["settle", "--key-file", keyFile, "--service", "tab.demo.a", "--broadcast", "--json"]);
+  assert.equal(sent.code, 0, sent.err);
+  const { outcome, payer, total, txHash, items } = JSON.parse(sent.out);
+  assert.deepEqual([outcome, payer, total, items[0].payTo], ["settled", owner.address, "3000000", w.operator.address]);
+  assert.match(txHash, /^[0-9A-F]{64}$/);
+  const settled = w.chain.executed.at(-1);
+  assert.deepEqual([settled.sender, settled.msg], [owner.address, { settle: { did: DID, service_id: "tab.demo.a", denom: "umec", through_seq: 2 } }]);
+  assert.equal(w.chain.balance(owner.address, "umec"), before - 3_000_000n - 10_000n);
+
+  // A key that owns no tabs is told whose key belongs there.
+  const strayFile = join(mkdtempSync(join(tmpdir(), "tab-owner-")), "other.mnemonic");
+  await createMnemonicFile(strayFile);
+  assert.match((await w.run(["settle", "--key-file", strayFile])).err, /is not a registered owner's main address on tab-book .* an agent pays with TAB_AGENT_MNEMONIC_FILE and no --key-file/);
+  // The delegate's form says how the owner pays.
+  assert.match((await w.run(["settle", "--as", owner.address, "--key-file", keyFile], { TAB_DELEGATE_KEY_STYLE: "standard" })).err, /the owner settles their own tabs with `tab settle --key-file <their key file>`/);
+});
+
+test("tab settle without a key file pays from the agent's balance, and says so before and after", async () => {
+  const w = await world();
+  await w.deliver(1n);
+  w.chain.fund(w.agent, "umec", 5_000_000n);
+  const dry = await w.run(["settle", "--service", "tab.demo.a"]);
+  assert.equal(dry.code, 0, dry.err);
+  assert.match(dry.err, new RegExp(`payer       ${w.agent} \\(the agent, from its own balance\\)`));
+  assert.match(dry.err, new RegExp(`The agent ${w.agent}, from its own balance, would pay 1000000 umec for ME ID ${DID}'s tab with tab\\.demo\\.a through delivery 1`));
+  assert.match(dry.err, /To pay from the owner's balance instead, add --key-file/);
+  const paid = await w.run(["settle", "--service", "tab.demo.a", "--broadcast", "--json"]);
+  assert.equal(JSON.parse(paid.out).payer, w.agent);
+  assert.equal(w.chain.executed.at(-1).sender, w.agent);
 });

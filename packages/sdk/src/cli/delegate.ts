@@ -1,6 +1,7 @@
 /**
- * Delegated settlement from the command line: `tab delegate grant|revoke|list`
- * and the delegate's `tab settle --as <owner>`.
+ * Settling from a person's own balance: `tab settle --key-file <their key>` by
+ * the person themselves, and delegated settlement, which is
+ * `tab delegate grant|revoke|list` and the delegate's `tab settle --as <owner>`.
  *
  * A person lets another address (their own spare key, a keeper, a service
  * they trust) settle their tabs on tab-book with the person's own funds,
@@ -16,13 +17,14 @@
  * - `grant` and `revoke` sign as the person: `--key-file <path>` (a mode 600
  *   mnemonic file) or `TAB_OWNER_MNEMONIC_FILE`. The agent key
  *   (`TAB_AGENT_MNEMONIC_FILE`) is never used for these.
+ * - `settle --key-file` signs as the person whose tabs they are.
  * - `settle --as` signs as the delegate: `--key-file` or
  *   `TAB_DELEGATE_MNEMONIC_FILE`.
  * - `--key-style evm` (or `<PREFIX>_KEY_STYLE=evm`) for an EVM-style ME
  *   address; the default is the standard style.
  *
  * Nothing here is an MCP tool: a model can neither grant nor use a grant.
- * `settle --as` is a dry run unless `--broadcast` is given, like `settle`.
+ * Both forms of `settle` are dry runs unless `--broadcast` is given.
  */
 
 import {
@@ -31,9 +33,11 @@ import {
   MeSigningClient,
   keySigner,
   planDelegatedSettlement,
+  planOwnSettlement,
   queryContractExecutionGrants,
   revokeSettleGrantMessage,
   sendDelegatedSettlement,
+  sendOwnSettlement,
   isLegacySettleGrant,
   settleAllowance,
   settleGrantMessage,
@@ -43,6 +47,7 @@ import {
   type MeKey,
   type MeKeyKind,
   type SettleMessageKey,
+  type TabRegistryContractTypes,
 } from "@tabai/chain/node";
 import { isMeAddress, ok, type Result } from "@tabai/shared";
 
@@ -217,6 +222,68 @@ export async function runDelegate(flags: DelegateFlags, options: DelegateOptions
   if (!sent.ok) return stop(`${sent.error.code}: ${sent.error.message}`);
   say(`Granted. Transaction ${sent.value.hash}`);
   if (json) io.out(JSON.stringify({ action: "granted", owner, delegate: grantee, budget: budgetText, denom, expiry: expiry.value, keys, txHash: sent.value.hash }, null, 2));
+  return 0;
+}
+
+/** Where a service collects `denom`, as the registry has it now. */
+async function collectsAt(chain: McpChain, registry: string, serviceId: string, denom: string): Promise<string | undefined> {
+  const found = await chain.smartQuery<TabRegistryContractTypes.ServiceResponse>(registry, { service: { service_id: serviceId } });
+  return found.ok ? found.value.service.collections.find((entry) => entry.denom === denom)?.address : undefined;
+}
+
+/** `tab settle --key-file <owner's key>`: the owner pays their own due tabs, from their own balance. */
+export async function runSettleOwn(flags: DelegateFlags, options: DelegateOptions): Promise<number> {
+  const { io } = options;
+  const json = flags.booleans.has("json");
+  const say = (line: string): void => {
+    if (!json) io.err(line);
+  };
+  const stop = (message: string): number => {
+    io.err(`tab settle: ${message}`);
+    return 1;
+  };
+  const broadcast = flags.booleans.has("broadcast");
+  if (broadcast && options.allowBroadcast === false) return stop("broadcasting is disabled in this process");
+  const key = await keyFor(flags, options.env, "TAB_OWNER");
+  if (!key.ok) return stop(key.error.message);
+  const ready = await context(options);
+  if (!ready.ok) return stop(ready.error.message);
+  const { chain, book } = ready.value;
+  const owner = key.value.address;
+  const denom = flags.values["denom"] ?? options.settings.network.assets[0]?.denom ?? "umec";
+  const plan = await planOwnSettlement({ chain, book }, owner, denom, flags.values["service"]);
+  if (!plan.ok) return stop(`${plan.error.code}: ${plan.error.message}`);
+  const p = plan.value;
+  if (p.did === null) {
+    return stop(`${owner} is not a registered owner's main address on tab-book ${book}, so it has no tabs of its own. Name the key file of the address the owner registered; an agent pays with TAB_AGENT_MNEMONIC_FILE and no --key-file`);
+  }
+  const balance = await chain.getBalance(owner, denom);
+  if (!balance.ok) return stop(`${balance.error.code}: ${balance.error.message}`);
+  const registry = createChainContext({ settings: options.settings, chain }).contract("registry");
+  const payees = await Promise.all(p.items.map((item) => (registry.ok ? collectsAt(chain, registry.value, item.serviceId, denom) : undefined)));
+  const items = p.items.map((item, at) => ({ ...item, payTo: payees[at] ?? null }));
+  const report = (outcome: string, extra: Record<string, unknown> = {}) => {
+    if (json) io.out(JSON.stringify({ outcome, payer: owner, did: p.did, denom, items, total: p.total, leftOut: p.leftOut, ...extra }, bigints, 2));
+  };
+  say("");
+  say(`Payer      ${owner}, the owner (ME ID ${p.did}), who holds ${balance.value} ${denom}`);
+  for (const item of items) say(`Pays       ${item.due} ${denom} to ${item.serviceId}${item.payTo === null ? "" : `, which collects at ${item.payTo}`}, for its tab through delivery ${item.throughSeq}`);
+  for (const item of p.leftOut) say(`Left       ${item.serviceId}: ${item.due} ${denom}, for the next run`);
+  if (items.length === 0) {
+    say(`Nothing to send: ${p.reason ?? "nothing is due"}.`);
+    report("nothing", { reason: p.reason });
+    return 0;
+  }
+  if (balance.value < p.total) return stop(`${owner} holds ${balance.value} ${denom}, less than the ${p.total} due`);
+  if (!broadcast) {
+    say(`Dry run. Nothing was sent. Add --broadcast and ${owner} pays ${p.total} ${denom} and the network fee.`);
+    report("dry_run");
+    return 0;
+  }
+  const sent = await sendOwnSettlement(signingFor(options, key.value, chain), new TabBook(chain as MeChainClient, book), p);
+  if (!sent.ok) return stop(`${sent.error.code}: ${sent.error.message}`);
+  say(`Settled. ${owner} paid ${p.total} ${denom}. Transaction ${sent.value.tx.hash}`);
+  report("settled", { txHash: sent.value.tx.hash });
   return 0;
 }
 

@@ -79,6 +79,27 @@ export function serviceNotAllowedMessage(agent: string, listed: readonly string[
   );
 }
 
+/** What to say of a service the registry does not hold: which registry was asked is the first thing to check. */
+export function serviceUnknownMessage(serviceId: string, registry: string, chainId: string): string {
+  return `${serviceId} is not registered on the tab-registry at ${registry} (${chainId}); check the service id, the network, and TAB_REGISTRY_ADDRESS if it is set`;
+}
+
+/** What to say when an authorisation already stands at the owner's cap: no agent command helps. */
+export function atCapMessage(cap: bigint, denom: string): string {
+  return `The authorisation already stands at the owner's cap of ${cap} ${denom} on this agent, so only the owner can raise it (in the Tab app)`;
+}
+
+/** Splits the fix a Tab server puts at the end of its refusal from the rest, so it is said once. */
+const STATED_FIX = /^(.*?)\. To fix it: (.*)$/s;
+
+/** What a service's refusal says, without its fix, and that fix when it is exactly the line that authorises this service in this denom. */
+export function readStatedFix(message: string, serviceId: string, denom: string): { readonly message: string; readonly fix?: string } {
+  const [, said, line] = STATED_FIX.exec(message) ?? [];
+  if (said === undefined || line === undefined) return { message };
+  const max = / --max ([1-9][0-9]{0,38}) /.exec(line)?.[1];
+  return max !== undefined && line === authoriseFix(serviceId, denom, max) ? { message: said, fix: line } : { message: said };
+}
+
 /** The command line that authorises `serviceId` up to `max` in `denom`. */
 export function authoriseFix(serviceId: string, denom: string, max: bigint | string, expiry: string = DEFAULT_AUTHORISE_EXPIRY): string {
   return `tab authorise ${serviceId} --denom ${denom} --max ${max.toString()} --expiry ${expiry}`;
@@ -103,7 +124,7 @@ export interface AuthorisationPlan {
 
 /** The live reads behind a plan. */
 export interface AuthoriseReads {
-  readonly chain: Pick<MeChainClient, "smartQuery">;
+  readonly chain: Pick<MeChainClient, "smartQuery" | "config">;
   readonly book: Pick<TabBook, "address" | "agent" | "headroom">;
   readonly registry: string;
 }
@@ -130,7 +151,7 @@ export async function readAuthorisationBounds(reads: AuthoriseReads, agent: stri
   }
   const service = await reads.chain.smartQuery<TabRegistryContractTypes.ServiceResponse>(reads.registry, { service: { service_id: serviceId } });
   if (!service.ok) {
-    return isNotFound(service.error) ? fail("NOT_FOUND", "SERVICE_UNKNOWN", `${serviceId} is not registered on tab-registry`) : service;
+    return isNotFound(service.error) ? fail("NOT_FOUND", "SERVICE_UNKNOWN", serviceUnknownMessage(serviceId, reads.registry, reads.chain.config.network.chainId)) : service;
   }
   if (!service.value.service.collections.some((collection) => collection.denom === denom)) {
     return fail("VALIDATION", "DENOM_NOT_ACCEPTED", `${serviceId} does not accept ${denom}`);
