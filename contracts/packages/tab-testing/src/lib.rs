@@ -20,13 +20,12 @@
 #![forbid(unsafe_code)]
 
 pub use me_testing::{
-    blocked_error, check_wasmd_events, genesis_block, kyc_level_name, CheckedWasm, DidFixture,
-    DidRecord, DidStargate, DidTable, MeApi, MeBank, People, BLOCK_SECS, CHAIN_ID,
+    blocked_error, check_wasmd_events, genesis_block, kyc_level_name, me_app, CheckedWasm,
+    DidFixture, DidRecord, DidStargate, DidTable, MeApi, MeBank, People, BLOCK_SECS, CHAIN_ID,
     DID_NOT_FOUND_ERROR, DID_QUERY_PATH, HOME_REGION, INVALID_ADDRESS_ERROR, MEC, ME_PREFIX,
     OTHER_REGION, STARTING_MEC, UMEC,
 };
 
-use cosmwasm_std::{Addr, Coin};
 use tab_types::MeMsg;
 
 /// The application type every Tab test uses.
@@ -39,11 +38,6 @@ pub type MeMsgModule = me_testing::MultiSendModule<MeMsg>;
 /// `.with_custom(MeMsgModule)`.
 #[allow(non_upper_case_globals)]
 pub const MeMsgModule: MeMsgModule = MeMsgModule::new();
-
-/// Builds a [`MeApp`] answering ME ID reads from `dids`, with `funded` balances.
-pub fn me_app(dids: &DidTable, funded: &[(Addr, Vec<Coin>)]) -> MeApp {
-    me_testing::me_app(dids, funded)
-}
 
 /// Compiles and runs the code in the READMEs of the two published crates.
 /// It is here because `me-id` and `me-testing` do not depend on each other,
