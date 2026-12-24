@@ -41,14 +41,14 @@ me1...,0.5,Translation
 
 ```bash
 # Who would be paid, and who would not and why, by their live ME IDs. Sends nothing.
-tab round check --csv payouts.csv --region ken
+tab round check --csv payouts.csv --region me_earth
 
 # Create the round, fund it and seal the list. Safe to run again: it carries on where it stopped.
 tab round create --csv payouts.csv --title "December bounties" --purpose "Fixes merged in December" \
-  --region ken --approvers me1...,me1... --key-file creator.mnemonic --broadcast
+  --region me_earth --approvers me1...,me1... --key-file creator.mnemonic --broadcast
 
 # Each approver, with their own key. The list is rebuilt and refused if it is not the one on chain.
-tab round approve 7 --tree tab-round-7-split-1-tree-1415a344.json --key-file approver.mnemonic --broadcast
+tab round approve 7 --tree tab-round-7-split-1-tree-1415a344.json --csv payouts.csv --key-file approver.mnemonic --broadcast
 
 # Pay everyone, or let each person claim their own line. Then return what is left.
 tab round claim 7 --tree tab-round-7-split-1-tree-1415a344.json --key-file any.mnemonic --broadcast
@@ -56,18 +56,21 @@ tab round close 7 --key-file any.mnemonic --broadcast
 ```
 
 `tab round create` prints the round's number and the name of its tree file, which holds every address and amount and is what approvers and payees need.
+The tree file has only a hash of each note, so send your approvers the CSV as well, privately: `approve --csv` holds every line of it against the tree and shows them who is paid and what for.
 A round needs 2 to 9 approvers with their own ME IDs and at least two approvals.
+On testnet the [faucet](https://www.mec.me/en-US/faucet) gives MEC and a test ME ID, always in the region `me_earth`; on mainnet a country has its three letters, such as `ken`, and `check` names the network's regions when yours is not one.
 Someone whose ME ID does not qualify stops the creation by default; `--skips leave-out` creates the round without them, and `--skips keep` keeps those who could still qualify before they are paid.
 `create` keeps a record beside the CSV, `payouts.testnet.round.json`, with the hash of each transaction before it is sent.
 If the machine stops halfway, the same command finds out what landed and sends only the rest, so a round is never created or paid for twice.
 Give the whole command again: the record must pay exactly the list you name on the terms you name, or `create` stops and says what differs.
 `--state <file>` alone carries on with the record as it stands.
 Keep that file until the round is closed.
+`create` also stops when you already have an open round with the same title, purpose, region and coin; `--another` says this is a second one.
 
-The same from a back end:
+From a back end, the whole of it, from the list to the end:
 
 ```ts
-import { chainConfig, createRoundsClient, fileRoundStore, keySigner, loadKey, MeChainClient, MeSigningClient, payoutsFrom, type Result } from "@trytabai/sdk";
+import { chainConfig, createRoundsClient, fileRoundStore, keySigner, loadKey, MeChainClient, MeSigningClient, payoutsFrom, readTreeFile, type Result } from "@trytabai/sdk";
 
 const must = <T>(result: Result<T>): T => {
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
@@ -75,25 +78,42 @@ const must = <T>(result: Result<T>): T => {
 };
 
 const chain = must(await MeChainClient.connect(must(chainConfig("testnet"))));
-const key = must(await loadKey({ mnemonicFile: "creator.mnemonic" }));
-const rounds = must(createRoundsClient({ chain, signing: new MeSigningClient(chain, keySigner(key)) }));
+const signedBy = async (mnemonicFile: string) => must(createRoundsClient({ chain, signing: new MeSigningClient(chain, keySigner(must(await loadKey({ mnemonicFile })))) }));
 
+const rules = { region: "me_earth", minKyc: 1 };
 const payouts = must(payoutsFrom([{ address: "me1...", amount: "1.25", note: "Bug 41" }]));
-const { skipped } = must(await rounds.check(payouts, { region: "ken", minKyc: 1 }));
+
+// The creator checks the list, then creates the round and puts the pool in.
+const creator = await signedBy("creator.mnemonic");
+const { skipped } = must(await creator.check(payouts, rules));
 for (const person of skipped) console.log(`${person.payout.address} would not be paid: ${person.words}`);
 
 const day = 86_400;
 const now = Math.floor(Date.now() / 1000);
-const created = must(
-  await rounds.create(
-    { payouts, title: "December bounties", purpose: "Fixes merged in December", region: "ken", approvers: ["me1...", "me1..."], quorum: 2, approveBy: now + 3 * day, payBy: now + 6 * day },
+const { roundId, treeFile } = must(
+  await creator.create(
+    { payouts, ...rules, title: "December bounties", purpose: "Fixes merged in December", approvers: ["me1...", "me1..."], quorum: 2, approveBy: now + 3 * day, payBy: now + 6 * day },
     { store: fileRoundStore("december.round.json") },
   ),
 );
-console.log(created.roundId, created.treeFile);
+
+// Each approver does this on their own machine, with the tree file and the list you sent them.
+const tree = must(await readTreeFile(treeFile));
+for (const keyFile of ["approver-1.mnemonic", "approver-2.mnemonic"]) {
+  const approver = await signedBy(keyFile);
+  must(await approver.approve(roundId, tree, { list: payouts }));
+}
+
+// Then anyone can pay everybody and close the round.
+const { paid } = must(await creator.claim(roundId, tree));
+must(await creator.close(roundId));
+console.log(`round ${roundId} paid ${paid.length}`);
 ```
 
-`rounds` also has `review`, `approve`, `planClaim`, `claim`, `status`, `close` and `cancel`; each reads the chain first and reports what is already done instead of repeating it.
+`tree` is what `readTreeFile(path)` gives, not the path, and `list` is what `payoutsFrom` or `readPayoutCsv` gives.
+`rounds` also has `plan(round)`, `review(id, tree, { list })`, `planClaim(id, tree)`, `status(id)` and `cancel(id)`; each call reads the chain first and reports what is already done instead of repeating it.
+`claim(id, tree, { payee })` pays one person, and `close` waits for the payout deadline while somebody is unpaid.
+The client uses Tab's own contract, and reads no environment variable: `TAB_ROUNDS_ADDRESS` is for the `tab` command, and `createRoundsClient({ chain, contract, signing })` names another one here.
 Give every round its own store file: it is what makes `create` safe to call again, and it refuses to carry on if that file pays anything but the list you pass.
 `onRecord`, beside `store`, is told the whole record before anything is sent.
 The [`pay-a-community`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/pay-a-community) starter is a whole project around this, to copy.

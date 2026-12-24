@@ -20,11 +20,22 @@ me1...,0.5,Translation
 ```
 
 ```bash
-npx -y @trytabai/sdk round check --csv payouts.csv --region ken
+npx -y @trytabai/sdk round check --csv payouts.csv --region me_earth
 ```
 
 It reads every ME ID live and says who would be paid, and who would not and why.
 It needs no key and sends nothing.
+
+<Callout title="Trying it on testnet">
+Testnet is the default, and the [faucet](https://www.mec.me/en-US/faucet) gives both MEC and a test ME ID.
+Every test ME ID is in the region `me_earth`.
+A round needs an active ME ID for its creator, for at least two approvers, and for each person it pays.
+</Callout>
+
+`--region` is the id of the region every payee's ME ID must be in.
+On mainnet a country has its three letters, such as `ken` for Kenya and `nga` for Nigeria.
+Each network lists its own: [mainnet's regions](http://118.175.0.247:11317/metaearth/wstaking/all-region) and [testnet's](https://beta-hub-1317.explorer-testnet.me/metaearth/wstaking/all-region).
+`check` and `create` tell you when the network has no such region, and when nobody you name is in it.
 
 ## Create, approve, pay
 
@@ -32,9 +43,9 @@ It needs no key and sends nothing.
 npm install -g @trytabai/sdk
 
 tab round create --csv payouts.csv --title "December bounties" --purpose "Fixes merged in December" \
-  --region ken --approvers me1...,me1... --key-file creator.mnemonic --broadcast
+  --region me_earth --approvers me1...,me1... --key-file creator.mnemonic --broadcast
 
-tab round approve 7 --tree tab-round-7-split-1-tree-1415a344.json --key-file approver.mnemonic --broadcast
+tab round approve 7 --tree tab-round-7-split-1-tree-1415a344.json --csv payouts.csv --key-file approver.mnemonic --broadcast
 
 tab round claim 7 --tree tab-round-7-split-1-tree-1415a344.json --key-file any.mnemonic --broadcast
 tab round close 7 --key-file any.mnemonic --broadcast
@@ -42,10 +53,12 @@ tab round close 7 --key-file any.mnemonic --broadcast
 
 - **Without `--broadcast` every command is a rehearsal**: it says what it would send and sends nothing.
 - **Testnet is the default.** Add `--network mainnet` for real money, and `--denom uusdt` for USDT there.
-- **The tree file is the list.** `create` writes it, and the approvers need it. Each approver's copy works the hash out again and refuses to sign a list that is not the one on chain.
+- **The tree file is the list, without its notes.** `create` writes it, and the approvers need it. Each approver's copy works the hash out again and refuses to sign a list that is not the one on chain.
+- **Approvers read the notes on your CSV.** The tree file has only a hash of each note, so send the approvers your CSV as well, privately. `approve --csv` holds every address, amount and note against the tree, shows who is paid and what for, and refuses if any of it differs.
 - **Anyone can press pay** once the approvers have agreed, because the money can only go where the list says.
 - **`create` is safe to run again.** It writes down each transaction before it is sent, in a file beside your CSV. If your machine stops halfway, the same command finds out what landed and sends only the rest. Where it cannot find out, it stops and says what to look up, and never sends twice. Keep that file until the round is closed.
 - **That file never outweighs your list.** Run again with the CSV, `create` compares every payee, amount, note and term with what the command asks for now, and refuses with each difference named. So give the whole command again, not only `--csv`. `--state <file>` alone carries on with the file as it stands, once it has shown you everything in it.
+- **`--another` is for a second round just like an open one.** When you already have an open round with the same title, purpose, region and coin, `create` stops, in case it is that one again.
 - **Read what is on the screen before you add `--broadcast`.** `create` and `approve` show who is paid, how much, and who gets back what is not paid. A long list is cut at 40 lines, and says so; the same command with `--json` lists everyone.
 
 Somebody whose ME ID does not qualify stops the creation, so that you notice.
@@ -54,7 +67,7 @@ Somebody whose ME ID does not qualify stops the creation, so that you notice.
 ## From your own back end
 
 ```js
-import { chainConfig, createRoundsClient, fileRoundStore, keySigner, loadKey, MeChainClient, MeSigningClient, payoutsFrom } from "@trytabai/sdk";
+import { chainConfig, createRoundsClient, fileRoundStore, keySigner, loadKey, MeChainClient, MeSigningClient, payoutsFrom, readTreeFile } from "@trytabai/sdk";
 
 const must = (result) => {
   if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
@@ -62,22 +75,55 @@ const must = (result) => {
 };
 
 const chain = must(await MeChainClient.connect(must(chainConfig("testnet"))));
-const key = must(await loadKey({ mnemonicFile: "creator.mnemonic" }));
-const rounds = must(createRoundsClient({ chain, signing: new MeSigningClient(chain, keySigner(key)) }));
+const signedBy = async (mnemonicFile) => must(createRoundsClient({ chain, signing: new MeSigningClient(chain, keySigner(must(await loadKey({ mnemonicFile })))) }));
 
+const rules = { region: "me_earth", minKyc: 1 };
 const payouts = must(payoutsFrom([{ address: "me1...", amount: "1.25", note: "Bug 41" }]));
-const { skipped } = must(await rounds.check(payouts, { region: "ken", minKyc: 1 }));
+
+// The creator checks the list, then creates the round and puts the pool in.
+const creator = await signedBy("creator.mnemonic");
+const { skipped } = must(await creator.check(payouts, rules));
+for (const person of skipped) console.log(`${person.payout.address} would not be paid: ${person.words}`);
 
 const day = 86_400;
 const now = Math.floor(Date.now() / 1000);
-const { roundId, treeFile } = must(await rounds.create(
-  { payouts, title: "December bounties", purpose: "Fixes merged in December", region: "ken", approvers: ["me1...", "me1..."], quorum: 2, approveBy: now + 3 * day, payBy: now + 6 * day },
-  { store: fileRoundStore("december.round.json") },
-));
+const { roundId, treeFile } = must(
+  await creator.create(
+    { payouts, ...rules, title: "December bounties", purpose: "Fixes merged in December", approvers: ["me1...", "me1..."], quorum: 2, approveBy: now + 3 * day, payBy: now + 6 * day },
+    { store: fileRoundStore("december.round.json") },
+  ),
+);
+
+// Each approver does this on their own machine, with the tree file and the list you sent them.
+const tree = must(await readTreeFile(treeFile));
+for (const keyFile of ["approver-1.mnemonic", "approver-2.mnemonic"]) {
+  const approver = await signedBy(keyFile);
+  must(await approver.approve(roundId, tree, { list: payouts }));
+}
+
+// Then anyone can pay everybody and close the round.
+const { paid } = must(await creator.claim(roundId, tree));
+must(await creator.close(roundId));
+console.log(`round ${roundId} paid ${paid.length}`);
 ```
 
-`rounds` also has `review`, `approve`, `planClaim`, `claim`, `status`, `close` and `cancel`.
-Each reads the chain first, and reports what is already done in place of doing it twice.
+| Call | What it does |
+|---|---|
+| `check(payouts, { region, minKyc })` | Who would be paid, and who would not and why |
+| `plan(round)` | Everything `create` would do, with nothing sent |
+| `create(round, { store })` | Creates the round, funds it and seals the list |
+| `review(id, tree, { list })` | Checks the tree against the chain, and the list against the tree; `notes` has each line's note |
+| `approve(id, tree, { list })` | The same, and then signs |
+| `planClaim(id, tree)` | Who can be paid now |
+| `claim(id, tree, { payee })` | Pays that one person, or everybody without `payee` |
+| `status(id)`, `close(id)`, `cancel(id)` | Where it stands; ends it once it is paid or late; calls it off before it is approved |
+
+`tree` is what `readTreeFile(path)` gives, not the path, and `list` is what `payoutsFrom` or `readPayoutCsv` gives.
+Each call reads the chain first, and reports what is already done in place of doing it twice.
+`close` waits for the payout deadline while somebody is unpaid.
+The client uses Tab's own contract; for one you put on chain yourself, pass `contract` to `createRoundsClient`.
+It reads no environment variable: `TAB_ROUNDS_ADDRESS` is for the `tab` command.
+
 Give every round a store file of its own.
 `create` with the same list again carries on from that file, and refuses if the file pays anything else; `onRecord` is told everything the round will do, before anything is sent.
 
@@ -98,4 +144,7 @@ A program can read [`/v1/rounds/7`](/kit/data-api), or be told with a [webhook](
 | Time to pay after that | Up to 7 days |
 
 A person and an address are paid once in a round, so join two amounts for one person into one line.
-What is paid is public on chain, and the notes are in the tree file that approvers and payees read: keep anything private out of them.
+
+What is paid is public on chain.
+The notes are not: the chain and the tree file hold only their hashes, and `tab` publishes them nowhere.
+A short note can still be guessed from its hash, by trying likely ones, so keep secrets out of notes.
