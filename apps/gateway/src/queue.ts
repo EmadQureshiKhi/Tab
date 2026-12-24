@@ -23,8 +23,10 @@
  *   (a service handed to another operator, for one) and records nothing. The
  *   flush halves the batch until it has found that item, so the others are
  *   recorded at once; the item is tried again a minute later, until its claim
- *   expires. When the book takes no item at all, none of them is to blame:
- *   everything stays queued, as after any other failure.
+ *   expires. Later calls of its agent do not wait for it: once one of them is
+ *   recorded the book refuses it by its nonce, and it is reported. When the
+ *   book takes no item at all, none of them is to blame: everything stays
+ *   queued, as after any other failure.
  * - Failed for another reason (the node, the fee, the key): the batch stays
  *   queued, and the next flush tries half as many items (down to one).
  * - Unknown (the broadcast was accepted or may have been, but the transaction
