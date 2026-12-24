@@ -1,15 +1,23 @@
 [package]
 name = "me-id"
 description = "Read a person's ME ID on chain from a CosmWasm contract on ME Network"
-version.workspace = true
+version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
-publish.workspace = true
+license = "Apache-2.0"
+publish = true
+repository = "https://github.com/EmadQureshiKhi/Tab"
+homepage = "https://docs.tabai.tech"
+documentation = "https://docs.rs/me-id"
+readme = "README.md"
+keywords = ["cosmwasm", "me-network", "me-id", "identity", "kyc"]
+categories = ["cryptography::cryptocurrencies", "wasm"]
 
+# Ranges rather than the workspace's exact pins, so that a contract on another
+# 1.5 patch can use it; Cargo.lock keeps this workspace on the pinned versions.
 [dependencies]
-cosmwasm-std = { workspace = true }
-cosmwasm-schema = { workspace = true }
-schemars = { workspace = true }
-serde = { workspace = true }
-thiserror = { workspace = true }
+cosmwasm-std = { version = "1.5.8", features = ["stargate"] }
+cosmwasm-schema = "1.5.8"
+schemars = "0.8"
+serde = { version = "1", default-features = false, features = ["derive"] }
+thiserror = "1"

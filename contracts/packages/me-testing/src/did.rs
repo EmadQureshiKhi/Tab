@@ -242,8 +242,9 @@ fn read_query_did(data: &[u8]) -> Option<String> {
     String::from_utf8(rest.to_vec()).ok()
 }
 
-/// The Stargate module. Only the `Did` path is allowed, as on ME Network
-/// (the chain also allows two staking queries Tab does not use).
+/// The Stargate module. It answers only the `Did` path; ME Network also lets a
+/// contract query `/metaearth.wstaking.Query/Region` and
+/// `/metaearth.wstaking.Query/FixedDepositForSctPrompt`, which are not modelled.
 pub struct DidStargate {
     table: DidTable,
 }
@@ -273,10 +274,7 @@ impl Module for DidStargate {
         ExecC: CustomMsg + DeserializeOwned + 'static,
         QueryC: CustomQuery + DeserializeOwned + 'static,
     {
-        bail!(
-            "Stargate messages are not used by Tab contracts: {}",
-            msg.type_url
-        )
+        bail!("the test chain runs no Stargate messages: {}", msg.type_url)
     }
 
     fn query(

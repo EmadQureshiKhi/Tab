@@ -108,6 +108,33 @@ jobs:
       - name: Check the generated schemas
         run: bash contracts/scripts/schema.sh --check
 
+  # The starter contracts, each a cargo workspace of its own with the toolchain
+  # in its folder. Each is built the way someone who copies the folder builds
+  # it, with its own build.sh, which ends in cosmwasm-check; the two scripts are
+  # one file, kept in both folders so that each folder stands alone.
+  starters:
+    name: starters
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Check the format, the lints and the starter tests
+        run: |
+          set -euo pipefail
+          cmp starters/me-id-gate/build.sh starters/payment-history/build.sh
+          cmp starters/me-id-gate/rust-toolchain.toml starters/payment-history/rust-toolchain.toml
+          for starter in me-id-gate payment-history; do
+            cd "$GITHUB_WORKSPACE/starters/$starter"
+            rustup toolchain install || rustup show
+            cargo fmt --check
+            cargo clippy --all-targets --locked -- -D warnings
+            cargo test --locked
+          done
+      - name: Build both for the chain
+        run: |
+          set -euo pipefail
+          starters/me-id-gate/build.sh
+          COSMWASM_CHECK="$PWD/starters/me-id-gate/.tools/bin/cosmwasm-check" starters/payment-history/build.sh
+
   # Rebuilds every contract in the pinned Linux x86_64 image and fails on any
   # byte difference from deploy/checksums.txt, the sums of what goes on chain.
   # The build does not depend on the host, so a developer's build on any
@@ -122,8 +149,8 @@ jobs:
       - name: Build in linux/amd64 and compare with deploy/checksums.txt
         run: DOCKER_CPUS="$(nproc)" bash contracts/scripts/build-in-docker.sh --check --platform linux/amd64
 
-  # RustSec advisories over both contract lockfiles (the workspace and the
-  # curation build). Exceptions, each with its reason, are in
+  # RustSec advisories over the contract lockfiles (the workspace, the curation
+  # build and the starters). Exceptions, each with its reason, are in
   # contracts/.cargo/audit.toml and contracts/deny.toml; SECURITY.md lists them.
   contracts-audit:
     name: contracts-audit
@@ -140,9 +167,12 @@ jobs:
           rustup toolchain install || rustup show
           cargo audit -D warnings
           cargo audit -D warnings --file curation/Cargo.lock
+          cargo audit -D warnings --file ../starters/me-id-gate/Cargo.lock
+          cargo audit -D warnings --file ../starters/payment-history/Cargo.lock
 
   # Advisories, licences, duplicate and wildcard bans, and sources (crates.io
-  # only) under contracts/deny.toml, for the workspace and the curation build.
+  # only) under contracts/deny.toml, for the workspace, the curation build and
+  # the starters.
   contracts-deny:
     name: contracts-deny
     runs-on: ubuntu-latest
@@ -158,6 +188,8 @@ jobs:
           rustup toolchain install || rustup show
           cargo deny --locked check
           cargo deny --locked --manifest-path curation/Cargo.toml check
+          cargo deny --locked --manifest-path ../starters/me-id-gate/Cargo.toml check
+          cargo deny --locked --manifest-path ../starters/payment-history/Cargo.toml check
 
   # Line coverage of the contract workspace on the pinned Rust 1.81.0, uploaded
   # as an lcov artifact plus the per-file summary.
@@ -300,7 +332,7 @@ jobs:
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [typecheck, lint, build, unit-tests, contracts, contracts-reproducible, contracts-audit, contracts-deny, contracts-coverage, contracts-kani, e2e, secret-scan, dep-audit, deploy-tests, packed-packages]
+    needs: [typecheck, lint, build, unit-tests, contracts, starters, contracts-reproducible, contracts-audit, contracts-deny, contracts-coverage, contracts-kani, e2e, secret-scan, dep-audit, deploy-tests, packed-packages]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -312,6 +344,7 @@ jobs:
             build=${{ needs.build.result }}
             unit-tests=${{ needs.unit-tests.result }}
             contracts=${{ needs.contracts.result }}
+            starters=${{ needs.starters.result }}
             contracts-reproducible=${{ needs.contracts-reproducible.result }}
             contracts-audit=${{ needs.contracts-audit.result }}
             contracts-deny=${{ needs.contracts-deny.result }}

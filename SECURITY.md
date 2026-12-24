@@ -120,16 +120,18 @@ CI runs the tests, cargo-audit, cargo-deny, coverage, Kani and the reproducible 
 
 On 2026-12-21 `cargo +1.81.0 test --workspace` on the contract version 2 source ran 847 tests (doc-tests included), all passing: unit tests, multi-contract tests on `tab_testing::me_app` (which refuses any event wasmd 0.43 would refuse), the funds-exit matrix, the vault, Merkle and contract version 2 review tests, the cover pool, dispute endings and terms changes, upgrades from the version 1 layouts on chain, randomised invariant runs, property tests and golden vectors shared with the TypeScript packages.
 One more is marked `#[ignore]`: R-4 in `tests-integration/tests/vault_review.rs`, a residual risk accepted with its argument (see [Reviews and findings](#reviews-and-findings)).
+On 2026-12-24 the test chain became a crate of its own, `packages/me-testing`, with tests of its own, and the same command ran 862 tests, all passing; no contract's bytes changed.
 
 ### Supply chain
 
 | Tool | Command (from `contracts/`) | Result |
 | --- | --- | --- |
-| cargo-audit 0.22.2, RustSec database of 1,663 advisories (checked 2026-12-20) | `cargo audit -D warnings` and `cargo audit -D warnings --file curation/Cargo.lock` | Pass for both lockfiles (136 and 82 crates), with the 4 documented exceptions below |
-| cargo-deny 0.20.2 | `cargo deny --locked check` and `cargo deny --locked --manifest-path curation/Cargo.toml check` | advisories, bans, licenses and sources all ok for both; 7 and 5 duplicate-version warnings |
+| cargo-audit 0.22.2, RustSec database of 1,691 advisories (checked 2026-12-24) | `cargo audit -D warnings`, then the same with `--file` for `curation/Cargo.lock` and the two starters' lockfiles | Pass for all four lockfiles (137, 82, 90 and 90 crates), with the 4 documented exceptions below |
+| cargo-deny 0.20.2 (checked 2026-12-24) | `cargo deny --locked check`, then the same with `--manifest-path` for `curation/Cargo.toml` and the two starters' manifests | advisories, bans, licenses and sources all ok for all four; 7, 5, 5 and 5 duplicate-version warnings |
 
 The policy is in `contracts/deny.toml` (allowed licences, crates.io as the only source, no wildcard versions) and `contracts/.cargo/audit.toml`.
-Contract version 2 adds no crate to either lockfile; only the versions of Tab's own crates moved.
+Contract version 2 adds no crate to either contract lockfile; only the versions of Tab's own crates moved.
+`packages/me-testing` adds itself and nothing from outside, and the starters' lockfiles hold the same versions as the workspace's.
 None of the four advisories in the lockfile reaches a contract: three crates are absent from every contract's wasm32 dependency tree (`cargo tree --target wasm32-unknown-unknown`), and the fourth appears there only as a compile-time proc-macro.
 
 | Advisory | Crate | Why it does not reach a contract |
@@ -144,7 +146,7 @@ The duplicate versions come from the same pinned line (two generations of some R
 
 ### No unsafe code
 
-Every library and binary crate of the workspace (20 crate roots, the curation build included) carries `#![forbid(unsafe_code)]`.
+Every library and binary crate of the workspace (21 crate roots, the curation build included) carries `#![forbid(unsafe_code)]`.
 Apart from those attributes, `grep -rnw unsafe --include='*.rs' contracts` finds nothing, test files included.
 
 ### Coverage
@@ -166,7 +168,7 @@ Branch coverage needs a nightly compiler (`--branch`), so it was measured with n
 | tab-merkle | 100.00% (584/584) | 97.47% | 100.00% | 100.00% (38/38) |
 | **All of the above** | **98.43% (12382/12579)** | **88.11%** | **94.33%** | **93.11% (1406/1510)** |
 
-The test harness (`tab-testing`, `tests-integration`) and the schema tool are left out of the totals; over the whole workspace, which is what CI measures against its 95% floor, line coverage is 96.20% (16968/17639).
+The test harness (`me-testing`, `tab-testing`, `tests-integration`) and the schema tool are left out of the totals; over the whole workspace, which is what CI measures against its 95% floor, line coverage is 96.29% (17041/17698, measured on 2026-12-24).
 tab-vault, phase two on testnet, measures 93.30% of lines (2466/2643) and 83.10% of branches (241/290).
 
 ```sh

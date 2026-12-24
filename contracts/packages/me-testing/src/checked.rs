@@ -15,15 +15,17 @@
 
 use anyhow::bail;
 use cosmwasm_std::{
-    Addr, Api, Binary, BlockInfo, Empty, Event, Querier, Record, Storage, WasmMsg, WasmQuery,
+    Addr, Api, Binary, BlockInfo, CustomMsg, Empty, Event, Querier, Record, Storage, WasmMsg,
+    WasmQuery,
 };
 use cw_multi_test::{
     AppResponse, Contract, ContractData, CosmosRouter, Wasm, WasmKeeper, WasmSudo,
 };
-use tab_types::MeMsg;
+use serde::de::DeserializeOwned;
 
-/// `WasmKeeper` plus wasmd 0.43's event rules.
-pub struct CheckedWasm(pub WasmKeeper<MeMsg, Empty>);
+/// `WasmKeeper` plus wasmd 0.43's event rules, for contracts whose custom
+/// message is `C`.
+pub struct CheckedWasm<C>(pub WasmKeeper<C, Empty>);
 
 /// Applies wasmd 0.43's event rules to the contract-made events of a response.
 pub fn check_wasmd_events(events: &[Event]) -> anyhow::Result<()> {
@@ -70,12 +72,15 @@ pub fn check_wasmd_events(events: &[Event]) -> anyhow::Result<()> {
     Ok(())
 }
 
-impl Wasm<MeMsg, Empty> for CheckedWasm {
+impl<C> Wasm<C, Empty> for CheckedWasm<C>
+where
+    C: CustomMsg + DeserializeOwned + 'static,
+{
     fn execute(
         &self,
         api: &dyn Api,
         storage: &mut dyn Storage,
-        router: &dyn CosmosRouter<ExecC = MeMsg, QueryC = Empty>,
+        router: &dyn CosmosRouter<ExecC = C, QueryC = Empty>,
         block: &BlockInfo,
         sender: Addr,
         msg: WasmMsg,
@@ -100,7 +105,7 @@ impl Wasm<MeMsg, Empty> for CheckedWasm {
         &self,
         api: &dyn Api,
         storage: &mut dyn Storage,
-        router: &dyn CosmosRouter<ExecC = MeMsg, QueryC = Empty>,
+        router: &dyn CosmosRouter<ExecC = C, QueryC = Empty>,
         block: &BlockInfo,
         msg: WasmSudo,
     ) -> anyhow::Result<AppResponse> {
@@ -109,7 +114,7 @@ impl Wasm<MeMsg, Empty> for CheckedWasm {
         Ok(response)
     }
 
-    fn store_code(&mut self, creator: Addr, code: Box<dyn Contract<MeMsg, Empty>>) -> u64 {
+    fn store_code(&mut self, creator: Addr, code: Box<dyn Contract<C, Empty>>) -> u64 {
         self.0.store_code(creator, code)
     }
 
@@ -117,7 +122,7 @@ impl Wasm<MeMsg, Empty> for CheckedWasm {
         &mut self,
         creator: Addr,
         code_id: u64,
-        code: Box<dyn Contract<MeMsg, Empty>>,
+        code: Box<dyn Contract<C, Empty>>,
     ) -> anyhow::Result<u64> {
         self.0.store_code_with_id(creator, code_id, code)
     }

@@ -1,7 +1,7 @@
 //! The bank, refusing to pay module accounts as ME Network's does.
 //!
 //! me-hub v2.0.20 gives the bank keeper every module account as a blocked
-//! address (see `tab_types::accounts`), so a send to one fails, and a
+//! address ([`crate::BLOCKED_MODULE_ACCOUNTS`]), so a send to one fails, and a
 //! `multi_send` with such an output fails as a whole.
 
 use anyhow::bail;
@@ -11,7 +11,8 @@ use cosmwasm_std::{
 };
 use cw_multi_test::{AppResponse, Bank, BankKeeper, BankSudo, CosmosRouter, Module};
 use serde::de::DeserializeOwned;
-use tab_types::accounts::is_blocked_module_account;
+
+use crate::accounts::is_blocked_module_account;
 
 /// `BankKeeper` plus ME Network's blocked module accounts.
 #[derive(Default)]
