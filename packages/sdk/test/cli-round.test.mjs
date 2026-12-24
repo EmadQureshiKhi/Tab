@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { MeKey } from "@tabai/chain";
+import { chainTabError, MeKey } from "@tabai/chain";
+import { err } from "@tabai/shared";
 
 import { runCli } from "../dist/cli/index.js";
 import { FakeRoundsChain, ROUNDS } from "./fake-rounds.mjs";
@@ -286,6 +287,11 @@ test("nothing in a list, a record or a round can steer the terminal or draw a li
   clean(await w.run("first", ["approve", "1", "--tree", tree]));
   clean(await w.run(null, ["status", "1"]));
   assert.equal(JSON.parse(clean(await w.run(null, ["status", "1", "--json"])).out).title, hostile);
+
+  // So is an error: a refusal is one line, whoever worded it.
+  w.chain.smartQuery = async () => err(chainTabError("CHAIN", "CONTRACT_ERROR", `it refused: ${hostile}`));
+  const refused = clean(await w.run(null, ["status", "1"]));
+  assert.deepEqual([refused.code, refused.err.split("\n").length], [1, 1], refused.err);
 });
 
 test("the tree goes to an indexer that takes it, and can be read back from one", async () => {

@@ -109,7 +109,7 @@ function checkShape(input: NewRound, creator: string, contract: string, now: num
 const nameLines = (payees: readonly PayeeStanding[], shown = 20): string =>
   payees
     .slice(0, shown)
-    .map((payee) => `\n  line ${payee.payout.line}: ${payee.payout.address}: ${payee.words}`)
+    .map((payee) => `\n  line ${payee.payout.line}: ${payee.payout.address}: ${plainLine(payee.words)}`)
     .join("") + (payees.length > shown ? `\n  and ${payees.length - shown} more` : "");
 
 /** The creator and every approver need an active ME ID at KYC level 1 or more, and each approver their own. */

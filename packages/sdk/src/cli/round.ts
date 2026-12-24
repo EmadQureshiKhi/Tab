@@ -39,7 +39,6 @@ import { payoutWords, readPayoutCsv, type PayoutList } from "../rounds/payouts.j
 import { fileRoundStore, type RoundRecord } from "../rounds/record.js";
 import type { PayeeStanding } from "../rounds/standing.js";
 import { readTreeFile, type RoundInfo, type TreeFetch } from "../rounds/tree.js";
-import { plainLine } from "../text.js";
 import { keyFor, signingFor, type DelegateFlags, type DelegateOptions } from "./delegate.js";
 
 export interface RoundOptions extends DelegateOptions {
@@ -71,6 +70,13 @@ const FLAGS: Readonly<Record<string, readonly string[]>> = {
 const bigints = (_key: string, value: unknown): unknown => (typeof value === "bigint" ? value.toString(10) : value);
 const time = (at: number): string => new Date(at * 1000).toISOString().replace(".000Z", "Z");
 const people = (count: number): string => `${count} ${count === 1 ? "person" : "people"}`;
+/** The errors that name one line of the list after another, on lines of their own. */
+const LISTING = new Set(["PAYOUTS_INVALID", "PAYEES_WOULD_BE_SKIPPED", "PAYEES_WITHOUT_ME_ID"]);
+/** The option that answers a client's refusal. */
+const ANSWERS: Readonly<Record<string, string>> = {
+  PAYEES_WOULD_BE_SKIPPED: "\nUse --skips leave-out to create the round without them, or --skips keep to keep those who hold an ME ID.",
+  PAYEES_WITHOUT_ME_ID: "\nUse --skips leave-out to leave out everyone the round would skip.",
+};
 /** Who gets back what is not paid out, and whether that is the creator. */
 const returnsTo = (to: string, creator: string, rule?: string): string =>
   `${rule === "pro_rata" ? "those who funded it, in proportion; the creator's share to " : ""}${to} (${to === creator ? "the creator" : "NOT the creator's address"})`;
@@ -89,9 +95,8 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
   const json = flags.booleans.has("json");
   const cwd = options.cwd ?? process.cwd();
   const sub = flags.positional[1] ?? "";
-  /** Says one line. */
   const say = (line: string): void => {
-    if (!json) io.err(plainLine(line));
+    if (!json) io.err(line);
   };
   const stop = (message: string): number => {
     io.err(`tab round${FLAGS[sub] === undefined ? "" : ` ${sub}`}: ${message}`);
@@ -99,7 +104,13 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
   };
   /** What a table that was cut short says. */
   const notShown = (hidden: number, all: number, what: string, known = ""): void => say(`  ${hidden} of the ${all} ${what} ${hidden === 1 ? "is" : "are"} NOT shown here${known}; to read every one, run this with --json${broadcast ? " and without --broadcast" : ""}`);
-  const refuse = (error: { readonly code: string; readonly message: string }): number => stop(`${error.code}: ${error.message}`);
+  const refuse = (error: { readonly code: string; readonly message: string }, more = ""): number => {
+    const text = `${error.code}: ${error.message}${more}`;
+    const [first = "", ...rest] = LISTING.has(error.code) ? text.split("\n") : [text];
+    stop(first);
+    for (const line of rest) io.err(line);
+    return 1;
+  };
   const report = (result: Record<string, unknown>, code = 0): number => {
     if (json) io.out(JSON.stringify(result, bigints, 2));
     return code;
@@ -371,7 +382,7 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
         return report({ action: "dry_run", chainId, contract: rounds.contract, state: statePath, roundId: record.round_id ?? null, sealed: record.seal?.done === true, terms: record.terms, payees: record.payees, leftOut: record.left_out });
       }
       const plan = await signing.value.rounds.plan(input as NewRound);
-      if (!plan.ok) return stop(planWords(plan.error));
+      if (!plan.ok) return refuse(plan.error, ANSWERS[plan.error.code]);
       terms(plan.value.record);
       listPayees(skips === "leave-out" ? plan.value.check.payable : plan.value.check.payees, plan.value.check.denom);
       say(`Record     ${shown(statePath, cwd)}, written before anything is sent`);
@@ -399,7 +410,7 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
     if (!done.ok) {
       const carryOn = heard || record !== undefined ? ` The record is ${shown(statePath, cwd)}; run the same command again to carry on.` : "";
       if (done.error.code === "ROUND_LOOKS_LIKE_ANOTHER") return stop(`${done.error.message} with --another. If it was created from a record you still have, name that with --state <file>`);
-      return stop(`${planWords(done.error)}${done.error.retryable || done.error.code === "TX_TIMEOUT" ? carryOn : ""}`);
+      return refuse(done.error, ANSWERS[done.error.code] ?? (done.error.retryable || done.error.code === "TX_TIMEOUT" ? carryOn : ""));
     }
     const { roundId, treeFile, createTx, sealTx } = done.value;
     const tree = shown(treeFile, cwd);
@@ -436,13 +447,6 @@ export async function runRound(flags: DelegateFlags, options: RoundOptions): Pro
       terms: done.value.record.terms,
       leftOut: done.value.record.left_out,
     });
-  }
-
-  /** The client's words, with the option that answers them. */
-  function planWords(error: { readonly code: string; readonly message: string }): string {
-    if (error.code === "PAYEES_WOULD_BE_SKIPPED") return `${error.code}: ${error.message}\nUse --skips leave-out to create the round without them, or --skips keep to keep those who hold an ME ID.`;
-    if (error.code === "PAYEES_WITHOUT_ME_ID") return `${error.code}: ${error.message}\nUse --skips leave-out to leave out everyone the round would skip.`;
-    return `${error.code}: ${error.message}`;
   }
 
   // ---------------------------------------------------------- approve

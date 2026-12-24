@@ -61,7 +61,7 @@ import { describeServices, parseServices, runAgentUpdate, runCover } from "./boo
 import { runRound } from "./round.js";
 import type { TreeFetch } from "../rounds/tree.js";
 import { runWebhook } from "./webhook.js";
-import { plainJson, plainText } from "../text.js";
+import { plainJson, plainLine } from "../text.js";
 
 /** The name the help text uses: the package's `bin` entry. */
 export const CLI_NAME = "tab";
@@ -79,13 +79,20 @@ const processIo: CliIo = {
 };
 
 /**
- * The one way out for every command: names, notes and error texts come from
- * lists, nodes and contracts, and none of them may steer the terminal.
+ * The one way out for every command. Names, notes and error texts come from
+ * lists, nodes and contracts: none of them may steer the terminal, or start a
+ * line of its own that looks like one of ours. So `err` prints one line a
+ * call, whatever is in it.
  */
 const guarded = (io: CliIo): CliIo => ({
-  out: (line) => io.out(plainJson(line)),
-  err: (line) => io.err(plainText(line)),
+  out: (text) => io.out(plainJson(text)),
+  err: (line) => io.err(plainLine(line)),
 });
+
+/** Prints a text of our own that has several lines. */
+const errLines = (io: CliIo, text: string): void => {
+  for (const line of text.split("\n")) io.err(line);
+};
 
 export interface CliOptions {
   readonly io?: CliIo;
@@ -368,12 +375,12 @@ async function commandConnect(flags: Flags, options: CliOptions): Promise<number
   } else if (value.dryRun) {
     io.err("Dry run. Nothing was written. This is the change that would be made:");
     io.err("");
-    io.err(value.diff);
+    errLines(io, value.diff);
   } else {
     io.err(value.hadStanza ? "Updated the tab server stanza." : "Added the tab server stanza.");
     if (value.backupPath !== undefined) io.err(`Backed up the previous config to ${value.backupPath}`);
     io.err("");
-    io.err(value.diff);
+    errLines(io, value.diff);
   }
 
   io.err("");
@@ -874,7 +881,7 @@ export async function runCli(argv: readonly string[], outer: CliOptions = {}): P
     return 0;
   }
   if (command === undefined || flags.booleans.has("help") || command === "help") {
-    io.err(HELP);
+    errLines(io, HELP);
     return command === undefined || command === "help" || flags.booleans.has("help") ? 0 : 1;
   }
 

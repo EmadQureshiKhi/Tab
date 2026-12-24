@@ -13,7 +13,7 @@ const UNSEEN = /(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Poi
 export const plainText = (text: string): string => text.replace(UNSEEN, "");
 
 /** The same on one line: a line break in somebody else's text is not a line of ours. */
-export const plainLine = (text: string): string => plainText(text.replace(/[\r\n\t]+/g, " "));
+export const plainLine = (text: string): string => plainText(text.replace(/[\r\n]+/g, " "));
 
 /** The text with them written as JSON escapes: a JSON document stays valid, and whoever parses it reads exactly what was there. */
 export const plainJson = (text: string): string =>
