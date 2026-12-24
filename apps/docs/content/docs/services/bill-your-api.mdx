@@ -63,9 +63,11 @@ Then it records the charge, and answers.
 Know these before you open it to people:
 
 - **An answer waits for its charge** to be in a block, 15 to 25 seconds on testnet when we measured it.
-  With `release: "before-metering"` it leaves at once, and `onMeteringFailed` tells you of a charge that did not go through.
+  With `release: "before-metering"` it leaves at once and is billed as soon as it starts, and `onMeteringFailed` tells you of a charge that did not go through.
 - **Run one process for each operator key.** Two never bill one call twice, but both can serve a call that only one of them can bill.
-- **Finish a call within about four minutes.** The caller's signature is good for five.
+- **Finish a call within three minutes.** The caller's signature is good for five, and up to one can be gone when the call arrives.
+- **Read a request's body first**, with `express.json()` before the adapter for example, so a slow upload does not use up that time.
+- **Hanging up does not cancel a call.** Your handler goes on, and what it answers can still be billed.
 - **It offers no prepaid calls.** A person at KYC level 1 has no credit, so their agents need a service behind the gateway.
 
 The [SDK's README](https://www.npmjs.com/package/@trytabai/sdk) has the rest.

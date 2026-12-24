@@ -9,6 +9,8 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/contracts/packages/tab-types/src/common.rs",
+        "$TURBO_ROOT$/apps/docs/content/docs/kit/webhooks.mdx",
+        "$TURBO_ROOT$/apps/docs/content/docs/services/bill-your-api.mdx",
         "$TURBO_ROOT$/deploy/records/testnet-contracts.json",
         "$TURBO_ROOT$/deploy/records/mainnet-contracts.json"
       ]

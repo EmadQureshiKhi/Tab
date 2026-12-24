@@ -31,18 +31,27 @@ import { createServer } from "node:http";
 import { tabWebhookChallenge, verifyTabWebhook } from "@trytabai/sdk";
 
 createServer(async (request, response) => {
-  const chunks = [];
-  for await (const chunk of request) chunks.push(chunk);
-  const body = Buffer.concat(chunks); // as it arrived, not parsed JSON
+  try {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of request) {
+      size += chunk.length;
+      if (size > 1_000_000) return response.destroy(); // no message is that large
+      chunks.push(chunk);
+    }
+    const body = Buffer.concat(chunks); // as it arrived, not parsed JSON
 
-  const challenge = tabWebhookChallenge(body);
-  if (challenge !== undefined) return response.end(challenge);
+    const challenge = tabWebhookChallenge(body);
+    if (challenge !== undefined) return response.end(challenge);
 
-  const message = verifyTabWebhook(body, request.headers, process.env.TAB_WEBHOOK_SECRET);
-  if (!message.ok) return response.writeHead(400).end();
+    const message = verifyTabWebhook(body, request.headers, process.env.TAB_WEBHOOK_SECRET);
+    if (!message.ok) return response.writeHead(400).end();
 
-  await queue(message.value); // your own queue: { id, type, data, txHash, ... }
-  response.writeHead(204).end();
+    await queue(message.value); // your own queue: { id, type, data, txHash, ... }
+    response.writeHead(204).end();
+  } catch {
+    response.writeHead(500).end(); // cut off, or your queue failed: Tab sends it again
+  }
 }).listen(8080);
 ```
 

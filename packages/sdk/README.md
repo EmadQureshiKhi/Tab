@@ -141,12 +141,15 @@ What to know before you run it:
   Two processes never bill a call twice, but they can each serve one that only one of them can bill.
 - By default a response waits until its charge is recorded, so it can carry the charge and refuse a caller who ran out in between.
   On testnet that took 15 to 25 seconds when we measured it.
-  With `release: "before-metering"` it leaves at once, `onMeteringFailed` tells you of a charge that did not go through, and `gatherMs: 5000` puts more calls into each transaction.
+  With `release: "before-metering"` it leaves at once and is billed as soon as it starts, `onMeteringFailed` tells you of a charge that did not go through, and `gatherMs: 5000` puts more calls into each transaction.
 - Checking a call takes three rounds of reads either way, and the public testnet node took about 0.4 seconds for one read, so a busy service wants a node close to it (`rpcUrl`, `restUrl`).
 - The operator pays the network fee of every transaction, at least 10,000 umec each, with up to 50 calls in one.
   Keep some MEC on that key: when nothing can be recorded, calls are refused for a minute at a time rather than given away.
-- A claim lasts five minutes on chain, so a call that takes longer than about four cannot be billed.
-  While a slow call runs, later calls by the same agent wait for it to be recorded first.
+- A claim lasts five minutes on chain, and is taken up to one minute after it was signed, so every call has three and a half minutes for its work.
+  One that takes longer may no longer be billable: its answer is then replaced by a refusal, or under `before-metering` reported to `onMeteringFailed`.
+  Read the request's body before the adapter, with `express.json()` in front of it for example, so a slow upload does not use up that time.
+- While a slow call runs, later calls by the same agent wait for it to be recorded first.
+- Hanging up does not cancel a call: your handler goes on, its price stays held, and what it answers is billed unless a later call by the same agent was recorded first.
 - A failed response (a status of 400 or more) is not billed.
 - Your server offers no prepaid calls.
   A person whose ME ID is at KYC level 1 gets no credit, so their agents are refused with a `402`, unless their tab with you already holds prepaid credit.
@@ -238,17 +241,26 @@ import { createServer } from "node:http";
 import { tabWebhookChallenge, verifyTabWebhook } from "@trytabai/sdk";
 
 createServer(async (request, response) => {
-  const chunks = [];
-  for await (const chunk of request) chunks.push(chunk);
-  const body = Buffer.concat(chunks);               // the body as it arrived, not parsed JSON
+  try {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of request) {
+      size += chunk.length;
+      if (size > 1_000_000) return response.destroy();   // no message is that large
+      chunks.push(chunk);
+    }
+    const body = Buffer.concat(chunks);                  // the body as it arrived, not parsed JSON
 
-  const challenge = tabWebhookChallenge(body);
-  if (challenge !== undefined) return response.end(challenge);
+    const challenge = tabWebhookChallenge(body);
+    if (challenge !== undefined) return response.end(challenge);
 
-  const message = verifyTabWebhook(body, request.headers, process.env.TAB_WEBHOOK_SECRET);
-  if (!message.ok) return response.writeHead(400).end();
-  await queue(message.value);                       // your own queue; skip an id you already have
-  response.writeHead(204).end();
+    const message = verifyTabWebhook(body, request.headers, process.env.TAB_WEBHOOK_SECRET);
+    if (!message.ok) return response.writeHead(400).end();
+    await queue(message.value);                          // your own queue; skip an id you already have
+    response.writeHead(204).end();
+  } catch {
+    response.writeHead(500).end();                       // cut off, or your queue failed: Tab sends it again
+  }
 }).listen(8080);
 ```
 
