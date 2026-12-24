@@ -104,7 +104,7 @@ export function CreditCurveChart({ points, asset, agrees, delinquent = false, cl
 
   // Step after: the limit holds until the next point.
   let path = "";
-  points.forEach((point, i) => {
+  points.forEach((_, i) => {
     const px = xAt(i).toFixed(1);
     const py = y(limits[i] ?? 0n).toFixed(1);
     path += i === 0 ? `M${px},${py}` : ` H${px} V${py}`;

@@ -62,7 +62,7 @@ import {
 } from "./checks.js";
 import type { Draft, MeIdView, PersonLine } from "./explanation.js";
 import type { RoundsMessages } from "./messages.js";
-import type { LineState, RoundInfo, RoundLine } from "./queries.js";
+import type { RoundInfo, RoundLine } from "./queries.js";
 import { MAX_LINES_PER_APPEND, MAX_LINES_PER_ROUND, splitHash } from "./split.js";
 import { generationOf } from "./versions.js";
 

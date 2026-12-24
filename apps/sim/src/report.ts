@@ -69,7 +69,6 @@ class Runner {
 
 const m = (x: Measured, f: (m: Metrics) => number): number => mean(x.metrics.map(f));
 const mb = (x: Measured, f: (m: Metrics) => bigint): bigint => meanB(x.metrics.map(f));
-const rb = (x: Measured, f: (r: Result) => bigint): bigint => meanB(x.results.map(f));
 
 /** Per ring id: what one ID took, its fees, the attack day, and the break-even price of an ID. */
 function ring(x: Measured, id: number) {

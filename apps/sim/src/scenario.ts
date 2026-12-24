@@ -4,7 +4,7 @@
  * lists them next to the results they drive.
  */
 
-import { DAY, HOUR } from "./params.js";
+import { HOUR } from "./params.js";
 import { Rng } from "./rng.js";
 
 export type PersonKind = "agent" | "daily" | "disputer" | "late" | "defaulter" | "ring";

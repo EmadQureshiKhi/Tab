@@ -497,8 +497,10 @@ export function createGatewayApp(options: GatewayOptions): Hono {
       reads.headroom(did, denom),
       reads.book.tab(did, service.serviceId, denom),
     ]);
-    for (const answer of [owner, auths, headroom, tab]) if (!answer.ok) return fail({ ...answer.error, retryable: true });
-    if (!owner.ok || !auths.ok || !headroom.ok || !tab.ok) return fail(tabError("INTERNAL", "UNREACHABLE", "unreachable"));
+    if (!owner.ok) return fail({ ...owner.error, retryable: true });
+    if (!auths.ok) return fail({ ...auths.error, retryable: true });
+    if (!headroom.ok) return fail({ ...headroom.error, retryable: true });
+    if (!tab.ok) return fail({ ...tab.error, retryable: true });
     if (owner.value === null || owner.value.frozen) return fail(rejection("owner_frozen"));
     if (headroom.value.delinquent) return fail(rejection("person_delinquent"));
 

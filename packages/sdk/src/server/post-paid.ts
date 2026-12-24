@@ -319,7 +319,7 @@ export interface TabPostPaidOptions {
   /** Where a metering failure the caller never sees is reported. */
   readonly onMeteringFailed?: (context: MeteringFailureContext) => void;
   readonly logger?: Logger;
-  /** Injectable clock, so `recordedAt` is testable. Defaults to `Date.now`. */
+  /** @deprecated Has no effect: `recordedAt` is the time the tab book's receipt gives. */
   readonly now?: () => number;
 }
 
@@ -380,7 +380,6 @@ export interface PostPaidPlugin {
  */
 export function tabPostPaid(options: TabPostPaidOptions): PostPaidPlugin {
   const logger = options.logger ?? defaultLogger;
-  const now = options.now ?? (() => Date.now());
   const release = options.release ?? "after-metering";
   const { serviceId, asset, tabBook } = options;
   const billable = options.billable ?? ((response: DeliveredResponse) => response.status < 400);

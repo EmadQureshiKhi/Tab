@@ -15,7 +15,6 @@
  */
 
 import {
-  type Mode,
   type ModePalette,
   type Palette,
   modePalette,
@@ -201,15 +200,4 @@ export function normaliseLineEndings(contents: string): string {
  */
 export function stripCssComments(contents: string): string {
   return contents.replace(/\/\*[\s\S]*?\*\//g, "");
-}
-
-/** Convenience for callers that want one mode's resolved colours. */
-export function resolvedColours(
-  palette: Palette,
-  mode: Mode,
-): ReadonlyMap<string, string> {
-  const resolved = modePalette(palette, mode);
-  return new Map(
-    TOKENS.map((spec) => [spec.token, resolveTokenColour(spec.token, resolved)]),
-  );
 }

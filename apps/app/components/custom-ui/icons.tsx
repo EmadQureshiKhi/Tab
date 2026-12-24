@@ -3,8 +3,7 @@
  *
  * The primitive set already carries a check, a close, two chevrons, and an
  * external-link mark, and those are imported from there rather than redrawn. What
- * is here is the domain set: the two curation tiers, the marks a credit view
- * needs, and the seal on a Settlement.
+ * is here is the domain set: the two curation tiers and the warning mark.
  *
  * These are authored inline for one accessibility reason. The icon is a
  * *load-bearing* channel: a curation tier is carried by three redundant signals
@@ -13,8 +12,7 @@
  * paths is what makes that checkable.
  *
  * Every silhouette differs in outline, not merely in detail: a shield, a globe,
- * a triangle, a seal, an hourglass. None is a recolour of another, so the set
- * survives greyscale.
+ * a triangle. None is a recolour of another, so the set survives greyscale.
  *
  * Each glyph is `aria-hidden` and not focusable, and paints in `currentColor` so
  * it can never introduce an unchecked colour. The words beside it carry the
@@ -51,17 +49,6 @@ function Glyph({ className, ...props }: React.ComponentProps<"svg">) {
   );
 }
 
-/** A window still running: time is counting against this tab. */
-export function HourglassIcon(props: IconProps) {
-  return (
-    <Glyph data-slot="icon-hourglass" {...props}>
-      <path d="M4 2h8M4 14h8" />
-      <path d="M5 2c0 3 3 4 3 4s3-1 3-4" />
-      <path d="M5 14c0-3 3-4 3-4s3 1 3 4" />
-    </Glyph>
-  );
-}
-
 /** Curated Tier: a shield carrying a check. */
 export function ShieldCheckIcon(props: IconProps) {
   return (
@@ -90,16 +77,6 @@ export function WarningIcon(props: IconProps) {
       <path d="M8 2.25l5.75 11H2.25z" />
       <path d="M8 6.25v3.5" />
       <path d="M8 11.5h.01" />
-    </Glyph>
-  );
-}
-
-/** The mark on a Settlement card: a seal, for a payment the chain itself recorded. */
-export function SettledSealIcon(props: IconProps) {
-  return (
-    <Glyph data-slot="icon-settled-seal" {...props}>
-      <circle cx="8" cy="6.25" r="4" />
-      <path d="M5.75 9.5 5 14l3-1.5L11 14l-.75-4.5" />
     </Glyph>
   );
 }

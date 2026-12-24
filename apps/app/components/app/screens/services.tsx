@@ -476,10 +476,6 @@ function RegisterServiceForm() {
 
 /* ------------------------------------------------------------------ one service */
 
-export interface InboxItem {
-  readonly dispute: Book.DisputeInfo;
-}
-
 export interface ServiceDetail {
   readonly service: Registry.ServiceInfo;
   readonly prices: readonly Registry.Price[];
