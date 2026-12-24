@@ -40,7 +40,7 @@ test("what the caller got wrong is a 400, which is not charged for", async () =>
 
 test("anything but a tool is a 404, and billing is not asked", async () => {
   const call = await start(() => assert.fail("nothing to charge for"));
-  for (const path of ["/", "/meter/", "/meter/unknown", "/meter/toString", "/meter/forecast/extra"]) assert.equal((await call(path, "{}"))[0], 404, path);
+  for (const path of ["/", "//", "/meter/", "/meter/unknown", "/meter/toString", "/meter/forecast/extra"]) assert.equal((await call(path, "{}"))[0], 404, path);
   assert.equal((await call("/meter/forecast", undefined, "GET"))[0], 404);
   assert.deepEqual(await call("/health", undefined, "GET"), [200, { ok: true }]);
 });

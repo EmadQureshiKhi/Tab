@@ -4,8 +4,8 @@ import { BadRequest } from "./tools.mjs";
 
 const MAX_BODY = 64 * 1024;
 
-/** The tool a path asks for: `/meter/forecast` asks for `forecast`. */
-export const toolOf = (url) => /^\/meter\/([^/]+)$/.exec(new URL(url, "http://localhost").pathname)?.[1];
+/** The tool a path asks for: `/meter/forecast` asks for `forecast`. A caller can write anything there, so what is not a URL asks for none. */
+export const toolOf = (url) => /^\/meter\/([^/]+)$/.exec(URL.parse(url, "http://localhost")?.pathname ?? "")?.[1];
 
 const answer = (response, status, body) => {
   response.writeHead(status, { "content-type": "application/json" });
