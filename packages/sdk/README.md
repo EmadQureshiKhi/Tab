@@ -115,6 +115,7 @@ createServer(async (request, response) => {
 Answer 2xx within five seconds; anything else is tried again with growing waits for a day, and then the webhook is paused with its reason in `tab webhook list`.
 A `tab webhook test <id>` that is taken starts it again from where it stopped, so nothing is lost.
 Messages come in order, and rarely one comes twice, always with the same `id`.
+Limits are computed again all the time, so `credit.limit_set` is sent only when the limit or the tier changed.
 A message your endpoint can never handle should be answered 2xx too, because the ones after it wait for it.
 They follow the [Standard Webhooks](https://www.standardwebhooks.com) specification, so any of its libraries can check them in place of `verifyTabWebhook`.
 

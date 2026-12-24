@@ -483,7 +483,7 @@ export interface Round {
   readonly paid: Amount;
   /** What payees who did not pass were owed. */
   readonly skipped: Amount;
-  /** What went back when it closed or was cancelled. */
+  /** What went back when it closed or was cancelled, skipped lines included. */
   readonly returned: Amount;
   /** Lines in the sealed list. */
   readonly lineCount: number;
@@ -564,7 +564,7 @@ export interface RoundDetail {
   readonly paid: Amount;
   /** What payees who did not pass were owed. */
   readonly skipped: Amount;
-  /** What went back when it closed or was cancelled. */
+  /** What went back when it closed or was cancelled, skipped lines included. */
   readonly returned: Amount;
   /** Lines in the sealed list. */
   readonly lineCount: number;

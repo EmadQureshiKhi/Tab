@@ -203,7 +203,8 @@ export function createOutbound(options: OutboundOptions = {}): Outbound {
               host: target.address,
               port: options.connect?.port ?? (url.port === "" ? (secure ? 443 : 80) : Number(url.port)),
               // The certificate is checked against the name, though the connection goes to the address.
-              ...(secure ? { servername: bare(url.hostname) } : {}),
+              // Only the local setting allows an address in the URL, and TLS has no name for one.
+              ...(secure && isIP(bare(url.hostname)) === 0 ? { servername: bare(url.hostname) } : {}),
               method: "POST",
               path: `${url.pathname}${url.search}`,
               signal: abort.signal,

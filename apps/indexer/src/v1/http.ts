@@ -65,7 +65,8 @@ export function check<S extends z.ZodType>(schema: S, value: unknown): z.output<
   if (parsed.success) return parsed.data;
   const issue = parsed.error.issues[0];
   const field = issue?.path.join(".") || (issue?.code === "unrecognized_keys" ? (issue.keys[0] ?? "body") : "body");
-  throw refuse(field.split(".")[0] ?? "body", `${field}: ${issue?.message ?? "not valid"}`);
+  const at = issue?.path.reduce<unknown>((inner, key) => (inner as Record<PropertyKey, unknown> | undefined)?.[key], value);
+  throw refuse(field.split(".")[0] ?? "body", issue?.code === "invalid_type" && at === undefined ? `${field} is required` : `${field}: ${issue?.message ?? "not valid"}`);
 }
 
 /**

@@ -325,7 +325,7 @@ const roundFields = {
   total: Amount.describe("What the sealed list pays in all."),
   paid: Amount,
   skipped: Amount.describe("What payees who did not pass were owed."),
-  returned: Amount.describe("What went back when it closed or was cancelled."),
+  returned: Amount.describe("What went back when it closed or was cancelled, skipped lines included."),
   lineCount: count("Lines in the sealed list."),
   processed: count("Lines paid or skipped so far."),
   done: z.boolean().describe("Every line has been paid or skipped."),

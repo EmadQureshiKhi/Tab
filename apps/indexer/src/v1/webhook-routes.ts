@@ -33,7 +33,8 @@ export const WEBHOOK_ROUTES: readonly WebhookRoute[] = [
     summary: "Subscribe an endpoint to events from now on.",
     notes:
       "The address must have a part in Tab: a service's owner or operator, a registered owner, an agent, or a round's creator or approver. " +
-      "The endpoint is asked to repeat a challenge before the subscription exists. An address may hold five.",
+      "The endpoint is asked to repeat a challenge before the subscription exists. An address may hold five. " +
+      "Every event the filter matches is sent, in the feed's order, except a `credit.limit_set` that changes neither the limit nor the tier.",
     params: z.strictObject({}),
     body: s.NewWebhook,
     status: 201,
