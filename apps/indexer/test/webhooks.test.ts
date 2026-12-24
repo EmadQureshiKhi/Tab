@@ -1016,3 +1016,120 @@ test("a database that fails ends a drain with a report, never an error", { skip 
     await w.end();
   }
 });
+
+test("a send that never ends holds back neither the drain, nor the ingest of a process that sends in its ticks, nor a stop", { skip, timeout: 60_000 }, async () => {
+  const w = await world();
+  const reports: string[] = [];
+  let asked = 0;
+  const sender = new WebhookSender({
+    sql: w.sql,
+    network: ME_TESTNET,
+    masterKey: MASTER,
+    now: () => w.clock.at,
+    outbound: { local: true, post: () => ((asked += 1), new Promise(() => {})) },
+    report: (event) => reports.push(event),
+    graceMs: 200,
+  });
+  const indexTick = () => runTick({ sql: w.sql, source: w.chain, state: w.chain, contracts: CONTRACTS }, { startHeight: 101, chunkHeights: 1000, confirmations: 1 });
+  const app = createApi({ sql: w.sql, network: ME_TESTNET, status: () => status(w.chain.height), tick: { secret: "s", run: tickThenSend(indexTick, sender, 100) } });
+  const tick = async (): Promise<TickReport> => {
+    const answer = await Promise.race([app.request("/tick", { method: "POST", headers: { authorization: "Bearer s" } }), new Promise<null>((done) => setTimeout(() => done(null), 5_000))]);
+    assert.ok(answer !== null, "the tick does not answer");
+    return (await answer.json()) as TickReport;
+  };
+  try {
+    await w.ask("add", OWNER, { filter: { types: ["owner.unfrozen"] } });
+    for (let i = 1; i <= 3; i += 1) {
+      w.chain.block([[call(CONTRACTS.book, frozen())]]);
+      w.chain.idle(1);
+      assert.equal((await tick()).toHeight, w.chain.height - 1, "the index goes on");
+    }
+    assert.deepEqual([asked, reports], [1, ["webhook_drain_late"]], "its lease keeps the next ticks from trying it at once");
+    // The lease runs out, and it is tried again.
+    w.clock.at += 61;
+    await tick();
+    assert.equal(asked, 2);
+    w.clock.at += 61;
+    sender.start(60_000);
+    for (let i = 0; i < 100 && asked < 3; i += 1) await new Promise((done) => setTimeout(done, 10));
+    assert.equal(asked, 3);
+    const stopped = await Promise.race([sender.stop().then(() => true), new Promise<false>((done) => setTimeout(() => done(false), 2_000))]);
+    assert.ok(stopped, "a stop does not wait for it");
+  } finally {
+    await w.end();
+  }
+});
+
+/** Subscriptions put straight into the table, one per name, and a sender whose endpoints take the time their name says. */
+async function crowd(w: World, names: readonly (readonly [address: string, name: string])[], takes: (name: string) => number, turnMs: number) {
+  const log: string[] = [];
+  for (const [i, [address, name]] of names.entries()) {
+    await w.sql`INSERT INTO indexer.webhook (id, address, url, types, created_at, position)
+      SELECT ${`wh_${String(i).padStart(3, "0")}`}, ${address}, ${name}, ARRAY['owner.unfrozen'], 1, last_seq FROM indexer.feed_state`;
+  }
+  const outbound: Outbound = {
+    local: true,
+    post: async (name) => {
+      log.push(name);
+      await new Promise((done) => setTimeout(done, takes(name)));
+      return { ok: true, status: 204, body: "" };
+    },
+  };
+  const sender = new WebhookSender({ sql: w.sql, network: ME_TESTNET, masterKey: MASTER, outbound, now: () => w.clock.at, turnMs, report: (event, detail) => assert.fail(`${event} ${JSON.stringify(detail)}`) });
+  return { sender, log };
+}
+
+test("thirty slow endpoints of one party hold back nobody else's", { skip, timeout: 60_000 }, async () => {
+  const w = await world();
+  try {
+    // Six addresses with five each, all before the one that answers at once.
+    const slow = Array.from({ length: 30 }, (_, i) => [`me1slow${i % 6}`, `slow ${i}`] as const);
+    let slowTakes = 90;
+    const { sender, log } = await crowd(w, [...slow, ["me1quick", "quick"]], (name) => (name === "quick" ? 0 : slowTakes), 60);
+    const events = 3;
+    const slowOnes = async () => (await w.sql<{ url: string }[]>`SELECT url FROM indexer.webhook WHERE slow ORDER BY id`).map((row) => row.url);
+    for (let i = 0; i < events; i += 1) await w.happen(frozen());
+    await sender.drain();
+    // Nobody is known to be slow yet, so it is one turn for each of the seven addresses.
+    assert.ok(log.indexOf("quick") >= 0 && log.indexOf("quick") <= 6, `the quick one came at ${log.indexOf("quick")}`);
+    assert.deepEqual(await slowOnes(), slow.map(([, name]) => name));
+
+    // Now they are known, and wait behind it: at most the other three workers started one of them beside it.
+    log.length = 0;
+    for (let i = 0; i < events; i += 1) await w.happen(frozen());
+    await sender.drain(500);
+    assert.ok(log.indexOf("quick") >= 0 && log.indexOf("quick") <= 3, `the quick one came at ${log.indexOf("quick")}`);
+    assert.equal(log.filter((name) => name === "quick").length, events);
+
+    // One that answers in time again is no longer slow.
+    slowTakes = 0;
+    await sender.drain();
+    assert.deepEqual(await slowOnes(), []);
+    assert.equal((await w.sql`SELECT 1 FROM indexer.webhook WHERE position < (SELECT last_seq FROM indexer.feed_state)`).length, 0, "and everybody has everything");
+  } finally {
+    await w.end();
+  }
+});
+
+test("a turn ends by its time, and an address has one turn whether it holds one subscription or five", { skip, timeout: 60_000 }, async () => {
+  const w = await world();
+  try {
+    const busy = Array.from({ length: 6 }, (_, i) => [`me1busy${i}`, `busy ${i}`] as const);
+    const { sender, log } = await crowd(w, [...busy, ["me1last", "last"]], () => 20, 80);
+    for (let i = 0; i < 20; i += 1) await w.happen(frozen());
+    await sender.drain();
+    const before = log.slice(0, log.indexOf("last"));
+    for (const [, name] of busy) assert.ok(before.filter((other) => other === name).length < 20, `${name} was sent all it had first`);
+    assert.equal(log.length, 7 * 20, "nothing is left out");
+
+    // Five of one address and one of another, all quick: the first two turns are the two addresses'.
+    await w.sql`DELETE FROM indexer.webhook`;
+    const two = await crowd(w, [...Array.from({ length: 5 }, (_, i) => ["me1five", `five ${i}`] as const), ["me1one", "one"]], () => 60, 200);
+    await w.happen(frozen());
+    await two.sender.drain();
+    assert.ok(two.log.indexOf("one") <= 1, `it came at ${two.log.indexOf("one")}`);
+    assert.equal(new Set(two.log).size, 6);
+  } finally {
+    await w.end();
+  }
+});
