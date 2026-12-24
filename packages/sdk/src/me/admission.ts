@@ -51,6 +51,8 @@ const SEND_MARGIN_SECS = 30;
 /** How far a block's time can be behind this server's clock: a claim that ran out longer ago is taken by no block. */
 const BLOCK_LAG_SECS = 60;
 const CONFIG_TTL_MS = 300_000;
+/** The most reads at once for callers who have not shown yet that they are the agent they name. */
+const MAX_UNPROVEN_READS = 20;
 
 export interface MeAdmissionOptions {
   readonly chain: Pick<MeChainClient, "smartQuery" | "config">;
@@ -105,7 +107,8 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
   // that arrive together in the order they arrived up to the moment they take their place.
   let maxAge: { readonly secs: number; readonly at: number } | undefined;
   let readingAge: Promise<number> | undefined;
-  const agents = new Map<string, Promise<Result<Book.AgentInfo | null>>>();
+  const agents = new Map<string, Book.AgentInfo>();
+  const unproven = new Map<string, Promise<Result<unknown>>>();
 
   const readAge = async (): Promise<number> => {
     const config = await book.config();
@@ -120,16 +123,32 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     return readingAge;
   };
 
-  /** An agent as it was first read: good for its key, which never changes, and its person; nothing else. */
-  const identityOf = (agent: string): Promise<Result<Book.AgentInfo | null>> => {
+  /**
+   * A read for a caller whose signature has not been checked, or did not hold.
+   * Anybody can cause one, so calls share the one that is on its way and only a
+   * few are made at once: a flood of them costs the node little, and does not
+   * reach the agents this server knows.
+   */
+  const readUnproven = <T>(what: string, read: () => Promise<Result<T>>): Promise<Result<T>> => {
+    const reading = unproven.get(what) as Promise<Result<T>> | undefined;
+    if (reading !== undefined) return reading;
+    if (unproven.size >= MAX_UNPROVEN_READS) {
+      return Promise.resolve(fail("UNAVAILABLE", "TOO_MANY_CHECKS", "this service is checking too many callers it does not know at once, so this call was not served; nothing was charged, try again in a moment", { retryable: true, retryAfterMs: 1_000 }));
+    }
+    const started = read().finally(() => unproven.delete(what));
+    unproven.set(what, started);
+    return started;
+  };
+
+  /** An agent's key and person, which never change, from the first time it was read. Its expiry and whether it was revoked do change: `judge` reads those. */
+  const identityOf = async (agent: string): Promise<Result<Book.AgentInfo | null>> => {
     const known = agents.get(agent);
-    if (known !== undefined) return known;
-    const reading = book.agent(agent).then((read) => {
-      if (!read.ok || read.value === null) agents.delete(agent);
-      return read;
-    });
-    agents.set(agent, reading);
-    return reading;
+    if (known !== undefined) return ok(known);
+    const read = await readUnproven(`agent ${agent}`, () => book.agent(agent));
+    if (!read.ok || read.value === null) return read;
+    const identity = { ...read.value, revoked: false, expiry: Number.MAX_SAFE_INTEGER };
+    agents.set(agent, identity);
+    return ok(identity);
   };
 
   /** A read that failed says nothing about the caller: refuse for now, and say it may be tried again. */
@@ -163,12 +182,12 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     if (!identity.ok) return unread(identity.error);
     if (identity.value === null) return fail("AUTHORISATION", "AGENT_UNKNOWN", "the owner must add this agent key before it can be charged");
     const { did } = identity.value;
-    const verifier = createMeClaimVerifier({ book: { address: book.address, agent: () => Promise.resolve(identity), delegates: (address) => book.delegates(address) }, chainId, nowSeconds: seconds });
+    const verifier = createMeClaimVerifier({ book: { address: book.address, agent: () => Promise.resolve(identity), delegates: (address) => readUnproven(`delegates ${address}`, () => book.delegates(address)) }, chainId, nowSeconds: seconds });
     const verified = await verifier.verify({ ...claim, agent, serviceId, denom, tool, units, unitPrice });
     if (!verified.ok) {
       if (verified.error.category !== "AUTHORISATION") return unread(verified.error);
       // An agent that signed a new price this server has not read yet is told the price, not that its signature is wrong.
-      const price = await priceOf(tool, denom, units, unitPrice, serviceId);
+      const price = await readUnproven(`price ${tool} ${units} ${unitPrice}`, () => priceOf(tool, denom, units, unitPrice, serviceId));
       if (!price.ok) return price;
       return verified.error.code === "CLAIM_SIGNATURE_INVALID"
         ? fail("AUTHORISATION", "CLAIM_SIGNATURE_INVALID", `the claim is not signed over this call: sign ${units} of ${tool} at ${unitPrice} ${denom} for ${serviceId}, with the agent's key or an unexpired delegate it named`, {

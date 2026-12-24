@@ -177,6 +177,61 @@ test("old, early, forged and mispriced claims are refused before any work", asyn
   assert.equal((await w.call({ at: w.clock.ms + 30_000 })).kind, "delivered");
 });
 
+test("an agent that ran out and was extended is served again at once, and refused while it was not", async () => {
+  const w = await world();
+  const agent = w.chain.agents.get(w.agentKey.address);
+  agent.expiry = w.chain.time + 100;
+  assert.equal((await w.call()).kind, "delivered");
+  w.chain.advance(200);
+  w.clock.ms += 200_000;
+  assert.equal((await w.call()).code, "AGENT_EXPIRED");
+  agent.expiry = w.chain.time + 86_400;
+  assert.equal((await w.call()).kind, "delivered");
+});
+
+test("callers nobody knows cost the node a few reads at once, and never the service of an agent it does know", async () => {
+  const w = await world({ limit: 100n * PRICE, cap: 100n * PRICE });
+  const newcomer = keyOf("8c");
+  assert.equal((await w.call({ key: newcomer })).code, "AGENT_UNKNOWN");
+  assert.equal((await w.call()).kind, "delivered");
+  const read = w.chain.smartQuery.bind(w.chain);
+  let held = true;
+  let reads = 0;
+  w.chain.smartQuery = async (...query) => {
+    const address = query[1].agent?.agent;
+    if (address !== undefined && address !== w.agentKey.address) {
+      reads += 1;
+      while (held) await wait(1);
+    }
+    return read(...query);
+  };
+  const strangers = Array.from({ length: 60 }, (_, index) => keyOf((16 + index).toString(16)));
+  // Each sends its call three times over.
+  const flood = strangers.flatMap((key) => [0, 1, 2].map(() => w.call({ key })));
+  await wait(30);
+  assert.equal(reads, 20);
+  assert.equal((await w.call()).kind, "delivered");
+  held = false;
+  const answers = await Promise.all(flood);
+  const [turnedAway] = answers.filter((answer) => answer.code === "TOO_MANY_CHECKS");
+  assert.deepEqual([turnedAway.status, turnedAway.body.error.retryable], [503, true]);
+  assert.deepEqual(new Set(answers.map((answer) => answer.code)), new Set(["AGENT_UNKNOWN", "TOO_MANY_CHECKS"]));
+
+  // A wrong signature for a known agent has the price read, once for all that arrive together.
+  let prices = 0;
+  w.chain.smartQuery = async (...query) => {
+    if (query[0] === w.chain.registry) prices += 1;
+    return read(...query);
+  };
+  const forged = await Promise.all(Array.from({ length: 50 }, () => w.call({ unitPrice: 1n })));
+  assert.deepEqual([new Set(forged.map((answer) => answer.code)), prices], [new Set(["CLAIM_SIGNATURE_INVALID"]), 1]);
+
+  // Not known a moment ago, and added since: nothing remembers the refusal.
+  w.chain.addAgent({ did: DID, pubkey: newcomer.pubkey, caps: { umec: 40n * PRICE } });
+  w.chain.authorise(newcomer.address, SERVICE, "umec", 40n * PRICE);
+  assert.equal((await w.call({ key: newcomer })).kind, "delivered");
+});
+
 test("whatever the book would refuse for is refused first, each by its own code", async () => {
   const w = await world();
   const code = async () => {
