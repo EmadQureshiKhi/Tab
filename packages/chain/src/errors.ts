@@ -49,6 +49,8 @@ export const CHAIN_ERROR = {
   txTimeout: "TX_TIMEOUT",
   /** The signer refused or failed to sign (a wallet rejection, a missing account). */
   signerFailed: "SIGNER_FAILED",
+  /** The caller's `onHash` failed, so the signed transaction was dropped and never broadcast. */
+  hashNotRecorded: "HASH_NOT_RECORDED",
   /** A response from the chain did not have the shape this package reads. */
   malformedResponse: "MALFORMED_RESPONSE",
   /** The ME ID read answered with something other than a record or "not found". */
