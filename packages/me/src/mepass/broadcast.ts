@@ -29,6 +29,8 @@ export interface BroadcastResult {
   readonly code: number | undefined;
   readonly log: string;
   readonly hash: string | undefined;
+  /** These very bytes were sent before: by this page, or by another one, as the node says. */
+  readonly repeat?: boolean;
 }
 
 /** CheckTx's "already in the mempool" refusal (code 19), which means the bytes were sent before. */
@@ -65,12 +67,14 @@ export async function broadcastOne(bytes: Uint8Array, target: BroadcastTarget, f
     const reason = parsed?.error === undefined ? `HTTP ${status}: ${text.slice(0, 300)}` : `${String(parsed.error.message ?? "error")} ${String(parsed.error.data ?? "")}`.trim();
     // A gateway error (5xx) or an unreadable answer may come after the node took it: unknown, never "refused".
     const unanswered = parsed?.error === undefined && (status === 0 || status >= 500);
-    return { network, accepted: ALREADY_KNOWN.test(reason), ...(unanswered ? { unanswered } : {}), code: undefined, log: reason, hash: undefined };
+    const known = ALREADY_KNOWN.test(reason);
+    return { network, accepted: known, ...(known ? { repeat: true } : {}), ...(unanswered ? { unanswered } : {}), code: undefined, log: reason, hash: undefined };
   }
   const code = typeof parsed.result.code === "number" ? parsed.result.code : Number(parsed.result.code);
   const log = typeof parsed.result.log === "string" ? parsed.result.log : "";
   const hash = typeof parsed.result.hash === "string" && parsed.result.hash !== "" ? parsed.result.hash.toUpperCase() : undefined;
-  return { network, accepted: code === 0 || code === 19 || ALREADY_KNOWN.test(log), code: Number.isFinite(code) ? code : undefined, log, hash };
+  const known = code === 19 || ALREADY_KNOWN.test(log);
+  return { network, accepted: code === 0 || known, ...(known ? { repeat: true } : {}), code: Number.isFinite(code) ? code : undefined, log, hash };
 }
 
 const SENT = new Map<string, Promise<BroadcastResult>>();

@@ -10,9 +10,9 @@
 
 import { CHAIN_ERROR, type ChainErrorCode } from "@tabai/chain/light";
 import { executeMessage, type MeSigningClient } from "@tabai/chain/signing";
-import type { TabError as ChainFailure } from "@tabai/shared";
+import { formatBaseUnits, MEC, type TabError as ChainFailure } from "@tabai/shared";
 
-import { MeError, ok, saysDeclined, type Result } from "./error.js";
+import { alreadySent, MeError, notRecorded, ok, saysDeclined, type Result } from "./error.js";
 import { landTx, type LandOptions } from "./tx.js";
 import { checkCall, WALLETS, type ExecuteOptions, type KeyStyle, type SentTx, type SigningWallet } from "./wallet.js";
 
@@ -32,6 +32,14 @@ export function pipelineError(failure: ChainFailure, wallet: string): MeError {
     case CHAIN_ERROR.feeGrantExhausted:
     case CHAIN_ERROR.feeGrantUnavailable:
       return new MeError("fee_grant_unavailable", "Gas sponsorship is used up or not in place for this address.", "Sign again paying the fee yourself, or ask the sponsor to top it up.", { raw });
+    case CHAIN_ERROR.feeTooHigh: {
+      const mec = (key: string) => formatBaseUnits(BigInt(String(failure.details?.[key] ?? 0)), MEC.decimals);
+      return new MeError("fee_too_high", `The network's node asks for a fee of ${mec("fee")} MEC, more than the ${mec("maxFee")} MEC this may cost.`, "Nothing was signed or sent. A fee this high mostly means the node is wrong: try again later, or through another node.", { raw });
+    }
+    case CHAIN_ERROR.alreadySent:
+      return alreadySent(String(failure.details?.["txHash"]), true).error;
+    case CHAIN_ERROR.hashNotRecorded:
+      return notRecorded(raw).error;
     case CHAIN_ERROR.signatureRejected:
       return new MeError("wrong_address_style", "The network refused the signature or its key type.", `Check that ${wallet} uses the address style your ME Pass shows, then connect again.`, { raw });
     case CHAIN_ERROR.invalidInput:
@@ -60,9 +68,12 @@ export function signingWallet(kind: "keplr" | "key", signing: MeSigningClient, k
     const sent = await signing.submit(messages, {
       ...(callOptions.memo === undefined ? {} : { memo: callOptions.memo }),
       feeGranter: callOptions.feeGranter ?? null,
+      ...(callOptions.maxFee === undefined ? {} : { maxFee: callOptions.maxFee }),
       ...(callOptions.onHash === undefined ? {} : { onHash: callOptions.onHash }),
     });
-    return sent.ok ? ok({ hash: sent.value.hash }) : { ok: false, error: pipelineError(sent.error, wallet) };
+    if (!sent.ok) return { ok: false, error: pipelineError(sent.error, wallet) };
+    // The node had these bytes before: another page or program sent them with the same key.
+    return sent.value.repeat === true ? alreadySent(sent.value.hash, true) : ok({ hash: sent.value.hash });
   };
   const submit: SigningWallet["submit"] = async (contract, msg, funds = [], callOptions = {}) => {
     const call = checkCall(supports, contract, msg, funds, callOptions);

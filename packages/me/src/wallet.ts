@@ -33,7 +33,7 @@ export interface WalletSupport {
   readonly networks: readonly NetworkName[];
   /** The wallet decides the network by its own setting, and shares it with no page. */
   readonly choosesNetwork: boolean;
-  /** Whether a page can name an address that pays the network fee. */
+  /** Whether a page has a say in the network fee: who pays it, and the most it may be. */
   readonly feeGranter: boolean;
   readonly memo: boolean;
   /** Whether it signs messages other than a contract call. */
@@ -51,8 +51,23 @@ export interface ExecuteOptions {
   readonly memo?: string | undefined;
   /** An address that pays the network fee, by a fee allowance it granted before. */
   readonly feeGranter?: string | undefined;
-  /** Called once with the hash, as soon as it is known: before the node answers, where the wallet allows it. */
-  readonly onHash?: ((hash: string) => void) | undefined;
+  /**
+   * The most this call may pay as its network fee, in `umec`. Default 1,000,000
+   * (0.01 MEC), about a hundred times what a contract call costs. The fee
+   * follows from what the node says, so without a ceiling a node could take
+   * everything the address holds.
+   */
+  readonly maxFee?: bigint | undefined;
+  /**
+   * Called with the hash as soon as it is known, so an app can keep it.
+   *
+   * With ME Pass, Keplr and a key that is before anything is sent: it is waited
+   * for, and when it throws nothing is sent (`not_recorded`). A key that has to
+   * sign again, because another transaction of its own came first, calls it
+   * again, and the last hash is the one that was sent. The extension sends by
+   * itself and gives the hash afterwards, so there a throw changes nothing.
+   */
+  readonly onHash?: ((hash: string) => void | Promise<void>) | undefined;
 }
 
 /** A transaction the network was given. Whether it lands is a question for its hash. */
@@ -110,6 +125,9 @@ export function checkCall(supports: WalletSupport, contract: string, msg: object
   if (!checked.ok) return bad(`The funds are not right: ${checked.error.message}.`);
   if (options.feeGranter !== undefined && !supports.feeGranter) {
     return fail("unsupported", `${supports.name} chooses the fee itself and cannot name another payer.`, "Leave the fee payer out: the person pays the network fee.");
+  }
+  if (options.maxFee !== undefined && !supports.feeGranter) {
+    return fail("unsupported", `${supports.name} chooses the fee itself and takes no ceiling for it.`, "Leave the ceiling out: the wallet shows the fee before the person approves.");
   }
   if (options.memo !== undefined && options.memo !== "" && !supports.memo) {
     return fail("unsupported", `${supports.name} takes no memo.`, "Leave the memo out.");

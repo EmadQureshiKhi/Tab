@@ -16,8 +16,8 @@
 
 import { isMeAddress } from "@tabai/shared";
 
-import { fail, MeError, ok, thrownText, type Result } from "./error.js";
-import { cleanHash, landTx, type LandOptions } from "./tx.js";
+import { alreadySent, fail, MeError, ok, thrownText, type Result } from "./error.js";
+import { cleanHash, landTx, tell, type LandOptions } from "./tx.js";
 import { checkCall, WALLETS, type CheckedCall, type MeWallet } from "./wallet.js";
 import { appWords, type AppWords } from "./words.js";
 
@@ -117,6 +117,7 @@ export async function connectExtension(api: MeWalletApi, options: ExtensionOptio
   if (!asked.ok) return asked;
   const address = asked.value;
   const supports = WALLETS.mewallet;
+  const given = new Set<string>();
 
   const submit: MeWallet["submit"] = async (contract, msg, funds = [], callOptions = {}) => {
     const call = checkCall(supports, contract, msg, funds, callOptions);
@@ -132,7 +133,9 @@ export async function connectExtension(api: MeWalletApi, options: ExtensionOptio
     if (hash === undefined) {
       return fail("unknown_answer", "The extension answered without a transaction hash.", "Check the extension's activity list before trying again, so nothing is sent twice.", { raw: JSON.stringify(answer).slice(0, 1000) });
     }
-    callOptions.onHash?.(hash);
+    if (given.has(hash)) return alreadySent(hash, supports.memo);
+    given.add(hash);
+    tell(callOptions.onHash, hash);
     return ok({ hash });
   };
   return ok({
