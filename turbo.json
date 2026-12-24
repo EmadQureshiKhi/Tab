@@ -38,6 +38,24 @@
     },
     "test": {
       "dependsOn": [
+        "build",
+        "^build"
+      ],
+      "outputs": [
+        "coverage/**",
+        "lcov.info"
+      ],
+      "env": [
+        "TAB_TEST_DATABASE_URL"
+      ]
+    },
+    "@tabai/docs#test": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "@tabai/app#test": {
+      "dependsOn": [
         "^build"
       ],
       "outputs": [
