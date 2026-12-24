@@ -1,4 +1,4 @@
-/** Naming the round's record, and printing what other people wrote. */
+/** Naming the round's files, writing its list out, and printing what other people wrote. */
 
 import { createHash } from "node:crypto";
 
@@ -11,6 +11,12 @@ export function recordName(title) {
   const readable = title.toLowerCase().match(/[a-z0-9]+/g)?.join("-").slice(0, 40) ?? "round";
   return `${readable}-${createHash("sha256").update(title).digest("hex").slice(0, 12)}.round.json`;
 }
+
+/** The file beside it with the list the approvers read. */
+export const listName = (title) => recordName(title).replace(/\.round\.json$/, ".list.csv");
+
+/** The payouts as the CSV that `tab round approve --csv` holds against the round: address, base units and note. */
+export const listCsv = (payouts) => `address,base_amount,note\n${payouts.map(({ address, amount, note }) => `${address},${amount},"${note.replaceAll('"', '""')}"\n`).join("")}`;
 
 /** The text without what a terminal acts on or does not show: a name in a list could otherwise clear your screen and write its own result there. */
 export const plain = (text) => text.replace(/(?!\n)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, "");
