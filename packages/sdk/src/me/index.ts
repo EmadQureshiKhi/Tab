@@ -37,7 +37,12 @@ export {
   txLink,
   accountLink,
   walletSigner,
+  // For a script that registers a person, a service or an agent: what the address may do, and what the agent signs.
+  isNotFound,
+  readMeId,
+  lookupTier,
+  signAddAgentConsent,
 } from "@tabai/chain";
-export type { MeChainConfig, MeKeyKind, MeTxSigner, TxOutcome } from "@tabai/chain";
-export { loadKey, loadKeyFromEnv } from "@tabai/chain/node";
+export type { AddAgentConsent, MeChainConfig, MeId, MeIdLookup, MeIdTier, MeKeyKind, MeTxSigner, TxOutcome } from "@tabai/chain";
+export { createMnemonicFile, loadKey, loadKeyFromEnv } from "@tabai/chain/node";
 export type { KeySource } from "@tabai/chain/node";

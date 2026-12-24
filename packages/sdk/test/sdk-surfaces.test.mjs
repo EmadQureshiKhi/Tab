@@ -159,6 +159,14 @@ test("the package root exports the seams and the ME constants", () => {
     "ME_MAINNET",
     "MEC",
     "USDT",
+    // What a script needs to register a service, a person and an agent from code.
+    "createMnemonicFile",
+    "formatBaseUnits",
+    "isNotFound",
+    "lookupTier",
+    "parseDisplayAmount",
+    "readMeId",
+    "signAddAgentConsent",
   ]) {
     assert.ok(name in sdk, `${name} is exported`);
   }

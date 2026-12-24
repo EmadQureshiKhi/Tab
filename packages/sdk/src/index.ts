@@ -52,6 +52,9 @@ export type { Result, TabError, ErrorCategory, MeAddress, ServiceId, ToolName, D
 export { ME_TESTNET, ME_MAINNET, ME_NETWORKS, MEC, USDT, isMeAddress, isServiceId, isToolName, isDenom } from "@tabai/shared";
 export type { MeNetwork, MeAsset } from "@tabai/shared";
 
+// Base units to the words a person reads, and back, with no floating point.
+export { formatBaseUnits, parseDisplayAmount } from "@tabai/shared";
+
 export { TAB_DEPLOYMENTS, type TabDeployment } from "@tabai/shared";
 export * from "./logger.js";
 export * from "./errors.js";
