@@ -17,7 +17,7 @@
  *   pnpm --filter @tabai/app exec playwright test
  */
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { installWorld } from "./world";
 
@@ -116,24 +116,57 @@ const RECORD_THEMES = `(() => {
   new MutationObserver(record).observe(document, { subtree: true, attributes: true, attributeFilter: ["class", "data-tab-theme"] });
 })();`;
 
-const themesSeen = (page: import("@playwright/test").Page) => page.evaluate(() => (window as unknown as { __themes: string[] }).__themes);
+const themesSeen = (page: Page) => page.evaluate(() => (window as unknown as { __themes: string[] }).__themes);
 
 test.describe("the theme outside ME Pass", () => {
-  test("a first visit opens dark on a light system, from the first frame, and stores nothing", async ({ page }) => {
+  for (const [system, other, background] of [
+    ["light", "dark", "rgb(255, 255, 255)"],
+    ["dark", "light", "rgb(0, 0, 0)"],
+  ] as const) {
+    test(`a first visit on a ${system} system opens ${system}, from the first frame, and stores nothing`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: system });
+      await page.addInitScript(RECORD_THEMES);
+      for (const path of ["/", "/services"]) {
+        await page.goto(path, READY);
+        await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+        await expect(page.locator("html")).toHaveAttribute("data-tab-theme", system);
+        expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(system === "dark");
+        // The recorder saw the boot script set the system's theme, and never the other one.
+        expect(await themesSeen(page)).toContain(system);
+        expect(await themesSeen(page)).not.toContain(other);
+        expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(background);
+      }
+      expect(await page.evaluate(() => localStorage.getItem("tab-theme"))).toBeNull();
+    });
+  }
+
+  test("an open page follows the system when it changes, until the reader presses the switch", async ({ page }) => {
+    const html = page.locator("html");
     await page.emulateMedia({ colorScheme: "light" });
-    await page.addInitScript(RECORD_THEMES);
-    await page.goto("/", READY);
-    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-    await expect(page.locator("html")).toHaveAttribute("data-tab-theme", "dark");
-    // The recorder saw the boot script set dark, and never light.
-    expect(await themesSeen(page)).toContain("dark");
-    expect(await themesSeen(page)).not.toContain("light");
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(0, 0, 0)");
-    expect(await page.evaluate(() => localStorage.getItem("tab-theme"))).toBeNull();
-    // The next page opens dark as well.
     await page.goto("/services", READY);
-    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+    await expect(page.getByRole("button", { name: "Switch to the dark theme" }).first()).toBeVisible();
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(html).toHaveAttribute("data-tab-theme", "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(html).toHaveAttribute("data-tab-theme", "light");
+    await page.getByRole("button", { name: "Switch to the dark theme" }).first().click();
+    await expect(html).toHaveAttribute("data-tab-theme", "dark");
+    // The choice holds through two changes of the system, and through the next page.
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(html).toHaveAttribute("data-tab-theme", "dark");
+    await page.goto("/", READY);
+    await expect(html).toHaveAttribute("data-tab-theme", "dark");
+  });
+
+  test("a page whose script never runs is wholly light on a dark system, not half of each", async ({ browser }) => {
+    const context = await browser.newContext({ colorScheme: "dark", javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto("/services");
+    const [background, token] = await page.locator("body").evaluate((body) => [getComputedStyle(body).backgroundColor, getComputedStyle(body).colorScheme]);
+    expect([background, token]).toEqual(["rgb(255, 255, 255)", "light"]);
+    await context.close();
   });
 
   test("a saved light choice stays light, from the first frame", async ({ page }) => {

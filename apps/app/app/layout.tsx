@@ -7,10 +7,12 @@
  *
  * ## The theme is decided before the first paint
  *
- * A script in the head reads the stored choice and sets the class on `<html>`
- * synchronously. Doing it in React instead would paint the default theme first
- * and correct it a frame later, which a reader who chose dark sees as a white
- * flash on every navigation.
+ * A script in the head reads the stored choice, or the system's setting, and
+ * sets the class on `<html>` synchronously. Doing it in React instead would
+ * paint the light theme first and correct it a frame later, which a reader on
+ * dark sees as a white flash on every navigation. The server names light, the
+ * theme both stylesheets fall back to, so a page whose script never runs is
+ * wholly light instead of half of each on a dark system.
  *
  * ## The network is the visitor's choice
  *
@@ -118,7 +120,7 @@ export const viewport = {
 export default async function RootLayout({ children }: { readonly children: ReactNode }) {
   const context = await routeContext();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-tab-theme="light" suppressHydrationWarning>
       <head>
         {/*
           Inline and synchronous, on purpose: it sets the theme class before the first paint.

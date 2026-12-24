@@ -55,6 +55,8 @@ function boot(options: {
   readonly userAgent?: string;
   readonly saved?: string | null;
   readonly systemDark?: boolean;
+  /** A browser that cannot be asked what its system prefers. */
+  readonly noMatchMedia?: boolean;
   readonly storageThrows?: boolean;
 }): Boot {
   const attributes = new Map<string, string>();
@@ -89,7 +91,7 @@ function boot(options: {
     },
   };
   const window: Record<string, unknown> = {
-    matchMedia: (query: string) => ({ matches: query.includes("dark") && options.systemDark === true }),
+    ...(options.noMatchMedia === true ? {} : { matchMedia: (query: string) => ({ matches: query === "(prefers-color-scheme: dark)" && options.systemDark === true }) }),
   };
   if (options.channel === true) window["webkit"] = { messageHandlers: { jsToApp: { postMessage: noop } } };
   const context = {
@@ -133,13 +135,13 @@ test("boot: every way of finding ME Pass paints light on a dark phone and keeps 
   }
 });
 
-test("boot: outside ME Pass a first visit opens dark whatever the phone's mode, and nothing marks the host", () => {
+test("boot: outside ME Pass a first visit opens in the system's theme, and nothing marks the host", () => {
   for (const systemDark of [true, false]) {
     for (const search of ["", "?version=2", "?env=production", "?theme=", "?isPreAppX=1"]) {
       const result = boot({ search, systemDark });
       assert.equal(result.host, null, search);
-      assert.equal(result.theme, "dark", `${search} on a ${systemDark ? "dark" : "light"} system`);
-      assert.equal(result.dark, true, search);
+      assert.equal(result.theme, systemDark ? "dark" : "light", `${search} on a ${systemDark ? "dark" : "light"} system`);
+      assert.equal(result.dark, systemDark, search);
       assert.equal(result.js, true, search);
       assert.doesNotMatch(result.cookie, /tab-host/, search);
     }
@@ -149,7 +151,13 @@ test("boot: outside ME Pass a first visit opens dark whatever the phone's mode, 
   }
 });
 
-test("boot: outside ME Pass a saved choice and the ?theme= query still win over the dark default", () => {
+test("boot: a system that cannot be asked gets light, the theme the stylesheets fall back to", () => {
+  const result = boot({ noMatchMedia: true });
+  assert.deepEqual([result.theme, result.dark, result.js], ["light", false, true]);
+  assert.equal(boot({ noMatchMedia: true, saved: "dark" }).theme, "dark");
+});
+
+test("boot: outside ME Pass a saved choice and the ?theme= query win over the system", () => {
   for (const systemDark of [true, false]) {
     assert.equal(boot({ saved: "light", systemDark }).theme, "light", "a saved light choice stays light");
     assert.equal(boot({ saved: "light", systemDark }).dark, false);
@@ -183,7 +191,7 @@ test("boot: the person's own choice wins inside ME Pass, and storage that throws
   const off = boot({ channel: true, storageThrows: true, systemDark: true });
   assert.equal(off.theme, "light");
   assert.equal(off.js, true);
-  for (const systemDark of [true, false]) assert.equal(boot({ storageThrows: true, systemDark }).theme, "dark");
+  for (const systemDark of [true, false]) assert.equal(boot({ storageThrows: true, systemDark }).theme, systemDark ? "dark" : "light");
 });
 
 test("the host cookie is a session cookie holding one word", () => {
