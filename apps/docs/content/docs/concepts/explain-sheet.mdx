@@ -35,5 +35,6 @@ Every line links to the explorer.
 
 When the AI service is configured, the sheet asks it, through the app's own server and its server-held token, for one paragraph in plain language, labelled "AI-written summary".
 The paragraph is shown only when three checks pass: the AI service accepted it, it explained exactly the message the sheet explains (the same message hash), and the explainer's own check in `packages/explain` accepts it.
-That check drops any paragraph that introduces a number: every token with a digit must be copied verbatim from the deterministic explanation, so an amount, a date, a hash or an address can only be repeated, never invented or altered.
+That check drops any paragraph that introduces a number: every token with a digit must be copied verbatim from the deterministic explanation, so an amount, a date, a hash or an address can only be repeated, never invented or altered, and number words such as "double" must stand in the explanation too.
+The check is on the figures, not on what the paragraph says about them: it would not notice a fee described as a payout, so the explanation above it is the statement to sign by.
 Anything else shows nothing, and the sheet is complete without it.

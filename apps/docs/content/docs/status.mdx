@@ -75,11 +75,11 @@ The cosmjs path is checked by the chain layer's live testnet tests, and Keplr us
 
 - **Parameters.** Baselines, ceilings, fees, caps and windows for mainnet are chosen with a 90-day stress model of use and attack ([Parameters](/operations/parameters)).
   On version 1 most of them change only by a migration; from version 2 curation changes tab-book's terms through the registry's timelock (`set_book_terms`), with the protocol fee capped at 5% and the claim age at one hour.
-- **Curation.** Curation is one 2 of 3 multisig of the team's stewards; it pauses services, sets tiers and changes config, each behind the timelock, and rules escalated disputes directly within the ruling window.
+- **Curation.** Curation is one 2 of 3 multisig of the team's stewards; it pauses services, sets tiers and changes config, each behind the timelock, may cancel any queued change at once, and rules escalated disputes directly within the ruling window.
 - **Escalation and curation rulings on testnet.** A demo owner disputed two real deliveries that the hosted gateway recorded, the service contested both, the owner escalated both, and curation ruled each through its multisig, one steward proposing and a second voting yes (`deploy/records/testnet-escalation.json`).
   The ruling for the owner refunded the 0.01 MEC escrow of a `tab.demo.a` call; the ruling for the service released a `tab.demo.b` call's 0.005 MEC as 0.004975 MEC to the service and 0.000025 MEC protocol fee.
 - **The registry timelock on mainnet.** Mainnet's registry started at a 1-hour timelock for the launch, and the `harden` batch raised it to 48 hours through curation and the timelock ([A12689EA...CF4E](https://explorer.mec.me/en-US/transactions/A12689EA03F2A0F62D1807BD2EDBFF023DD1E96FFDA1CF43152BC5B955A3CF4E)).
-  Version 2's migration gives it a floor of one day that no change can lower; testnet's floor is 60 seconds.
+  Version 2's migration gives it a floor of one day that no timelock change can lower; testnet's floor is 60 seconds.
 - **Security.** The contracts have had internal security reviews and an internal audit with a funds-exit matrix, with every finding and its outcome in the repository's `SECURITY.md`; their builds are reproducible byte for byte on macOS and Linux, CI rebuilds and checks them on every push, every live code's hash is checked against `deploy/checksums.txt`, and `contracts/scripts/rebuild-code.sh` rebuilds the earlier codes it lists from their source.
 - **What comes next.** The known points of the mainnet beta are in the [Roadmap](/roadmap), and what contract version 2 changes, which testnet runs and mainnet runs after its migration, is in [Contract version 2](/contracts/version-2).
 
@@ -96,7 +96,7 @@ The cosmjs path is checked by the chain layer's live testnet tests, and Keplr us
 
 - The app (https://tabai.tech) and these docs (https://docs.tabai.tech) run on Vercel; the gateway with Tab's paid services, the indexer, the keeper and the AI service run on Google Cloud Run, one set against testnet and one against mainnet (`tab-gateway-mainnet`, `tab-indexer-mainnet`, `tab-keeper-mainnet`, `tab-ai-mainnet`).
 - The mainnet gateway and keeper each sign with their own key under a daily fee budget of 0.01 MEC.
-- The hosted AI service runs live on Claude: round drafts propose a split with a reason per line, and the AI-written summary on the sign sheet is checked against the computed facts before it is shown; code, not the model, decides who can be paid.
+- The hosted AI service runs live on Claude: round drafts propose a split with a reason per line, and the AI-written summary on the sign sheet is shown only when every number, address and hash in it already stands in the computed explanation, which is a check on its figures and not on its wording; code, not the model, decides who can be paid.
 
 ## Edge cases and what happens
 

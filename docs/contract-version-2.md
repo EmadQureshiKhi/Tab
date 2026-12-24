@@ -16,7 +16,7 @@ Every rule, with the terms on each network, is on the docs' [Contract version 2]
 
 - **A cover pool.** Half of every protocol fee stays in tab-book's cover pool, and anyone may add to it.
   The operator or owner of a curated service claims from it for a tab marked delinquent, never for a service the person owns, up to the tier-two baseline per tab; the person still owes the tab and repays the pool first, with no fee on that part.
-- **The treasury.** The rest of the fee goes to the curation multisig, which the migration makes the treasury; it changes later only through the registry's timelock.
+- **The treasury.** The rest of the fee goes to the curation multisig, which the migration makes the treasury in place of, on mainnet, a team member's own wallet; it changes later only through the registry's queue.
 - **Prepaid credit is gone.** Every delivery is owed in full, and `return_credit` is removed.
 - **Refunds.** A refund gives the agent that made the delivery its spending back.
 - **Curation's silence.** An escalated dispute that curation lets expire is split 50/50; a financed delivery is still refunded in full.
@@ -27,8 +27,8 @@ Every rule, with the terms on each network, is on the docs' [Contract version 2]
 - **Revoking and freezing.** A call served before the moment is still billed while its claim is within the claim age, which can never be set above one hour.
 - **Claims bound to their request.** A claim may carry the hash of its exact HTTP request, which the gateway checks and the book stores.
 - **An unreadable ME ID.** `record_deliveries` refuses only that owner's items (reject code 24) and records the rest.
-- **The registry's timelock.** Never below a floor: 24 hours on mainnet after its migration, 60 seconds on testnet.
-- **tab-book's terms.** Curation changes them through the timelock, without a code upgrade, with the fee capped at 5% and the claim age at one hour.
+- **The registry's timelock.** No timelock change goes below a floor: 24 hours on mainnet after its migration, 60 seconds on testnet.
+- **tab-book's terms.** Curation changes them through the timelock, without a code upgrade, with the fee capped at 5% and the claim age at one hour: on mainnet, the terms every tab runs on can then change 48 hours after they are queued instead of 35 days.
 - **A new vault.** Waits at least the migrate delay before it can be accepted.
 - **Round funders.** Up to 50 contributors per round, each repaid pro rata from what the round does not pay.
 - **Merkle trees.** A version 2 tree commits to the sum under every node, so the claimable leaves never add up to more than the sealed total.

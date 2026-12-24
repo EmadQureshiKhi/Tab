@@ -308,10 +308,13 @@ The points below are enforced in the contracts; `contracts/INTERFACES.md` gives 
 ### Curation: 2 of 3, behind a timelock
 
 - Curation is a stock cw3-fixed-multisig 1.1.2 with three steward keys and a threshold of two (`deploy/records/testnet-curation.json` and `deploy/records/mainnet-curation.json`; `pnpm verify:chain` reads the voters and threshold back from chain).
-- Every curation action on the registry (tiers, pausing a service, the timelock itself, the maximum settlement window, handing curation over, the list of Tab contracts, every migration and renouncing upgrades) is queued and waits the timelock in force when it was queued: 48 hours in production, 120 seconds on testnet.
+- Every change curation makes through the registry (tiers, pausing a service, the timelock itself, the maximum settlement window, handing curation over, the list of Tab contracts, every migration and renouncing upgrades, and from version 2 tab-book's terms) is queued and waits the timelock in force when it was queued: 48 hours in production, 120 seconds on testnet.
+  Cancelling is the exception: curation may cancel any queued change at once, one a service's owner queued included.
   On mainnet the registry started at a 1-hour timelock for the launch, and a queued change raised it to 48 hours on 2026-12-16 (the `harden` batch in `deploy/records/mainnet-launch.json`); migrations wait the longer migrate delay below in any case.
-  From tab-registry 0.3.0 (contract version 2) the timelock never goes below a floor fixed by its migration, which no change can lower: one day on mainnet, 60 seconds on testnet (`tab-registry/tests/curation.rs`, `the_timelock_never_goes_below_its_floor`).
-  There is no emergency path that skips it.
+  From tab-registry 0.3.0 (contract version 2) the timelock never goes below a floor fixed by its migration, which no `set_timelock` can lower: one day on mainnet, 60 seconds on testnet (`tab-registry/tests/curation.rs`, `the_timelock_never_goes_below_its_floor`).
+  From the same version curation can change the economics of every tab without new code, once the timelock has passed: the protocol fee up to 5%, the credit limits, the claim age up to one hour and the dispute windows (`set_book_terms`).
+  On version 1, which mainnet runs until its queued migration applies, those terms change only by a migration.
+  No change has an emergency path that skips it.
   The point is that nothing changes by surprise: every change is public on chain for the whole wait, so anyone who relies on Tab can react before it applies, and curation can tune the wait itself only through the same public queue, from version 2 never below its floor.
 - A queued change applies only within 7 days of its due time and then expires, so no change can be held armed and fired at will.
 - A handover to new curation retires everything the old curation queued, and curation can only be handed to a contract (`tab-registry/tests/curation.rs`).
@@ -322,7 +325,8 @@ The points below are enforced in the contracts; `contracts/INTERFACES.md` gives 
 - The registry is the wasm admin of itself and of every Tab contract; nothing else can migrate them (`tests-integration/tests/migrations.rs`, `nothing_else_can_migrate_a_tab_contract`).
 - A migration is a registry change that waits the longer of the timelock and the registry's migrate delay, so every upgrade is public long before it can apply.
   The code id must name stored code when the change is queued, so anyone can fetch its hash and check it against a rebuild of the proposed source first.
-- The migrate delay is fixed when the registry is instantiated and no change can lower it, so lowering the timelock first never shortens a migration: 35 days on mainnet, 1,800 seconds on testnet.
+- The migrate delay is fixed when the registry is instantiated and the registry's code has no message that lowers it, so lowering the timelock first never shortens a migration: 35 days on mainnet, 1,800 seconds on testnet.
+  A migration of the registry itself could bring code that changes the delay or the timelock's floor; it waits the delay in force like any other, so the guarantee is 35 days of public notice on mainnet before these rules can change, not that they never can.
   Every exit (a Bond's notice, a dispute's windows, a round's deadlines) fits under it (the bond and the book refuse, at instantiation, a notice or dispute windows that do not; the bond counts its slowest exit, twice the notice plus one second while the vault does not answer), so anyone who starts leaving when a migration is queued is out before it can land (`tests-integration/tests/migrations.rs`, `every_exit_fits_under_the_migrate_delay`; `funds_exit.rs`, `finding_f5_a_migration_outruns_the_bond_exit`).
 - `renounce_upgrades` is a one-way switch: once applied (through curation and the timelock), it clears the wasm admin of the registry and of every listed Tab contract and refuses every migration from then on, including one queued earlier, so the contracts become immutable for good (`finding_f5_renouncing_upgrades_freezes_every_contract_and_exits_still_work`).
   It is refused while a listed contract has any other admin (`renouncing_upgrades_is_refused_while_a_listed_contract_has_another_admin`).
