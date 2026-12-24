@@ -217,6 +217,72 @@ test.describe("the theme outside ME Pass", () => {
   });
 });
 
+/* ---------------------------------------------------------------- the landing page without motion or script */
+
+/** What of the page's words, pictures and records is not fully there: hidden, faded, moved or blurred. */
+const heldBack = (page: Page) =>
+  page.locator("[data-reveal]").evaluateAll((elements) =>
+    elements
+      .filter((element) => {
+        const { opacity, transform, filter } = getComputedStyle(element);
+        return opacity !== "1" || transform !== "none" || filter !== "none";
+      })
+      .map((element) => (element.textContent ?? "").slice(0, 40)),
+  );
+
+test.describe("the landing page holds nothing back", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("with less motion asked for, every section is there at once and the walkthrough takes no scrolling of its own", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/", READY);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    // Far more than the hero: the reveals of the whole page, none of them scrolled to.
+    expect(await page.locator("[data-reveal]").count()).toBeGreaterThan(20);
+    expect(await heldBack(page)).toEqual([]);
+    expect((await page.getByTestId("walkthrough").boundingBox())?.height).toBeLessThanOrEqual(900);
+    // The steps are still there to press.
+    await expect(async () => {
+      await page.getByTestId("walkthrough").getByRole("tab", { name: /Settle/ }).click();
+      await expect(page.getByTestId("walkthrough").getByRole("tabpanel")).toContainText("Step 4 of 5", { timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+  });
+
+  test("printed, every section is there although none was scrolled to", async ({ page }) => {
+    await page.goto("/", READY);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(await heldBack(page)).not.toEqual([]);
+    await page.emulateMedia({ media: "print" });
+    expect(await heldBack(page)).toEqual([]);
+  });
+
+  test("with no script, the hero and the walkthrough's first record are there, and no empty screen follows them", async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    await page.goto("/");
+    expect(await heldBack(page)).toEqual([]);
+    await expect(page.getByRole("link", { name: "OPEN THE APP" })).toBeVisible();
+    await expect(page.getByTestId("walkthrough").getByRole("tabpanel")).toContainText("0.005 MEC per call");
+    expect((await page.getByTestId("walkthrough").boundingBox())?.height).toBeLessThanOrEqual(900);
+    await context.close();
+  });
+
+  test("with motion, the walkthrough stays on screen while scrolling moves it through its five steps", async ({ page }) => {
+    await page.goto("/", READY);
+    const track = page.getByTestId("walkthrough");
+    expect((await track.boundingBox())?.height).toBeCloseTo(900 * 2.2, 0);
+    const top = await track.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+    const travel = 900 * 1.2;
+    for (const [part, step] of [[0.02, 1], [0.5, 3], [0.98, 5]] as const) {
+      await expect(async () => {
+        await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), top + travel * part);
+        await expect(page.getByTestId("walkthrough").getByRole("tabpanel")).toContainText(`Step ${step} of 5`, { timeout: 1_000 });
+      }).toPass({ timeout: 15_000 });
+      await expect(page.getByTestId("walkthrough").getByRole("tabpanel")).toBeInViewport({ ratio: 0.9 });
+    }
+  });
+});
+
 /* ---------------------------------------------------------------- the footer */
 
 test("the footer's links stay on one row together from a tablet up, and scroll no page sideways", async ({ page }) => {

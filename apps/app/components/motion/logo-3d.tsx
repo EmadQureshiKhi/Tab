@@ -91,6 +91,7 @@ export function Logo3D({ className, delay = 0, duration = 1.2 }: Logo3DProps) {
   return (
     <div ref={ref} className={cn("relative h-full w-full overflow-hidden rounded-lg", className)}>
       <motion.div
+        data-reveal=""
         className="absolute inset-0 rounded-lg border border-border/60 bg-muted/30"
         initial={{ scaleY: 0 }}
         animate={{ scaleY: 1 }}
@@ -98,6 +99,7 @@ export function Logo3D({ className, delay = 0, duration = 1.2 }: Logo3DProps) {
         style={{ transformOrigin: "center" }}
       />
       <motion.div
+        data-reveal=""
         className="absolute inset-0 h-full w-full"
         initial={{ opacity: 0, filter: "blur(16px) saturate(0.9)" }}
         animate={{ opacity: 1, filter: "blur(0px) saturate(1)" }}

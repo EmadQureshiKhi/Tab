@@ -172,11 +172,11 @@ export function SettlementWalkthrough({ className }: { readonly className?: stri
   const [held, setHeld] = useState(false);
   useEffect(() => setMounted(true), []);
 
-  // The tall track is only laid out from `lg`, so the scroll drive only applies
-  // there. Read after mount, which is why it cannot change what is rendered on
-  // the server.
+  // The tall track is only laid out from `lg` and where motion is welcome, so the
+  // scroll drive only applies there. Read after mount, which is why it cannot
+  // change what is rendered on the server.
   useEffect(() => {
-    const query = window.matchMedia("(min-width: 1024px)");
+    const query = window.matchMedia("(min-width: 1024px) and (prefers-reduced-motion: no-preference)");
     const sync = () => setScrollDriven(query.matches);
     sync();
     query.addEventListener("change", sync);
@@ -185,7 +185,7 @@ export function SettlementWalkthrough({ className }: { readonly className?: stri
 
   const { scrollYProgress } = useScroll({ target: track, offset: ["start start", "end end"] });
   useMotionValueEvent(scrollYProgress, "change", (progress) => {
-    if (!scrollDriven || reduced === true) return;
+    if (!scrollDriven) return;
     // Five equal bands; the clamp keeps the very end of the track (progress 1)
     // on the last step.
     const index = Math.floor(progress * STEPS.length);
@@ -231,8 +231,17 @@ export function SettlementWalkthrough({ className }: { readonly className?: stri
       section gets: at 220vh the five steps share a little over one screen of
       scrolling (the track's height less the pinned screen). It only exists from
       `lg`; below that the section is its own height and the timer drives it.
+
+      It also only exists where scrolling moves the steps: with less motion asked
+      for, or no script (the boot script marks the page `js`), the track would be
+      more than a screen of scrolling past a panel that never changes, so the
+      section is its own height there too.
     */
-    <section ref={track} className={cn("relative lg:h-[220vh]", className)}>
+    <section
+      ref={track}
+      data-testid="walkthrough"
+      className={cn("relative lg:motion-safe:in-[.js]:h-[220vh]", className)}
+    >
       {/*
         The pinned block fills the screen below the masthead and centres what it
         holds. Pinned to the top instead, the card would leave a band of empty
@@ -358,6 +367,7 @@ export function SettlementWalkthrough({ className }: { readonly className?: stri
         */}
         <motion.div
           key={step.key}
+          data-reveal=""
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.3 }}
@@ -404,6 +414,7 @@ function Line({
 }) {
   return (
     <motion.div
+      data-reveal=""
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={still ? { duration: 0 } : { duration: 0.3, delay: 0.06 + index * 0.07 }}

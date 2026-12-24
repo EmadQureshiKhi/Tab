@@ -319,4 +319,26 @@
 html:not(.js) [data-reveal] {
   opacity: 1 !important;
   transform: none !important;
+  filter: none !important;
+}
+
+/*
+ * Nor by one that is waiting to be scrolled to. A reader who asked for less
+ * motion gets no movement out of a reveal, so all it could do for them is hold a
+ * section blank until they reach it, and a printed page is never scrolled at all.
+ */
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+}
+
+@media print {
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
 }
