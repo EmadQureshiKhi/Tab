@@ -100,6 +100,8 @@ export interface ExplainContext {
   readonly contracts: Readonly<Record<string, ContractExplainer>>;
   /** Who signs, when the caller says so; otherwise each message's own sender field. */
   readonly signer?: string | undefined;
+  /** For a transaction in a block: who paid its network fee, `null` when the events name nobody. */
+  readonly feePayer?: string | null | undefined;
   /** The chain's block time in seconds, for deadline checks before signing. */
   readonly now?: number | undefined;
   /** How many `MsgExec` this message is inside. */

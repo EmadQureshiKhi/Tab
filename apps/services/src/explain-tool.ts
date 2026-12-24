@@ -70,7 +70,7 @@ export async function explainTx(body: Record<string, unknown>, deps: ExplainDeps
   if (!answer.ok) return answer.error.code === "TX_NOT_FOUND" ? err({ ...answer.error, message: `${answer.error.message} (ask tab.watch's watch.tx)` }) : answer;
   const { sentence, messages, fee, transfers, error } = answer.value;
   const aiSummary = wantsSummary(body)
-    ? await summarise(deps.summary, corpusOf(sentence, messages, [fee.amount, ...transfers.flatMap((t) => [t.from, t.to, t.amount]), error ?? "", ...fee.split.flatMap((s) => [s.role, s.amount])]))
+    ? await summarise(deps.summary, corpusOf(sentence, messages, [fee.amount, fee.unaccounted ?? "", ...transfers.flatMap((t) => [t.from ?? "", t.to, t.amount]), error ?? "", ...fee.split.flatMap((s) => [s.role, s.amount])]))
     : null;
   return ok({ ...withTiers(answer.value), aiSummary });
 }

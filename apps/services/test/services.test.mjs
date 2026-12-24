@@ -96,7 +96,7 @@ test("explain.tx explains a mainnet bridge transfer: the burn, the fee split and
   assert.match(message.sentence, /bridges 10\.382165 USDT out of ME Network to 0x0A61BEd9c506EBf7fEA2e157113bf5ac3d67b200 on BNB Smart Chain, paying 0\.017834 USDT/);
   assert.deepEqual(
     value.fee.split.map((s) => s.role),
-    ["the app developer's share", "the region's share", "the global DAO fee pool"],
+    ["the chain developers' share", "the region's share", "the global DAO fee pool"],
   );
   assert.ok(value.transfers.some((t) => t.amount === "10.399999 USDT"));
   const receiver = value.people.find((p) => p.address === "0x0A61BEd9c506EBf7fEA2e157113bf5ac3d67b200");
@@ -113,7 +113,12 @@ test("explain.tx explains a settlement with Tab's own sign sheet", async () => {
   // A transaction already in a block is described, not judged against today's state.
   assert.deepEqual(message.warnings, []);
   assert.deepEqual(message.tab.warnings, []);
-  assert.match(value.sentence, /^This transaction succeeded at block 5823275: You pay 0\.01 MEC toward the tab/);
+  // And it names who paid: whoever asks need not be the one who signed.
+  assert.match(value.sentence, /^This transaction succeeded at block 5823275: me1u5m687jhwtzn7aul2frcayh9nesxnunpxe6ame pays 0\.01 MEC toward the tab/);
+  // The whole fee is accounted for, the contract creator's part included, and every transfer has its sender.
+  assert.deepEqual(value.fee.split.map((s) => s.amount), ["0.00001639 MEC", "0.00003278 MEC", "0.00006557 MEC", "0.00004917 MEC"]);
+  assert.deepEqual([value.fee.amount, value.fee.unaccounted], ["0.00016391 MEC", null]);
+  assert.ok(value.transfers.every((t) => t.from?.startsWith("me1")));
 });
 
 test("explain.tx on a hash that is not in a block is a typed not-found", async () => {

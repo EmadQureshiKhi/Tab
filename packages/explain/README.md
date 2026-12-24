@@ -70,6 +70,14 @@ const answer = await explainTransaction("34AFAE5CE477652FCC48DD8100E5D372B95017E
 console.log(answer.ok ? answer.value.sentence : answer.error.code);
 ```
 
+The answer has every message in words, and what really moved, from the chain's own events:
+
+- `transfers` lists every payment. One has no `from` when the chain does not say who paid it.
+- `fee.payer` paid the network fee, and `fee.split` lists everyone ME Network shared it among.
+- `fee.unaccounted` is `null` when those shares add up to the whole fee, and otherwise says what is missing.
+
+Anybody may read a past transaction, so a call to one of Tab's contracts names the address that made it, where the same call before signing says "You".
+
 `TX_NOT_FOUND` means the chain has no such transaction.
 `CHAIN_UNREACHABLE` and `CHAIN_READ_FAILED` mean nobody could say, so ask again.
 
@@ -104,10 +112,29 @@ console.log(answer.ok && answer.value.sentence);
 ```
 
 Return `undefined` for a message you have no words for, and the plain wording is used.
-Your function also gets `query`, to ask the contract something first.
+Your function also gets `query`, to ask the contract something first, and `predict`, which is `false` for a transaction already in a block: name the `sender` there instead of saying "You".
 Only add words for a contract you trust: they replace the package's own warning that it cannot vouch for that contract.
 
-Calls to Tab's contracts get their full sign sheet: the package knows Tab's addresses on both networks, and `tab` names another deployment, or none with `{}`.
+## Tab's contracts
+
+Calls to Tab's contracts get their full sign sheet, and the package knows Tab's addresses on both networks.
+If you run Tab's contracts yourself, name yours in `tab`:
+
+```js
+import { explainMessages, ME_TESTNET, restSource } from "@trytabai/explain";
+
+const BOOK = "me1pnt3azljgwg2jndcnahx7u2w5w958gu3yzuayhs2rwe7zaj873pq7vt4gl";
+
+const answer = await explainMessages(
+  [{ "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender: "me1exwqf4mdj9jfqt4gtsf90ejpcztgedg6ke455m", contract: BOOK, msg: { freeze: {} }, funds: [] }],
+  { source: restSource(ME_TESTNET), tab: { "tab-book": BOOK } },
+);
+
+console.log(answer.ok ? answer.value.sentence : answer.error.message);
+```
+
+The names are `"tab-book"`, `"tab-registry"`, `"tab-bond"`, `"tab-rounds"` and `"tab-vault"`; any other is the error `TAB_INVALID`.
+What you pass replaces the addresses the package knows, so name every contract you want explained, and `{}` explains none.
 
 ## What staking on ME Network really does
 

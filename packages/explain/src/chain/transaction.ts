@@ -2,9 +2,9 @@
  * Whole transactions in plain words.
  *
  * - {@link explainTransaction} reads a transaction by its hash and says what
- *   it did: each message, who received what (from the chain's own transfer
- *   events), the ME ID status of the people involved, the fee and how ME
- *   Network split it, and the chain's error when it failed.
+ *   it did: each message, who paid whom (from the chain's own events), the
+ *   ME ID status of the people involved, the fee and how ME Network split it,
+ *   and the chain's error when it failed.
  * - {@link explainMessages} explains messages before they are signed and
  *   predicts whether the chain would refuse them.
  *
@@ -12,34 +12,29 @@
  * be unread.
  */
 
-import { attributesOf, err, eventsOf, isMeAddress, isMeChainId, ok, TAB_DEPLOYMENTS, txAbsent, txHashOf, type Result } from "@tabai/shared";
+import { err, eventsOf, isMeAddress, isMeChainId, ok, TAB_DEPLOYMENTS, txAbsent, txHashOf, type Result } from "@tabai/shared";
 
-import { amountOf } from "../amounts.js";
-import type { Deployment } from "../queries.js";
+import { EXPLAINED_KINDS, type Deployment } from "../queries.js";
 import { clean, cleaned, cut } from "../text.js";
-import { holderOf, MAX_MESSAGES, type ContractExplainer, type ExplainContext, type MessageExplanation, type PartyLine } from "./draft.js";
+import { holderOf, isRecord, MAX_MESSAGES, type ContractExplainer, type ExplainContext, type MessageExplanation, type PartyLine } from "./draft.js";
 import { explainMessage, readPartyIds } from "./messages.js";
+import { amountsText, feePaid, transfersOf, type FeePaid, type Transfer } from "./payments.js";
 import { boundedSource, type ChainSource } from "./source.js";
 
 export interface ExplainOptions {
   /** Where chain facts are read, for example `restSource(ME_TESTNET)`. */
   readonly source: ChainSource;
-  /** Tab's contracts, whose calls get their full sign sheet. Default: the ones Tab deployed on `source`'s network. */
+  /** Tab's contracts, whose calls get their full sign sheet, for example `{ "tab-book": "me1..." }`. Default: the ones Tab deployed on `source`'s network. */
   readonly tab?: Deployment | undefined;
   /** Words for your own contracts, by address. */
   readonly contracts?: Readonly<Record<string, ContractExplainer>> | undefined;
 }
 
-export interface Transfer {
-  readonly from: string;
-  readonly to: string;
+export interface TransactionFee extends FeePaid {
+  /** The fee the transaction offered. */
   readonly amount: string;
-}
-
-export interface FeeShare {
-  readonly to: string;
-  readonly role: string;
-  readonly amount: string;
+  /** Who the transaction named to pay it for the signer. */
+  readonly granter: string | null;
 }
 
 export interface TransactionExplanation {
@@ -50,7 +45,7 @@ export interface TransactionExplanation {
   readonly height: number;
   readonly time: string | null;
   readonly sentence: string;
-  readonly fee: { readonly amount: string; readonly payer: string | null; readonly granter: string | null; readonly split: readonly FeeShare[] };
+  readonly fee: TransactionFee;
   readonly gas: { readonly wanted: number; readonly used: number };
   readonly memo: string | null;
   readonly error: string | null;
@@ -80,42 +75,43 @@ const text = (value: unknown): string => (typeof value === "string" ? value : ty
 const recordOf = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {});
 const invalid = (code: string, message: string): Result<never> => err({ category: "VALIDATION", code, message, retryable: false });
 
-/** Amounts as the chain's events write them, such as `100umec,5uusdt`, in readable form. */
-export function amountsText(raw: string): string {
-  const parts = raw
-    .split(",")
-    .map((part) => /^(\d+)([a-zA-Z][a-zA-Z0-9/:._-]*)$/.exec(part.trim()))
-    .filter((match): match is RegExpExecArray => match !== null)
-    .map((match) => amountOf(match[2] ?? "", BigInt(match[1] ?? "0")).display);
-  return parts.length === 0 ? raw : parts.join(" and ");
-}
-
-const FEE_ROLES: Readonly<Record<string, string>> = {
-  dev_operator: "the app developer's share",
-  kyc_region_owner: "the region's share",
-  global_dao_fee_pool: "the global DAO fee pool",
-};
-
 /** Tab's own contracts on a chain, by the names the sign sheets know them by. */
 function tabOn(chainId: string): Deployment {
   if (!isMeChainId(chainId)) return {};
   return Object.fromEntries(Object.entries(TAB_DEPLOYMENTS[chainId]).map(([kind, address]) => [`tab-${kind}`, address]));
 }
 
-const contextOf = (options: ExplainOptions, predict: boolean): ExplainContext => ({
-  source: boundedSource(options.source),
-  predict,
-  tab: options.tab ?? tabOn(options.source.network.chainId),
-  contracts: options.contracts ?? {},
-});
+/** Why `tab` cannot be used, or `undefined` when it can. A name or an address that is not one would leave Tab's calls unexplained without a word. */
+function tabProblem(tab: Deployment | undefined): string | undefined {
+  const names = EXPLAINED_KINDS.map((kind) => `"${kind}"`).join(", ");
+  if (tab === undefined) return undefined;
+  if (!isRecord(tab)) return `tab must be an object that gives Tab's contracts by name: ${names}`;
+  for (const [name, address] of Object.entries(tab)) {
+    if (!(EXPLAINED_KINDS as readonly string[]).includes(name)) return `tab has no contract called "${name}"; the names are ${names}`;
+    if (address !== undefined && !isMeAddress(address)) return `tab["${name}"] must be the contract's me1 address`;
+  }
+  return undefined;
+}
+
+function contextOf(options: ExplainOptions, predict: boolean): Result<ExplainContext> {
+  const problem = tabProblem(options.tab);
+  if (problem !== undefined) return invalid("TAB_INVALID", problem);
+  return ok({
+    source: boundedSource(options.source),
+    predict,
+    tab: options.tab ?? tabOn(options.source.network.chainId),
+    contracts: options.contracts ?? {},
+  });
+}
 
 /** Explains the transaction `hash`. A hash that is in no block is the error `TX_NOT_FOUND`. */
 export async function explainTransaction(hash: string, options: ExplainOptions): Promise<Result<TransactionExplanation>> {
   const id = txHashOf(hash);
   if (id === undefined) return invalid("HASH_INVALID", "a transaction hash is 64 hex digits");
-  const ctx = contextOf(options, false);
-  const { network } = ctx.source;
-  const answer = await ctx.source.rest(`/cosmos/tx/v1beta1/txs/${id}`);
+  const context = contextOf(options, false);
+  if (!context.ok) return context;
+  const { network } = context.value.source;
+  const answer = await context.value.source.rest(`/cosmos/tx/v1beta1/txs/${id}`);
   if (!answer.ok) return answer;
   if (answer.value.status !== 200) {
     return txAbsent(answer.value)
@@ -134,23 +130,15 @@ export async function explainTransaction(hash: string, options: ExplainOptions):
   }
 
   const raw = Array.isArray(body["messages"]) ? body["messages"] : [];
+  const events = eventsOf(response);
+  const offered = (Array.isArray(fee["amount"]) ? fee["amount"].map(recordOf) : []).map((coin) => `${text(coin["amount"])}${text(coin["denom"])}`).join(",");
+  const paid = feePaid(offered, events);
+  const ctx: ExplainContext = { ...context.value, feePayer: paid.payer };
+
   const messages: MessageExplanation[] = [];
   for (const [index, message] of raw.slice(0, MAX_MESSAGES).entries()) messages.push(await explainMessage(message, index, ctx));
 
-  const events = eventsOf(response);
-  const transfers: Transfer[] = events
-    .filter((event) => event.type === "transfer")
-    .map(attributesOf)
-    .filter((a) => a["recipient"] !== undefined && a["amount"] !== undefined)
-    .map((a) => ({ from: a["sender"] ?? "", to: a["recipient"] ?? "", amount: amountsText(a["amount"] ?? "") }));
-  const split = events
-    .filter((event) => event.type === "fee_to_receivers")
-    .flatMap((event): FeeShare[] => {
-      const a = attributesOf(event);
-      return Object.entries(FEE_ROLES)
-        .filter(([key]) => a[key] !== undefined)
-        .map(([key, role]) => ({ to: a[key] ?? "", role, amount: amountsText(a[`${key}_amount`] ?? "") }));
-    });
+  const transfers = transfersOf(events);
 
   const people: PartyLine[] = [];
   const seen = new Set<string>();
@@ -163,8 +151,6 @@ export async function explainTransaction(hash: string, options: ExplainOptions):
   for (const transfer of transfers) add("Received a transfer", transfer.to, transfer.amount);
   await readPartyIds(ctx.source, people);
 
-  const feeCoins = Array.isArray(fee["amount"]) ? fee["amount"].map(recordOf) : [];
-  const feeText = feeCoins.length === 0 ? "no fee" : feeCoins.map((coin) => amountsText(`${text(coin["amount"])}${text(coin["denom"])}`)).join(" and ");
   const height = text(response["height"]);
   return ok({
     network: network.chainId,
@@ -175,8 +161,8 @@ export async function explainTransaction(hash: string, options: ExplainOptions):
     sentence:
       code === 0
         ? `This transaction succeeded at block ${height}: ${raw.length === 1 && messages[0] !== undefined ? messages[0].sentence : `${raw.length} messages ran.`}`
-        : `This transaction failed at block ${height}, so none of its messages took effect; only the fee was charged.`,
-    fee: { amount: feeText, payer: text(fee["payer"]) || null, granter: text(fee["granter"]) || null, split },
+        : `This transaction failed at block ${height}, so none of its messages took effect${paid.split.length === 0 ? "" : "; only the fee was charged"}.`,
+    fee: { amount: offered === "" ? "no fee" : amountsText(offered), granter: text(fee["granter"]) || null, ...paid },
     gas: { wanted: Number(response["gas_wanted"] ?? 0), used: Number(response["gas_used"] ?? 0) },
     memo: clean(text(body["memo"])) || null,
     error: code === 0 ? null : clean(cut(text(response["raw_log"]), 600)) || `code ${code}`,
@@ -199,7 +185,9 @@ export async function explainMessages(messages: readonly unknown[], options: Exp
   if (messages.length > MAX_MESSAGES) return invalid("TOO_MANY_MESSAGES", `at most ${MAX_MESSAGES} messages are explained at once`);
   const { signer } = options;
   if (signer !== undefined && !isMeAddress(signer)) return invalid("SIGNER_INVALID", "signer must be an me1 address");
-  const base = contextOf(options, true);
+  const context = contextOf(options, true);
+  if (!context.ok) return context;
+  const base = context.value;
   const { network } = base.source;
   const latest = await base.source.rest("/cosmos/base/tendermint/v1beta1/blocks/latest");
   const blockTime = latest.ok ? Date.parse(text(recordOf(recordOf(recordOf(latest.value.body)["block"])["header"])["time"])) : Number.NaN;
