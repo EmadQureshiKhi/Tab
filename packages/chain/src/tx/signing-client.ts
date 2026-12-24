@@ -366,6 +366,9 @@ export class MeSigningClient implements ISigningCosmWasmClient {
     options: SendOptions,
   ): Promise<Result<Prepared>> {
     const network = this.chain.config.network;
+    const ceiling: unknown = options.maxFee ?? MAX_SIGNED_FEE_UMEC;
+    // A number that is not one (NaN) compares as below everything, and would switch the ceiling off.
+    if (typeof ceiling !== "bigint") return invalidInput(`maxFee must be a bigint of base units, like 2000000n; got ${String(ceiling)}`);
     const account = await this.#account();
     if (!account.ok) return account;
     if (options.atSequence !== undefined && options.atSequence !== account.value.sequence) {
@@ -399,10 +402,9 @@ export class MeSigningClient implements ISigningCosmWasmClient {
       });
       if (!computed.ok) return computed;
       fee = computed.value;
-      const ceiling = options.maxFee ?? MAX_SIGNED_FEE_UMEC;
-      if (!(fee.amount <= ceiling)) {
+      if (fee.amount > ceiling) {
         return chainFail("UPSTREAM", CHAIN_ERROR.feeTooHigh, `nothing was signed: by the node's figures (${gas.value} gas, and its gas price) the fee is ${fee.amount} ${fee.denom}, above the ceiling of ${ceiling}; use another node, or pass a higher maxFee`, {
-          details: { fee: fee.amount.toString(10), maxFee: String(ceiling), denom: fee.denom },
+          details: { fee: fee.amount.toString(10), maxFee: ceiling.toString(10), denom: fee.denom },
         });
       }
     }

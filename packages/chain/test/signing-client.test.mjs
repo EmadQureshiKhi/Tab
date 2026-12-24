@@ -405,9 +405,10 @@ test("a fee above the ceiling is refused before anything is signed, whichever of
   assert.equal(paid.value.fee.amount, 1_000_000n);
   assert.equal((await run(fakeChain({ gas: 38_461_577n }))).error.code, "FEE_TOO_HIGH");
 
-  // A caller's own ceiling replaces it, in both directions, and one that is no number lets nothing through.
+  // A caller's own ceiling replaces it, in both directions, and one that is no bigint is refused, not ignored.
   assert.ok((await run(fakeChain({ gas: 100_000_000n }), { maxFee: 2_600_000n })).ok);
-  for (const maxFee of [2_599_999n, NaN, "lots"]) assert.equal((await run(fakeChain({ gas: 100_000_000n }), { maxFee })).error.code, "FEE_TOO_HIGH", String(maxFee));
+  assert.equal((await run(fakeChain({ gas: 100_000_000n }), { maxFee: 2_599_999n })).error.code, "FEE_TOO_HIGH");
+  for (const maxFee of [NaN, "lots", 2_600_000]) assert.equal((await run(greedy(), { maxFee })).error.code, "INVALID_INPUT", String(maxFee));
   assert.equal((await run(fakeChain(), { maxFee: 9_999n })).error.code, "FEE_TOO_HIGH");
   // A fixed fee is the caller's own figure: the node has no say in it.
   const fixed = greedy();
