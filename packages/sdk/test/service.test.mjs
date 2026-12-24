@@ -165,15 +165,71 @@ test("a claim is served once, however it is repeated", async () => {
 test("old, early, forged and mispriced claims are refused before any work", async () => {
   const w = await world();
   const code = async (over) => (await w.call(over)).code;
-  assert.equal(await code({ at: w.clock.ms - 241_000 }), "CLAIM_STALE", "300 seconds less the minute kept for recording");
-  assert.equal(await code({ at: w.clock.ms + 61_000 }), "CLAIM_FROM_FUTURE");
+  assert.equal(await code({ at: w.clock.ms - 61_000 }), "CLAIM_STALE", "the rest of the 300 seconds is for the work");
+  assert.equal(await code({ at: w.clock.ms + 31_000 }), "CLAIM_FROM_FUTURE", "the book allows 60 ahead of a block's time, which is behind");
   assert.equal(await code({ unitPrice: 1n }), "CLAIM_SIGNATURE_INVALID");
   const stranger = keyOf("7b");
   assert.equal(await code({ headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign({ key: stranger })) } }), "CLAIM_SIGNATURE_INVALID");
   assert.equal(await code({ key: stranger }), "AGENT_UNKNOWN");
   assert.deepEqual(w.handled, []);
   assert.equal(w.chain.executed.length, 0);
-  assert.equal((await w.call({ at: w.clock.ms - 200_000 })).kind, "delivered");
+  assert.equal((await w.call({ at: w.clock.ms - 60_000 })).kind, "delivered");
+  assert.equal((await w.call({ at: w.clock.ms + 30_000 })).kind, "delivered");
+});
+
+test("an agent that ran out and was extended is served again at once, and refused while it was not", async () => {
+  const w = await world();
+  const agent = w.chain.agents.get(w.agentKey.address);
+  agent.expiry = w.chain.time + 100;
+  assert.equal((await w.call()).kind, "delivered");
+  w.chain.advance(200);
+  w.clock.ms += 200_000;
+  assert.equal((await w.call()).code, "AGENT_EXPIRED");
+  agent.expiry = w.chain.time + 86_400;
+  assert.equal((await w.call()).kind, "delivered");
+});
+
+test("callers nobody knows cost the node a few reads at once, and never the service of an agent it does know", async () => {
+  const w = await world({ limit: 100n * PRICE, cap: 100n * PRICE });
+  const newcomer = keyOf("8c");
+  assert.equal((await w.call({ key: newcomer })).code, "AGENT_UNKNOWN");
+  assert.equal((await w.call()).kind, "delivered");
+  const read = w.chain.smartQuery.bind(w.chain);
+  let held = true;
+  let reads = 0;
+  w.chain.smartQuery = async (...query) => {
+    const address = query[1].agent?.agent;
+    if (address !== undefined && address !== w.agentKey.address) {
+      reads += 1;
+      while (held) await wait(1);
+    }
+    return read(...query);
+  };
+  const strangers = Array.from({ length: 60 }, (_, index) => keyOf((16 + index).toString(16)));
+  // Each sends its call three times over.
+  const flood = strangers.flatMap((key) => [0, 1, 2].map(() => w.call({ key })));
+  await wait(30);
+  assert.equal(reads, 20);
+  assert.equal((await w.call()).kind, "delivered");
+  held = false;
+  const answers = await Promise.all(flood);
+  const [turnedAway] = answers.filter((answer) => answer.code === "TOO_MANY_CHECKS");
+  assert.deepEqual([turnedAway.status, turnedAway.body.error.retryable], [503, true]);
+  assert.deepEqual(new Set(answers.map((answer) => answer.code)), new Set(["AGENT_UNKNOWN", "TOO_MANY_CHECKS"]));
+
+  // A wrong signature for a known agent has the price read, once for all that arrive together.
+  let prices = 0;
+  w.chain.smartQuery = async (...query) => {
+    if (query[0] === w.chain.registry) prices += 1;
+    return read(...query);
+  };
+  const forged = await Promise.all(Array.from({ length: 50 }, () => w.call({ unitPrice: 1n })));
+  assert.deepEqual([new Set(forged.map((answer) => answer.code)), prices], [new Set(["CLAIM_SIGNATURE_INVALID"]), 1]);
+
+  // Not known a moment ago, and added since: nothing remembers the refusal.
+  w.chain.addAgent({ did: DID, pubkey: newcomer.pubkey, caps: { umec: 40n * PRICE } });
+  w.chain.authorise(newcomer.address, SERVICE, "umec", 40n * PRICE);
+  assert.equal((await w.call({ key: newcomer })).kind, "delivered");
 });
 
 test("whatever the book would refuse for is refused first, each by its own code", async () => {
@@ -434,18 +490,61 @@ test("a call that fails stops holding up the ones signed after it", async () => 
   assert.equal((await w.call({ nonce: 1n })).code, "NONCE_NOT_INCREASING");
 });
 
-test("a delivery waits no longer than its own claim lasts, and what was passed is given away without a transaction", async () => {
+test("no choice of dates and nonces has a dear call passed by a cheap one before it had its time", async () => {
+  const w = await world({ limit: 100n * PRICE, cap: 100n * PRICE });
+  /** A call whose work goes on until it is told to finish. */
+  const slow = (nonce) => {
+    let finish;
+    let call;
+    const started = new Promise((resolve) => {
+      const handler = () => new Promise((answer) => ((finish = () => answer(new Response("dear"))), resolve()));
+      call = w.call({ path: "/history", tool: "history", unitPrice: 2n * PRICE, nonce, handler });
+    });
+    return { started, call, finish: () => finish() };
+  };
+  // A cheap call dated so far back that its own time is up in a moment, and would take the dear ones' nonces with it.
+  const first = slow(10n);
+  await first.started;
+  assert.equal((await w.call({ nonce: 100n, at: w.clock.ms - 239_000 })).code, "CLAIM_STALE");
+  // The other way round: the cheap one is served for a while first, and dear ones with lower nonces come late.
+  const high = slow(100n);
+  await high.started;
+  w.clock.ms += 100_000;
+  w.chain.advance(100);
+  assert.equal((await w.call({ nonce: 50n })).code, "NONCE_NOT_INCREASING", "it would be passed 170 seconds from now");
+  assert.equal((await w.call({ nonce: 50n, at: w.clock.ms - 60_000 })).code, "NONCE_NOT_INCREASING");
+  // What signs with rising nonces and times is served, whatever is under way.
+  const later = slow(101n);
+  const same = slow(102n);
+  await Promise.all([later.started, same.started]);
+  for (const each of [same, high, first, later]) each.finish();
+  for (const each of [first, high, later, same]) assert.equal((await (await each.call).metering).kind, "charged");
+  assert.equal(w.recorded().length, 4);
+});
+
+test("a delivery in line goes when its time is up, also when the call before it came after it was handed over", async () => {
+  const w = await world();
+  const { client, delivery } = await recorder(w, { gatherMs: 20 });
+  const [late, answered] = [await delivery({ nonce: 1n }), await delivery({ nonce: 2n })];
+  const now = w.clock.ms / 1000;
+  value(client.expect({ agent: late.agent, serviceId: SERVICE, nonce: 2n }, { recordBy: now + 0.1, finishBy: now + 0.05 }));
+  const recording = client.recordDelivery(answered);
+  value(client.expect({ agent: late.agent, serviceId: SERVICE, nonce: 1n }, { recordBy: now + 0.15, finishBy: now + 0.1 }));
+  assert.equal(await Promise.race([recording.then((answer) => answer.ok), wait(1_000).then(() => "still in line")]), true);
+});
+
+test("a delivery waits no longer than its own claim lasts, and what was passed is refused without a transaction", async () => {
   const w = await world();
   const { client, delivery } = await recorder(w);
   const [slow, quick] = [await delivery({ nonce: 1n }), await delivery({ nonce: 2n })];
-  const recordBy = w.clock.ms / 1000 + 0.05;
-  const first = value(client.expect({ agent: slow.agent, serviceId: SERVICE, nonce: 1n }, recordBy));
-  value(client.expect({ agent: slow.agent, serviceId: SERVICE, nonce: 2n }, recordBy));
+  const times = { recordBy: w.clock.ms / 1000 + 0.05, finishBy: w.clock.ms / 1000 };
+  const first = value(client.expect({ agent: slow.agent, serviceId: SERVICE, nonce: 1n }, times));
+  value(client.expect({ agent: slow.agent, serviceId: SERVICE, nonce: 2n }, times));
   const started = performance.now();
   assert.equal((await client.recordDelivery(quick)).ok, true);
   assert.ok(performance.now() - started >= 45);
   const passed = await client.recordDelivery(slow);
-  assert.deepEqual([passed.error.code, passed.error.details.disposition], ["DELIVERY_OUT_OF_ORDER", "deliver-anyway"]);
+  assert.deepEqual([passed.error.code, passed.error.details.disposition], ["DELIVERY_OUT_OF_ORDER", "refuse-request"]);
   first.done();
   assert.equal(w.chain.executed.length, 1);
 });
@@ -527,34 +626,146 @@ test("over HTTP: a server takes a signed call, refuses a repeated one and a stra
   assert.deepEqual([spent.status, spent.headers.get("Tab-Headroom"), (await spent.json()).error.code], [402, "0", "LIMIT_EXCEEDED"]);
 });
 
-test("over HTTP: a caller that hangs up is not billed, and what was held for it is given back", async (t) => {
-  const w = await world({ limit: PRICE });
+/** The service's plugin behind a real server; `call` signs a request, and `on` is told each part of the answer as it comes. */
+async function serve(t, w, handler) {
   const billed = expressTabPostPaid(w.service.plugin, { logger: silent });
-  let first = true;
-  const server = createServer((request, response) =>
-    billed(request, response, () => {
-      if (first) first = false;
-      else response.end("sunny");
-    }),
-  );
+  const server = createServer((request, response) => billed(request, response, () => handler(response)));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
   const at = `http://127.0.0.1:${server.address().port}/forecast`;
-  const call = async (init = {}) => fetch(at, { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) }, ...init });
+  return async (init = {}) => fetch(at, { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) }, ...init });
+}
+const until = async (what, met) => {
+  for (let tries = 0; !met(); tries += 1) {
+    assert.ok(tries < 400, `${what} never happened`);
+    await wait(5);
+  }
+};
+
+test("over HTTP: hanging up frees nothing while the handler works, and what it then answers is recorded", async (t) => {
+  for (const release of ["after-metering", "before-metering"]) {
+    const w = await world({ limit: 2n * PRICE, release });
+    const working = [];
+    const call = await serve(t, w, (response) => working.push(response));
+    const gone = new AbortController();
+    const hung = call({ signal: gone.signal }).catch(() => "gone");
+    await until("the first handler's start", () => working.length === 1);
+    gone.abort();
+    assert.equal(await hung, "gone");
+    await until("the server hearing of it", () => working[0].destroyed);
+    const second = call();
+    await until("the second handler's start", () => working.length === 2);
+    assert.equal((await call()).status, 402, "both are held for, though one caller has left");
+    working[0].write("sun");
+    working[0].end("ny");
+    await until("the recording of the first", () => w.recorded().length === 1);
+    working[1].end("sunny");
+    assert.equal(await (await second).text(), "sunny");
+    await until("the recording of the second", () => w.recorded().length === 2);
+  }
+});
+
+test("over HTTP: a call left by its caller holds up no later one, and is held for only while it can be recorded", async (t) => {
+  const w = await world({ limit: 2n * PRICE });
+  const working = [];
+  const call = await serve(t, w, (response) => {
+    working.push(response);
+    if (working.length > 1) response.end("sunny");
+  });
   const gone = new AbortController();
   const hung = call({ signal: gone.signal }).catch(() => "gone");
-  while (first) await wait(5);
-  assert.equal((await call()).status, 402, "its credit is held while it is being served");
+  await until("the first handler's start", () => working.length === 1);
   gone.abort();
-  assert.equal(await hung, "gone");
-  // The server hears of it a moment later.
-  let after = await call();
-  for (let tries = 0; after.status === 402 && tries < 200; tries += 1) {
-    await wait(10);
-    after = await call();
+  await hung;
+  await until("the server hearing of it", () => working[0].destroyed);
+  assert.equal((await call()).status, 200, "not after the 270 seconds the first one has");
+  assert.equal((await call()).status, 402);
+  w.chain.setLimit(DID, "umec", 3n * PRICE);
+  assert.equal((await call()).status, 200);
+  assert.equal((await call()).status, 402, "the first one's handler never ended");
+  w.clock.ms += 361_000;
+  w.chain.advance(361);
+  assert.equal((await call()).status, 200);
+});
+
+test("over HTTP: under before-metering a call is billed once its answer has started, however much of it is read", async (t) => {
+  const w = await world({ release: "before-metering" });
+  const working = [];
+  const call = await serve(t, w, (response) => {
+    working.push(response);
+    response.write("the first nine parts");
+  });
+  const gone = new AbortController();
+  const answer = await call({ signal: gone.signal });
+  const { value: part } = await answer.body.getReader().read();
+  assert.equal(Buffer.from(part).toString(), "the first nine parts");
+  gone.abort();
+  await until("the recording", () => w.recorded().length === 1);
+  await until("the server hearing of it", () => working[0].destroyed);
+  working[0].end("the last");
+  await w.service.drained();
+  assert.equal(w.recorded().length, 1, "and once");
+});
+
+test("over HTTP: a caller that left while its call was being checked has no work done for it, and nothing held", async (t) => {
+  for (const release of ["after-metering", "before-metering"]) {
+    const w = await world({ limit: PRICE, release });
+    let runs = 0;
+    const call = await serve(t, w, (response) => {
+      runs += 1;
+      response.end("sunny");
+    });
+    const read = w.chain.smartQuery.bind(w.chain);
+    let asked = false;
+    let held = true;
+    w.chain.smartQuery = async (...query) => {
+      asked = true;
+      while (held) await wait(1);
+      return read(...query);
+    };
+    const gone = new AbortController();
+    const hung = call({ signal: gone.signal }).catch(() => "gone");
+    await until("the check", () => asked);
+    gone.abort();
+    await hung;
+    await wait(50);
+    held = false;
+    let answer = await call();
+    for (let tries = 0; answer.status === 402 && tries < 20; tries += 1) {
+      await wait(5);
+      answer = await call();
+    }
+    assert.equal(answer.status, 200, release);
+    assert.equal(runs, 1);
   }
-  assert.equal(after.status, 200);
-  assert.equal(w.recorded().length, 1);
+});
+
+test("under before-metering a delivery the book refuses is reported, because its caller has the answer", async () => {
+  const told = [];
+  const w = await world({ release: "before-metering", onMeteringFailed: ({ error, agent, quote }) => told.push([error.code, agent, quote.tool]) });
+  // Blocks that are far behind the clock: what is signed now is from their future.
+  w.clock.ms += 90_000;
+  const served = await w.call();
+  assert.equal(served.kind, "delivered");
+  assert.equal((await served.metering).kind, "failed");
+  assert.deepEqual(told, [["CLAIM_FROM_FUTURE", w.agentKey.address, "forecast"]]);
+});
+
+test("hono and next: a caller that left while its call was being checked has no work done for it, and nothing held", async () => {
+  const w = await world({ limit: PRICE });
+  const gone = new AbortController();
+  const request = new Request("https://acme.example/forecast", { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) }, signal: gone.signal });
+  const context = { req: { raw: request }, res: undefined };
+  const hono = honoTabPostPaid(w.service.plugin)(context, () => assert.fail("served"));
+  gone.abort();
+  await hono;
+  assert.equal(context.res.status, 503);
+  const other = new Request("https://acme.example/forecast", { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) }, signal: gone.signal });
+  assert.equal((await withTabPostPaid(w.service.plugin, () => assert.fail("served"))(other)).status, 503);
+  assert.equal((await w.call()).kind, "delivered");
 });
 
 test("hono and next: a refused call never reaches the handler", async () => {

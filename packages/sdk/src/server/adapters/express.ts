@@ -7,10 +7,11 @@
  * arranged rather than expressed, and the two release orderings need genuinely
  * different plumbing:
  *
- * **`before-metering` intercepts nothing.** The middleware registers a `finish`
- * listener and calls `next()`. Express writes the response exactly as it would
- * without this SDK installed, and the delivery is recorded once the bytes are
- * gone. Nothing is buffered, nothing is delayed, and a streamed endpoint keeps
+ * **`before-metering` holds nothing back.** Express writes the response exactly as
+ * it would without this SDK installed, and the delivery is recorded the moment its
+ * head leaves, not when its last byte does: a caller decides how much of a
+ * streamed answer it reads and how slowly, and must not decide by that whether it
+ * pays. Nothing is buffered, nothing is delayed, and a streamed endpoint keeps
  * streaming. A refusal cannot reach this request, because the response left
  * before the charge was known.
  *
@@ -33,6 +34,10 @@
  * refuses is answered here and the handler never runs; the request body is not
  * touched while it is asked. Without one `next()` is called at once.
  *
+ * **A caller that hangs up does not end its call.** Its handler goes on, so what is
+ * held for the call stays held, and when the handler answers the call is recorded
+ * as it is through the other adapters: the work was done.
+ *
  * ## No dependency on Express
  *
  * The three parameter types are structural and describe only the fields the
@@ -44,7 +49,7 @@
 import type { Logger } from "../../logger.js";
 import { defaultLogger } from "../../logger.js";
 import { headerReaderOf } from "../../http/headers.js";
-import type { MeteredRequest, MeteringOutcome, PostPaidPlugin } from "../post-paid.js";
+import type { Admitted, MeteredRequest, MeteringOutcome, PostPaidPlugin } from "../post-paid.js";
 
 /** The request fields the middleware reads. An Express `req` satisfies it. */
 export interface ExpressLikeRequest {
@@ -60,6 +65,8 @@ export interface ExpressLikeResponse {
   statusCode: number;
   statusMessage?: string;
   readonly headersSent?: boolean;
+  /** Set once the connection is gone. */
+  readonly destroyed?: boolean;
   setHeader(name: string, value: string | string[]): unknown;
   removeHeader?(name: string): unknown;
   getHeaderNames?(): string[];
@@ -106,14 +113,19 @@ export function expressTabPostPaid(
   const baseUrl = options.baseUrl ?? "http://localhost";
 
   return (request, response, next) => {
-    const metered = meteredRequestFrom(request, baseUrl);
+    const signal = {
+      get aborted(): boolean {
+        return response.destroyed === true;
+      },
+    };
+    const metered: MeteredRequest = { ...meteredRequestFrom(request, baseUrl), signal };
     if (plugin.admit === undefined) {
-      serve(metered, response, next, () => undefined);
+      serve(metered, response, next);
       return;
     }
     void plugin.admit(metered).then(async (admitted): Promise<void> => {
       if (admitted.kind === "admitted") {
-        serve(metered, response, next, admitted.done);
+        serve(metered, response, next, admitted);
         return;
       }
       try {
@@ -124,23 +136,38 @@ export function expressTabPostPaid(
     }, next);
   };
 
-  /** Runs the handlers for a call that may be served; `done` is called once it is over. */
-  function serve(metered: MeteredRequest, response: ExpressLikeResponse, next: ExpressLikeNext, done: () => void): void {
+  /** Runs the handlers for a call that may be served. */
+  function serve(metered: MeteredRequest, response: ExpressLikeResponse, next: ExpressLikeNext, call?: Admitted): void {
     let metering: Promise<MeteringOutcome> | undefined;
+    /** Records the call, once, by the status its answer has by now. */
     const meter = (): Promise<MeteringOutcome> => {
+      if (metering !== undefined) return metering;
       metering = plugin.meter(metered, { status: response.statusCode });
-      void metering.then(done, done);
+      if (call !== undefined) void metering.then(call.done, call.done);
       options.onMetering?.(metering);
       return metering;
     };
-    // A caller that hangs up before the handler has ended leaves nothing to record.
     response.on("close", () => {
-      if (metering === undefined) done();
+      if (metering === undefined) call?.left?.();
     });
 
     if (plugin.release === "before-metering") {
-      // Nothing is intercepted. The bytes leave, then the charge is recorded.
+      /** The method, and then the call is recorded. */
+      const thenMeter =
+        <T>(method: (...args: unknown[]) => T) =>
+        (...args: unknown[]): T => {
+          const result = method.apply(response, args);
+          void meter();
+          return result;
+        };
+      // Node sends every head through `writeHead`, also the one a handler never mentions.
+      if (response.writeHead !== undefined) response.writeHead = thenMeter(response.writeHead);
       response.on("finish", () => void meter());
+      // Once the caller has hung up Node writes no head any more: the first byte the handler sends says that it answered.
+      response.on("close", () => {
+        response.write = thenMeter(response.write);
+        response.end = thenMeter(response.end);
+      });
       next();
       return;
     }

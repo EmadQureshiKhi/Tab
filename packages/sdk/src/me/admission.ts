@@ -5,8 +5,9 @@
  * The book decides at record time, after the work is done, and a call it will
  * not record is a call given away. So this checks what the book will check:
  *
- * 1. the claim is fresh, with room left for the work and a block or two, and of
- *    a kind the book takes at its version;
+ * 1. the claim was signed just now, so whatever date its agent chose there is time
+ *    left for the work and a block or two, and it is of a kind the book takes at
+ *    its version;
  * 2. it is signed by the agent, or by a delegate the agent named, over this
  *    service, tool, price and number of units. Its nonce then has its place in
  *    the order the agent's calls are recorded in, so calls made at once may
@@ -37,13 +38,21 @@ import { bookVersionUnreadable, requestHashUnsupported, type MeTabBookClient } f
 
 /** The book's window when its config does not name one. */
 const DEFAULT_CLAIM_AGE_SECS = 300;
-/** How far ahead of the chain's clock the book lets a claim be. */
-const MAX_FUTURE_SECS = 60;
-/** What is left of a claim's window for doing the work and getting it into a block. */
-const RECORD_MARGIN_SECS = 60;
+/** How far ahead of this server's clock a claim may be: half of the minute the book allows, because a block's time is some seconds behind. */
+const MAX_FUTURE_SECS = 30;
+/**
+ * How old a claim may be when its call arrives. The rest of its window, less the
+ * margin below, is what every call is sure to have for its work: were older ones
+ * taken, a caller could choose a date that runs out before the work is done.
+ */
+const MAX_ARRIVAL_SECS = 60;
 /** The end of a claim's window that is kept for its transaction alone. */
 const SEND_MARGIN_SECS = 30;
+/** How far a block's time can be behind this server's clock: a claim that ran out longer ago is taken by no block. */
+const BLOCK_LAG_SECS = 60;
 const CONFIG_TTL_MS = 300_000;
+/** The most reads at once for callers who have not shown yet that they are the agent they name. */
+const MAX_UNPROVEN_READS = 20;
 
 export interface MeAdmissionOptions {
   readonly chain: Pick<MeChainClient, "smartQuery" | "config">;
@@ -78,6 +87,10 @@ interface Serving {
   readonly denom: string;
   readonly nonce: bigint;
   readonly amount: bigint;
+  /** When its claim runs out, in Unix seconds. */
+  readonly expires: number;
+  /** Set when its caller hung up. A later call may be recorded before it then, so the book's nonce no longer says that it is over. */
+  left: boolean;
 }
 
 /** The category of each reason `judgeCall` gives, from the table that sets the statuses of refused deliveries. */
@@ -94,7 +107,8 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
   // that arrive together in the order they arrived up to the moment they take their place.
   let maxAge: { readonly secs: number; readonly at: number } | undefined;
   let readingAge: Promise<number> | undefined;
-  const agents = new Map<string, Promise<Result<Book.AgentInfo | null>>>();
+  const agents = new Map<string, Book.AgentInfo>();
+  const unproven = new Map<string, Promise<Result<unknown>>>();
 
   const readAge = async (): Promise<number> => {
     const config = await book.config();
@@ -109,16 +123,32 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     return readingAge;
   };
 
-  /** An agent as it was first read: good for its key, which never changes, and its person; nothing else. */
-  const identityOf = (agent: string): Promise<Result<Book.AgentInfo | null>> => {
+  /**
+   * A read for a caller whose signature has not been checked, or did not hold.
+   * Anybody can cause one, so calls share the one that is on its way and only a
+   * few are made at once: a flood of them costs the node little, and does not
+   * reach the agents this server knows.
+   */
+  const readUnproven = <T>(what: string, read: () => Promise<Result<T>>): Promise<Result<T>> => {
+    const reading = unproven.get(what) as Promise<Result<T>> | undefined;
+    if (reading !== undefined) return reading;
+    if (unproven.size >= MAX_UNPROVEN_READS) {
+      return Promise.resolve(fail("UNAVAILABLE", "TOO_MANY_CHECKS", "this service is checking too many callers it does not know at once, so this call was not served; nothing was charged, try again in a moment", { retryable: true, retryAfterMs: 1_000 }));
+    }
+    const started = read().finally(() => unproven.delete(what));
+    unproven.set(what, started);
+    return started;
+  };
+
+  /** An agent's key and person, which never change, from the first time it was read. Its expiry and whether it was revoked do change: `judge` reads those. */
+  const identityOf = async (agent: string): Promise<Result<Book.AgentInfo | null>> => {
     const known = agents.get(agent);
-    if (known !== undefined) return known;
-    const reading = book.agent(agent).then((read) => {
-      if (!read.ok || read.value === null) agents.delete(agent);
-      return read;
-    });
-    agents.set(agent, reading);
-    return reading;
+    if (known !== undefined) return ok(known);
+    const read = await readUnproven(`agent ${agent}`, () => book.agent(agent));
+    if (!read.ok || read.value === null) return read;
+    const identity = { ...read.value, revoked: false, expiry: Number.MAX_SAFE_INTEGER };
+    agents.set(agent, identity);
+    return ok(identity);
   };
 
   /** A read that failed says nothing about the caller: refuse for now, and say it may be tried again. */
@@ -133,10 +163,13 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
 
     // ---- the claim
     const age = await claimAge();
-    // A window shorter than twice the margin keeps half of itself.
-    const usable = BigInt(Math.max(age - RECORD_MARGIN_SECS, Math.floor(age / 2)));
-    if (claim.issuedAt + usable < BigInt(seconds())) return fail("AUTHORISATION", "CLAIM_STALE", `the claim is too old to be recorded once the work is done: sign a fresh one for every call (a claim is taken for ${usable} seconds)`);
-    if (claim.issuedAt > BigInt(seconds() + MAX_FUTURE_SECS)) return fail("AUTHORISATION", "CLAIM_FROM_FUTURE", `the claim is dated more than ${MAX_FUTURE_SECS} seconds ahead: set the agent's clock`);
+    // A short window keeps at least half of itself for the work.
+    const arrival = Math.min(MAX_ARRIVAL_SECS, Math.floor(age / 4));
+    const sending = Math.min(SEND_MARGIN_SECS, Math.floor(age / 4));
+    const arrived = seconds();
+    if (claim.issuedAt < BigInt(arrived - arrival)) return fail("AUTHORISATION", "CLAIM_STALE", `the claim is more than ${arrival} seconds old, so it might run out before the work is done: sign a fresh one for every call, and set the agent's clock`);
+    if (claim.issuedAt > BigInt(arrived + MAX_FUTURE_SECS)) return fail("AUTHORISATION", "CLAIM_FROM_FUTURE", `the claim is dated more than ${MAX_FUTURE_SECS} seconds ahead: set the agent's clock`);
+    const expires = Number(claim.issuedAt) + age;
     const wire = claimWireBytes(claim);
     if (!wire.ok) return wire;
     if (claim.requestHash !== undefined && options.versions !== undefined) {
@@ -149,12 +182,12 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     if (!identity.ok) return unread(identity.error);
     if (identity.value === null) return fail("AUTHORISATION", "AGENT_UNKNOWN", "the owner must add this agent key before it can be charged");
     const { did } = identity.value;
-    const verifier = createMeClaimVerifier({ book: { address: book.address, agent: () => Promise.resolve(identity), delegates: (address) => book.delegates(address) }, chainId, nowSeconds: seconds });
+    const verifier = createMeClaimVerifier({ book: { address: book.address, agent: () => Promise.resolve(identity), delegates: (address) => readUnproven(`delegates ${address}`, () => book.delegates(address)) }, chainId, nowSeconds: seconds });
     const verified = await verifier.verify({ ...claim, agent, serviceId, denom, tool, units, unitPrice });
     if (!verified.ok) {
       if (verified.error.category !== "AUTHORISATION") return unread(verified.error);
       // An agent that signed a new price this server has not read yet is told the price, not that its signature is wrong.
-      const price = await priceOf(tool, denom, units, unitPrice, serviceId);
+      const price = await readUnproven(`price ${tool} ${units} ${unitPrice}`, () => priceOf(tool, denom, units, unitPrice, serviceId));
       if (!price.ok) return price;
       return verified.error.code === "CLAIM_SIGNATURE_INVALID"
         ? fail("AUTHORISATION", "CLAIM_SIGNATURE_INVALID", `the claim is not signed over this call: sign ${units} of ${tool} at ${unitPrice} ${denom} for ${serviceId}, with the agent's key or an unexpired delegate it named`, {
@@ -162,11 +195,11 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
           })
         : verified;
     }
-    const place = recording.expect({ agent, serviceId, nonce: claim.nonce }, Number(claim.issuedAt) + age - Math.min(SEND_MARGIN_SECS, Math.floor(age / 4)));
+    const place = recording.expect({ agent, serviceId, nonce: claim.nonce }, { recordBy: expires - sending, finishBy: arrived - arrival + age - sending });
     if (!place.ok) return place;
     let call: Serving | undefined;
     try {
-      const judged = await judge(request, delivery, did);
+      const judged = await judge(request, delivery, did, expires);
       if (!judged.ok) return judged;
       call = judged.value;
     } finally {
@@ -174,6 +207,11 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
     }
     const admitted = call;
     return ok({
+      // The agent's later calls no longer wait for this one. What is held for it stays: its handler may still be at work.
+      left() {
+        admitted.left = true;
+        place.value.left();
+      },
       done() {
         serving.delete(admitted);
         place.value.done();
@@ -196,7 +234,7 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
   };
 
   /** Everything that is read live, for a claim whose signature is good. An admitted call counts against its limits from here on. */
-  const judge = async (request: MeteredRequest, delivery: MeteredDelivery, did: string): Promise<Result<Serving>> => {
+  const judge = async (request: MeteredRequest, delivery: MeteredDelivery, did: string, expires: number): Promise<Result<Serving>> => {
     const { agent, serviceId, claim, tool, units, expectedUnitPrice: unitPrice } = delivery;
     const { denom, chainId } = delivery.asset;
     const amount = BigInt(units) * unitPrice;
@@ -206,6 +244,8 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
       if (toHex(hash.value) !== claim.requestHash.toLowerCase()) return fail("AUTHORISATION", "REQUEST_HASH_MISMATCH", "the claim is bound to another request: sign the method, path, query and body that are sent");
     }
 
+    // What can no longer be recorded is held for no longer: a handler whose caller left may never end.
+    for (const call of serving) if (call.expires + BLOCK_LAG_SECS < seconds()) serving.delete(call);
     const pair = `${agent} ${serviceId}`;
     // A call being served may have been recorded already, and the figures read further down then count it.
     // Its nonce is read before them, so it is left out here only when they are sure to.
@@ -250,9 +290,9 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
 
     // From here to the end nothing is awaited, so two calls at once cannot both take the last of the room.
     // Counted: every call the figures above may have been read without. That is each one whose nonce the
-    // book had not seen before they were read, and each one admitted since.
+    // book had not seen before they were read, each one admitted since, and each one whose caller left.
     const uncounted = [
-      ...same.filter((call) => call.nonce > (nonces.get(`${call.agent} ${call.serviceId}`) ?? 0n)),
+      ...same.filter((call) => call.left || call.nonce > (nonces.get(`${call.agent} ${call.serviceId}`) ?? 0n)),
       ...[...serving].filter((call) => call.did === did && call.denom === denom && !same.includes(call)),
     ];
     const pending = (counts: (call: Serving) => boolean): bigint => uncounted.reduce((sum, call) => (counts(call) ? sum + call.amount : sum), 0n);
@@ -288,7 +328,7 @@ export function createMeAdmission(options: MeAdmissionOptions): CallAdmission {
       return fail(CATEGORIES.get(reason.code) ?? "AUTHORISATION", reason.code, reason.fix === undefined ? reason.message : `${reason.message}. To fix it: ${reason.fix}`);
     }
 
-    const call: Serving = { agent, did, serviceId, denom, nonce: claim.nonce, amount };
+    const call: Serving = { agent, did, serviceId, denom, nonce: claim.nonce, amount, expires, left: false };
     serving.add(call);
     return ok(call);
   };

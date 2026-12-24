@@ -13,7 +13,8 @@
  * call it lets through with `expect`, and a delivery then waits for the ones
  * signed before it that are still being served, until its own claim is about to
  * run out. A shorter wait would let an agent sign a slow call first and a quick
- * one second, and have the slow one for nothing.
+ * one second, and have the slow one for nothing. A call still being served then
+ * has had all the time it was promised, and is refused as the book would refuse it.
  *
  * Each answer is read from the book's events: a `tab_delivery_recorded` becomes the
  * receipt; a `tab_delivery_rejected` becomes the `TabError` the rejection table
@@ -48,7 +49,7 @@ import {
 } from "../server/metering.js";
 import { createBookVersionReader, type BookVersionReader } from "./book-version.js";
 import { claimWireBytes } from "./claims.js";
-import { NonceOrder, type ClaimRef, type ExpectedCall } from "./nonce-order.js";
+import { NonceOrder, type CallTimes, type ClaimRef, type ExpectedCall } from "./nonce-order.js";
 
 export interface MeTabBookClientOptions {
   /** Signs as the service's operator. */
@@ -76,12 +77,12 @@ export interface MeTabBookClient extends TabBookClient {
   /** Resolves once everything handed over so far is recorded or refused. Await it before the process exits. */
   drained(): Promise<void>;
   /**
-   * Announces a call that may be served, and refuses a nonce this process has
-   * used. `recordBy`, in Unix seconds, is when the claim has to be on its way at
-   * the latest. Announce only a claim whose signature was checked: whatever is
+   * Announces a call that may be served. Refuses a nonce this process has used,
+   * and one below a call that will be recorded before this one is promised to be
+   * over. Announce only a claim whose signature was checked: whatever is
    * announced holds up the agent's later calls.
    */
-  expect(claim: ClaimRef, recordBy: number): Result<ExpectedCall>;
+  expect(claim: ClaimRef, times: CallTimes): Result<ExpectedCall>;
   /** Whether a transaction could not be sent or never landed in the last minute (no money for fees, a paused chain, an unreachable node): what is served now would likely go unbilled. */
   failing(): boolean;
 }
@@ -95,7 +96,7 @@ interface Waiting {
   readonly item: DeliveryInput & ClaimRef;
   readonly answer: (outcome: Result<ItemOutcome>) => void;
   /** Set once it must go, whatever was signed before it. */
-  due?: boolean;
+  due: boolean;
   timer?: ReturnType<typeof setTimeout>;
 }
 
@@ -166,7 +167,7 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBoo
   let wake: () => void = () => undefined;
   const order = new NonceOrder(() => wake());
 
-  const mayGo = (waiting: Waiting): boolean => waiting.due === true || order.waitsUntil(waiting.item) === undefined;
+  const mayGo = (waiting: Waiting): boolean => waiting.due || !order.waits(waiting.item);
 
   /** Takes the next batch: first come first served, but an agent's lowest nonce always before its higher ones. */
   const takeBatch = (): Waiting[] => {
@@ -233,14 +234,14 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBoo
 
   const enqueue = (item: Waiting["item"]): Promise<Result<ItemOutcome>> =>
     new Promise((answer) => {
-      const waiting: Waiting = { item, answer };
-      order.handedOver(item);
-      const until = order.waitsUntil(item);
-      if (until !== undefined) {
+      const waiting: Waiting = { item, answer, due: false };
+      const recordBy = order.handedOver(item);
+      // Set even when nothing is in its way now: a call signed before it can still arrive while it is in line.
+      if (recordBy !== undefined) {
         waiting.timer = setTimeout(() => {
           waiting.due = true;
           wake();
-        }, Math.max(0, until * 1000 - now()));
+        }, Math.max(0, recordBy * 1000 - now()));
       }
       line.push(waiting);
       wake();
@@ -259,8 +260,9 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBoo
     if (order.passed(claim)) {
       return {
         ok: false,
-        error: tabError("CONFLICT", "DELIVERY_OUT_OF_ORDER", "a call this agent signed later was recorded first, because this one took longer than a claim lasts, so the book will not take it", {
-          details: { disposition: "deliver-anyway" },
+        // Refused as the book would refuse it for its nonce: given away, a slow answer would be free to whoever signs a quick call after it.
+        error: tabError("CONFLICT", "DELIVERY_OUT_OF_ORDER", "this call took longer than its claim lasts and one signed later was recorded first, so it can no longer be billed: sign a new claim, and call again", {
+          details: { disposition: "refuse-request" },
         }),
       };
     }
@@ -342,7 +344,7 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBoo
       return recording;
     },
     openAmountOf,
-    expect: (claim, recordBy) => order.expect(claim, recordBy),
+    expect: (claim, times) => order.expect(claim, times),
     async drained() {
       while (unfinished.size > 0) await Promise.allSettled(unfinished);
     },

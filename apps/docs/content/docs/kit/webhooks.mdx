@@ -33,7 +33,12 @@ import { tabWebhookChallenge, verifyTabWebhook } from "@trytabai/sdk";
 createServer(async (request, response) => {
   try {
     const chunks = [];
-    for await (const chunk of request) chunks.push(chunk);
+    let size = 0;
+    for await (const chunk of request) {
+      size += chunk.length;
+      if (size > 1_000_000) return response.destroy(); // no message is that large
+      chunks.push(chunk);
+    }
     const body = Buffer.concat(chunks); // as it arrived, not parsed JSON
 
     const challenge = tabWebhookChallenge(body);
@@ -45,7 +50,7 @@ createServer(async (request, response) => {
     await queue(message.value); // your own queue: { id, type, data, txHash, ... }
     response.writeHead(204).end();
   } catch {
-    response.writeHead(500).end(); // cut off, or your queue is down: it is sent again
+    response.writeHead(500).end(); // cut off, or your queue failed: Tab sends it again
   }
 }).listen(8080);
 ```
