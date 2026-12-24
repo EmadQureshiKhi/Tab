@@ -319,7 +319,8 @@ test("calls at once share transactions, one on its way at a time, and each gets 
 
 test("two services over one operator key still send one transaction at a time", async () => {
   const w = await world({ limit: 100n * PRICE, cap: 100n * PRICE, blockMs: 15 });
-  const other = value(await w.connect());
+  // Each has a signing client of its own, as two calls of connectMeService give them.
+  const other = value(await w.connect({ signing: { ...w.signing } }));
   const run = async (plugin) => plugin.execute(new Request("https://acme.example/forecast", { headers: { "Tab-Agent": w.agentKey.address, ...value(await w.sign()) } }), () => new Response("sunny"));
   await run(w.service.plugin);
   await Promise.all([run(w.service.plugin), run(other.plugin)]);
@@ -537,8 +538,14 @@ test("over HTTP: a caller that hangs up is not billed, and what was held for it 
   assert.equal((await call()).status, 402, "its credit is held while it is being served");
   gone.abort();
   assert.equal(await hung, "gone");
-  await wait(30);
-  assert.equal((await call()).status, 200);
+  // The server hears of it a moment later.
+  let after = await call();
+  for (let tries = 0; after.status === 402 && tries < 200; tries += 1) {
+    await wait(10);
+    after = await call();
+  }
+  assert.equal(after.status, 200);
+  assert.equal(w.recorded().length, 1);
 });
 
 test("hono and next: a refused call never reaches the handler", async () => {

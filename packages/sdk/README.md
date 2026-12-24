@@ -126,18 +126,27 @@ With Express it is `app.post("/meter/:tool", expressTabPostPaid(service.value.pl
 
 What it does for you:
 
-- **It checks before it serves.** Before your handler runs, it verifies the caller's signed claim and reads, live, everything the chain will check when the call is recorded. A call that would not be billed is refused with the reason, and a caller out of credit gets a `402` with the amount and what is left.
-- **Prices are read from the registry.** A tool with no price there is refused, never given away. Return `undefined` from `toolOf` only for a route that is meant to be free.
+- **It checks before it serves.** Before your handler runs, it verifies the caller's signed claim and reads, live, everything the chain will check when the call is recorded.
+  A call that would not be billed is refused with the reason, and a caller out of credit gets a `402` with the amount and what is left.
+- **Prices are read from the registry.** A tool with no price there is refused, never given away.
+  Return `undefined` from `toolOf` only for a route that is meant to be free.
 - **Each claim pays for one call**, and calls made at once are recorded together, in the order they were signed.
 - **It refuses to start** when the key is not the service's operator, or the service, the coin or the prices are missing.
 
 What to know before you run it:
 
-- Run one process per operator key: the calls being served are counted in memory, and a key can have one transaction on its way at a time. Two processes never bill a call twice, but they can each serve one that only one of them can bill.
-- By default a response waits until its charge is recorded, about a block or two, so it can carry the charge and refuse a caller who ran out in between. With `release: "before-metering"` it leaves at once, `onMeteringFailed` tells you of a charge that did not go through, and `gatherMs: 5000` puts more calls into each transaction. Checking a call takes four rounds of reads either way, so a busy service wants a node close to it (`rpcUrl`, `restUrl`).
-- The operator pays the network fee of every transaction, at least 10,000 umec each, with up to 50 calls in one. Keep some MEC on that key: when nothing can be recorded, calls are refused for a minute at a time rather than given away.
-- A claim lasts five minutes on chain, so a call that takes longer than about four cannot be billed. While a slow call runs, later calls by the same agent wait for it to be recorded first.
+- Run one process per operator key: the calls being served are counted in memory, and a key can have one transaction on its way at a time.
+  Two processes never bill a call twice, but they can each serve one that only one of them can bill.
+- By default a response waits until its charge is recorded, so it can carry the charge and refuse a caller who ran out in between.
+  On testnet that took 15 to 25 seconds when we measured it.
+  With `release: "before-metering"` it leaves at once, `onMeteringFailed` tells you of a charge that did not go through, and `gatherMs: 5000` puts more calls into each transaction.
+- Checking a call takes three rounds of reads either way, and the public testnet node took about 0.4 seconds for one read, so a busy service wants a node close to it (`rpcUrl`, `restUrl`).
+- The operator pays the network fee of every transaction, at least 10,000 umec each, with up to 50 calls in one.
+  Keep some MEC on that key: when nothing can be recorded, calls are refused for a minute at a time rather than given away.
+- A claim lasts five minutes on chain, so a call that takes longer than about four cannot be billed.
+  While a slow call runs, later calls by the same agent wait for it to be recorded first.
 - A failed response (a status of 400 or more) is not billed.
+- There are no prepaid calls here: a person whose ME ID is at KYC level 1 gets no credit, so their agents are refused with a `402`.
 
 `tabPostPaid`, `createMeAdmission` and `createMeTabBookClient` are the parts `connectMeService` joins, for a server that needs them apart.
 `tabPostPaid` without an `admission` serves every caller and records what it can.

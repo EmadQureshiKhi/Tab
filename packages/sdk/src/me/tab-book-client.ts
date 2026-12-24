@@ -101,11 +101,12 @@ interface Waiting {
 
 type ItemOutcome = { readonly txHash: string; readonly recorded?: DeliveryRecorded; readonly rejected?: DeliveryRejected };
 
-/** Two clients over one signing client take turns: the line belongs to the key, not to the client. */
-const lanes = new WeakMap<object, Promise<unknown>>();
-function inTurn<T>(signing: object, work: () => Promise<T>): Promise<T> {
-  const mine = (lanes.get(signing) ?? Promise.resolve()).then(work, work);
-  lanes.set(signing, mine.catch(() => undefined));
+/** The line belongs to the key on its chain: every client in this process that signs with it takes turns, whichever object it signs through. */
+const lanes = new Map<string, Promise<unknown>>();
+function inTurn<T>(signing: MeSigningClient, work: () => Promise<T>): Promise<T> {
+  const lane = `${signing.chain?.config?.network?.chainId} ${signing.address}`;
+  const mine = (lanes.get(lane) ?? Promise.resolve()).then(work, work);
+  lanes.set(lane, mine.catch(() => undefined));
   return mine;
 }
 
