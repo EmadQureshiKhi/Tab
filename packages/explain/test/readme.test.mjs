@@ -15,7 +15,8 @@ async function run(example, answers) {
   const printed = [];
   globalThis.fetch = async (url) => {
     const { pathname, search } = new URL(url);
-    const [status, body] = answers[pathname + search] ?? [501, { message: "not known here" }];
+    const noMeId = [500, { code: 2, message: "codespace did code 111: DID not found" }];
+    const [status, body] = answers[pathname + search] ?? (pathname === "/metaearth/did/did" ? noMeId : [501, { message: "not known here" }]);
     return new Response(JSON.stringify(body), { status });
   };
   console.log = (line) => printed.push(line);

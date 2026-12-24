@@ -47,9 +47,8 @@
  */
 
 import { keySourceFromEnv, loadKeyFromEnv, type MeKey } from "@tabai/chain/node";
-import { ME_TESTNET, isMeAddress, isMeChainId, networkFor, type MeAddress, type MeNetwork, type Result } from "@tabai/shared";
+import { ME_TESTNET, TAB_DEPLOYMENTS, isMeAddress, isMeChainId, networkFor, type MeAddress, type MeNetwork, type Result, type TabDeployment } from "@tabai/shared";
 
-import { TAB_DEPLOYMENTS, type TabDeployment } from "../deployments.js";
 import type { TabServiceEntry } from "../payments/config.js";
 import { findTabConfig, loadTabConfig, type TabConfig } from "../payments/config.js";
 import { defaultLogger, type Logger } from "../logger.js";

@@ -15,9 +15,8 @@
 
 import { chainConfig, isNotFound, keySigner, MeChainClient, MeKey, MeSigningClient, TabBook, type NetworkChoice, type TabRegistryContractTypes as Registry } from "@tabai/chain";
 import { loadKey, type KeySource } from "@tabai/chain/node";
-import { assetFor, isDenom, isMeChainId, isServiceId, isToolName, ok, type Result, type ToolName } from "@tabai/shared";
+import { assetFor, isDenom, isMeChainId, isServiceId, isToolName, ok, TAB_DEPLOYMENTS, type Result, type ToolName } from "@tabai/shared";
 
-import { TAB_DEPLOYMENTS } from "../deployments.js";
 import { fail, validationError } from "../errors.js";
 import { defaultLogger } from "../logger.js";
 import { tabPostPaid, type MeteredRequest, type PostPaidPlugin, type TabPostPaidOptions } from "../server/post-paid.js";

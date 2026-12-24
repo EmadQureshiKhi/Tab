@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { RateLimiter, type ProxyOptions } from "@trytabai/me/proxy";
+import { EXPLAIN_READS, explainMessages, explainTransaction, ME_MAINNET, restSource } from "@trytabai/explain";
+import { createChainProxy, RateLimiter, type ProxyOptions } from "@trytabai/me/proxy";
 
 import { MAINNET_PROXY_REST_PATH, MAINNET_PROXY_RPC_PATH } from "../src/config/endpoints";
 import { forwardDraft } from "../src/proxy/ai";
@@ -160,4 +161,43 @@ test("RPC: the broadcast Tab sends for a transaction ME Pass signed passes the p
   assert.equal(calls.length, 1);
   assert.equal(calls[0]?.url, "http://upstream:26657");
   assert.deepEqual(JSON.parse(calls[0]?.body ?? "{}"), { jsonrpc: "2.0", id: 1, method: "broadcast_tx_sync", params: { tx: field.txRaw } });
+});
+
+test("the kit's proxy lets through everything the explainer reads when it is given the explainer's list, and as little as before without it", async () => {
+  const validator = "mevaloper1gvtxss79kgcu0spdq3elhlpsvjxy39l9mgl3kv";
+  const coin = { denom: "umec", amount: "1000000" };
+  const messages = [
+    { "@type": "/cosmos.bank.v1beta1.MsgSend", from_address: ADDR, to_address: ADDR, amount: [coin] },
+    { "@type": "/cosmos.staking.v1beta1.MsgDelegate", delegator_address: ADDR, validator_address: validator, amount: coin },
+    { "@type": "/cosmos.staking.v1beta1.MsgUndelegate", delegator_address: ADDR, validator_address: validator, amount: coin },
+    { "@type": "/cosmos.distribution.v1beta1.MsgWithdrawDelegatorReward", delegator_address: ADDR, validator_address: validator },
+    { "@type": "/cosmos.authz.v1beta1.MsgRevoke", granter: ADDR, grantee: ADDR, msg_type_url: "/cosmos.bank.v1beta1.MsgSend" },
+    { "@type": "/cosmos.feegrant.v1beta1.MsgRevokeAllowance", granter: ADDR, grantee: ADDR },
+    { "@type": "/cosmos.gov.v1.MsgVote", proposal_id: "9", voter: ADDR, option: "VOTE_OPTION_YES" },
+    { "@type": "/ibc.applications.transfer.v1.MsgTransfer", source_port: "transfer", source_channel: "channel-0", token: coin, sender: ADDR, receiver: "osmo1" },
+    { "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender: ADDR, contract: CONTRACT, msg: { whoami: {} }, funds: [] },
+  ];
+  const run = async (allowRest: ProxyOptions["allowRest"]) => {
+    const statuses: number[] = [];
+    const proxy = createChainProxy({ basePath: "/api/me-chain", ...(allowRest === undefined ? {} : { allowRest }), fetch: async () => new Response("{}", { status: 501 }), now: () => 0 });
+    const source = restSource(ME_MAINNET, {
+      url: "https://site.test/api/me-chain/rest",
+      fetch: async (url) => {
+        const response = await proxy(new Request(url));
+        statuses.push(response.status);
+        return response;
+      },
+    });
+    for (const message of messages) {
+      const answer = await explainMessages([message], { source, signer: ADDR });
+      assert.ok(answer.ok);
+      assert.notEqual(answer.value.verdict, "ok", "what could not be read is never ok");
+    }
+    await explainTransaction("AB".repeat(32), { source });
+    return statuses;
+  };
+  const listed = await run(EXPLAIN_READS);
+  assert.ok(listed.length >= 15, `${listed.length} reads`);
+  assert.ok(listed.every((status) => status === 501), "every read reached the node");
+  assert.ok((await run(undefined)).includes(403));
 });

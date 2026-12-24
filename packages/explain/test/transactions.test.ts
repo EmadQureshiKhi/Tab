@@ -16,26 +16,36 @@ import {
   ME_TESTNET,
   moduleAccountAddress,
   restSource,
+  smartQuery,
   type ChainSource,
   type ContractExplainer,
   type FetchLike,
 } from "../src/index.js";
-import { toBech32 } from "@tabai/shared";
+import { TAB_DEPLOYMENTS, toBech32 } from "@tabai/shared";
+
+import { assertListed, isListed } from "./listed-reads.js";
 
 const account = (fill: number): string => toBech32("me", new Uint8Array(20).fill(fill));
 const contractAt = (fill: number): string => toBech32("me", new Uint8Array(32).fill(fill));
 const [alice, bob, carol] = [account(1), account(2), account(3)] as const;
 const pool = contractAt(9);
 
+/** Every path any test here asked for. */
+const everAsked = new Set<string>();
+
 type Answer = { readonly status?: number; readonly body: unknown };
 
-/** A chain that knows `answers` by path, and says 501 to anything else. */
+/** What ME Network answers for an address with no ME ID. */
+const NO_ME_ID: Answer = { status: 500, body: { code: 2, message: "codespace did code 111: DID not found" } };
+
+/** A chain that knows `answers` by path, has no other ME ID, and says 501 to anything else. */
 function chain(answers: Readonly<Record<string, Answer>> = {}): { source: ChainSource; asked: string[] } {
   const asked: string[] = [];
   const fetch: FetchLike = async (url) => {
     const path = url.slice("http://node.test".length);
     asked.push(path);
-    const answer = answers[path] ?? { status: 501, body: { message: "not known here" } };
+    everAsked.add(path);
+    const answer = answers[path] ?? (path.startsWith("/metaearth/did/did?") ? NO_ME_ID : { status: 501, body: { message: "not known here" } });
     return { status: answer.status ?? 200, text: async () => JSON.stringify(answer.body) };
   };
   return { source: restSource(ME_TESTNET, { url: "http://node.test/", fetch }), asked };
@@ -46,7 +56,7 @@ const send = (from: string, to: string, amount = "5000000"): Record<string, unkn
 const meId = (address: string): Record<string, Answer> => ({
   [`/metaearth/did/did?address=${address}`]: { body: { info: { did: "2612000000001", address, status: "DID_STATUS_ACTIVE", kycLevel: "KYC_LEVEL_TWO", regionId: "ken", sub_account: "" } } },
 });
-const noMeId = (address: string): Record<string, Answer> => ({ [`/metaearth/did/did?address=${address}`]: { status: 500, body: { code: 2, message: "codespace did code 111: DID not found" } } });
+const noMeId = (address: string): Record<string, Answer> => ({ [`/metaearth/did/did?address=${address}`]: NO_ME_ID });
 
 async function only(message: unknown, options: Partial<Parameters<typeof explainMessages>[1]> = {}) {
   const answer = await explainMessages([message], { source: chain().source, ...options });
@@ -76,10 +86,28 @@ test("a node that is down makes a caution, never an ok and never a refusal", asy
   const source = restSource(ME_TESTNET, { url: "http://node.test", fetch: () => Promise.reject(new Error("connect refused")) });
   const { verdict, codes, people } = await only(send(alice, bob), { source });
   assert.equal(verdict, "caution");
-  assert.deepEqual(codes, ["BALANCE_UNREAD"]);
+  assert.deepEqual(codes, ["BALANCE_UNREAD", "ME_ID_UNREAD"]);
   assert.ok(people.every((p) => p.meId?.status === "unread"));
   // The same for a node that answers, but with an error of its own.
   assert.deepEqual((await only(send(alice, bob))).codes, ["BALANCE_UNREAD"]);
+  // Everything else is in order, and still an ME ID nobody could read is said.
+  const silent = await only(send(alice, bob), { source: chain({ ...balance(alice, "9000000"), [`/metaearth/did/did?address=${bob}`]: { status: 501, body: { message: "busy" } } }).source });
+  assert.deepEqual([silent.verdict, silent.codes, silent.message.warnings[0]?.message], ["caution", ["ME_ID_UNREAD"], `The ME ID of ${bob} could not be read.`]);
+});
+
+test("a permission taken back is checked on chain: there, not there, or not readable", async () => {
+  const authz = { "@type": "/cosmos.authz.v1beta1.MsgRevoke", granter: alice, grantee: bob, msg_type_url: "/cosmos.bank.v1beta1.MsgSend" };
+  const fees = { "@type": "/cosmos.feegrant.v1beta1.MsgRevokeAllowance", granter: alice, grantee: bob };
+  const paths = { authz: `/cosmos/authz/v1beta1/grants?granter=${alice}&grantee=${bob}&msg_type_url=${encodeURIComponent("/cosmos.bank.v1beta1.MsgSend")}`, fees: `/cosmos/feegrant/v1beta1/allowance/${alice}/${bob}` };
+  for (const [message, path, code] of [[authz, paths.authz, "AUTHZ"], [fees, paths.fees, "FEEGRANT"]] as const) {
+    const judged = async (answers: Record<string, Answer>) => {
+      const { verdict, codes } = await only(message, { source: chain(answers).source });
+      return [verdict, codes];
+    };
+    assert.deepEqual(await judged({ [path]: { body: {} } }), ["ok", []]);
+    assert.deepEqual(await judged({ [path]: { status: 404, body: { message: "authorization not found" } } }), ["refused", [`${code}_NOT_FOUND`]]);
+    assert.deepEqual(await judged({}), ["caution", [`${code}_UNREAD`]]);
+  }
 });
 
 test("cosmjs objects are read as they are: contract bytes, bigints and timestamps", async () => {
@@ -130,6 +158,7 @@ test("messages run for others are explained one by one, and a crowd of them stay
 
 test("one explanation asks each path once and stops at its limit, saying so", async () => {
   const { source, asked } = chain(balance(alice, "1"));
+  // These made-up paths are the test's own, not reads of an explanation.
   const bounded = boundedSource(source, 2);
   await Promise.all([bounded.rest("/a"), bounded.rest("/a"), bounded.rest("/b")]);
   assert.deepEqual(asked, ["/a", "/b"]);
@@ -205,4 +234,26 @@ test("the input is checked before anything is read", async () => {
   assert.equal(await code(Array.from({ length: 21 }, () => send(alice, bob))), "TOO_MANY_MESSAGES");
   assert.equal(await code([send(alice, bob)], "me1nope"), "SIGNER_INVALID");
   assert.deepEqual(asked, []);
+});
+
+test("a query whose base64 would have a slash in it is asked for in the URL-safe form, the only one the node has a route for", async () => {
+  const { source, asked } = chain();
+  await smartQuery(source, pool, { a: "???" });
+  await smartQuery(source, pool, { ab: "~~~" });
+  assert.deepEqual(asked.map((path) => decodeURIComponent(path.split("/").at(-1) ?? "")), ["eyJhIjoiPz8_In0=", "eyJhYiI6In5-fiJ9"]);
+});
+
+test("Tab's own contracts are known without being named, and `tab: {}` knows none", async () => {
+  const freeze = { "@type": "/cosmwasm.wasm.v1.MsgExecuteContract", sender: alice, contract: TAB_DEPLOYMENTS["mechain_400-1"].book, msg: { freeze: {} }, funds: [] };
+  const known = await explainMessages([freeze], { source: chain().source });
+  assert.ok(known.ok && known.value.messages[0]?.tab !== undefined, "it gets the sign sheet");
+  const unknown = await explainMessages([freeze], { source: chain().source, tab: {} });
+  assert.ok(unknown.ok && unknown.value.messages[0]?.tab === undefined);
+});
+
+test("every read made in these tests is on the list a proxy is given, and the list lets nothing else by", () => {
+  assertListed(new Set([...everAsked].filter((path) => path.split("/").length > 2)), 15);
+  for (const other of ["/cosmos/tx/v1beta1/txs", "/cosmos/tx/v1beta1/simulate", "/cosmos/bank/v1beta1/supply", `/cosmos/bank/v1beta1/balances/${alice}`, `/metaearth/did/did?address=${alice}&x=1`, `/cosmwasm/wasm/v1/contract/${pool}/state`, `/cosmwasm/wasm/v1/contract/${pool}/raw/YWJj`, `/x/cosmwasm/wasm/v1/contract/${pool}`]) {
+    assert.equal(isListed(other), false, other);
+  }
 });

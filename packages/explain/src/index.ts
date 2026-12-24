@@ -65,6 +65,7 @@ export { generationOf, RELEASES, versionParts, type Generation, type VersionedKi
 export { holderOf, MAX_MESSAGES } from "./chain/draft.js";
 export type { AmountLine, ContractCall, ContractExplainer, ContractWords, MeIdBrief, MessageExplanation, PartyLine } from "./chain/draft.js";
 export { allowanceWords, authorisationWords, BRIDGE_CHAINS, EXPLAINED_TYPES } from "./chain/messages.js";
+export { EXPLAIN_READS, type ChainRead } from "./chain/reads.js";
 export { restSource, smartQuery, type ChainSource, type FetchLike, type RestAnswer, type RestSourceOptions } from "./chain/source.js";
 export { amountsText, explainMessages, explainTransaction } from "./chain/transaction.js";
 export type { ExplainOptions, FeeShare, MessagesExplanation, TransactionExplanation, Transfer } from "./chain/transaction.js";

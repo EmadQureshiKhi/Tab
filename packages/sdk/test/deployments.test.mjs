@@ -37,7 +37,7 @@ test("the shipped addresses are the deploy records' own, on both networks", () =
   }
   assert.equal(MAINNET.vault, undefined);
   // The generator agrees with the file it wrote.
-  execFileSync(process.execPath, [join(HERE, "..", "scripts", "deployments.mjs"), "--check"], { stdio: "pipe" });
+  execFileSync(process.execPath, [join(HERE, "..", "..", "shared", "scripts", "deployments.mjs"), "--check"], { stdio: "pipe" });
 });
 
 test("with nothing configured, the contracts are Tab's own on the network asked for", async () => {

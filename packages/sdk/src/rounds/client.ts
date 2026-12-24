@@ -17,9 +17,8 @@
  */
 
 import { readMeId, type SendOptions, type TabRoundsContractTypes as Rounds } from "@tabai/chain";
-import { isMeAddress, isMeChainId, ok, type MerkleTree, type Result } from "@tabai/shared";
+import { isMeAddress, isMeChainId, ok, TAB_DEPLOYMENTS, type MerkleTree, type Result } from "@tabai/shared";
 
-import { TAB_DEPLOYMENTS } from "../deployments.js";
 import { fail, validationError } from "../errors.js";
 import { planClaim, sendClaims, type ClaimPlan, type ClaimResult, type RoundsSender } from "./claim.js";
 import { differencesFrom, planRound, runRound, type NewRound, type RoundCreated, type RoundPlan, type RunOptions } from "./create.js";

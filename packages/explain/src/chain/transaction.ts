@@ -12,7 +12,7 @@
  * be unread.
  */
 
-import { attributesOf, err, eventsOf, isMeAddress, ok, txAbsent, txHashOf, type Result } from "@tabai/shared";
+import { attributesOf, err, eventsOf, isMeAddress, isMeChainId, ok, TAB_DEPLOYMENTS, txAbsent, txHashOf, type Result } from "@tabai/shared";
 
 import { amountOf } from "../amounts.js";
 import type { Deployment } from "../queries.js";
@@ -23,7 +23,7 @@ import { boundedSource, type ChainSource } from "./source.js";
 export interface ExplainOptions {
   /** Where chain facts are read, for example `restSource(ME_TESTNET)`. */
   readonly source: ChainSource;
-  /** Tab's contracts on this network, so calls to them get their full sign sheet. */
+  /** Tab's contracts, whose calls get their full sign sheet. Default: the ones Tab deployed on `source`'s network. */
   readonly tab?: Deployment | undefined;
   /** Words for your own contracts, by address. */
   readonly contracts?: Readonly<Record<string, ContractExplainer>> | undefined;
@@ -95,10 +95,16 @@ const FEE_ROLES: Readonly<Record<string, string>> = {
   global_dao_fee_pool: "the global DAO fee pool",
 };
 
+/** Tab's own contracts on a chain, by the names the sign sheets know them by. */
+function tabOn(chainId: string): Deployment {
+  if (!isMeChainId(chainId)) return {};
+  return Object.fromEntries(Object.entries(TAB_DEPLOYMENTS[chainId]).map(([kind, address]) => [`tab-${kind}`, address]));
+}
+
 const contextOf = (options: ExplainOptions, predict: boolean): ExplainContext => ({
   source: boundedSource(options.source),
   predict,
-  tab: options.tab ?? {},
+  tab: options.tab ?? tabOn(options.source.network.chainId),
   contracts: options.contracts ?? {},
 });
 
@@ -195,8 +201,8 @@ export async function explainMessages(messages: readonly unknown[], options: Exp
   const blockTime = latest.ok ? Date.parse(text(recordOf(recordOf(recordOf(latest.value.body)["block"])["header"])["time"])) : Number.NaN;
   const ctx: ExplainContext = { ...base, signer, now: Number.isFinite(blockTime) ? Math.floor(blockTime / 1000) : undefined };
 
-  const explained: MessageExplanation[] = [];
-  for (const [index, message] of messages.entries()) explained.push(await explainMessage(message, index, ctx));
+  let explained: readonly MessageExplanation[] = [];
+  for (const [index, message] of messages.entries()) explained = [...explained, await explainMessage(message, index, ctx)];
 
   const people: PartyLine[] = [];
   const seen = new Map<string, PartyLine>();
@@ -208,7 +214,12 @@ export async function explainMessages(messages: readonly unknown[], options: Exp
     }
   }
   await readPartyIds(base.source, people);
-  for (const message of explained) for (const p of message.parties) p.meId = seen.get(p.address)?.meId;
+  explained = explained.map((message) => {
+    for (const p of message.parties) p.meId = seen.get(p.address)?.meId;
+    const unread = [...new Set(message.parties.filter((p) => p.meId?.status === "unread").map((p) => p.address))];
+    if (unread.length === 0) return message;
+    return { ...message, warnings: [...message.warnings, { level: "caution", code: "ME_ID_UNREAD", message: `The ME ID of ${unread.join(" and ")} could not be read.` }] };
+  });
 
   const everyMessage = (list: readonly MessageExplanation[]): readonly MessageExplanation[] => list.flatMap((message) => [message, ...everyMessage(message.inner ?? [])]);
   const warnings = everyMessage(explained).flatMap((message) => message.warnings);

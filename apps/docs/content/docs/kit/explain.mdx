@@ -17,7 +17,7 @@ npm install @trytabai/explain
 import { explainMessages, ME_MAINNET, restSource } from "@trytabai/explain";
 
 const answer = await explainMessages(messages, {
-  source: restSource(ME_MAINNET, { url: "/api/me" }),
+  source: restSource(ME_MAINNET, { url: "/api/me-chain/rest" }),
   signer,
 });
 
@@ -36,6 +36,7 @@ if (answer.ok) {
 Something that could not be read is a `caution` that names it, never an `ok`.
 
 ME Network's public mainnet endpoint is plain HTTP, which a page served over HTTPS cannot call, so `url` points at a route of your own.
+The [wallet package's proxy](/kit/wallets#mainnet-from-a-website) is that route: give it `allowRest: EXPLAIN_READS`, the list of everything this package reads.
 
 ## After the fact
 

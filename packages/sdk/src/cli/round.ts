@@ -23,9 +23,8 @@
 import { readFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 
-import { causeOf, isMeChainId, ME_TESTNET, ok, type Result } from "@tabai/shared";
+import { causeOf, isMeChainId, ME_TESTNET, ok, TAB_DEPLOYMENTS, type Result } from "@tabai/shared";
 
-import { TAB_DEPLOYMENTS } from "../deployments.js";
 import { validationError } from "../errors.js";
 import { parseExpiry } from "../mcp/authorise.js";
 import { createChainContext } from "../mcp/chain-context.js";

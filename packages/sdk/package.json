@@ -59,8 +59,6 @@
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc -b",
-    "lint": "node scripts/deployments.mjs --check",
-    "deployments": "node scripts/deployments.mjs",
     "test": "tsc -b && node --test test/*.test.mjs",
     "bundle": "node ../../scripts/pack/bundle-workspace.mjs",
     "prepack": "rm -rf dist ../chain/dist ../shared/dist && tsc -b --force && node ../../scripts/pack/bundle-workspace.mjs",

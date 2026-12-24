@@ -156,12 +156,23 @@ const authzGrant: Explainer = async (d, m) => {
   if (expiry === null) d.warn("caution", "AUTHZ_NO_EXPIRY", "The grant never expires; it lasts until the granter revokes it.");
 };
 
+/** Whether what `path` names is on chain. When the node cannot say, that is a caution about `what`, and the answer is `undefined`. */
+async function onChain(d: Draft, path: string, code: string, what: string): Promise<boolean | undefined> {
+  const answer = await d.ctx.source.rest(path);
+  if (answer.ok && answer.value.status === 200) return true;
+  if (answer.ok && absent(answer.value)) return false;
+  d.warn("caution", code, `${what} could not be read${answer.ok ? ` (HTTP ${answer.value.status})` : ""}.`);
+  return undefined;
+}
+
+const allowancePath = (m: Record<string, unknown>): string => `/cosmos/feegrant/v1beta1/allowance/${encodeURIComponent(text(m["granter"]))}/${encodeURIComponent(text(m["grantee"]))}`;
+
 const authzRevoke: Explainer = async (d, m) => {
   d.sentence = `${text(m["granter"])} withdraws ${text(m["grantee"])}'s permission to send ${text(m["msg_type_url"])} on its behalf.`;
   d.parties.push(party("Granter", text(m["granter"])), party("Grantee", text(m["grantee"])));
   if (d.ctx.predict) {
-    const answer = await d.ctx.source.rest(`/cosmos/authz/v1beta1/grants?granter=${encodeURIComponent(text(m["granter"]))}&grantee=${encodeURIComponent(text(m["grantee"]))}&msg_type_url=${encodeURIComponent(text(m["msg_type_url"]))}`);
-    if (answer.ok && absent(answer.value)) d.warn("refused", "AUTHZ_NOT_FOUND", "There is no such grant to revoke; the chain refuses this.");
+    const path = `/cosmos/authz/v1beta1/grants?granter=${encodeURIComponent(text(m["granter"]))}&grantee=${encodeURIComponent(text(m["grantee"]))}&msg_type_url=${encodeURIComponent(text(m["msg_type_url"]))}`;
+    if ((await onChain(d, path, "AUTHZ_UNREAD", "The grant being revoked")) === false) d.warn("refused", "AUTHZ_NOT_FOUND", "There is no such grant to revoke; the chain refuses this.");
   }
 };
 
@@ -226,8 +237,7 @@ const feeGrant: Explainer = async (d, m) => {
   if (!isRecord(m["allowance"]) || m["allowance"]["@type"] === undefined) d.warn("danger", "FEEGRANT_ENCODED", "How much the grantee may spend, and until when, cannot be read from the encoded allowance; decode it before signing.");
   if (words.unlimited) d.warn("danger", "FEEGRANT_UNLIMITED", "There is no spending limit: the grantee's fees can drain the granter's balance.");
   if (d.ctx.predict) {
-    const answer = await d.ctx.source.rest(`/cosmos/feegrant/v1beta1/allowance/${encodeURIComponent(text(m["granter"]))}/${encodeURIComponent(text(m["grantee"]))}`);
-    if (answer.ok && answer.value.status === 200) d.warn("refused", "FEEGRANT_EXISTS", "This granter already pays this grantee's fees; the chain refuses a second allowance until the first is revoked.");
+    if ((await onChain(d, allowancePath(m), "FEEGRANT_UNREAD", "Whether this granter already pays this grantee's fees")) === true) d.warn("refused", "FEEGRANT_EXISTS", "This granter already pays this grantee's fees; the chain refuses a second allowance until the first is revoked.");
   }
 };
 
@@ -235,8 +245,7 @@ const feeRevoke: Explainer = async (d, m) => {
   d.sentence = `${text(m["granter"])} stops paying ${text(m["grantee"])}'s fees.`;
   d.parties.push(party("Granter", text(m["granter"])), party("Grantee", text(m["grantee"])));
   if (d.ctx.predict) {
-    const answer = await d.ctx.source.rest(`/cosmos/feegrant/v1beta1/allowance/${encodeURIComponent(text(m["granter"]))}/${encodeURIComponent(text(m["grantee"]))}`);
-    if (answer.ok && absent(answer.value)) d.warn("refused", "FEEGRANT_NOT_FOUND", "There is no allowance to revoke; the chain refuses this.");
+    if ((await onChain(d, allowancePath(m), "FEEGRANT_UNREAD", "The allowance being revoked")) === false) d.warn("refused", "FEEGRANT_NOT_FOUND", "There is no allowance to revoke; the chain refuses this.");
   }
 };
 

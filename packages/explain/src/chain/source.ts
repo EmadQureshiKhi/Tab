@@ -84,6 +84,8 @@ export function boundedSource(source: ChainSource, limit: number = MAX_READS): C
     async rest(path) {
       const known = asked.get(path);
       if (known !== undefined) return known;
+      // A message that leaves out an id or an address gives nothing to ask for.
+      if (/\/(?:\/|\?|$)|[?&][^=]+=(?:&|$)/.test(path)) return unread("not read: the message does not name what to read");
       if (asked.size >= limit) return unread(`not read: one explanation makes at most ${limit} chain reads`);
       const answer = source.rest(path).catch((cause: unknown) => unread(cause instanceof Error ? cause.message : String(cause)));
       asked.set(path, answer);
@@ -94,7 +96,9 @@ export function boundedSource(source: ChainSource, limit: number = MAX_READS): C
 
 /** A contract's answer to a smart query; a refusal carries the contract's own words. */
 export async function smartQuery(source: ChainSource, contract: string, query: Record<string, unknown>): Promise<Result<unknown>> {
-  const answer = await source.rest(`/cosmwasm/wasm/v1/contract/${encodeURIComponent(contract)}/smart/${encodeURIComponent(toBase64(utf8Bytes(JSON.stringify(query))))}`);
+  // URL-safe: the node has no route for a query whose base64 has a slash in it, escaped or not.
+  const encoded = toBase64(utf8Bytes(JSON.stringify(query))).replace(/\+/g, "-").replace(/\//g, "_");
+  const answer = await source.rest(`/cosmwasm/wasm/v1/contract/${encodeURIComponent(contract)}/smart/${encodeURIComponent(encoded)}`);
   if (!answer.ok) return answer;
   const body = answer.value.body as { data?: unknown; message?: unknown } | null;
   if (answer.value.status === 200 && typeof body === "object" && body !== null && "data" in body) return ok(body.data);

@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { toBech32 } from "@tabai/shared";
 
 import { EXPLAINED_TYPES, explainMessages, ME_MAINNET, restSource } from "../src/index.js";
+import { assertListed } from "./listed-reads.js";
 
 const account = (fill: number): string => toBech32("me", new Uint8Array(20).fill(fill));
 const operator = (fill: number): string => toBech32("mevaloper", new Uint8Array(20).fill(fill));
@@ -45,12 +46,17 @@ const stake = (who: string, amount: string, unMeidAmount: string, unmovable: str
 
 const blockAt = (time: string): Answers => ({ "/cosmos/base/tendermint/v1beta1/blocks/latest": { body: { block: { header: { time } } } } });
 
+/** Every path any test here asked for. */
+const everAsked = new Set<string>();
+
 async function judge(message: Record<string, unknown>, chain: Answers = world) {
   const answers = { ...blockAt(TODAY), ...chain };
   const source = restSource(ME_MAINNET, {
     url: "http://node.test",
     fetch: async (url) => {
-      const { status = 200, body } = answers[url.slice("http://node.test".length)] ?? { status: 501, body: { message: "not known here" } };
+      const path = url.slice("http://node.test".length);
+      everAsked.add(path);
+      const { status = 200, body } = answers[path] ?? { status: 501, body: { message: "not known here" } };
       return { status, text: async () => JSON.stringify(body) };
     },
   });
@@ -81,7 +87,7 @@ test("a stake goes to the validator of the staker's region, whatever the message
   assert.equal((await judge(delegate(ben, "5000000"))).facts["Validator"], `node-experience_region (${visitors}), the one of accounts without an ME ID`);
 
   assert.deepEqual((await judge(delegate(ann, "999999"))).codes, ["STAKE_TOO_SMALL"]);
-  assert.deepEqual((await judge(delegate(ann, "5000000"), {})).codes, ["REGION_UNREAD", "BALANCE_UNREAD"]);
+  assert.deepEqual((await judge(delegate(ann, "5000000"), {})).codes, ["REGION_UNREAD", "BALANCE_UNREAD", "ME_ID_UNREAD"]);
 });
 
 test("unstaking pays an ME ID holder back at once, anyone else after 7 days, and never the locked MEC", async () => {
@@ -175,4 +181,7 @@ test("every ME message has words that never leave a gap", async () => {
     const { sentence } = await judge({ "@type": type });
     assert.ok(sentence.length > 10 && !/undefined|\[object|NaN/.test(sentence), `${type}: ${sentence}`);
   }
+  assert.deepEqual([...everAsked].filter((path) => /[/=]$/.test(path)), [], "nothing is read for an id the message leaves out");
 });
+
+test("every read made in these tests is on the list a proxy is given", () => assertListed(everAsked, 10));

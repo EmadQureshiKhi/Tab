@@ -43,13 +43,14 @@ Messages can be the chain's JSON, as above, or cosmjs objects (`{ typeUrl, value
 
 | Verdict | Meaning |
 | --- | --- |
-| `ok` | Every check was made and nothing is wrong. |
+| `ok` | Every check this package has for these messages was made, and none found anything wrong. |
 | `caution` | Something deserves a look, or could not be read. |
 | `refused` | The chain would refuse it now, and `refusals` says why. |
 
 A check that could not be made is never `ok`.
 If the node is down, the answer is `caution` with a warning that names what was not read.
 A message type this package does not know is also `caution`, with its fields listed.
+Some types it only puts into words, such as those about groups, NFTs and regional votes: for them `ok` is about the people named, not about what the chain will say.
 
 Each entry in `messages` has the sentence, the amounts, everyone involved with their ME ID status, and its `warnings`.
 Show the warnings with level `danger` or `refused` where they cannot be missed.
@@ -103,7 +104,7 @@ Return `undefined` for a message you have no words for, and the plain wording is
 Your function also gets `query`, to ask the contract something first.
 Only add words for a contract you trust: they replace the package's own warning that it cannot vouch for that contract.
 
-Calls to Tab's contracts get their full sign sheet when you pass Tab's addresses as `tab`.
+Calls to Tab's contracts get their full sign sheet: the package knows Tab's addresses on both networks, and `tab` names another deployment, or none with `{}`.
 
 ## What staking on ME Network really does
 
@@ -118,6 +119,17 @@ ME Network runs the Cosmos staking messages by its own rules, and this package f
 
 `restSource(network, { url, fetch, timeoutMs })` reads the network's public REST endpoint, or yours with `url`.
 ME Network's public mainnet endpoint is plain HTTP, so a page served over HTTPS must go through a server of its own.
+[`@trytabai/me/proxy`](https://www.npmjs.com/package/@trytabai/me) is one, and `EXPLAIN_READS` is the list of what this package reads, for a proxy that lets only named paths through:
+
+```ts
+import { EXPLAIN_READS } from "@trytabai/explain";
+import { createChainProxy } from "@trytabai/me/proxy";
+
+const proxy = createChainProxy({ basePath: "/api/me-chain", allowRest: EXPLAIN_READS });
+// on the page: restSource(ME_MAINNET, { url: "/api/me-chain/rest" })
+```
+
+A read the proxy refuses is a `caution` in the answer, never an `ok`.
 One explanation makes at most 150 reads, however large the message is.
 
 ## Licence
