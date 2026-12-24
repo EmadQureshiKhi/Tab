@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { copyFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -61,7 +61,9 @@ test("every block compiles against the package's own types", () => {
 });
 
 test("the Next.js route and the Node server refuse what is not theirs to forward, without asking the node", async () => {
-  const route = await import(pathToFileURL(join(files, "app/api/me-chain/[...path]/route.ts")).href.replace("%5B...path%5D", "[...path]"));
+  // Its code is plain JavaScript, and under this name every Node 22 loads it.
+  copyFileSync(join(files, "app/api/me-chain/[...path]/route.ts"), join(files, "route.mjs"));
+  const route = await import(pathToFileURL(join(files, "route.mjs")).href);
   assert.equal(route.GET, route.POST);
   const refused = await route.GET(new Request("https://shop.example/api/me-chain/rest/cosmos/gov/v1/proposals"), { params: Promise.resolve({ path: [] }) });
   assert.equal(refused.status, 403);

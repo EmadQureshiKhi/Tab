@@ -6,7 +6,7 @@
  * - `readMeId`, `tierOf`: is there a verified person behind an address.
  * - `followTx`, `waitForTx`, `eventAttribute`: what a transaction did.
  *
- * Every call answers a `Result`; nothing here throws. `@trytabai/me/proxy` is
+ * Whatever asks a wallet or the network answers a `Result` and never throws. `@trytabai/me/proxy` is
  * the server half a page needs for Mainnet, and `@trytabai/me/mepass` the parts
  * an app inside ME Pass may want on their own.
  */

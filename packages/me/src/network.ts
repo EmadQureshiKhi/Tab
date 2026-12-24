@@ -38,6 +38,11 @@ const pageUrl = (): string | undefined => (typeof document === "undefined" ? und
 
 /** The endpoints to use, checked: the caller's own, else the proxy's, else the network's published ones. */
 export function resolveNetwork(options: NetworkOptions, needs: readonly Endpoint[]): Result<MeChainConfig> {
+  // Plain JavaScript can leave out what the types require.
+  const named: unknown = options?.network;
+  if (named !== "testnet" && named !== "mainnet") {
+    return fail("bad_input", named === undefined ? "No network was named." : `${JSON.stringify(named)} is not an ME network.`, 'Pass `network: "testnet"` or `network: "mainnet"`.');
+  }
   const page = pageUrl();
   let proxy: { readonly [E in Endpoint]: string } | undefined;
   if (options.proxy !== undefined && options.network === "mainnet") {
@@ -57,5 +62,5 @@ export function resolveNetwork(options: NetworkOptions, needs: readonly Endpoint
     );
   }
   const config = chainConfig(options.network, { restUrl: options.restUrl ?? proxy?.restUrl, rpcUrl: options.rpcUrl ?? proxy?.rpcUrl, fetch: options.fetch });
-  return config.ok ? ok(config.value) : fail("bad_input", `The network could not be set up: ${config.error.message}.`, "Check the network name and the endpoints.");
+  return config.ok ? ok(config.value) : fail("bad_input", `The network could not be set up: ${config.error.message}.`, "Check the endpoints.");
 }

@@ -333,6 +333,8 @@ test("a key of your own: the default is the standard style, an index picks an ac
   assert.doesNotMatch(`${error.message} ${error.hint} ${error.raw}`, /zebra|yellow|secretword/);
   await fails(keyWallet({ privateKey: new Uint8Array(3) }, { network: "testnet" }), (failed) => failed.code === "bad_input");
   await fails(keyWallet({ mnemonic: MNEMONIC }, { network: "moonnet" }), (failed) => failed.code === "bad_input" && /moonnet/.test(failed.message));
+  // An environment variable nobody set.
+  for (const unset of [undefined, {}, { mnemonic: undefined }]) await fails(keyWallet(unset, { network: "testnet" }), (failed) => failed.code === "bad_input" && /No key/.test(failed.message));
 });
 
 /* ---------------------------------------------------------------- connectWallet */
@@ -344,7 +346,9 @@ test("connectWallet reaches each wallet in the window it is given, and says when
   assert.equal((await value(connectWallet("mepass", { ...mainnet, window: mepass.host }))).address, ADDRESS);
   for (const kind of ["mepass", "mewallet", "keplr"]) {
     await fails(connectWallet(kind, { ...TESTNET, window: {} }), (error) => error.code === "unavailable" && /ME Pass app|not installed/.test(error.message));
+    await fails(connectWallet(kind), (error) => error.code === "bad_input" && /network/.test(error.message));
   }
+  await fails(connectWallet("toString", TESTNET), (error) => error.code === "bad_input" && /mepass, mewallet, keplr/.test(error.hint));
   // A wallet that misbehaves in a way nobody thought of is still an answer.
   const odd = { ...(await fakeKeplr("standard")), getOfflineSigner: () => { throw new Error("surprise"); } };
   await fails(connectWallet("keplr", { ...TESTNET, window: { keplr: odd } }), (error) => error.code === "unavailable" && /surprise/.test(error.message));

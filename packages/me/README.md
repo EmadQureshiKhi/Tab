@@ -4,8 +4,8 @@ Every ME Network wallet behind one interface: ME Pass, the Meta Earth Wallet ext
 Connect one, ask it to sign a contract call, and find out what happened in a block.
 Read the ME ID behind any address: is there a verified person, and how far were they verified.
 
-It works in any page, with or without a framework, and in Node.
-Nothing it exports throws: every call answers `{ ok: true, value }` or `{ ok: false, error }`, where the error carries a `code` for your program, and a `message` and a `hint` you can show to a person as they are.
+It works in any page, with or without a framework, and in Node 22.11 or later.
+Whatever asks a wallet or the network never throws: it answers `{ ok: true, value }` or `{ ok: false, error }`, where the error carries a `code` for your program, and a `message` and a `hint` you can show to a person as they are.
 
 ```sh
 npm install @trytabai/me

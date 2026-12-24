@@ -36,6 +36,8 @@ test("a script reaches both networks by name; a page needs a proxy for mainnet",
   });
   const refused = onPage("http://localhost:5173/shop", () => resolveNetwork({ network: "mainnet" }, both));
   await fails(refused, (error) => error.code === "needs_proxy" && /@trytabai\/me\/proxy/.test(error.hint));
+  // Nobody named one.
+  for (const asked of [readMeId(ADDRESS), followTx(HASH), waitForTx(HASH)]) await fails(asked, (error) => error.code === "bad_input" && /No network/.test(error.message));
 });
 
 test("a proxy is a path of the page's own site or a whole URL, and an endpoint of your own wins over it", async () => {

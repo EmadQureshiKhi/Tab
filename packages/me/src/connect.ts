@@ -51,6 +51,9 @@ const unexpected = (error: unknown) => fail("unavailable", `The wallet could not
 export async function connectWallet(kind: "keplr", options: ConnectOptions): Promise<Result<SigningWallet>>;
 export async function connectWallet(kind: WalletKind, options: ConnectOptions): Promise<Result<MeWallet>>;
 export async function connectWallet(kind: WalletKind, options: ConnectOptions): Promise<Result<MeWallet>> {
+  if (!Object.hasOwn(INSTALL, kind)) return fail("bad_input", `${JSON.stringify(kind)} is not a wallet this package knows.`, `Pass one of ${Object.keys(INSTALL).join(", ")}.`);
+  // Plain JavaScript can leave out what the types require.
+  if (typeof options !== "object" || options === null) return fail("bad_input", "No network was named.", 'Pass `{ network: "testnet" }` or `{ network: "mainnet" }`.');
   const win = options.window ?? globalThis;
   if (!walletPresent(kind, win)) return fail("unavailable", absenceReason(kind, options.appName), INSTALL[kind]);
   try {

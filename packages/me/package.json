@@ -25,6 +25,9 @@
     "url": "https://github.com/EmadQureshiKhi/Tab/issues"
   },
   "type": "module",
+  "engines": {
+    "node": ">=22.11.0"
+  },
   "sideEffects": false,
   "exports": {
     ".": {
