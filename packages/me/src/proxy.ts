@@ -135,18 +135,40 @@ export interface ClientSource {
 /** The one key every request without a usable address is counted under. */
 export const SHARED_CLIENT = "shared";
 
-/** An IP address as a proxy may write it: bare, or with a port, which is dropped because each new connection has another. */
+/**
+ * The /64 network of an IPv6 address, or `undefined` when it is not one. One
+ * customer holds at least that many addresses and can use a new one for every
+ * request, so the network is the client. An IPv4 address written as IPv6 is
+ * that IPv4 address.
+ */
+function networkOf(address: string): string | undefined {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(address)?.[1];
+  if (mapped !== undefined) return mapped;
+  // An IPv4 address at the end stands for the last two groups, which are not part of the network.
+  const halves = address.replace(/:\d{1,3}(?:\.\d{1,3}){3}$/, ":0:0").split("::");
+  const groups = (half = ""): string[] => (half === "" ? [] : half.split(":"));
+  const left = groups(halves[0]);
+  const right = groups(halves[1]);
+  const missing = 8 - left.length - right.length;
+  if (halves.length > 2 || (halves.length === 2 ? missing < 1 : missing !== 0)) return undefined;
+  const all = [...left, ...Array<string>(missing).fill("0"), ...right];
+  if (!all.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return undefined;
+  return `${all.slice(0, 4).map((group) => group.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** The client behind an IP address as a proxy may write it: bare, or with a port, which is dropped because each new connection has another. */
 function addressIn(text: string | null | undefined): string | undefined {
   const value = text?.trim().toLowerCase() ?? "";
   const v4 = /^(\d{1,3}(?:\.\d{1,3}){3})(?::\d{1,5})?$/.exec(value);
   if (v4 !== null) return v4[1];
   const v6 = /^\[([0-9a-f:.]{2,45})\](?::\d{1,5})?$/.exec(value)?.[1] ?? /^[0-9a-f:.]{2,45}$/.exec(value)?.[0];
-  return v6?.includes(":") === true ? v6 : undefined;
+  return v6?.includes(":") === true ? networkOf(v6) : undefined;
 }
 
 /**
  * The key a request is limited under: the address in the trusted header, or,
- * when no header is trusted, the address of the connection it came in on.
+ * when no header is trusted, the address of the connection it came in on. An
+ * IPv6 address counts as its /64 network.
  *
  * It never falls back from one to the other. A request whose trusted header is
  * missing, too short or not an address shares {@link SHARED_CLIENT} with every
@@ -158,10 +180,14 @@ export function clientKey(request: Request, source?: ClientSource, connection?: 
   return addressIn(hops[hops.length - (source.hop ?? 1)]) ?? SHARED_CLIENT;
 }
 
+/** Clients a limiter remembers at once; past it, the ones whose windows began first are forgotten. */
+const MAX_CLIENTS = 50_000;
+
 /** A fixed-window limiter per client key. In memory, so per server instance. */
 export class RateLimiter {
   readonly #limit: number;
   readonly #windowMs: number;
+  /** In the order the windows began, so the ones that end first are at the front. */
   readonly #hits = new Map<string, { count: number; resetAt: number }>();
 
   constructor(limit: number, windowMs: number) {
@@ -169,14 +195,21 @@ export class RateLimiter {
     this.#windowMs = windowMs;
   }
 
+  /** How many clients are remembered now. */
+  get clients(): number {
+    return this.#hits.size;
+  }
+
   /** `0` when the hit is allowed, else the milliseconds until the window resets. */
   take(key: string, now: number): number {
-    if (this.#hits.size > 10_000) {
-      for (const [k, entry] of this.#hits) if (entry.resetAt <= now) this.#hits.delete(k);
-    }
     const entry = this.#hits.get(key);
     if (entry === undefined || entry.resetAt <= now) {
+      this.#hits.delete(key);
       this.#hits.set(key, { count: 1, resetAt: now + this.#windowMs });
+      for (const [client, window] of this.#hits) {
+        if (window.resetAt > now && this.#hits.size <= MAX_CLIENTS) break;
+        this.#hits.delete(client);
+      }
       return 0;
     }
     if (entry.count >= this.#limit) return entry.resetAt - now;

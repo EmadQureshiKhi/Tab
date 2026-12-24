@@ -150,8 +150,7 @@ test("the client is the entry a trusted proxy wrote, counted from the right; wha
   assert.equal(clientKey(asked("1.1.1.1, 203.0.113.7, 10.0.0.2"), { header: XFF, hop: 2 }), "203.0.113.7");
   // A port changes with every connection, so it is not part of the client.
   assert.equal(clientKey(asked("203.0.113.7:50123"), last), "203.0.113.7");
-  assert.equal(clientKey(asked("[2001:db8::7]:50123"), last), "2001:db8::7");
-  assert.equal(clientKey(asked("2001:DB8::7"), last), "2001:db8::7");
+  assert.equal(clientKey(asked("[2001:db8::7]:50123"), last), "2001:db8:0:0::/64");
 });
 
 test("a header that is missing, short, empty or not an address shares one key, and never falls back to another source", () => {
@@ -165,9 +164,17 @@ test("a header that is missing, short, empty or not an address shares one key, a
   assert.equal(clientKey(other, last), SHARED_CLIENT);
 });
 
+test("an IPv6 client is its /64 network, however the address is written, and no new address of it is a new client", () => {
+  const key = (address) => clientKey(asked(address), { header: XFF });
+  for (const same of ["2001:db8:1:2::1", "2001:DB8:1:2::ffff", "2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd", "2001:db8:1:2:0:0:192.0.2.1", "[2001:db8:1:2::9]:443"]) assert.equal(key(same), "2001:db8:1:2::/64", same);
+  assert.notEqual(key("2001:db8:1:3::1"), key("2001:db8:1:2::1"));
+  assert.equal(key("::1"), "0:0:0:0::/64");
+  for (const wrong of ["2001:db8:1:2:3:4:5", "1:2:3:4:5:6:7:8:9", "1::2::3", "2001:db8:12345::1", "1:2:3:4::5:6:7:8", ":::", "::ffff:1.2.3.4.5"]) assert.equal(key(wrong), SHARED_CLIENT, wrong);
+});
+
 test("with no trusted header the connection's address counts, and no header a client writes changes it", () => {
   assert.equal(clientKey(asked("9.9.9.9"), undefined, "198.51.100.9"), "198.51.100.9");
-  assert.equal(clientKey(asked("9.9.9.9"), undefined, "::ffff:198.51.100.9"), "::ffff:198.51.100.9");
+  assert.equal(clientKey(asked("9.9.9.9"), undefined, "::ffff:198.51.100.9"), "198.51.100.9");
   assert.equal(clientKey(asked("9.9.9.9")), SHARED_CLIENT);
 });
 
@@ -189,12 +196,26 @@ test("a client that forges X-Forwarded-For stays in its own bucket, whatever it 
   assert.equal((await direct.proxy(get(CONFIG, { [XFF]: "3.3.3.3" }), { clientAddress: "198.51.100.10" })).status, 200);
 });
 
+test("a flood of new clients neither fills the limiter's memory nor slows it down", () => {
+  const limiter = new RateLimiter(1, 60_000);
+  const started = performance.now();
+  for (let n = 0; n < 200_000; n += 1) assert.equal(limiter.take(`client ${n}`, 1), 0);
+  assert.equal(limiter.clients, 50_000);
+  assert.equal(limiter.take("client 199999", 2), 59_999, "the latest are still limited");
+  // Walking the whole map on every new client would take minutes here.
+  assert.ok(performance.now() - started < 5_000);
+});
+
 test("the limiter opens again when its window ends", () => {
   const limiter = new RateLimiter(1, 60_000);
   assert.equal(limiter.take("a", 0), 0);
   assert.equal(limiter.take("a", 1_000), 59_000);
   assert.equal(limiter.take("b", 1_000), 0);
   assert.equal(limiter.take("a", 60_000), 0);
+  // "b" is still in its window; what has ended is forgotten as others come.
+  assert.equal(limiter.clients, 2);
+  assert.equal(limiter.take("c", 200_000), 0);
+  assert.equal(limiter.clients, 1);
 });
 
 test("readCapped: a declared size above the cap is not read, an undeclared one is dropped at the cap, and split characters survive", async () => {

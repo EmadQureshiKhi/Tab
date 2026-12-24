@@ -139,7 +139,7 @@ Explorer links are https://www.explorer-testnet.me/en-US/transactions/HASH.
   ME Pass chose the fee (10,273 umec, gas 500,000, no granter), took the sequence from the chain, signed with `/ethermint.crypto.v1.ethsecp256k1.PubKey`, and wrote the contract message pretty-printed.
 - TxRaw assembled from those parts landed on mainnet with code 0: [ED445DDD...260A](https://explorer.mec.me/en-US/transactions/ED445DDDD64F92F025467F82D05C513CF1C0715631186E9E0D2DD66B99DB260A), the first ME Pass-signed Tab transaction; the probe found the signer's ME ID inside it (KYC level 2, tier 2).
 - Testnet is not reachable through ME Pass: it signs for mainnet only.
-- What the app does with it: Tab checks the signed body is exactly the call it asked for and broadcasts it once on mainnet (`apps/app/src/signer/mepass.ts`, `packages/chain/src/tx/signed-parts.ts`).
+- What the app does with it: Tab checks the signed body is exactly the call it asked for and broadcasts it once on mainnet (`packages/me/src/mepass/wallet.ts`, `packages/chain/src/tx/signed-parts.ts`).
 - Layout: ME Pass draws its own capsule (a "..." menu and a close button) at the top right in the row under the status bar; Tab's masthead now shares that row, and Tab opens light inside ME Pass because the capsule cannot be seen on a dark page.
 
 ## Consequences for the signer adapter
@@ -150,7 +150,7 @@ Explorer links are https://www.explorer-testnet.me/en-US/transactions/HASH.
 - cosmjs 0.38.1 cannot read such an account: `StargateClient.getAccount("me1huzrlzkku2x9dm7pujrwluj23j27c3uzqk7u5d")` on mainnet throws "Pubkey type URL '/ethermint.crypto.v1.ethsecp256k1.PubKey' not recognized".
   Any client that reads or signs for such an account needs its own `accountParser`.
 - cosmjs 0.38.1 also writes the wrong key type when it signs for an EVM-style signer: run offline, `SigningCosmWasmClient.sign` with a signer reporting `algo` `ethsecp256k1` (or `eth_secp256k1`) puts `/cosmos.evm.crypto.v1.ethsecp256k1.PubKey` into the auth info.
-  Keplr 0.13.53 reports `ethsecp256k1` from `getKey` but `secp256k1` from its offline signer's `getAccounts`, so the app takes the key type from `getKey` (`withKeyAlgo` in `apps/app/src/signer/keplr.ts`).
+  Keplr 0.13.53 reports `ethsecp256k1` from `getKey` but `secp256k1` from its offline signer's `getAccounts`, so the app takes the key type from `getKey` (`withKeyAlgo` in `packages/me/src/keplr.ts`).
   A testnet `/simulate` call (nothing broadcast) rejects that type with "unable to resolve type URL", and gets past decoding with `/ethermint.crypto.v1.ethsecp256k1.PubKey`.
   So the adapter must build the auth info itself for EVM-style signers, as the official js-sdk does in `me-client-utils/eth-secp256k1.ts`.
 - An older ME ID holder's EVM-style address is a sub-account of that ME ID.

@@ -386,9 +386,9 @@ Every ME feature Tab touches has a job.
 | CometBFT RPC: `abci_query`, `broadcast_tx_sync`, `tx`, `tx_search` and the websocket | Contract queries and broadcasts (`packages/chain`), the indexer's bounded searches and live feed |
 | Feegrant module (`MsgGrantAllowance`, `MsgRevokeAllowance`) | Gas sponsorship (`packages/chain/src/feegrant.ts`, the add-agent screen) |
 | Authz module (`MsgGrant`, `MsgExec`, `MsgRevoke`) | Delegated settlement (`packages/chain/src/delegated-settle.ts`) |
-| ME Pass JSBridge: `getUserInfo`, `sendAuthSign`, `openLink`, `closeMiniApp` | The `mepass` signer (`apps/app/src/signer/mepass.ts`), which checks the signed transaction (`packages/chain/src/tx/signed-parts.ts`) and broadcasts it |
-| Meta Earth Wallet extension: `connect`, `requestTransaction` | The `mewallet` signer (`apps/app/src/signer/mewallet.ts`) |
-| Keplr `experimentalSuggestChain` | The `keplr` signer (`apps/app/src/signer/keplr.ts`) |
+| ME Pass JSBridge: `getUserInfo`, `sendAuthSign`, `openLink`, `closeMiniApp` | The `mepass` signer (`packages/me/src/mepass/wallet.ts`), which checks the signed transaction (`packages/chain/src/tx/signed-parts.ts`) and broadcasts it |
+| Meta Earth Wallet extension: `connect`, `requestTransaction` | The `mewallet` signer (`packages/me/src/extension.ts`) |
+| Keplr `experimentalSuggestChain` | The `keplr` signer (`packages/me/src/keplr.ts`) |
 | Explorers `www.explorer-testnet.me` and `explorer.mec.me` | Every transaction link in the app, the run records and the deploy records |
 
 | | Testnet | Mainnet |

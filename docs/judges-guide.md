@@ -230,7 +230,7 @@ On chain ([run records](../RUN_RECORDS.md#testnet-mechain_400-1)): `register_own
 |---|---|
 | Read before you sign | The explain sheet (`packages/explain`, `apps/app/components/app/sign-sheet.tsx`), with an AI-written paragraph only when the explainer's check accepts it |
 | Each recipient's ME ID shown before paying | The settle and round sheets |
-| Transactions tracked to final | `apps/app/src/tx/tracker.ts` |
+| Transactions tracked to final | `packages/me/src/tx.ts` |
 | One-line agent start | `npx -y @trytabai/sdk mcp`, or `node packages/sdk/bin/tab.mjs mcp` from a checkout |
 | Mobile first | Every screen at 375 px; the same build detects the ME Pass container to run as a mini program |
 
