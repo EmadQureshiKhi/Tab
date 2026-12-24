@@ -245,6 +245,7 @@ export function createReads(deps: ReadDeps) {
     views: { change: changeView, tab: tabView, dispute: disputeView, round: roundView },
     columns: { tab: TAB_COLUMNS, dispute: DISPUTE_COLUMNS, round: ROUND_COLUMNS },
     eq,
+    from,
 
     async index(): Promise<IndexView> {
       const { head } = deps.status();
@@ -366,6 +367,19 @@ export function createReads(deps: ReadDeps) {
       return row === undefined ? undefined : tabView(row);
     },
 
+    /** A page of tabs in key order. One of `did` and `serviceId` is always given. */
+    async tabs(
+      filter: { did?: string | undefined; serviceId?: string | undefined; overdue?: boolean | undefined },
+      after: readonly [did: string, serviceId: string, denom: string] | null,
+      size: number,
+    ): Promise<Row[]> {
+      const overdue = filter.overdue === undefined ? sql`true` : filter.overdue ? sql`delinquent_seq IS NOT NULL` : sql`delinquent_seq IS NULL`;
+      return sql`SELECT ${TAB_COLUMNS()} FROM indexer.tab
+        WHERE ${eq("did", filter.did)} AND ${eq("service_id", filter.serviceId)} AND ${overdue}
+          AND ${after === null ? sql`true` : sql`(did, service_id, denom) > (${after[0]}, ${after[1]}, ${after[2]})`}
+        ORDER BY did, service_id, denom LIMIT ${size + 1}`;
+    },
+
     /** Deliveries, newest first. */
     async deliveries(
       filter: { did?: string | undefined; agent?: string | undefined; serviceId?: string | undefined; denom?: string | undefined; state?: string | undefined },
@@ -395,6 +409,18 @@ export function createReads(deps: ReadDeps) {
         ORDER BY height DESC, tx_index DESC, event_index DESC LIMIT ${size + 1}`;
     },
     settlementView,
+
+    /** Disputes, the newest opened first. */
+    async disputes(
+      filter: { did?: string | undefined; serviceId?: string | undefined; status?: string | undefined },
+      after: readonly [openedAt: number, did: string, serviceId: string, denom: string, seq: number] | null,
+      size: number,
+    ): Promise<Row[]> {
+      return sql`SELECT ${DISPUTE_COLUMNS()} FROM indexer.dispute
+        WHERE ${eq("did", filter.did)} AND ${eq("service_id", filter.serviceId)} AND ${eq("status", filter.status)}
+          AND ${after === null ? sql`true` : sql`(opened_at, did, service_id, denom, seq) < (${after[0]}, ${after[1]}, ${after[2]}, ${after[3]}, ${after[4]})`}
+        ORDER BY opened_at DESC, did DESC, service_id DESC, denom DESC, seq DESC LIMIT ${size + 1}`;
+    },
 
     /** The settlement records a person's credit limit is computed from: the newest 512 the book keeps, oldest first unless a page is asked for. */
     async history(did: string, denom: string, page?: { readonly after: number | null; readonly size: number }) {
@@ -427,6 +453,31 @@ export function createReads(deps: ReadDeps) {
         approvalsList: approvals.map((a) => ({ approver: a["approver"], did: a["did"], approvedAt: a["approved_at"], revoked: a["revoked"], droppedReason: a["dropped_reason"], height: a["height"] })),
         contributions: contributions.map((k) => ({ funder: k["funder"], amount: k["amount"], returned: k["returned"], returnedTo: k["returned_to"], height: k["height"] })),
       };
+    },
+
+    /**
+     * A page of a round's current payout list by line. A round whose tree is
+     * stored here lists every leaf; without it, a Merkle round lists only the
+     * leaves the chain has processed, whose ME ID and note hash the chain's
+     * events do not name.
+     */
+    async roundLines(
+      round: { readonly roundId: number; readonly splitVersion: number; readonly root: string | null; readonly treeStored: boolean },
+      after: number | null,
+      size: number,
+    ): Promise<Row[]> {
+      const past = after ?? -1;
+      return round.treeStored && round.root !== null
+        ? sql`SELECT t.leaf_index AS line_index, t.address, t.did, t.amount::text, t.note_hash, COALESCE(l.state, 'pending') AS state,
+              l.skip_reason, COALESCE(l.skip_count, 0) AS skip_count, l.settled_height AS height, l.tx_hash
+            FROM indexer.round_tree_leaf t LEFT JOIN indexer.round_line l
+              ON l.round_id = t.round_id AND l.split_version = t.split_version AND l.line_index = t.leaf_index
+            WHERE t.round_id = ${round.roundId} AND t.split_version = ${round.splitVersion} AND t.root = ${round.root} AND t.leaf_index > ${past}
+            ORDER BY t.leaf_index LIMIT ${size + 1}`
+        : sql`SELECT line_index, address, did, amount::text, NULLIF(note_hash, 'unknown') AS note_hash, state, skip_reason, skip_count,
+              settled_height AS height, tx_hash
+            FROM indexer.round_line WHERE round_id = ${round.roundId} AND split_version = ${round.splitVersion} AND line_index > ${past}
+            ORDER BY line_index LIMIT ${size + 1}`;
     },
 
     /**

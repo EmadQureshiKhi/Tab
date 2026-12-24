@@ -28,6 +28,12 @@ const MIGRATION_LOCK = 4_402_001;
 export interface OpenOptions {
   readonly max?: number;
   readonly connectTimeoutSeconds?: number;
+  /** The server stops any statement that runs longer. */
+  readonly statementTimeoutMs?: number;
+  /** Closes a connection unused for this long. Default: kept open. */
+  readonly idleSeconds?: number;
+  /** Told each statement as it is sent: how the tests see which queries a route runs. */
+  readonly onStatement?: (text: string) => void;
 }
 
 /** Opens a pool without connecting. */
@@ -35,7 +41,10 @@ export function openDatabase(url: string, options: OpenOptions = {}): Sql {
   return postgres(url, {
     max: options.max ?? 6,
     connect_timeout: options.connectTimeoutSeconds ?? 10,
+    ...(options.idleSeconds === undefined ? {} : { idle_timeout: options.idleSeconds }),
+    ...(options.statementTimeoutMs === undefined ? {} : { connection: { statement_timeout: options.statementTimeoutMs } }),
     onnotice: () => {},
+    ...(options.onStatement === undefined ? {} : { debug: (_connection: number, text: string) => options.onStatement?.(text) }),
     types: {
       bigint: {
         to: 20,

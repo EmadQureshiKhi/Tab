@@ -74,6 +74,7 @@ import type { IndexerStatus } from "./service.js";
 import type { CreditChain } from "./source.js";
 import { DEFAULT_STREAM, problemRows, readCursor } from "./store.js";
 import { isSealedMerkle, projectedRound, storedClaim, storedDocumentText, storeTree, treeStored } from "./trees.js";
+import { createV1, type V1Deps } from "./v1/index.js";
 
 export interface ApiDeps {
   readonly sql: Sql;
@@ -89,6 +90,8 @@ export interface ApiDeps {
   readonly tick?: { readonly secret: string; readonly run: () => Promise<TickReport | null> } | undefined;
   /** The clock the keeper feeds default to, unix seconds. */
   readonly now?: () => number;
+  /** The public face at `/v1`; its own settings, with this API's database and network unless it names others. */
+  readonly v1?: Partial<V1Deps> | undefined;
 }
 
 export const ROUTES = [
@@ -246,6 +249,9 @@ export function createApi(deps: ApiDeps): Hono {
 
   const reads = createReads(deps);
   const { index, eq, views, columns } = reads;
+
+  // Everything outsiders may build on is under /v1, with its own errors, limits and browser access. Nothing below changes for it.
+  app.route("/v1", createV1({ sql, network: deps.network, status: deps.status, credit: deps.credit, stream, ...deps.v1 }));
 
   app.onError((error, c) => {
     if (error instanceof BadRequest) return fail(c, error.error);

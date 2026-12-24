@@ -17,3 +17,5 @@ CREATE INDEX dispute_status ON indexer.dispute (status, opened_at);
 CREATE INDEX round_creator ON indexer.round (creator, round_id);
 CREATE INDEX round_status_page ON indexer.round (status, round_id);
 CREATE INDEX round_approvers ON indexer.round USING gin (approvers);
+-- Usually empty: the events stored but not understood, which /v1/status counts.
+CREATE INDEX raw_event_problem ON indexer.raw_event (height) WHERE problem IS NOT NULL;

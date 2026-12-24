@@ -8,7 +8,9 @@
  */
 
 import { chainConfigFromEnv, type MeChainConfig } from "@tabai/chain";
-import { isMeAddress } from "@tabai/shared";
+import { isMeAddress, type MeNetwork } from "@tabai/shared";
+
+import { DEFAULT_PER_MINUTE } from "./v1/limit.js";
 
 export type EnvironmentMap = Readonly<Record<string, string | undefined>>;
 
@@ -17,6 +19,8 @@ export const DEFAULT_INDEXER_PORT = 44_020;
 export const DEFAULT_CHUNK_HEIGHTS = 500;
 export const DEFAULT_POLL_INTERVAL_MS = 5_000;
 export const DEFAULT_CONFIRMATIONS = 1;
+/** The dearest `/v1` request costs this many points, so an allowance below it would close a route. */
+const MIN_PER_MINUTE = 20;
 
 /** The trusted contracts. Events from any other address are never read as Tab's. */
 export interface ContractSet {
@@ -56,6 +60,21 @@ export interface IndexerConfig {
   readonly ingest: "loop" | "request";
   /** Guards `POST /tick`; required when `ingest` is `request`. Never logged. */
   readonly tickSecret: string | undefined;
+  /** The public `/v1`: points one client may use a minute. */
+  readonly apiPerMinute: number;
+  /** Whether the last hop of `X-Forwarded-For` was written by a proxy of ours and names the caller. */
+  readonly trustProxy: boolean;
+  /** Webhooks, or undefined where they are off. */
+  readonly webhooks: WebhookConfig | undefined;
+}
+
+export interface WebhookConfig {
+  /** What every signing secret is derived from. Never logged. */
+  readonly masterKey: string;
+  /** This service's own public origin, which a signed request must name. */
+  readonly audience: string;
+  /** Development only: endpoints may be http, on any port, on this machine's loopback. */
+  readonly allowLocal: boolean;
 }
 
 /** Thrown with the variable's name and never its value. */
@@ -109,6 +128,31 @@ export function contractsFromEnv(env: EnvironmentMap): ContractSet {
   return contracts;
 }
 
+function flag(env: EnvironmentMap, name: string): boolean {
+  const value = env[name]?.trim();
+  if (value !== undefined && value !== "" && value !== "0" && value !== "1") throw new ConfigError(name, "must be 0 or 1");
+  return value === "1";
+}
+
+function webhooksFromEnv(env: EnvironmentMap, network: MeNetwork): WebhookConfig | undefined {
+  const allowLocal = flag(env, "INDEXER_WEBHOOK_ALLOW_LOCAL");
+  if (allowLocal && network.key === "mainnet") throw new ConfigError("INDEXER_WEBHOOK_ALLOW_LOCAL", "is for local development and is refused on mainnet");
+  const masterKey = env["INDEXER_WEBHOOK_KEY"]?.trim() || undefined;
+  if (masterKey === undefined) return undefined;
+  if (masterKey.length < 32) throw new ConfigError("INDEXER_WEBHOOK_KEY", "must be at least 32 characters");
+  const audience = required(env, "INDEXER_PUBLIC_URL");
+  let url: URL | undefined;
+  try {
+    url = new URL(audience);
+  } catch {
+    url = undefined;
+  }
+  if (url === undefined || !/^https?:$/.test(url.protocol) || url.origin !== audience) {
+    throw new ConfigError("INDEXER_PUBLIC_URL", "must be this service's origin, such as https://api.example, with no path and no trailing slash");
+  }
+  return { masterKey, audience, allowLocal };
+}
+
 /** Loads and checks the configuration, or throws a {@link ConfigError} naming the first bad variable. */
 export function loadConfig(env: EnvironmentMap): IndexerConfig {
   const databaseUrl = required(env, "DATABASE_URL");
@@ -135,6 +179,9 @@ export function loadConfig(env: EnvironmentMap): IndexerConfig {
     live: live !== "0",
     ingest,
     tickSecret,
+    apiPerMinute: integer(env, "INDEXER_API_PER_MINUTE", DEFAULT_PER_MINUTE, MIN_PER_MINUTE, 1_000_000),
+    trustProxy: flag(env, "INDEXER_TRUST_PROXY"),
+    webhooks: webhooksFromEnv(env, chain.value.network),
   };
 }
 
@@ -158,4 +205,9 @@ export const readProcessEnvironment = (): EnvironmentMap => ({
   INDEXER_LIVE: process.env.INDEXER_LIVE,
   INDEXER_INGEST: process.env.INDEXER_INGEST,
   INDEXER_TICK_SECRET: process.env.INDEXER_TICK_SECRET,
+  INDEXER_API_PER_MINUTE: process.env.INDEXER_API_PER_MINUTE,
+  INDEXER_TRUST_PROXY: process.env.INDEXER_TRUST_PROXY,
+  INDEXER_PUBLIC_URL: process.env.INDEXER_PUBLIC_URL,
+  INDEXER_WEBHOOK_KEY: process.env.INDEXER_WEBHOOK_KEY,
+  INDEXER_WEBHOOK_ALLOW_LOCAL: process.env.INDEXER_WEBHOOK_ALLOW_LOCAL,
 });

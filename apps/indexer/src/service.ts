@@ -23,6 +23,8 @@ export interface ServiceOptions extends IngestOptions {
   readonly pollIntervalMs: number;
   /** Where a stored event that could not be applied is reported, once, when it is written. Default: one JSON line on stderr. */
   readonly reportProblem?: (row: TickReport["problems"][number]) => void;
+  /** Called after a batch wrote events. */
+  readonly onEvents?: () => void;
   /** Poll interval while the feed is open (a safety net). Default ten times `pollIntervalMs`. */
   readonly livePollIntervalMs?: number;
   /** First reconnect delay; doubles to `maxReconnectMs`. */
@@ -162,7 +164,10 @@ export class IndexerService {
         this.#inserted += report.outcome.inserted;
         if (report.outcome.rebuilt) this.#rebuilds += 1;
         // Each row kept in the log but not applied is reported once, when its range is written.
-        if (report.outcome.inserted > 0) for (const row of report.problems) (this.#options.reportProblem ?? reportProblemLine)(row);
+        if (report.outcome.inserted > 0) {
+          for (const row of report.problems) (this.#options.reportProblem ?? reportProblemLine)(row);
+          this.#options.onEvents?.();
+        }
       }
       for (const height of [...this.#expected.keys()]) if (height <= report.toHeight) this.#expected.delete(height);
       return report;
