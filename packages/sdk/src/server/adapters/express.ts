@@ -14,9 +14,11 @@
  * streaming. A refusal cannot reach this request, because the response left
  * before the charge was known.
  *
- * **`after-metering` holds the body, and only the body.** `res.write` and
- * `res.end` are intercepted, the chunks are collected, and the moment the handler
- * ends the response the delivery is recorded. Then either the collected bytes go
+ * **`after-metering` holds the response until the handler has ended it.**
+ * `res.write` and `res.end` are intercepted and the chunks collected, and
+ * `res.writeHead` and `res.flushHeaders` only note the status and the headers,
+ * because once they are on the wire neither a charge header nor a refusal can
+ * follow. The moment the handler ends the response the delivery is recorded. Then either the collected bytes go
  * out with their charge headers, or, on the one refusal an Agent must clear -
  * the refusal goes out instead. The handler is never delayed: it writes, it ends,
  * it returns. What waits is the flush, and it waits on one credit record, never on
@@ -35,7 +37,8 @@
  *
  * The three parameter types are structural and describe only the fields the
  * middleware touches. Nothing here imports `express`, so a consumer on Hono
- * installs nothing extra and there is no Express version to keep in step.
+ * installs nothing extra and there is no Express version to keep in step. A
+ * plain `node:http` server's request and response satisfy them as they are.
  */
 
 import type { Logger } from "../../logger.js";
@@ -55,9 +58,14 @@ export interface ExpressLikeRequest {
 /** The response fields the middleware touches. An Express `res` satisfies it. */
 export interface ExpressLikeResponse {
   statusCode: number;
+  statusMessage?: string;
   readonly headersSent?: boolean;
-  setHeader(name: string, value: string): unknown;
+  setHeader(name: string, value: string | string[]): unknown;
   removeHeader?(name: string): unknown;
+  getHeaderNames?(): string[];
+  writeHead?(...args: unknown[]): unknown;
+  flushHeaders?(): void;
+  destroy?(): unknown;
   write(...args: unknown[]): boolean;
   end(...args: unknown[]): unknown;
   on(event: string, listener: () => void): unknown;
@@ -103,7 +111,7 @@ export function expressTabPostPaid(
       serve(metered, response, next, () => undefined);
       return;
     }
-    void plugin.admit(metered).then(async (admitted) => {
+    void plugin.admit(metered).then(async (admitted): Promise<void> => {
       if (admitted.kind === "admitted") {
         serve(metered, response, next, admitted.done);
         return;
@@ -113,7 +121,7 @@ export function expressTabPostPaid(
       } catch (thrown) {
         next(thrown);
       }
-    });
+    }, next);
   };
 
   /** Runs the handlers for a call that may be served; `done` is called once it is over. */
@@ -140,7 +148,13 @@ export function expressTabPostPaid(
     const chunks: Uint8Array[] = [];
     const originalWrite = response.write.bind(response);
     const originalEnd = response.end.bind(response);
+    const originalWriteHead = response.writeHead?.bind(response);
+    const originalFlushHeaders = response.flushHeaders?.bind(response);
     let ended = false;
+
+    if (originalWriteHead !== undefined) response.writeHead = (...args: unknown[]) => noteHead(response, args);
+    // Asks for the headers to leave early, which is what is being held back.
+    if (originalFlushHeaders !== undefined) response.flushHeaders = () => undefined;
 
     response.write = (...args: unknown[]): boolean => {
       const chunk = chunkOf(args, logger);
@@ -160,8 +174,14 @@ export function expressTabPostPaid(
       // the real methods and a second `end` from the framework is a no-op.
       response.write = originalWrite;
       response.end = originalEnd;
+      if (originalWriteHead !== undefined) response.writeHead = originalWriteHead;
+      if (originalFlushHeaders !== undefined) response.flushHeaders = originalFlushHeaders;
 
-      void flush({ plugin, response, chunks, metering: meter(), done: written, originalEnd, logger });
+      flush({ plugin, response, chunks, metering: meter(), done: written, originalEnd, logger }).catch((thrown: unknown) => {
+        // Nothing awaits this, so an error here would end the process and every other call in it.
+        logger.error("post-paid could not send the response, and closed the connection", { message: String(thrown) });
+        response.destroy?.();
+      });
       return response;
     };
 
@@ -169,10 +189,38 @@ export function expressTabPostPaid(
   }
 }
 
+/** `writeHead(status, [message], [headers])`, noted on the response instead of sent. Headers may be an object, pairs, or one flat list. */
+function noteHead(response: ExpressLikeResponse, args: readonly unknown[]): ExpressLikeResponse {
+  const [status, second, third] = args;
+  response.statusCode = Number(status);
+  if (typeof second === "string") response.statusMessage = second;
+  const headers = typeof second === "string" ? third : (second ?? third);
+  const pairs: [unknown, unknown][] = [];
+  if (Array.isArray(headers)) {
+    if (Array.isArray(headers[0])) pairs.push(...(headers as [unknown, unknown][]));
+    else for (let i = 0; i + 1 < headers.length; i += 2) pairs.push([headers[i], headers[i + 1]]);
+  } else if (typeof headers === "object" && headers !== null) {
+    pairs.push(...Object.entries(headers));
+  }
+  // A list may name a header twice, such as `Set-Cookie`: every value of it is kept.
+  const byName = new Map<string, string[]>();
+  for (const [name, value] of pairs) {
+    const key = String(name).toLowerCase();
+    if (value !== undefined) byName.set(key, [...(byName.get(key) ?? []), ...(Array.isArray(value) ? value : [value]).map(String)]);
+  }
+  for (const [name, values] of byName) response.setHeader(name, values.length === 1 ? (values[0] as string) : values);
+  return response;
+}
+
+/** What a handler says about its own body, and what would be wrong of a refusal put in its place. */
+const ABOUT_THE_BODY = /^(content-.*|etag|last-modified|accept-ranges|transfer-encoding|trailer)$/i;
+
 /** Answers with a refusal's status, headers and body. */
 async function sendRefusal(refusal: Response, response: ExpressLikeResponse, end: (...args: unknown[]) => unknown, done?: () => void): Promise<void> {
   const payload = new Uint8Array(await refusal.arrayBuffer());
   response.statusCode = refusal.status;
+  if (response.statusMessage !== undefined) response.statusMessage = "";
+  for (const name of response.getHeaderNames?.() ?? []) if (ABOUT_THE_BODY.test(name)) response.removeHeader?.(name);
   refusal.headers.forEach((value, name) => {
     response.setHeader(name, value);
   });
@@ -231,14 +279,21 @@ async function flush(input: {
   send(response, originalEnd, body, input.done);
 }
 
-/** Writes the payload, restating `Content-Length` because the body may have changed. */
+/**
+ * Writes the payload in one piece, restating `Content-Length` because the body
+ * may have changed. A response with no body keeps what its handler declared:
+ * Node adds the right length itself, and a 204 or a `HEAD` answer must not get one.
+ */
 function send(
   response: ExpressLikeResponse,
   originalEnd: (...args: unknown[]) => unknown,
   body: Uint8Array,
   done: (() => void) | undefined,
 ): void {
-  response.setHeader("Content-Length", String(body.byteLength));
+  if (response.headersSent !== true) {
+    if (body.byteLength > 0) response.setHeader("Content-Length", String(body.byteLength));
+    response.removeHeader?.("Transfer-Encoding");
+  }
   if (done === undefined) originalEnd(body);
   else originalEnd(body, done);
 }

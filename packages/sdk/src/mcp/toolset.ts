@@ -1187,6 +1187,9 @@ const SERVICE_CATEGORIES: readonly TabError["category"][] = [
   "INTERNAL",
 ];
 
+/** The most of a Service's own words that reach the model in an error. */
+const MAX_REASON = 300;
+
 /**
  * What a Service's refusal means, in this package's vocabulary.
  *
@@ -1194,8 +1197,9 @@ const SERVICE_CATEGORIES: readonly TabError["category"][] = [
  * the same vocabulary, and that is passed through unchanged: a model told
  * `METERING_CLAIM_MISSING` can act on it, where a flattened "the Service
  * answered 403" leaves it guessing. A Service that answers something else has
- * its status mapped, which is the most that can be said about a body this
- * package cannot read.
+ * its status mapped, with the sentence it gave where most APIs put one
+ * (`{ error: "..." }`, `{ message: "..." }`), since that is what says how to ask
+ * again.
  */
 function serviceRefusal(status: number, body: unknown, tool: string): TabToolError {
   const declared = field(body, "error");
@@ -1224,10 +1228,12 @@ function serviceRefusal(status: number, body: unknown, tool: string): TabToolErr
               : status >= 500
                 ? "UPSTREAM"
                 : "VALIDATION";
+  const said = [declared, field(declared, "message"), field(body, "message"), field(body, "detail")].find((each): each is string => typeof each === "string" && each.trim() !== "");
+  const words = said?.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, " ").trim().slice(0, MAX_REASON);
   return {
     category,
     code: "SERVICE_REFUSED",
-    message: `the service answered ${status} for ${tool}`,
+    message: `the service answered ${status} for ${tool}${words === undefined ? "" : `: ${words}`}`,
     retryable: status >= 500 || status === 408 || status === 429,
   };
 }

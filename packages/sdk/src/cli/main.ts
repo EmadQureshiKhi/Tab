@@ -599,8 +599,8 @@ async function commandKey(flags: Flags, options: CliOptions): Promise<number> {
   if (created !== undefined) {
     io.err("");
     io.err(`The mnemonic is in ${created} (mode 600). Back it up; it is never printed.`);
-    io.err("Next: your owner adds this agent in the Tab app with the address and public key above,");
-    io.err(`then run: TAB_AGENT_MNEMONIC_FILE=${created} ${CLI_NAME} connect`);
+    io.err("For a service: name this address as its operator in the Tab app, and send it a little MEC for fees.");
+    io.err(`For an agent, use ${CLI_NAME} agent new instead: it also signs the consent the agent's owner needs.`);
   }
   return 0;
 }

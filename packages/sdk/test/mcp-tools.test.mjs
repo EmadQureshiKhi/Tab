@@ -192,6 +192,26 @@ test("tab_call passes a Tab-speaking Service's own refusal through, and maps a p
   assert.equal(mapped.error.retryable, true);
 });
 
+test("tab_call repeats the reason a Service gives, in the places APIs put one, bounded and on one line", async () => {
+  const reasonOf = async (body) => {
+    const toolset = createTabToolset({
+      settings: settings({ services: [{ serviceId: SERVICE_ID, endpoint: "http://service.test" }] }),
+      fetchImpl: async () => ({ status: 400, headers: {}, json: async () => body }),
+      logger: silent,
+    });
+    const { error } = await toolset.call({ serviceId: SERVICE_ID, tool: TOOL });
+    assert.deepEqual([error.category, error.code], ["VALIDATION", "SERVICE_REFUSED"]);
+    return error.message.slice(`the service answered 400 for ${TOOL}`.length);
+  };
+  assert.equal(await reasonOf({ error: 'send {"city": "Nairobi"}' }), ': send {"city": "Nairobi"}');
+  assert.equal(await reasonOf({ error: { message: "city is missing" } }), ": city is missing");
+  assert.equal(await reasonOf({ message: "city is missing" }), ": city is missing");
+  assert.equal(await reasonOf({ detail: "city is missing" }), ": city is missing");
+  assert.equal(await reasonOf({ error: "one\n\u202etwo\u0000" }), ": one two");
+  assert.equal((await reasonOf({ error: "x".repeat(5_000) })).length, 302);
+  for (const body of [{}, null, { error: "  " }, { error: 7 }, "text"]) assert.equal(await reasonOf(body), "");
+});
+
 test("tab_call refuses a service with no configured endpoint by name", async () => {
   const toolset = createTabToolset({ settings: settings(), logger: silent });
   const output = await toolset.call({ serviceId: SERVICE_ID, tool: TOOL });

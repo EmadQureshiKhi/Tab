@@ -9,8 +9,12 @@
  */
 
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { Readable } from "node:stream";
 import { setImmediate as tick } from "node:timers/promises";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
+
 import { TAB_HEADER, parseChargeHeaders } from "../dist/http/index.js";
 import {
   classifyDeliveryRejection,
@@ -322,6 +326,81 @@ test("express: under before-metering the bytes leave untouched and the charge fo
   gate.resolve();
   assert.equal((await captured[0]).kind, "charged");
   assert.equal(recorded, true);
+});
+
+/** One request to a real `node:http` server whose handler runs behind the middleware. */
+async function overHttp(tabBook, handler, { method = "POST", logger = silent, pluginOptions = {} } = {}) {
+  const middleware = expressTabPostPaid(pluginWith(tabBook, pluginOptions), { logger });
+  const server = createServer((request, response) => middleware(request, response, () => handler(request, response)));
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/v1/summarise`, { method, headers: { "Tab-Agent": AGENT, ...CLAIM } });
+    return { response, text: await response.text() };
+  } finally {
+    server.close();
+  }
+}
+
+test("node:http: a handler that writes its own head still gets its charge block, in every way of writing one", async () => {
+  const ways = {
+    object: (response) => response.writeHead(201, { "Content-Type": "application/json", "X-Mine": "yes" }).end("summary"),
+    "message and object": (response) => response.writeHead(201, "Made", { "content-type": "application/json", "x-mine": "yes" }).end("summary"),
+    "flat list": (response) => response.writeHead(201, ["Content-Type", "application/json", "X-Mine", "yes"]).end("summary"),
+    pairs: (response) => response.writeHead(201, [["Content-Type", "application/json"], ["X-Mine", "yes"]]).end("summary"),
+    "flushed first": (response) => {
+      response.statusCode = 201;
+      response.setHeader("Content-Type", "application/json");
+      response.setHeader("X-Mine", "yes");
+      response.flushHeaders();
+      response.end("summary");
+    },
+    "chunked, in pieces": (response) => {
+      response.writeHead(201, { "Content-Type": "application/json", "X-Mine": "yes", "Transfer-Encoding": "chunked" });
+      response.write("sum");
+      setTimeout(() => response.end("mary"), 5);
+    },
+    "a stream": (response) => {
+      response.writeHead(201, { "Content-Type": "application/json", "X-Mine": "yes" });
+      Readable.from(["sum", "mary"]).pipe(response);
+    },
+  };
+  for (const [name, write] of Object.entries(ways)) {
+    const calls = [];
+    const { response, text } = await overHttp(accepting(calls), (_, res) => write(res));
+    assert.deepEqual([response.status, response.headers.get("content-type"), response.headers.get("x-mine"), text], [201, "application/json", "yes", "summary"], name);
+    assert.equal(response.headers.get("content-length"), "7", name);
+    assert.equal(chargeBlockOf(response.headers).amount, 2_000_000n, name);
+    assert.equal(calls.length, 1, name);
+  }
+  const { response } = await overHttp(accepting(), (_, res) => res.writeHead(200, "Fine", ["Set-Cookie", "a=1", "set-cookie", "b=2"]).end("x"));
+  assert.deepEqual([response.statusText, response.headers.getSetCookie()], ["Fine", ["a=1", "b=2"]]);
+});
+
+test("node:http: a failure written with its own head is not charged, and an empty answer keeps its own headers", async () => {
+  const calls = [];
+  const failed = await overHttp(accepting(calls), (_, res) => res.writeHead(400, { "Content-Type": "application/json" }).end('{"error":"no city"}'));
+  assert.deepEqual([failed.response.status, failed.text, failed.response.headers.get(TAB_HEADER.chargeAmount)], [400, '{"error":"no city"}', null]);
+  assert.equal(calls.length, 0);
+  const empty = await overHttp(accepting(calls), (_, res) => res.writeHead(204).end());
+  assert.deepEqual([empty.response.status, empty.response.headers.get("content-length"), calls.length], [204, null, 1]);
+});
+
+test("node:http: a refusal takes the whole place of an answer whose head was written", async () => {
+  const { response, text } = await overHttp(overLimit(), (_, res) => {
+    const zipped = gzipSync("summary");
+    res.writeHead(200, "Fine", { "Content-Type": "text/plain", "Content-Encoding": "gzip", "Content-Length": zipped.length, ETag: '"1"', "X-Mine": "yes" });
+    res.end(zipped);
+  });
+  assert.deepEqual([response.status, response.statusText], [402, "Payment Required"]);
+  assert.equal(JSON.parse(text).error.code, "LIMIT_EXCEEDED");
+  assert.deepEqual(["content-encoding", "etag", "x-mine"].map((name) => response.headers.get(name)), [null, null, "yes"]);
+});
+
+test("node:http: an answer that cannot be sent closes its own connection, and the server goes on", async () => {
+  const errors = [];
+  const logger = { ...silent, error: (message) => errors.push(message) };
+  await assert.rejects(overHttp(accepting(), (_, res) => res.writeHead(9999).end("x"), { logger }), /fetch failed/);
+  assert.match(errors.join(), /closed the connection/);
 });
 
 test("express: a request becomes a MeteredRequest without touching its body", () => {
