@@ -592,6 +592,9 @@ test("tab agent new creates the key under ~/.tab/keys, never prints it, and sign
   const line = (name) => Buffer.from(out.find((text) => text.startsWith(name)).split(/\s+/)[1], "base64");
   assert.equal(value(verifyAddAgentConsent({ chainId: "me-chain", book: TAB_DEPLOYMENTS["me-chain"].book, ownerDid: DID }, line("pubkey"), line("consent"))), true);
 
+  // The steps it prints run as they stand: with the key, and on the network it was made for.
+  assert.deepEqual(err.slice(-2), ["connect", "doctor"].map((command) => `  TAB_AGENT_MNEMONIC_FILE=${join(keys, file)} tab ${command} --network mainnet`));
+
   // --out still chooses the place, and an existing file is never replaced.
   const chosen = join(dir, "b.mnemonic");
   assert.equal(await run("--owner-did", DID, "--out", "b.mnemonic"), 0, err.join("\n"));
@@ -609,6 +612,24 @@ test("tab agent new creates the key under ~/.tab/keys, never prints it, and sign
   delete env.TAB_REGISTRY_ADDRESS;
   assert.equal(readdirSync(keys).length, files, "a refusal writes no key");
   assert.equal(await runCli(["agent", "list"], { io, cwd: dir, env }), 1);
+});
+
+test("tab mcp says which key it holds when it starts, without reading it", async () => {
+  const { spawn } = await import("node:child_process");
+  const { TAB_BIN_PATH } = await import("../dist/index.js");
+  const started = async (env) => {
+    const child = spawn(process.execPath, [TAB_BIN_PATH, "mcp"], { cwd: mkdtempSync(join(tmpdir(), "tab-mcp-")), env: { PATH: process.env.PATH, HOME: tmpdir(), ...env }, stdio: ["pipe", "ignore", "pipe"] });
+    let text = "";
+    for await (const chunk of child.stderr) {
+      text += String(chunk);
+      if (/serving on stdio.*\n/.test(text)) break;
+    }
+    child.kill();
+    return JSON.parse(/\{.*\}/.exec(text.split("\n").find((line) => line.includes("serving on stdio")))[0]);
+  };
+  // The file does not exist: naming it is all that happens before something needs the key.
+  assert.equal((await started({ TAB_AGENT_MNEMONIC_FILE: "/nowhere/agent.mnemonic" })).agent, "the key from env TAB_AGENT_MNEMONIC_FILE (/nowhere/agent.mnemonic)");
+  assert.equal((await started({})).agent, null);
 });
 
 test("a key directory that is a symbolic link is refused, and what it leads to is left as it was", async () => {

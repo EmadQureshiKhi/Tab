@@ -55,7 +55,8 @@ import {
   sendRevokeAuthorisation,
 } from "../mcp/authorise.js";
 import type { TabToolsetOptions } from "../mcp/toolset.js";
-import { runDelegate, runSettleAs, type DelegateOptions } from "./delegate.js";
+import { runDelegate, runSettleAs, runSettleOwn, type DelegateOptions } from "./delegate.js";
+import { HELP, helpFor, strayOption } from "./help.js";
 import { commitWarning, keyDirectory, keyFilePath, prepareKeyDirectory } from "./key-file.js";
 import { describeServices, parseServices, runAgentUpdate, runCover } from "./book-v2.js";
 import { runRound } from "./round.js";
@@ -188,110 +189,11 @@ function renderDoctor(report: DoctorReport, io: CliIo): void {
   io.err(report.ok ? "This installation can read the deployment." : "This installation is not usable as configured.");
 }
 
-const HELP = `${CLI_NAME} - payout rounds and post-paid billing on ME Network, both on verified ME IDs
+/** One word of a command somebody may paste into a shell. */
+const shellWord = (text: string): string => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
 
-Usage
-  ${CLI_NAME} <command> [options]
-
-Commands
-  round              Payout rounds: check a payout list against live ME IDs, create and fund a round, approve its
-                     split, pay everyone, close it. A dry run unless --broadcast is given; safe to run again.
-  mcp                Serve the four Tab tools over MCP. This is what an MCP client launches.
-  connect            Write the tab server into an MCP client's config. Never writes a key.
-  doctor             Check the installation. Every check is a keyless read.
-  agent new          Create this agent's own key (a mode 600 file in ~/.tab/keys, never printed) and print what its owner
-                     pastes into the Tab app: the address, the public key and the agent's signed consent.
-  agent update       Set the services an agent may use (tab-book 0.6.0 on), signed with the owner's own key,
-                     never the agent key; a service left out bills nothing, whatever the agent authorised.
-  key                The agent key's address and public key (--new <path> creates a key without a consent).
-  authorise          Let one service bill this agent, up to a maximum, until an expiry (signed with the agent key);
-                     --revoke <service_id> ends it. Shows the owner's cap and the person's limit first.
-  status             What the person owes, may still spend, and has settled.
-  settle             Pay down a tab. A dry run unless --broadcast is given.
-                     --as <owner me1..> settles the owner's due tabs from their balance under their grant to you.
-  cover              The cover pool (tab-book 0.6.0 on): read it; fund adds to it from your key; claim pays a
-                     curated service, signed by its operator or owner, for a delinquent tab's overdue deliveries.
-                     fund and claim are dry runs unless --broadcast is given.
-  delegate           Delegated settlement through authz: grant <me1..> lets an address settle your tabs on tab-book
-                     with your funds (settle_own and settle_batch_own only, which pay only your tabs; a budget, an expiry; signed with your own key,
-                     never the agent key); revoke <me1..> ends it; list shows grants.
-  webhook            Tab's events sent to an endpoint of yours: add <url>, list, test <id>, rotate <id>, remove <id>.
-                     Signed with the key of a service, an owner, an agent or a round's creator or approver; no transaction.
-
-Options
-  round      check --csv <file> --region <id> [--min-kyc <1-5>] [--denom <d>] [--json]
-             check --round <id> [--tree <file>] [--json]
-             create --csv <file> --title <t> --purpose <p> --region <id> --approvers <me1..,me1..> [--quorum 2]
-             [--min-kyc 1] [--approve-by 3d|<date>] [--pay-by 3d|<date>] [--pool <baseUnits>] [--refund-to <me1..>]
-             [--denom <d>] [--skips refuse|leave-out|keep] [--state <file>] [--another] [--indexer-url <url>]
-             approve <id> --tree <file>    rebuilds the tree and refuses one the chain does not hold
-             status <id> [--tree <file>]
-             claim <id> --tree <file> [--payee <me1..>] [--batch 25]
-             close <id> | cancel <id>
-             all that send: [--key-file <path>] [--key-style standard|evm] [--broadcast] [--json]
-             create writes <list>.<network>.round.json beside the list and the tree file; the same command
-             run again carries on from it, and stops if that record pays anything but this list. --state
-             <file> alone carries on with a record as it stands.
-             An indexer named with --indexer-url can stand in for --tree
-  mcp        --http [--port <n>] [--host <h>] [--endpoint <p>]   serve streamable HTTP instead of stdio
-  connect    --client <id> | --config <path> | --dry-run
-             clients: ${detectMcpClients()
-               .filter((target) => target.configPath !== undefined)
-               .map((target) => target.id)
-               .join(", ")}
-  doctor     --client <id> | --config <path> | --json
-  agent new  --owner-did <did> [--network testnet|mainnet] [--book <me1..>] [--out <path>]
-             [--services <id,id,..|*>] [--json]
-  agent update <agent me1..> --services <id,id,..|*> [--key-file <path>] [--key-style standard|evm]
-             [--dry-run] [--json]
-  key        [--new <path>] [--json]
-  authorise  <service_id> [--denom <d>] --max <baseUnits> [--expiry 30d|<date>] [--dry-run] [--json]
-             --revoke <service_id> [--denom <d>] [--json]
-  status     --agent <me1..> --did <id> --asset <chainId:denom> --history-limit <n> --json
-             [--service <id> [--tool <name>]]   also say whether a call to that service would be served, and why not
-  settle     --service <id> [--asset <chainId:denom>] [--amount <baseUnits>]
-             [--mode auto|agent|link] [--strategy <id>] --broadcast --json
-             --as <owner me1..> [--service <id>] [--denom <d>] [--key-file <path>] [--key-style standard|evm]
-             [--broadcast] [--json]
-  cover      [--denom <d>] [--json]
-             fund --amount <baseUnits> [--denom <d>] [--key-file <path>] [--key-style standard|evm]
-             [--broadcast] [--json]
-             claim --did <id> --service <id> [--denom <d>] [--key-file <path>] [--key-style standard|evm]
-             [--broadcast] [--json]
-  delegate   grant <me1..> --budget <baseUnits> [--denom <d>] [--expiry 7d|<date>] [--calls <n>]
-             [--keys settle_own,settle_batch_own] [--key-file <path>] [--key-style standard|evm] [--dry-run] [--json]
-             revoke <me1..> [--key-file <path>] [--key-style standard|evm] [--dry-run] [--json]
-             list --owner <me1..> | --delegate <me1..> [--denom <d>] [--json]
-  webhook    add <https url> [--types round.*,settlement.recorded] [--service <id>] [--did <id>] [--round <n>]
-             all of them: [--key-file <path>] [--key-style standard|evm] [--indexer-url <url>] [--json]
-  every command  --network testnet|mainnet, over ME_CHAIN_ID
-
-Environment
-  ME_CHAIN_ID                 mechain_400-1 for testnet (the default), me-chain for mainnet
-  ME_RPC_URL, ME_REST_URL     the chain's endpoints; default to the network's public ones
-  TAB_BOOK_ADDRESS            tab-book, and TAB_REGISTRY_ADDRESS, TAB_BOND_ADDRESS, TAB_ROUNDS_ADDRESS; with none set,
-                              the contracts Tab deployed on the network. Set them all for another deployment
-  TAB_AGENT_MNEMONIC_FILE     a mode 600 file holding the Agent's own mnemonic (never the owner's)
-  TAB_AGENT_FEE_GRANTER       the owner address that sponsors the Agent's gas, if any
-  TAB_OWNER_MNEMONIC_FILE     the person's own key, for round, delegate grant and revoke, agent update and
-                              cover fund (or --key-file)
-  GATEWAY_OPERATOR_MNEMONIC_FILE  a service's operator key, for cover claim (or --key-file)
-  TAB_DELEGATE_MNEMONIC_FILE  the delegate's key, for settle --as (or --key-file)
-  TAB_SERVICE_DIRECTORY       where services are called: a JSON file or a gateway's /services URL
-  TAB_PREPAY_MAX_BASE_UNITS   prepay one call on a 402 up to this much; unset never prepays
-  NEXT_PUBLIC_APP_URL         the Tab web app, for the owner's settle link
-  TAB_AUTO_SETTLE_AT          settle automatically once the open amount reaches this many base units
-
-Run it with one line, installed from npm or from a checkout of the repository:
-  npx -y @trytabai/sdk mcp
-  node packages/sdk/bin/tab.mjs mcp
-
-Configuration
-  tab.config.mjs beside your project may also declare the Agent address, service
-  endpoints, a claim signer, a prepay payer and payment strategies. The chain records
-  no service endpoint, so tab_call needs one from the directory or the config.
-  connect writes only a key file's path, never a key.
-`;
+/** What a printed command needs to stay on this network; testnet is the default. */
+const onNetwork = (key: string): string => (key === "testnet" ? "" : ` --network ${key}`);
 
 // ---------------------------------------------------------------- commands
 
@@ -393,7 +295,10 @@ async function commandConnect(flags: Flags, options: CliOptions): Promise<number
       : `  1. Restart ${value.client} so it picks up the new server.`,
   );
   io.err("  2. Ask it to run tab_discover, which lists the services registered on Tab.");
-  io.err(`  3. Check the whole installation with: ${CLI_NAME} doctor --config ${value.configPath}`);
+  const keyFile = (options.env ?? process.env)["TAB_AGENT_MNEMONIC_FILE"]?.trim();
+  io.err(
+    `  3. Check the whole installation with: ${keyFile === undefined || keyFile === "" ? "" : `TAB_AGENT_MNEMONIC_FILE=${shellWord(keyFile)} `}${CLI_NAME} doctor --config ${shellWord(value.configPath)}${onNetwork(settings.network.key)}`,
+  );
   return 0;
 }
 
@@ -516,6 +421,7 @@ async function delegateOptions(flags: Flags, options: CliOptions): Promise<Deleg
 
 async function commandSettle(flags: Flags, options: CliOptions): Promise<number> {
   if (flags.values["as"] !== undefined) return runSettleAs(flags, await delegateOptions(flags, options));
+  if (flags.values["key-file"] !== undefined) return runSettleOwn(flags, await delegateOptions(flags, options));
   const io = options.io ?? processIo;
   const broadcast = flags.booleans.has("broadcast");
 
@@ -550,6 +456,7 @@ async function commandSettle(flags: Flags, options: CliOptions): Promise<number>
     return output.ok ? 0 : 1;
   }
 
+  const payer = output.payer === undefined || output.payer === null ? `the payment strategy ${String(output.strategyId)}` : `${output.payer} (the agent, from its own balance)`;
   io.err("");
   if (!output.ok) {
     io.err(`tab settle: ${output.error?.code ?? "FAILED"}: ${output.error?.message ?? "the settlement was not built"}`);
@@ -565,14 +472,17 @@ async function commandSettle(flags: Flags, options: CliOptions): Promise<number>
   if (output.dryRun) {
     io.err("Dry run. Nothing was broadcast.");
     io.err(`  chain id    ${String(output.chainId)}`);
+    io.err(`  payer       ${payer}`);
     io.err(`  amount      ${output.amountBaseUnits} (due ${output.dueBaseUnits ?? "unknown"})`);
     if (output.note !== undefined && output.note !== null) io.err(`  ${output.note}`);
     io.err("");
     io.err("Add --broadcast to send it. This spends real funds.");
+    if (output.payer !== undefined && output.payer !== null) io.err("To pay from the owner's balance instead, add --key-file <the owner's key file>.");
     return 0;
   }
   io.err("Broadcast.");
   io.err(`  tx          ${output.txHash ?? "unknown"}`);
+  io.err(`  payer       ${payer}`);
   io.err(`  amount      ${output.amountBaseUnits}`);
   io.err(`  through seq ${output.settledThroughSeq ?? "pending"}`);
   return 0;
@@ -722,12 +632,12 @@ async function commandAgent(flags: Flags, options: CliOptions): Promise<number> 
   io.err(`Give these three lines to the owner of ME ID ${ownerDid}: they add this agent in the Tab app on ${printed.chainId}.`);
   io.err(`The consent is for tab-book ${book}${named.book === undefined ? " (Tab's own)" : ""}.`);
   if (services !== undefined) {
-    io.err(
-      `Ask them to limit it to ${describeServices(services.value)} when they add it, or afterwards with: ${CLI_NAME} agent update ${printed.address} --services ${services.value.join(",")} (signed with their key; tab-book 0.6.0 on).`,
-    );
+    io.err(`Ask them to limit it to ${describeServices(services.value)} when they add it, or afterwards, on tab-book 0.6.0 or later, with their own key:`);
+    io.err(`  ${CLI_NAME} agent update ${printed.address} --services ${shellWord(services.value.join(","))} --key-file <their key file>${onNetwork(networkName)}`);
   }
   io.err(`The mnemonic is in ${out} (mode 600). Back it up; it is never printed.`);
-  io.err(`Then: TAB_AGENT_MNEMONIC_FILE=${out} ${CLI_NAME} connect, and ${CLI_NAME} doctor.`);
+  io.err("Send it a little MEC for its network fees, then:");
+  for (const command of ["connect", "doctor"]) io.err(`  TAB_AGENT_MNEMONIC_FILE=${shellWord(out)} ${CLI_NAME} ${command}${onNetwork(networkName)}`);
   return 0;
 }
 
@@ -881,8 +791,19 @@ export async function runCli(argv: readonly string[], outer: CliOptions = {}): P
     return 0;
   }
   if (command === undefined || flags.booleans.has("help") || command === "help") {
-    errLines(io, HELP);
-    return command === undefined || command === "help" || flags.booleans.has("help") ? 0 : 1;
+    const about = command === "help" ? flags.positional.slice(1) : flags.positional;
+    const part = about.length === 0 ? HELP : helpFor(about);
+    if (part !== undefined) {
+      errLines(io, part);
+      return 0;
+    }
+    io.err(`tab: \`${about[0] ?? ""}\` is not a command. Run \`${CLI_NAME} help\` for the list.`);
+    return 1;
+  }
+  const stray = strayOption(flags);
+  if (stray !== undefined) {
+    io.err(stray);
+    return 1;
   }
 
   try {

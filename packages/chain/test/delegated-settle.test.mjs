@@ -13,9 +13,11 @@ import {
   grantSettlement,
   MeKey,
   planDelegatedSettlement,
+  planOwnSettlement,
   queryContractExecutionGrants,
   revokeSettlement,
   sendDelegatedSettlement,
+  sendOwnSettlement,
   signClaim,
   TabBook,
 } from "../dist/index.js";
@@ -169,4 +171,32 @@ test("the plan keeps to one settle_own when the grant lets only settle_own throu
   none.chain.grantSettlement(none.delegate.address, none.owner.address, { amounts: { umec: 5n } });
   assert.match(value(await planDelegatedSettlement(none.reads, none.delegate.address, none.owner.address, "umec")).reason, /not a registered owner/);
   assert.equal((await sendDelegatedSettlement(none.chain.signer(none.delegate.address), none.book, { items: [], did: null, reason: "x" })).ok, false);
+});
+
+test("an owner settles their own due tabs with exactly what is due: one with settle, several with settle_batch", async () => {
+  const w = await world();
+  const signing = w.chain.signer(w.owner.address);
+  const none = value(await planOwnSettlement(w.reads, w.owner.address, "umec"));
+  assert.deepEqual([none.did, none.items, none.reason], [DID, [], `nothing is due on ${DID}'s tabs in umec`]);
+  assert.equal((await sendOwnSettlement(signing, w.book, none)).ok, false);
+
+  await w.deliver("tab.demo.a", 2n);
+  await w.deliver("tab.demo.b", 1n);
+  const one = value(await planOwnSettlement(w.reads, w.owner.address, "umec", "tab.demo.a"));
+  assert.deepEqual(one.items, [{ serviceId: "tab.demo.a", throughSeq: 1, due: 200_000n }]);
+  const before = w.chain.balance(w.owner.address, "umec");
+  const paid = value(await sendOwnSettlement(signing, w.book, one));
+  assert.equal(paid.settlements.length, 1);
+  assert.equal(w.chain.balance(w.owner.address, "umec"), before - 210_000n, "the due and the fee");
+  assert.match(value(await planOwnSettlement(w.reads, w.owner.address, "umec", "tab.demo.a")).reason, /nothing is due .* with tab\.demo\.a in umec/);
+
+  await w.deliver("tab.demo.a", 3n);
+  const all = value(await planOwnSettlement(w.reads, w.owner.address, "umec"));
+  assert.equal(all.total, 400_000n);
+  assert.equal(value(await sendOwnSettlement(signing, w.book, all)).settlements.length, 2);
+
+  await w.deliver("tab.demo.b", 1n);
+  const mine = value(await planOwnSettlement(w.reads, w.owner.address, "umec"));
+  assert.match((await sendOwnSettlement(w.chain.signer(w.delegate.address), w.book, mine)).error.message, /this key is me1/);
+  assert.match(value(await planOwnSettlement(w.reads, w.delegate.address, "umec")).reason, /is not a registered owner/);
 });
