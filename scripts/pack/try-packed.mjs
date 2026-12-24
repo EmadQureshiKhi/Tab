@@ -15,11 +15,14 @@
  *
  *   node scripts/pack/try-packed.mjs [--keep] [--out <dir>]
  *
+ * The JavaScript starters run their own tests in that project too, and each is
+ * started far enough to prove it loads the installed SDK.
+ *
  * `--out` keeps the tarballs in a directory; `--keep` leaves the project.
  */
 
-import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -31,6 +34,9 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const argv = process.argv.slice(2);
 const outAt = argv.indexOf("--out");
 const out = outAt === -1 ? undefined : resolve(argv[outAt + 1]);
+
+/** How to start each JavaScript starter so that it asks for its settings and touches no network. */
+const STARTER_STOPS = { "bill-an-api": ["server.mjs"], "pay-a-community": ["pay.mjs", "--send"] };
 
 const run = (command, args, cwd) => {
   try {
@@ -105,6 +111,27 @@ try {
     } else {
       say(`${specifier}: bundles for a browser, ${Math.round(built.outputFiles[0].contents.length / 1024)} KiB minified with everything imported`);
     }
+  }
+
+  // The starters, as a stranger who copied them has them: beside the installed SDK.
+  for (const starter of readdirSync(join(REPO, "starters"), { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync(join(REPO, "starters", entry.name, "package.json")))) {
+    const from = join(REPO, "starters", starter.name);
+    const manifest = JSON.parse(readFileSync(join(from, "package.json"), "utf8"));
+    for (const [name, range] of Object.entries(manifest.dependencies)) {
+      const ours = packages.find((entry) => entry.manifest.name === name)?.manifest.version;
+      if (range !== `^${ours}`) failures.push(`starters/${starter.name} asks for ${name} ${range}, and this repository's is ${ours ?? "not one of its packages"}`);
+    }
+    const copy = join(project, starter.name);
+    cpSync(from, copy, { recursive: true, filter: (path) => basename(path) !== "node_modules" });
+    run("node", ["--test"], copy);
+    // Without its settings each stops with a sentence, after every import has loaded.
+    const [script, ...args] = STARTER_STOPS[starter.name] ?? [];
+    if (script === undefined) failures.push(`starters/${starter.name} is not in STARTER_STOPS`);
+    else {
+      const { status, stderr } = spawnSync("node", [script, ...args], { cwd: copy, encoding: "utf8", env: { PATH: process.env.PATH } });
+      if (status !== 1 || !/^Set [A-Z_]+/.test(stderr)) failures.push(`starters/${starter.name}: ${script} did not stop for its missing settings:\n${stderr}`);
+    }
+    say(`starters/${starter.name}: its tests pass and it loads the packed SDK`);
   }
 
   if (out !== undefined) {

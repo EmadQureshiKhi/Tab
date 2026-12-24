@@ -1,0 +1,13 @@
+{
+  "network": "testnet",
+  "title": "December helpers",
+  "purpose": "Help given in the group in December",
+  "denom": "umec",
+  "pool": "0.3",
+  "region": "me_earth",
+  "minKyc": 1,
+  "approvers": ["me1...", "me1..."],
+  "quorum": 2,
+  "daysToApprove": 3,
+  "daysToPay": 3
+}

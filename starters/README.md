@@ -1,24 +1,31 @@
 # Starters
 
-Small CosmWasm contracts for ME Network, each a folder you can copy out and make your own.
+Small projects for ME Network, each a folder you can copy out and make your own.
 
-| Starter | What it shows |
+| Starter | What it is |
 |---|---|
-| [`me-id-gate`](me-id-gate/README.md) | Something only verified people can do, once each: a poll that reads the voter's ME ID |
-| [`payment-history`](payment-history/README.md) | A decision made from how someone has paid before: a deposit that is smaller for people who pay on time |
+| [`bill-an-api`](bill-an-api/README.md) | JavaScript: an API that verified people pay for by the call, after they get the answer |
+| [`pay-a-community`](pay-a-community/README.md) | JavaScript: shares a pool among the people who helped, once the approvers agree |
+| [`me-id-gate`](me-id-gate/README.md) | A contract: something only verified people can do, once each: a poll that reads the voter's ME ID |
+| [`payment-history`](payment-history/README.md) | A contract: a decision made from how someone has paid before: a deposit that is smaller for people who pay on time |
 
-Each one is a cargo workspace of its own, with its own `Cargo.lock`, tests, and a `build.sh` that makes a file ME Hub accepts.
+They are examples: they have tests and have run on testnet, and they have not had a security review.
+
+The JavaScript ones need Node 22.11 or later and nothing else: copy the folder, then `npm install` and `npm test`.
+Each README says how to run it.
+
+## The contracts
+
+Each contract is a cargo workspace of its own, with its own `Cargo.lock`, tests, and a `build.sh` that makes a file ME Hub accepts.
 They read ME IDs with [`me-id`](https://crates.io/crates/me-id) and test on [`me-testing`](https://crates.io/crates/me-testing), a chain in a test that behaves like ME Network.
 
-They are examples: they have tests and run on testnet, and they have not had a security review.
-
-## Copy one
+### Copy one
 
 ```sh
 cp -r starters/me-id-gate ~/my-gate && cd ~/my-gate
 ```
 
-In this repository the starters use the two crates from the folder next door, by `path`.
+In this repository they use the two crates from the folder next door, by `path`.
 In your copy, name the published versions instead, in `Cargo.toml`:
 
 ```toml
@@ -40,7 +47,7 @@ cargo test     # also updates Cargo.lock for the two crates
 Keep `Cargo.lock`.
 Rust 1.81's cargo picks the newest version of every crate it has no lock for, and some of those need a newer compiler.
 
-## Put it on testnet
+### Put it on testnet
 
 Any CosmWasm tool can store the file, for example [`@cosmjs/cosmwasm-stargate`](https://www.npmjs.com/package/@cosmjs/cosmwasm-stargate).
 
