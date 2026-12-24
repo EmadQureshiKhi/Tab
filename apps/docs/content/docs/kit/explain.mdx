@@ -46,7 +46,9 @@ The [wallet package's proxy](/kit/wallets#mainnet-from-a-website) is that route:
 const answer = await explainTransaction(hash, { source: restSource(ME_MAINNET) });
 ```
 
-The answer has the outcome, the fee and who shared it, every message in words, and every transfer the transaction really made.
+The answer has the outcome, the fee and everyone ME Network shared it among, every message in words, and every transfer the transaction really made, with its sender.
+Where the chain's own record leaves something out, the answer says so: `fee.unaccounted` names a part of the fee nobody is recorded as receiving, and a transfer whose sender is not recorded has no `from`.
+Anybody may read a past transaction, so it names who paid, where the same call before signing says "You".
 
 ## Words for your own contract
 
@@ -70,6 +72,9 @@ await explainMessages(messages, {
 ```
 
 Only add words for a contract you trust: they replace the warning that nobody vouches for it.
+
+Tab's own contracts need no words.
+If you run Tab's contracts yourself, pass their addresses as `tab: { "tab-book": "me1..." }`; the other names are `"tab-registry"`, `"tab-bond"`, `"tab-rounds"` and `"tab-vault"`.
 
 ## What it knows
 
