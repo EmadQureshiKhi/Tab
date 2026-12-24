@@ -3,7 +3,8 @@ title: "Wallets and ME Pass"
 description: "How people and agents sign for Tab: ME Pass as a mini program, the Meta Earth Wallet extension, Keplr, and cosmjs keys."
 ---
 
-Tab signs with four kinds of key, all through one signer adapter in the app (`apps/app/src/signer`) and one transaction pipeline in `@tabai/chain`.
+Tab signs with four kinds of key, all through one interface, `@trytabai/me`, and one transaction pipeline in `@tabai/chain`.
+Any project can use the same package on its own site ([Connect a wallet](/kit/wallets)).
 People use ME Pass, the Meta Earth Wallet extension or Keplr; agents, services and the keeper use cosmjs keys.
 `/connect` lists the signers the current browser has, in preference order: ME Pass inside its app, then the extension, then Keplr.
 

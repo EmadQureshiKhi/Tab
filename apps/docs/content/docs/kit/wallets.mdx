@@ -1,0 +1,79 @@
+---
+title: "Connect a wallet"
+description: "Every ME Network wallet behind one interface, for any website or script: ME Pass, the Meta Earth Wallet extension, Keplr, or a key of your own."
+---
+
+`@trytabai/me` connects a person's wallet, asks it to sign a contract call, and tells you what happened in a block.
+It also reads the ME ID behind any address.
+Tab's own app signs through it, and it is open source under Apache-2.0.
+It needs no framework, and it has nothing to do with tabs or credit: use it for anything on ME Network.
+
+```bash
+npm install @trytabai/me
+```
+
+## Connect and sign
+
+```ts
+import { connectWallet, detectWallets, eventAttribute, readMeId, tierOf } from "@trytabai/me";
+
+const network = "testnet";
+const wallets = detectWallets({ appName: "My app" }); // each wallet, whether it is here, and if not, why
+
+const connected = await connectWallet("keplr", { network, appName: "My app" });
+if (!connected.ok) return show(connected.error.message, connected.error.hint);
+const wallet = connected.value;
+
+const id = await readMeId(wallet.address, { network });
+if (id.ok && tierOf(id.value) === 0) show("This address has no verified ME ID.");
+
+const done = await wallet.execute(contract, { vote: { option: 1 } });
+if (done.ok) show(`Block ${done.value.height}`, eventAttribute(done.value.events, "wasm", "did"));
+```
+
+Nothing that asks a wallet or the network throws.
+It answers `{ ok: true, value }` or `{ ok: false, error }`, and the error has a `code` for your program and a `message` and `hint` you can show to a person as they are.
+
+## What each wallet can do
+
+| | ME Pass | Meta Earth Wallet extension | Keplr | Your own key (`keyWallet`) |
+|---|---|---|---|---|
+| Where | Inside the ME Pass app | A desktop browser | A browser | Node |
+| Networks | Mainnet | Both | Both | Both |
+| Who picks the network | ME Pass | The person, in the extension | Your page | Your code |
+| Contract calls with coins attached | Yes | Yes | Yes | Yes |
+| Someone else pays the fee | No | No | Yes | Yes |
+| Any other message | No | No | Yes | Yes |
+
+What a wallet cannot do is refused with the code `unsupported` before the person is asked.
+
+## Three things it takes care of
+
+- **ME Pass signs and does not send.** It hands back a signed transaction. The package checks that it is exactly the call you asked for, signed by that person's own key, and sends it once. Anything else is refused and nothing is sent.
+- **One key, two addresses.** Newer ME Pass wallets show an EVM-style address and older ones a standard one. Both work, and `wallet.keyStyle` says which one Keplr uses.
+- **An outage is not "no ME ID".** `readMeId` answers `null` only when the chain said there is none. An error means nobody knows.
+
+## Mainnet from a website
+
+ME Network's public mainnet nodes are plain HTTP, and a browser will not let an HTTPS page call them.
+`@trytabai/me/proxy` is the piece of your own server in between.
+In Next.js:
+
+```ts
+// app/api/me-chain/[...path]/route.ts
+import { createChainProxy } from "@trytabai/me/proxy";
+const proxy = createChainProxy({ basePath: "/api/me-chain", client: { header: "x-forwarded-for" } });
+export { proxy as GET, proxy as POST };
+```
+
+Then pass `proxy: "/api/me-chain"` wherever you pass `network`.
+It is not an open relay: it passes the reads a wallet page makes and the one call that sends a transaction, caps their size, and limits how many each visitor makes.
+
+Name a `client` header only when your own host writes it, as Vercel does with `x-forwarded-for`.
+Without one, the address of the connection counts.
+
+## Inside ME Pass
+
+ME Pass opens a web page of yours as a mini program, and the same code finds its wallet there.
+`@trytabai/me/mepass` adds what such a page needs beyond signing: `closeMiniApp` to give people a way out, and `openOutside` for links that leave your site.
+The package's README has the steps in ME Pass's developer portal, a whole page to copy, and the full list of errors.
