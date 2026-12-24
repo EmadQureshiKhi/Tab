@@ -1,9 +1,11 @@
 # @trytabai/sdk
 
-Post-paid billing for AI agents on ME Network, as an MCP server, a CLI and a TypeScript library.
+Payouts to verified people and post-paid billing on ME Network, as a CLI, a TypeScript library and an MCP server.
 
-An agent calls a priced tool and gets the result first.
-The charge lands on its person's tab, keyed to that person's verified ME ID, and the tab is settled later in MEC or USDT.
+- **Pay a list of people.** A [payout round](#pay-people-in-a-round) takes a CSV, pays only addresses with an active, verified ME ID, and moves nothing until the approvers you name have approved exactly that list.
+- **Bill for calls.** An agent or an app calls your service and gets the result first; the charge lands on its person's tab, keyed to their verified ME ID, and is settled later in MEC or USDT. [Your own server](#bill-for-calls-from-your-own-server) needs one function.
+- **Give an agent a tab.** The [MCP server](#the-mcp-server-for-an-agent) lets an agent find priced services, call them and see what its person owes.
+
 It runs on ME Network testnet and mainnet.
 
 [Website](https://tabai.tech) · [Docs](https://docs.tabai.tech) · [Source](https://github.com/EmadQureshiKhi/Tab) · [X: @TryTabAI](https://x.com/TryTabAI)
@@ -15,7 +17,130 @@ npm install @trytabai/sdk
 ```
 
 It needs Node 22.11 or later.
-The package's command is `tab`: `npx -y @trytabai/sdk mcp` runs the MCP server without installing anything, and `npm install -g @trytabai/sdk` puts `tab` on your path.
+The package's command is `tab`: `npm install -g @trytabai/sdk` puts it on your path, and `npx -y @trytabai/sdk <command>` runs it without installing anything.
+
+There is nothing to configure first.
+The package knows Tab's contracts on both networks and their public endpoints, and uses testnet until you say otherwise with `--network mainnet` or `ME_CHAIN_ID=me-chain`.
+Reading needs no key, so this works at once:
+
+```bash
+npx -y @trytabai/sdk round status 1 --network mainnet   # a real round, read from the chain
+```
+
+Commands that send are dry runs until you add `--broadcast`, and take a key only as the path of a file (mode 600) holding its mnemonic.
+
+## Pay people in a round
+
+You need a CSV with one line per person: their main ME Pass address, the amount in coins, and a note if you like.
+
+```csv
+address,amount,note
+me1...,1.25,Bug 41
+me1...,0.5,Translation
+```
+
+```bash
+# Who would be paid, and who would not and why, by their live ME IDs. Sends nothing.
+tab round check --csv payouts.csv --region ken
+
+# Create the round, fund it and seal the list. Safe to run again: it carries on where it stopped.
+tab round create --csv payouts.csv --title "December bounties" --purpose "Fixes merged in December" \
+  --region ken --approvers me1...,me1... --key-file creator.mnemonic --broadcast
+
+# Each approver, with their own key. The list is rebuilt and refused if it is not the one on chain.
+tab round approve 7 --tree tab-round-7-split-1-tree-1415a344.json --key-file approver.mnemonic --broadcast
+
+# Pay everyone, or let each person claim their own line. Then return what is left.
+tab round claim 7 --tree tab-round-7-split-1-tree-1415a344.json --key-file any.mnemonic --broadcast
+tab round close 7 --key-file any.mnemonic --broadcast
+```
+
+`tab round create` prints the round's number and the name of its tree file, which holds every address and amount and is what approvers and payees need.
+A round needs 2 to 9 approvers with their own ME IDs and at least two approvals.
+Someone whose ME ID does not qualify stops the creation by default; `--skips leave-out` creates the round without them, and `--skips keep` keeps those who could still qualify before they are paid.
+`create` keeps a record beside the CSV, `payouts.testnet.round.json`, with the hash of each transaction before it is sent.
+If the machine stops halfway, the same command finds out what landed and sends only the rest, so a round is never created or paid for twice.
+Keep that file until the round is closed.
+
+The same from a back end:
+
+```ts
+import { chainConfig, createRoundsClient, fileRoundStore, keySigner, loadKey, MeChainClient, MeSigningClient, payoutsFrom, type Result } from "@trytabai/sdk";
+
+const must = <T>(result: Result<T>): T => {
+  if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`);
+  return result.value;
+};
+
+const chain = must(await MeChainClient.connect(must(chainConfig("testnet"))));
+const key = must(await loadKey({ mnemonicFile: "creator.mnemonic" }));
+const rounds = must(createRoundsClient({ chain, signing: new MeSigningClient(chain, keySigner(key)) }));
+
+const payouts = must(payoutsFrom([{ address: "me1...", amount: "1.25", note: "Bug 41" }]));
+const { skipped } = must(await rounds.check(payouts, { region: "ken", minKyc: 1 }));
+for (const person of skipped) console.log(`${person.payout.address} would not be paid: ${person.words}`);
+
+const day = 86_400;
+const now = Math.floor(Date.now() / 1000);
+const created = must(
+  await rounds.create(
+    { payouts, title: "December bounties", purpose: "Fixes merged in December", region: "ken", approvers: ["me1...", "me1..."], quorum: 2, approveBy: now + 3 * day, payBy: now + 6 * day },
+    { store: fileRoundStore("december.round.json") },
+  ),
+);
+console.log(created.roundId, created.treeFile);
+```
+
+`rounds` also has `review`, `approve`, `planClaim`, `claim`, `status`, `close` and `cancel`; each reads the chain first and reports what is already done instead of repeating it.
+Give every round its own store file: it is what makes `create` safe to call again.
+
+## Bill for calls from your own server
+
+Register your service once, with its prices and an operator key, in the [Tab app](https://tabai.tech), and deposit a Bond: the credit people get with you rests on it.
+This is then the whole server:
+
+```js
+import { createServer } from "node:http";
+import { connectMeService, expressTabPostPaid } from "@trytabai/sdk";
+
+const service = await connectMeService({
+  serviceId: "acme.weather",
+  network: "testnet",
+  key: { mnemonicFile: "operator.mnemonic" },
+  // The tool a request uses, by its name in your price list: POST /meter/forecast uses "forecast".
+  toolOf: (request) => new URL(request.url).pathname.split("/").pop(),
+});
+if (!service.ok) throw new Error(service.error.message);
+
+const billed = expressTabPostPaid(service.value.plugin);
+const server = createServer((request, response) =>
+  billed(request, response, () => response.end(JSON.stringify({ forecast: "sunny" }))),
+).listen(8080);
+
+// Stop taking calls, then wait until the last ones are recorded.
+process.once("SIGTERM", () => server.close(() => service.value.drained().then(() => process.exit(0))));
+```
+
+An agent's `tab_call` sends `POST <endpoint>/meter/<tool>`, so answer there and any MCP client can use you.
+With Express it is `app.post("/meter/:tool", expressTabPostPaid(service.value.plugin), handler)`; `honoTabPostPaid` and `withTabPostPaid` (Next.js) take the same plugin.
+
+What it does for you:
+
+- **It checks before it serves.** Before your handler runs, it verifies the caller's signed claim and reads, live, everything the chain will check when the call is recorded. A call that would not be billed is refused with the reason, and a caller out of credit gets a `402` with the amount and what is left.
+- **Prices are read from the registry.** A tool with no price there is refused, never given away. Return `undefined` from `toolOf` only for a route that is meant to be free.
+- **Each claim pays for one call**, and calls made at once are recorded together, in the order they were signed.
+- **It refuses to start** when the key is not the service's operator, or the service, the coin or the prices are missing.
+
+What to know before you run it:
+
+- Run one process per operator key: the calls being served are counted in memory, and a key can have one transaction on its way at a time. Two processes never bill a call twice, but they can each serve one that only one of them can bill.
+- By default a response waits until its charge is recorded, about a block or two, so it can carry the charge and refuse a caller who ran out in between. With `release: "before-metering"` it leaves at once, `onMeteringFailed` tells you of a charge that did not go through, and `gatherMs: 5000` puts more calls into each transaction. Checking a call takes four rounds of reads either way, so a busy service wants a node close to it (`rpcUrl`, `restUrl`).
+- The operator pays the network fee of every transaction, at least 10,000 umec each, with up to 50 calls in one. Keep some MEC on that key: when nothing can be recorded, calls are refused for a minute at a time rather than given away.
+- A claim lasts five minutes on chain, so a call that takes longer than about four cannot be billed. While a slow call runs, later calls by the same agent wait for it to be recorded first.
+- A failed response (a status of 400 or more) is not billed.
+
+`tabPostPaid`, `createMeAdmission` and `createMeTabBookClient` are the parts `connectMeService` joins, for a server that needs them apart.
+`tabPostPaid` without an `admission` serves every caller and records what it can.
 
 ## The MCP server for an agent
 
@@ -34,11 +159,14 @@ There is no fifth tool: an agent cannot dispute, approve a round, or act with th
 Setup for one agent, with the `tab` of a global install, so the path `tab connect` writes into the client's config stays where it is (`npx` keeps its copy in a cache that can be cleared):
 
 ```bash
-tab agent new --owner-did <the owner's ME ID> --network testnet   # key in a mode 600 file; prints address, public key, consent
+tab agent new --owner-did <the owner's ME ID> --network testnet   # key in ~/.tab/keys, mode 600; prints address, public key, consent
 tab connect --client claude-code   # writes the mcpServers entry; the key appears only as its file's path
 tab authorise tab.explain --max <base units> --expiry 30d   # lets one service bill the agent up to a maximum
 tab doctor                         # checks the key, the network, the contracts and the agent's registration
 ```
+
+`tab agent new` names the key file it wrote, and the next commands take it as `TAB_AGENT_MNEMONIC_FILE`.
+Agent keys are kept in `~/.tab/keys`, outside any project, so that they are never committed with one; `--out` puts one elsewhere and warns when git could pick it up.
 
 The owner adds the agent by pasting what `tab agent new` prints into the Agents page of the [Tab app](https://tabai.tech/agents), with the caps and expiry they choose; the app explains what they sign before they sign it ([consent and claims](https://docs.tabai.tech/agents/consent)).
 Every command is in the [CLI reference](https://docs.tabai.tech/agents/cli).
@@ -47,14 +175,15 @@ Every command is in the [CLI reference](https://docs.tabai.tech/agents/cli).
 
 Everything is exported from the package root, and the ME Network chain layer ships inside the package.
 
-- ME Network: `createMeClaimSigner` and `createMeClaimVerifier`, `createMeTabBookClient`, `createMeStrategy`, `createMePrepayPayer` and `createMePrepayVerifier`, plus the key loaders and clients a `tab.config` needs; the signer binds a claim to its request only when the book's cw2 version takes it (tab-book 0.6.0 on), read and cached by `createBookVersionReader`.
+- Rounds: `createRoundsClient`, `readPayoutCsv` and `payoutsFrom`, `fileRoundStore`, `checkTree`, and `TAB_DEPLOYMENTS`, Tab's contracts on each network.
+- ME Network: `connectMeService` and its parts `createMeAdmission` and `createMeTabBookClient`, `createMeClaimSigner` and `createMeClaimVerifier`, `createMeStrategy`, `createMePrepayPayer` and `createMePrepayVerifier`, plus the key loaders and clients a `tab.config` needs; the signer binds a claim to its request only when the book's cw2 version takes it (tab-book 0.6.0 on), read and cached by `createBookVersionReader`.
 - HTTP: the `Tab-*` header contract (the only parser and formatter for it), the post-paid 402 client `createTab402Client`, and the claim-signer seam.
-- Server: `tabPostPaid`, which meters a delivery after the response exists and never withholds it, with Hono, Express and Next.js adapters over the `TabBookClient` seam.
+- Server: `tabPostPaid`, which meters a delivery after the response exists and can ask a `CallAdmission` before the work, with Hono, Express and Next.js adapters over the `TabBookClient` seam.
 - Proxy: `createTabProxy`, which forwards a request upstream under the metering plugin and runs hooks around it.
 - x402: the offer a credit refusal can carry and the prepay proof that pays it, with the `PrepayPayer` and `PrepayVerifier` seams.
 - Payments: the `PaymentStrategy` seam, the strategy registry, the `tab.config` loader and the auto-settle policy.
 - MCP: `createTabToolset` and the four tools `tab_discover`, `tab_status`, `tab_call` and `tab_settle`, which never throw and answer `{ ok: false, error: { category, code, message } }` on failure.
-- CLI: `runCli`, behind the `tab` executable with `mcp`, `agent new`, `agent update`, `connect`, `authorise`, `doctor`, `status`, `settle`, `cover`, `delegate` and `key`.
+- CLI: `runCli`, behind the `tab` executable with `round`, `mcp`, `agent new`, `agent update`, `connect`, `authorise`, `doctor`, `status`, `settle`, `cover`, `delegate` and `key`.
 
 ## The wire format
 
@@ -77,10 +206,12 @@ A `402` means the person's credit has no headroom for the call, and it may carry
 
 ## Configuration
 
-The environment carries everything; every name is in the repository's [`.env.example`](https://github.com/EmadQureshiKhi/Tab/blob/main/.env.example), and Tab's contract addresses on each network are on the docs' [contracts page](https://docs.tabai.tech/contracts#testnet-deployment):
+Everything has a default or is asked for by name; the environment can set it, and every name is in the repository's [`.env.example`](https://github.com/EmadQureshiKhi/Tab/blob/main/.env.example), and Tab's contract addresses on each network are on the docs' [contracts page](https://docs.tabai.tech/contracts#testnet-deployment):
 
-- `ME_CHAIN_ID`, `ME_RPC_URL`, `ME_REST_URL`: the network and its endpoints.
-- `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BOND_ADDRESS`: Tab's contracts.
+- `ME_CHAIN_ID`, `ME_RPC_URL`, `ME_REST_URL`: the network, testnet by default, and its endpoints.
+- `TAB_BOOK_ADDRESS`, `TAB_REGISTRY_ADDRESS`, `TAB_BOND_ADDRESS`, `TAB_ROUNDS_ADDRESS`: other contracts than Tab's own.
+  They belong together, so once one names a contract that is not Tab's, the others are no longer filled in for you.
+- `TAB_OWNER_MNEMONIC_FILE` (mode 600): your own key, for the commands a person signs, such as `tab round`; `--key-file` names one for a single command.
 - `TAB_AGENT_MNEMONIC_FILE` (mode 600; or `TAB_AGENT_MNEMONIC`, `TAB_AGENT_PRIVATE_KEY`): the agent's own key, loaded only when needed: to sign, to derive the agent's address when `TAB_AGENT_ADDRESS` is unset, and by `tab doctor` to check it.
 - `TAB_AGENT_FEE_GRANTER`: the owner who sponsors the agent's gas, if any.
 - `TAB_SERVICE_DIRECTORY`: where services are called, a JSON file or a gateway's `/services` URL, such as Tab's hosted testnet gateway at `https://tab-gateway-636748575515.asia-southeast1.run.app/services`; the chain records no URL.
@@ -102,4 +233,5 @@ node packages/sdk/bin/tab.mjs mcp   # the same server, from the checkout
 
 ## Licence
 
-PolyForm Noncommercial 1.0.0: free for non-commercial use with the notice kept; commercial use needs our permission ([details](https://github.com/EmadQureshiKhi/Tab#licence)).
+Apache-2.0, for this package: use it in anything, commercial or not, and keep the notice.
+The rest of Tab's repository is source-available under [its own licence](https://github.com/EmadQureshiKhi/Tab#licence).

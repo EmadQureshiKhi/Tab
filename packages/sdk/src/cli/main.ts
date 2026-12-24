@@ -170,7 +170,7 @@ function renderDoctor(report: DoctorReport, io: CliIo): void {
   io.err(report.ok ? "This installation can read the deployment." : "This installation is not usable as configured.");
 }
 
-const HELP = `${CLI_NAME} - post-paid billing for AI agents on ME Network
+const HELP = `${CLI_NAME} - payout rounds and post-paid billing on ME Network, both on verified ME IDs
 
 Usage
   ${CLI_NAME} <command> [options]

@@ -1,7 +1,7 @@
 {
   "name": "@trytabai/sdk",
   "version": "0.2.0",
-  "description": "Post-paid billing for AI agents on ME Network: MCP server, CLI and TypeScript SDK. Call a priced tool now, settle later, keyed to the owner's verified ME ID.",
+  "description": "Tab on ME Network, as a CLI, a TypeScript library and an MCP server: pay a list of verified people in one round, or bill calls after they are delivered, on their person's verified ME ID.",
   "keywords": [
     "me-network",
     "meta-earth",
@@ -13,6 +13,9 @@
     "agent-payments",
     "post-paid",
     "billing",
+    "payouts",
+    "bounties",
+    "merkle",
     "credit",
     "402",
     "sdk",
