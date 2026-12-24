@@ -200,9 +200,12 @@ export function sameJson(a: unknown, b: unknown): boolean {
 }
 
 /**
- * The most a signed call may pay in network fees: 0.01 MEC, about a hundred
- * times what ME Pass chooses for one contract call. A wallet picks the fee
- * itself, so it is checked before the transaction is sent on.
+ * The most a transaction may pay in network fees unless its caller says
+ * otherwise: 0.01 MEC, about a hundred times what one contract call costs and
+ * more than the largest contract upgrade Tab has sent. The fee is someone
+ * else's figure: a wallet picks it, or it follows from the gas price a node
+ * gives. So it is checked, before a wallet's transaction is sent on and before
+ * this package signs one of its own.
  */
 export const MAX_SIGNED_FEE_UMEC = 1_000_000n;
 

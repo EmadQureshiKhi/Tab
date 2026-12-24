@@ -35,7 +35,7 @@ const keyOf = async (kind) => {
  * A stand-in for MeChainClient: an account, a simulation, a node that answers
  * broadcasts by a script, and a block store found by hash.
  */
-function fakeChain({ sequence = 4, gas = 165_270n, broadcast = [], simulateError, missingAccount = false } = {}) {
+function fakeChain({ sequence = 4, gas = 165_270n, gasPrice = price, broadcast = [], simulateError, missingAccount = false } = {}) {
   const sent = [];
   const simulated = [];
   const blocks = new Map();
@@ -50,7 +50,7 @@ function fakeChain({ sequence = 4, gas = 165_270n, broadcast = [], simulateError
       simulated.push(decodeTxRaw(bytes));
       return simulateError === undefined ? { ok: true, value: gas } : { ok: false, error: simulateError };
     },
-    minGasPrice: async () => price,
+    minGasPrice: async () => gasPrice,
     queryContractSmart: async (contract, msg) => ({ contract, msg }),
     comet: {
       broadcastTxSync: async ({ tx }) => {
@@ -321,6 +321,39 @@ test("submit gives the hash as soon as the node takes the transaction, and says 
   assert.equal(refused.ok, false);
   assert.equal(refused.error.code, "INSUFFICIENT_FUNDS");
   assert.equal(chain.sent.length, 3, "each was sent once");
+});
+
+test("a fee above the ceiling is refused before anything is signed, whichever of the node's figures makes it", async () => {
+  const key = await keyOf("secp256k1");
+  let signatures = 0;
+  const signer = { ...keySigner(key), signDirect: (...args) => ((signatures += 1), keySigner(key).signDirect(...args)) };
+  const run = (chain, options) => new MeSigningClient(chain, signer, fast).executeContract(PROBE, { whoami: {} }, [], options);
+  const greedy = () => fakeChain({ gasPrice: parseGasPrice("60000.0umec").value });
+
+  for (const chain of [greedy(), fakeChain({ gas: 700_000_000n })]) {
+    const refused = await run(chain);
+    assert.equal(refused.error.code, "FEE_TOO_HIGH");
+    assert.match(refused.error.message, /nothing was signed/);
+    assert.equal(refused.error.details.maxFee, "1000000");
+    assert.equal(chain.sent.length, 0);
+  }
+  assert.equal(signatures, 0);
+
+  // 0.01 MEC to the unit is still paid: 38,461,538 gas with the 30 percent added, at 0.02 umec.
+  const atCeiling = fakeChain({ gas: 38_461_538n });
+  const paid = await run(atCeiling);
+  assert.ok(paid.ok, paid.ok ? "" : paid.error.message);
+  assert.equal(paid.value.fee.amount, 1_000_000n);
+  assert.equal((await run(fakeChain({ gas: 38_461_577n }))).error.code, "FEE_TOO_HIGH");
+
+  // A caller's own ceiling replaces it, in both directions, and one that is no number lets nothing through.
+  assert.ok((await run(fakeChain({ gas: 100_000_000n }), { maxFee: 2_600_000n })).ok);
+  for (const maxFee of [2_599_999n, NaN, "lots"]) assert.equal((await run(fakeChain({ gas: 100_000_000n }), { maxFee })).error.code, "FEE_TOO_HIGH", String(maxFee));
+  assert.equal((await run(fakeChain(), { maxFee: 9_999n })).error.code, "FEE_TOO_HIGH");
+  // A fixed fee is the caller's own figure: the node has no say in it.
+  const fixed = greedy();
+  assert.ok((await run(fixed, { fee: { amount: [{ denom: "umec", amount: "5000000" }], gas: "300000" } })).ok);
+  assert.deepEqual(decodeTxRaw(fixed.sent[0]).authInfo.fee.amount, [{ denom: "umec", amount: "5000000" }]);
 });
 
 test("an unfunded signer is told to fund its account", async () => {

@@ -25,6 +25,8 @@ export const CHAIN_ERROR = {
   outOfGas: "OUT_OF_GAS",
   /** The fee was below what the node or the chain's fee floor accepts. */
   insufficientFee: "INSUFFICIENT_FEE",
+  /** The fee worked out from the node's gas price is above the ceiling (`maxFee`), so nothing was signed. */
+  feeTooHigh: "FEE_TOO_HIGH",
   /** The payer cannot cover the fee or the funds sent with the message. */
   insufficientFunds: "INSUFFICIENT_FUNDS",
   /** The fee granter's allowance has no room left for this fee. */

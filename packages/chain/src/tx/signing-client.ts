@@ -7,7 +7,9 @@
  *    `/ethermint.crypto.v1.ethsecp256k1.PubKey`); simulate with an empty
  *    signature.
  * 3. Fee: `max(ceil(gas * adjustment * live minimum gas price), 10,000 umec)`,
- *    with the fee granter when one sponsors it.
+ *    with the fee granter when one sponsors it. Both the gas and the price are
+ *    the node's word, so a fee above a ceiling is refused before anything is
+ *    signed: {@link MAX_SIGNED_FEE_UMEC}, unless the call names its own.
  * 4. Sign (SHA-256 or Keccak-256 of the sign bytes, by key style) and compute
  *    the hash from the final bytes before sending anything.
  * 5. Broadcast once with `broadcast_tx_sync`. A refusal at CheckTx means nothing
@@ -46,6 +48,7 @@ import { sleep } from "../retry.js";
 import { classifyTxFailure } from "./classify.js";
 import { DEFAULT_GAS_ADJUSTMENT_PERCENT, MAX_GAS, feeFor, type MeFee } from "./fee.js";
 import { normaliseFunds, txHashOf, txRawBytes, type CoinInput } from "./raw.js";
+import { MAX_SIGNED_FEE_UMEC } from "./signed-parts.js";
 import type { MeTxSigner } from "./signer.js";
 
 /**
@@ -105,8 +108,10 @@ export interface SendOptions {
   readonly feeGranter?: string | null;
   /** Percent of simulated gas to allow. Default 130. */
   readonly gasAdjustmentPercent?: number;
-  /** A fixed fee instead of simulating; still refused below the floor. */
+  /** A fixed fee instead of simulating; still refused below the floor. It is the caller's own figure, so no ceiling applies. */
   readonly fee?: StdFee;
+  /** The most the fee may come to, in base units of the fee denom. Default {@link MAX_SIGNED_FEE_UMEC}, 0.01 MEC. */
+  readonly maxFee?: bigint;
   /**
    * Called with the hash (and the sequence it is signed at) once it is known,
    * before broadcasting, so a caller can record it. It is awaited, and nothing
@@ -353,6 +358,12 @@ export class MeSigningClient implements ISigningCosmWasmClient {
       });
       if (!computed.ok) return computed;
       fee = computed.value;
+      const ceiling = options.maxFee ?? MAX_SIGNED_FEE_UMEC;
+      if (!(fee.amount <= ceiling)) {
+        return chainFail("UPSTREAM", CHAIN_ERROR.feeTooHigh, `nothing was signed: by the node's figures (${gas.value} gas, and its gas price) the fee is ${fee.amount} ${fee.denom}, above the ceiling of ${ceiling}; use another node, or pass a higher maxFee`, {
+          details: { fee: fee.amount.toString(10), maxFee: String(ceiling), denom: fee.denom },
+        });
+      }
     }
 
     if (this.#options.feeGuard !== undefined) {
