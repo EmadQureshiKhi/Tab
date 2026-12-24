@@ -7,7 +7,9 @@
   "type": "module",
   "engines": { "node": ">=22.11.0" },
   "scripts": {
+    "register": "node register.mjs",
     "start": "node server.mjs",
+    "first-call": "node first-call.mjs",
     "test": "node --test"
   },
   "dependencies": {

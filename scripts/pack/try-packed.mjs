@@ -35,8 +35,11 @@ const argv = process.argv.slice(2);
 const outAt = argv.indexOf("--out");
 const out = outAt === -1 ? undefined : resolve(argv[outAt + 1]);
 
-/** How to start each JavaScript starter so that it asks for its settings and touches no network. */
-const STARTER_STOPS = { "bill-an-api": ["server.mjs"], "pay-a-community": ["pay.mjs", "--send"] };
+/** How to start each script of each JavaScript starter so that it asks for its settings and touches no network. */
+const STARTER_STOPS = {
+  "bill-an-api": [["server.mjs"], ["register.mjs", "--send"], ["first-call.mjs", "--send"]],
+  "pay-a-community": [["pay.mjs", "--send"]],
+};
 
 const run = (command, args, cwd) => {
   try {
@@ -125,9 +128,8 @@ try {
     cpSync(from, copy, { recursive: true, filter: (path) => basename(path) !== "node_modules" });
     run("node", ["--test"], copy);
     // Without its settings each stops with a sentence, after every import has loaded.
-    const [script, ...args] = STARTER_STOPS[starter.name] ?? [];
-    if (script === undefined) failures.push(`starters/${starter.name} is not in STARTER_STOPS`);
-    else {
+    if (STARTER_STOPS[starter.name] === undefined) failures.push(`starters/${starter.name} is not in STARTER_STOPS`);
+    for (const [script, ...args] of STARTER_STOPS[starter.name] ?? []) {
       const { status, stderr } = spawnSync("node", [script, ...args], { cwd: copy, encoding: "utf8", env: { PATH: process.env.PATH } });
       if (status !== 1 || !/^Set [A-Z_]+/.test(stderr)) failures.push(`starters/${starter.name}: ${script} did not stop for its missing settings:\n${stderr}`);
     }
