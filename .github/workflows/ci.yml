@@ -226,6 +226,8 @@ jobs:
         run: pnpm exec turbo run build --filter '@tabai/app...'
       - name: Run the browser suite
         run: pnpm --filter @tabai/app exec playwright test
+      - name: Build and use the page in @trytabai/me's README from the packed package
+        run: pnpm run test:page
 
   # A pinned scanner over the full history and the working tree, plus the
   # assertion that no tracked path matches the ignore rules.

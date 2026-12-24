@@ -1,0 +1,84 @@
+/**
+ * One error for everything that can go wrong between a page and the chain: a
+ * code to act on, a sentence to show, and what the person can do next.
+ *
+ * Nothing in this package throws at its caller. A call answers a
+ * {@link Result}, and a failed one carries a {@link MeError}.
+ */
+
+/** What went wrong. */
+export type MeErrorCode =
+  /** The caller passed something that cannot be right: an address, an amount, a URL. */
+  | "bad_input"
+  /** The person declined. Nothing was sent. */
+  | "rejected"
+  /** The wallet did not answer in time. */
+  | "timeout"
+  /** The wallet is not here, is locked, or failed. */
+  | "unavailable"
+  /** The wallet's window could not open. */
+  | "popup_blocked"
+  /** This wallet cannot do what was asked (name a fee payer, carry a memo, sign another kind of message). */
+  | "unsupported"
+  /** The wallet's key style is not the one its address needs. */
+  | "wrong_address_style"
+  /** The wallet does not sign for this network. */
+  | "wrong_network"
+  /** The page needs a proxy to reach this network (`@trytabai/me/proxy`). */
+  | "needs_proxy"
+  /** The network's node did not answer. */
+  | "node_unreachable"
+  /** The address has never received coins, so the chain has no account for it. */
+  | "account_not_found"
+  | "insufficient_funds"
+  /** The fee allowance is used up, expired or was never granted. */
+  | "fee_grant_unavailable"
+  /** The network refused the transaction, or it failed in a block. */
+  | "refused_by_chain"
+  /** The wallet signed something other than the call it was asked to sign. It was not sent. */
+  | "not_what_was_asked"
+  /** Sent, and not seen in a block yet. Look it up by its hash; do not send it again. */
+  | "not_in_block"
+  /** The wallet answered with something this package cannot read. */
+  | "unknown_answer";
+
+/** What else is known about a failure. */
+export interface MeErrorDetails {
+  /** The hash, when a transaction was sent before it failed. */
+  readonly txHash?: string | undefined;
+  /** The raw answer, for a details disclosure or a log. Secrets are masked. */
+  readonly raw?: string | undefined;
+}
+
+export class MeError extends Error {
+  readonly code: MeErrorCode;
+  /** What the person can do next, in a sentence or two. */
+  readonly hint: string;
+  readonly txHash: string | undefined;
+  readonly raw: string | undefined;
+
+  constructor(code: MeErrorCode, message: string, hint: string, details: MeErrorDetails = {}) {
+    super(message);
+    this.name = "MeError";
+    this.code = code;
+    this.hint = hint;
+    this.txHash = details.txHash;
+    this.raw = details.raw;
+  }
+}
+
+/** An answer, or the reason there is none. */
+export type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: MeError };
+
+export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
+
+export const fail = (code: MeErrorCode, message: string, hint: string, details?: MeErrorDetails): { readonly ok: false; readonly error: MeError } => ({
+  ok: false,
+  error: new MeError(code, message, hint, details),
+});
+
+/** The text of anything thrown. */
+export const thrownText = (thrown: unknown): string => (thrown instanceof Error ? thrown.message : String(thrown));
+
+/** Whether a wallet's own words say that the person declined. */
+export const saysDeclined = (text: string): boolean => /reject|denied|cancel/i.test(text);
