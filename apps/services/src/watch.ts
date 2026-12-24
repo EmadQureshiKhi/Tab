@@ -86,8 +86,12 @@ export async function watchTx(body: Record<string, unknown>, networks: NetworkRe
     const document = answer.value.body as { tx?: Record<string, unknown>; tx_response?: Record<string, unknown> };
     const response = document.tx_response ?? {};
     const height = Number(response["height"] ?? 0);
+    const code = response["code"];
+    // Without a result code, or about another transaction, the answer says nothing about this one: never a success.
+    if (typeof code !== "number" || height === 0 || text(response["txhash"]).toUpperCase() !== hash) {
+      return err(upstream("CHAIN_READ_FAILED", `${reads.network.name} answered for ${hash} without that transaction and its result`));
+    }
     const head = await latestHeight(reads);
-    const code = Number(response["code"] ?? 0);
     const fee = ((document.tx?.["auth_info"] as { fee?: { amount?: { denom?: unknown; amount?: unknown }[] } } | undefined)?.fee?.amount ?? [])
       .map((coin) => `${text(coin.amount)}${text(coin.denom)}`)
       .join(",");
@@ -174,7 +178,8 @@ export async function watchAddress(body: Record<string, unknown>, networks: Netw
       const parts: string[] = [];
       if (out.length > 0) parts.push(`sent ${out.map((t) => `${amountsText(t["amount"] ?? "")} to ${t["recipient"]}`).slice(0, 3).join("; ")}`);
       if (into.length > 0) parts.push(`received ${into.map((t) => `${amountsText(t["amount"] ?? "")}${t["sender"] ? ` from ${t["sender"]}` : ""}`).slice(0, 3).join("; ")}`);
-      const code = Number(response["code"] ?? 0);
+      const code = response["code"];
+      if (typeof code !== "number") return err(upstream("CHAIN_READ_FAILED", `${reads.network.name} listed ${hash} without its result`));
       byHash.set(hash, {
         hash,
         height: Number(response["height"] ?? 0),

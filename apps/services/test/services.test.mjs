@@ -248,6 +248,21 @@ test("watch.tx: in a block, in the mempool, or not found", async () => {
   assert.equal(pending.value.status, "pending");
 });
 
+test("watch.tx never says completed without the result of that very transaction", async () => {
+  const hash = "C".repeat(64);
+  const full = { height: "100", txhash: hash, code: 0, events: [] };
+  for (const [change, response] of [
+    ["nothing", full],
+    ["no result code", { ...full, code: undefined }],
+    ["no block", { ...full, height: undefined }],
+    ["another transaction", { ...full, txhash: "D".repeat(64) }],
+  ]) {
+    const { tools } = toolsOver({ [`/cosmos/tx/v1beta1/txs/${hash}`]: { status: 200, body: { tx: { body: { messages: [] } }, tx_response: response } } });
+    const answer = await tools["tab.watch"]["watch.tx"]({ hash });
+    assert.equal(answer.ok ? answer.value.status : answer.error.code, change === "nothing" ? "completed" : "CHAIN_READ_FAILED", change);
+  }
+});
+
 test("grants.review lists a Tab agent key's authorisations of services", async () => {
   const recorded = fixture("grants-agent");
   const { tools } = toolsOver(recorded.answers);
