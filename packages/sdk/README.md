@@ -115,7 +115,7 @@ const service = await connectMeService({
   // The tool a request uses, by its name in your price list: POST /meter/forecast uses "forecast".
   toolOf: (request) => new URL(request.url).pathname.split("/").pop(),
   onCharge: ({ agent, tool, amount, txHash }) => console.log(`charged ${amount} umec for ${tool} to ${agent}: ${txHash}`),
-  onRefused: ({ agent, quote, error }) => console.log(`refused ${quote.tool} to ${agent}: ${error.code}: ${error.message}`),
+  onRefused: ({ agent = "somebody", quote, error }) => console.log(`refused ${quote.tool} to ${agent}: ${error.code}: ${error.message}`),
 });
 if (!service.ok) throw new Error(service.error.message);
 
@@ -140,6 +140,7 @@ What it does for you:
 - **Prices are read from the registry.** A tool with no price there is refused, never given away.
   Return `undefined` from `toolOf` only for a route that is meant to be free.
 - **It tells you of every call.** `onCharge` gets each charge once it is in a block, and `onRefused` each call that was refused, with the reason; `onRefused` may return a `Response` to send instead of the default one.
+  A request that does not say whose agent it is has no `agent` there.
   `onLimitExceeded`, when you give it, gets the callers who are out of credit in its place.
 - **Each claim pays for one call**, and calls made at once are recorded together, in the order they were signed.
 - **It refuses to start** when the key is not the service's operator, or the service, the coin or the prices are missing.
