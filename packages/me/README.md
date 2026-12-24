@@ -109,10 +109,10 @@ Each wallet's code then loads when a person chooses that wallet, and it matters:
 
 | Downloaded | Minified | Compressed (gzip) |
 | --- | --- | --- |
-| The page above, before a wallet is chosen | 56 KB | 22 KB |
-| Choosing the extension adds | 3 KB | 1 KB |
-| Choosing ME Pass adds | 139 KB | 25 KB |
-| Choosing Keplr adds | 1.7 MB | 332 KB |
+| The page above, before a wallet is chosen | 60 KB | 23 KB |
+| Choosing the extension adds | 3 KB | 2 KB |
+| Choosing ME Pass adds | 138 KB | 25 KB |
+| Choosing Keplr adds | 1.7 MB | 334 KB |
 
 ## In React
 
