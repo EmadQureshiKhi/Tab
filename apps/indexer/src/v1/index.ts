@@ -7,8 +7,12 @@
  * outside `/v1`.
  *
  * Reads run on the pool the caller gives; `main.ts` gives one of its own with
- * a statement timeout, so the outside world can neither hold the connections
- * the ingest needs nor run a query for long.
+ * a statement timeout, so nothing asked here can hold the connections the
+ * ingest needs or run for long. The unversioned routes have neither bound:
+ * they read on the ingest's own pool, and no one counts their callers. The app
+ * asks from its server, the keeper and the AI service from theirs, so a limit
+ * by address would count all their users as one, and they read whole trees of
+ * payouts, which take longer than a stranger's query may.
  */
 
 import type { MeNetwork } from "@tabai/shared";

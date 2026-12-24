@@ -25,7 +25,7 @@ import { createWebhookApi } from "./webhooks/api.js";
 import { createOutbound } from "./webhooks/outbound.js";
 import { tickThenSend, WebhookSender } from "./webhooks/sender.js";
 
-/** The public `/v1` reads on connections of its own, few and with a short leash, so no stranger's query can hold up the ingest. */
+/** `/v1` reads on connections of its own, few and with a short leash, so none of its queries can hold up the ingest. */
 const PUBLIC_POOL = { max: 3, statementTimeoutMs: 5_000, idleSeconds: 30 } as const;
 /** How much of a `POST /tick` goes to sending webhooks; the scheduler gives a tick a minute. */
 const DRAIN_BUDGET_MS = 20_000;
