@@ -25,7 +25,7 @@ function proxyOver(options = {}, answer = () => new Response('{"ok":true}', { st
     rpcUrl: "http://upstream:26657",
     now: () => 0,
     fetch: async (url, init) => {
-      calls.push({ url, method: init.method, ...(init.body === undefined ? {} : { body: init.body }) });
+      calls.push({ url, method: init.method, redirect: init.redirect, ...(init.body === undefined ? {} : { body: init.body }) });
       return answer(url, init);
     },
     ...options,
@@ -112,6 +112,68 @@ test("RPC: one allowlisted call per request; batches, other methods, other query
   assert.equal(calls.length, 1);
 });
 
+test("RPC: no field or parameter passes but the ones that were checked, so another spelling cannot name a second method", async () => {
+  const { proxy, calls } = proxyOver();
+  const call = { jsonrpc: "2.0", id: 1, method: "status", params: {} };
+  const query = { path: "/cosmos.bank.v1beta1.Query/Balance", data: "0a" };
+  const refused = [
+    { ...call, Method: "broadcast_tx_commit" },
+    { Method: "broadcast_tx_commit", ...call },
+    { ...call, METHOD: "unsafe_flush_mempool" },
+    { ...call, Params: { tx: "AA==" } },
+    { ...call, extra: 1 },
+    '{"jsonrpc":"2.0","id":1,"method":"status","__proto__":{"method":"net_info"}}',
+    { ...call, id: undefined },
+    { ...call, id: null },
+    { ...call, id: { method: "net_info" } },
+    { ...call, method: "constructor" },
+    { ...call, params: ["/cosmos.bank.v1beta1.Query/Balance"] },
+    { ...call, params: null },
+    { ...call, params: "x" },
+    { ...call, params: { height: "1" } },
+    { ...call, method: "tx", params: { Hash: "AA==" } },
+    { ...call, method: "tx", params: { hash: { a: 1 } } },
+    { ...call, method: "tx", params: { hash: "AA==", prove: true } },
+    { ...call, method: "tx_search", params: { query: "tx.height=1", match_events: "x" } },
+    { ...call, method: "abci_query", params: { ...query, Path: "/cosmos.staking.v1beta1.Query/Validators" } },
+    { ...call, method: "abci_query", params: { ...query, Prove: true } },
+    { ...call, method: "abci_query", params: { ...query, prove: "true" } },
+    { ...call, method: "abci_query", params: [query.path, query.data] },
+  ];
+  for (const body of refused) assert.equal((await proxy(rpc(body))).status, 403, JSON.stringify(body));
+  assert.equal(calls.length, 0);
+
+  // The node gets the request written anew: a field given twice is sent once, with the value that was checked.
+  assert.equal((await proxy(rpc('{ "id": 7, "method": "broadcast_tx_commit", "jsonrpc": "2.0", "method": "status" }'))).status, 200);
+  assert.equal(calls[0].body, '{"jsonrpc":"2.0","id":7,"method":"status"}');
+  // What the chain layer and the app send.
+  for (const [method, params] of [
+    ["status", {}],
+    ["abci_query", { ...query, prove: false }],
+    ["abci_query", { ...query, height: "12", prove: false }],
+    ["broadcast_tx_sync", { tx: "AA==" }],
+    ["tx", { hash: "AA==" }],
+    ["tx_search", { query: "a.b='c'", page: "1", per_page: "50", order_by: "desc" }],
+  ]) {
+    const body = { jsonrpc: "2.0", id: 1, method, params };
+    assert.equal((await proxy(rpc(body))).status, 200, method);
+    assert.deepEqual(JSON.parse(calls.at(-1).body), body);
+  }
+});
+
+test("RPC: a refused body counts as a read", async () => {
+  const bodies = ["not json", { jsonrpc: "2.0", id: 1, method: "net_info" }, "A".repeat(MAX_RPC_BODY_BYTES + 1)];
+  for (const body of bodies) {
+    const { proxy } = proxyOver({ readsPerMinute: 2 });
+    assert.notEqual((await proxy(rpc(body))).status, 429);
+    assert.notEqual((await proxy(rpc(body))).status, 429);
+    const limited = await proxy(rpc(body));
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("retry-after"), "60");
+    assert.equal((await proxy(rpc({ jsonrpc: "2.0", id: 1, method: "status" }))).status, 429);
+  }
+});
+
 test("RPC: an oversized body is refused, declared or not, and broadcasts have their own tighter limit", async () => {
   const { proxy, calls } = proxyOver({ broadcastsPerMinute: 2 });
   const big = { jsonrpc: "2.0", id: 1, method: "broadcast_tx_sync", params: { tx: "A".repeat(MAX_RPC_BODY_BYTES) } };
@@ -134,6 +196,53 @@ test("a node that does not answer, or breaks off, is a 502, and an oversized ans
   assert.equal((await broken.proxy(get(CONFIG))).status, 502);
   const huge = proxyOver({}, () => new Response("x".repeat(5 * 1024 * 1024)));
   assert.equal((await huge.proxy(get(CONFIG))).status, 502);
+});
+
+test("a node's redirect is not followed: what it points at is never asked, and the answer is a 502", async (t) => {
+  const asked = [];
+  const listen = (port, answer) =>
+    new Promise((up) => {
+      const server = createServer((request, response) => {
+        asked.push(port);
+        answer(response);
+      }).listen(port, "127.0.0.1", up);
+      t.after(() => new Promise((done) => server.close(done)));
+    });
+  let status = 302;
+  await listen(44088, (response) => response.writeHead(status, { location: "http://127.0.0.1:44089/secret" }).end());
+  await listen(44089, (response) => response.end('{"secret":true}'));
+  // The proxy's own fetch, against real servers.
+  const proxy = createChainProxy({ basePath: "/api/chain", restUrl: "http://127.0.0.1:44088", rpcUrl: "http://127.0.0.1:44088" });
+  for (status of [301, 302, 303, 307, 308]) {
+    for (const request of [get(CONFIG), rpc({ jsonrpc: "2.0", id: 1, method: "status" })]) {
+      const response = await proxy(request);
+      assert.equal(response.status, 502, String(status));
+      assert.equal(response.headers.get("location"), null);
+      assert.doesNotMatch(await response.text(), /secret/);
+    }
+  }
+  assert.deepEqual([...new Set(asked)], [44088]);
+  // Where the platform hides a redirect behind a status of 0, it is refused as well.
+  const hidden = proxyOver({}, () => ({ type: "opaqueredirect", status: 0, body: null, headers: new Headers() }));
+  assert.equal((await hidden.proxy(get(CONFIG))).status, 502);
+  assert.equal(hidden.calls[0].redirect, "manual");
+});
+
+test("every answer is JSON and says so, whatever type the node named", async () => {
+  const page = "<script>alert(1)</script>";
+  const { proxy } = proxyOver({}, () => new Response(page, { status: 502, headers: { "content-type": "text/html", "set-cookie": "a=b" } }));
+  const passed = await proxy(get(CONFIG));
+  assert.equal(await passed.text(), page, "the body is the node's own");
+  for (const response of [passed, await proxy(get("cosmos/staking/v1beta1/validators")), await proxy(rpc("not json"))]) {
+    assert.equal(response.headers.get("content-type"), "application/json");
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("set-cookie"), null);
+  }
+});
+
+test("a status that takes no body, and one no answer can carry, do not make the proxy throw", async () => {
+  for (const status of [204, 205]) assert.equal((await proxyOver({}, () => new Response(null, { status })).proxy(get(CONFIG))).status, status);
+  for (const status of [0, 199, 999]) assert.equal((await proxyOver({}, () => ({ type: "basic", status, body: null, headers: new Headers() })).proxy(get(CONFIG))).status, 502, String(status));
 });
 
 /* ---------------------------------------------------------------- who is asking */
@@ -241,7 +350,7 @@ test("readCapped: a declared size above the cap is not read, an undeclared one i
 /* ---------------------------------------------------------------- a plain Node server */
 
 test("nodeListener: a real server forwards, refuses and limits by the connection's address", async (t) => {
-  const { proxy, calls } = proxyOver({ readsPerMinute: 4 });
+  const { proxy, calls } = proxyOver({ readsPerMinute: 5 });
   const server = createServer(nodeListener(proxy));
   await new Promise((done) => server.listen(44094, "127.0.0.1", done));
   t.after(() => new Promise((done) => server.close(done)));
@@ -270,7 +379,7 @@ test("nodeListener: a real server forwards, refuses and limits by the connection
   });
   assert.equal(chunked, 413);
 
-  // Two reads are left in this minute; forged headers do not add any.
+  // Three were counted, the refused body among them, so two reads are left in this minute; forged headers do not add any.
   const statuses = [];
   for (const forged of ["1.1.1.1", "2.2.2.2", "3.3.3.3"]) statuses.push((await fetch(`${base}/rest/${CONFIG}`, { headers: { [XFF]: forged } })).status);
   assert.deepEqual(statuses, [200, 200, 429]);

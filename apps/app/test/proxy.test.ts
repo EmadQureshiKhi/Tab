@@ -71,6 +71,18 @@ test("beyond the kit's reads, Tab's own pass: grants, a payer's fee allowances, 
   assert.equal(calls.length, passed);
 });
 
+test("the app's proxy forwards only what it checked, follows no redirect and answers in JSON, whatever the node does", async () => {
+  const rpc = (body: unknown) => new Request(`http://app.test${MAINNET_PROXY_RPC_PATH}`, { method: "POST", body: JSON.stringify(body) });
+  const { proxy, calls } = proxyOver(() => new Response("<p>hello</p>", { status: 200, headers: { "content-type": "text/html" } }));
+  assert.equal((await proxy(rpc({ jsonrpc: "2.0", id: 1, method: "status", Method: "broadcast_tx_commit" }))).status, 403);
+  assert.equal(calls.length, 0);
+  const page = await proxy(get(CONFIG));
+  assert.equal(page.headers.get("content-type"), "application/json");
+  assert.equal(page.headers.get("x-content-type-options"), "nosniff");
+  assert.equal((await proxyOver(() => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/" } })).proxy(get(CONFIG))).status, 502);
+  assert.equal((await proxyOver(() => new Response(null, { status: 204 })).proxy(get(CONFIG))).status, 204);
+});
+
 /* ---------------------------------------------------------------- who is asking */
 
 const FORGED = ["1.1.1.1, 203.0.113.7", "2.2.2.2, 203.0.113.7", "3.3.3.3, 9.9.9.9, 203.0.113.7"];
