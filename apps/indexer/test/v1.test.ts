@@ -178,7 +178,7 @@ test("every list pages to its end, one row at a time, without a gap or a repeat"
 const UNSTORABLE = ["%00", "a%00b", "%1F", "%7F", "%FF", "%ED%A0%80", "2147483648", "9007199254740993", "9".repeat(40), "-1", "1e3", "\"", "x".repeat(300)];
 /** The same inside a cursor, for a part that is text and one that is a number. */
 const BAD_TEXTS = ["\u0000", "a\u0000b", "\u001f", "\ud800", ""];
-const BAD_NUMBERS = [2147483648, 999_999_999_999_999, 9007199254740993, -1, 1.5];
+const BAD_NUMBERS = [2147483648, 999_999_999_999_999, 9007199254740993, -1, -2147483649, -9007199254740991, 1.5];
 
 /** Every way to replace one leaf of a value. */
 function* spoiled(value: unknown): Generator<unknown> {

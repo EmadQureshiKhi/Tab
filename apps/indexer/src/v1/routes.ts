@@ -121,7 +121,7 @@ const compound = <T extends z.ZodType>(schema: T) => ({
   write: (value: z.input<T>): string => keyCursor(JSON.stringify(value)),
 });
 
-const LINE = z.int().max(MAX_INTEGER);
+const LINE = z.int().min(0).max(MAX_INTEGER);
 const SERVICE_KEY = compound(s.ServiceId);
 const AGENT_KEY = compound(s.Address);
 const TAB_KEY = compound(z.tuple([s.Did, s.ServiceId, s.Denom]));
