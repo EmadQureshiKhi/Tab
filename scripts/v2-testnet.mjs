@@ -100,6 +100,8 @@ if (DRY) {
       `Kept, not spent: 0.09 test MEC in the three new services' Bonds (their owners may withdraw them after the 840 s notice) and ${mec(plan.COVER_FUND)} added to the cover pool (paid to the services key by the claim).`,
   );
   console.log("Run it: node scripts/v2-testnet.mjs --check, then node scripts/v2-testnet.mjs (from the main checkout, which has keys/).");
+  // A pipe takes this much text only as fast as it is read, and `exit` would drop the rest.
+  await new Promise((done) => process.stdout.write("", done));
   process.exit(failures.length === 0 ? 0 : 1);
 }
 
