@@ -9,7 +9,7 @@
 
 import { createTabToolset, ok, resolveTabMcpSettings, signAddAgentConsent, txLink } from "@trytabai/sdk";
 
-import { FEE, flags, keyIn, must, open, rehearse, stop } from "./chain.mjs";
+import { command, FEE, flags, keyIn, must, open, rehearse, stop } from "./chain.mjs";
 import { agentSpent, buyPlan, mec, umecOf } from "./plan.mjs";
 
 /** The call to make, and what the agent may spend on your behalf before it needs you again. */
@@ -38,7 +38,7 @@ if (revoking) {
   process.exit(0);
 }
 
-if ((await ask("registry", { service: { service_id: serviceId } })) === null) stop(`${serviceId} is not registered yet: run \`npm run register\` first.`);
+if ((await ask("registry", { service: { service_id: serviceId } })) === null) stop(`${serviceId} is not registered yet. First run: ${command("register", "--send")}`);
 if (sending && !(await fetch(`${server}/health`).then(({ ok }) => ok, () => false))) stop(`Nothing answers at ${server}: start your API with \`npm start\` first.`);
 
 // ---- what is missing before you can buy
@@ -101,4 +101,4 @@ const { tab } = await ask("book", { tab: { did, service_id: serviceId, denom: "u
 const { due } = await ask("book", { due: { did, service_id: serviceId, denom: "umec", through_seq: tab.last_seq } });
 console.log(`You owe ${serviceId} ${mec(due)}.`);
 if (BigInt(due) > 0n) await send([{ say: `Pay ${serviceId} ${mec(due)}`, contract: "book", msg: { settle: { did, service_id: serviceId, denom: "umec", through_seq: tab.last_seq } }, umec: BigInt(due) }]);
-console.log(`The agent is ${agent.address}. End it with \`npm run first-call -- --revoke --send\`.`);
+console.log(`The agent is ${agent.address}. To end it: ${command("first-call", "--revoke", "--send")}`);

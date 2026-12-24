@@ -7,7 +7,7 @@
  * chain what is done already and does only the rest.
  */
 
-import { flags, keyIn, open, rehearse, stop } from "./chain.mjs";
+import { command, flags, keyIn, open, rehearse, stop } from "./chain.mjs";
 import { mec, sellPlan, takeBackPlan, timeOf, umecOf } from "./plan.mjs";
 import { prices, tools } from "./tools.mjs";
 
@@ -58,7 +58,7 @@ if (sending) {
   if (takingBack) {
     const { waitUntil } = takeBackPlan(await positionOf(), serviceId, now());
     if (waitUntil !== undefined) console.log(`Run this again after ${timeOf(waitUntil)} to collect it.`);
-  } else console.log("Ready. Start it with `npm start`, then be its first customer: `npm run first-call`.");
+  } else console.log(`Ready. Start it with: npm start\nThen be its first customer: ${command("first-call", "--send")}`);
 } else {
   rehearse([...first, ...steps.map(({ say }) => say)]);
 }

@@ -1,10 +1,11 @@
 /** What the scripts share: your key, Tab's contracts, and sending the steps of a plan. */
 
 import { existsSync } from "node:fs";
+import { basename } from "node:path";
 
 import { chainConfig, createMnemonicFile, isNotFound, keySigner, loadKey, lookupTier, MeChainClient, MeSigningClient, readMeId, TAB_DEPLOYMENTS, txLink } from "@trytabai/sdk";
 
-import { mec } from "./plan.mjs";
+import { commandLine, mec } from "./plan.mjs";
 
 /** The least a transaction costs, in umec. */
 export const FEE = 10_000n;
@@ -15,10 +16,14 @@ export const stop = (reason) => {
 };
 export const must = (result) => (result.ok ? result.value : stop(`${result.error.code}: ${result.error.message}`));
 
+/** A script to run next, as a line to paste. */
+export const command = (script, ...flags) => commandLine(process.env.KEY_FILE, script, ...flags);
+
 /** What a run without `--send` prints. */
 export function rehearse(sentences) {
   for (const sentence of sentences) console.log(`- ${sentence}`);
-  console.log(sentences.length === 0 ? "There is nothing to do." : "Nothing was sent. Add --send to do it.");
+  const thisOne = basename(process.argv[1], ".mjs");
+  console.log(sentences.length === 0 ? "There is nothing to do." : `Nothing was sent. To do it: ${command(thisOne, ...process.argv.slice(2), "--send")}`);
 }
 
 /** Which of `known` were asked for. Anything else stops here: a mistyped `--send` must not pass for a rehearsal. */

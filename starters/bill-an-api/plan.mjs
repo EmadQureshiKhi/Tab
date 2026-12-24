@@ -22,6 +22,12 @@ export function umecOf(amount) {
   return umec;
 }
 
+/** One of the scripts as a line to paste, with the key file this run was given. */
+export function commandLine(keyFile, script, ...flags) {
+  const file = /^[\w@%+=:,./-]+$/.test(keyFile) ? keyFile : `'${keyFile.replaceAll("'", "'\\''")}'`;
+  return [`KEY_FILE=${file} npm run ${script}`, ...(flags.length === 0 ? [] : ["--", ...flags])].join(" ");
+}
+
 const topUp = (holds, address, who) => (holds >= LOW ? [] : [{ say: `Send ${who} ${mec(FLOAT - holds)} for network fees`, to: address, umec: FLOAT - holds }]);
 
 /** Puts the service on sale. `service` is the registry's record of it, or `null`; `position` is its Bond in MEC, or `undefined`. */

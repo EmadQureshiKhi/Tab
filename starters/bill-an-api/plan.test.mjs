@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { agentSpent, buyPlan, mec, sellPlan, takeBackPlan, timeOf, umecOf } from "./plan.mjs";
+import { agentSpent, buyPlan, commandLine, mec, sellPlan, takeBackPlan, timeOf, umecOf } from "./plan.mjs";
 import { prices, tools } from "./tools.mjs";
 
 const NOW = 1_800_000_000;
@@ -84,4 +84,10 @@ test("an agent that cannot buy for you any more says why", () => {
 
 test("a time is printed in UTC, to the second, so what it says can be collected can be", () => {
   assert.equal(timeOf(59), "1970-01-01 00:00:59 UTC");
+});
+
+test("a script to run next is printed as a line that can be pasted", () => {
+  assert.equal(commandLine("me.mnemonic", "register"), "KEY_FILE=me.mnemonic npm run register");
+  assert.equal(commandLine("../keys/me.mnemonic", "first-call", "--revoke", "--send"), "KEY_FILE=../keys/me.mnemonic npm run first-call -- --revoke --send");
+  assert.equal(commandLine("my keys/it's me", "register"), "KEY_FILE='my keys/it'\\''s me' npm run register");
 });
