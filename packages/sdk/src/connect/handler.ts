@@ -4,11 +4,12 @@
  * - `GET  status`  what the signed-in customer has approved, and how a request is doing;
  * - `POST connect` makes a request to approve;
  * - `POST end`     ends an approval;
- * - `POST answer`  what Tab's approval page asks this server.
+ * - `POST answer`  what Tab's approval page asks this server;
+ * - `GET  button.js` the button itself, for a page without a bundler.
  *
  * The first three are for the website's own pages: they need the website's own
  * session, and the two that change something are refused to any other page. The
- * last is called from Tab's page in the customer's browser. It carries no session
+ * fourth is called from Tab's page in the customer's browser. It carries no session
  * and needs none: the sealed note in the request says which customer it is about.
  */
 
@@ -16,6 +17,7 @@ import { httpStatusOf, ok, type Result, type TabError } from "@tabai/shared";
 
 import { tabError, validationError } from "../errors.js";
 import { defaultLogger, type Logger } from "../logger.js";
+import { BUTTON_SOURCE } from "./button-source.js";
 import type { Connection, TabConnect } from "./connect.js";
 
 /** Who is signed in: the id your app knows them by, and, for them to recognise, the account they use. */
@@ -44,6 +46,8 @@ interface Answer {
 
 const MAX_BODY_BYTES = 8_192;
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
+
+const BUTTON_HEADERS = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" };
 
 const json = (status: number, value: unknown, headers: Readonly<Record<string, string>> = {}): Answer => ({ status, headers: { ...JSON_HEADERS, ...headers }, body: JSON.stringify(value) });
 
@@ -150,6 +154,7 @@ function createAnswers<R>(connect: TabConnect, { customerOf, logger = defaultLog
     connect: { methods: ["POST"], answer: (asked) => own(asked, "connect") },
     end: { methods: ["POST"], answer: (asked) => own(asked, "end") },
     answer: { methods: ["POST", "OPTIONS"], answer: tabs },
+    "button.js": { methods: ["GET"], answer: async () => ({ status: 200, headers: BUTTON_HEADERS, body: BUTTON_SOURCE }) },
   };
 
   return {

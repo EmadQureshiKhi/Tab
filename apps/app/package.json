@@ -49,11 +49,13 @@
     "@cosmjs/proto-signing": "0.38.1",
     "@playwright/test": "1.56.1",
     "@tailwindcss/postcss": "4.3.3",
+    "@trytabai/sdk": "workspace:*",
     "@types/node": "22.20.1",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.7",
     "@types/three": "0.181.0",
     "cosmjs-types": "0.11.0",
+    "esbuild": "0.28.2",
     "tailwindcss": "4.3.3",
     "tsx": "4.23.15",
     "tw-animate-css": "1.3.5"

@@ -47,6 +47,14 @@
       "types": "./dist/connect/index.d.ts",
       "default": "./dist/connect/index.js"
     },
+    "./button": {
+      "types": "./dist/button/index.d.ts",
+      "default": "./dist/button/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "default": "./dist/react/index.js"
+    },
     "./package.json": "./package.json"
   },
   "bin": {
@@ -63,10 +71,11 @@
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc -b",
-    "test": "tsc -b && node --test test/*.test.mjs",
+    "test": "tsc -b && node --test \"test/*.test.mjs\"",
     "bundle": "node ../../scripts/pack/bundle-workspace.mjs",
     "prepack": "rm -rf dist ../chain/dist ../shared/dist && tsc -b --force && node ../../scripts/pack/bundle-workspace.mjs",
-    "postpack": "rm -rf dist"
+    "postpack": "rm -rf dist",
+    "button": "node scripts/button-source.mjs"
   },
   "publishConfig": {
     "access": "public"
@@ -83,10 +92,23 @@
     "@noble/hashes": "2.5.0",
     "cosmjs-types": "0.11.0"
   },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@tabai/chain": "workspace:*",
     "@tabai/shared": "workspace:*",
     "@types/node": "22.20.1",
+    "@types/react": "19.2.18",
+    "esbuild": "0.28.2",
+    "jsqr": "1.4.0",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
     "tsx": "4.23.15"
   }
 }

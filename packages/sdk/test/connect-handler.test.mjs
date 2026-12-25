@@ -109,6 +109,24 @@ test("the address for Tab's page answers Tab's page alone, and only what it is f
   assert.equal(await ask(JSON.stringify({ type: "consent", ref: "x".repeat(9_000), did: "1" })), "BODY_INVALID");
 });
 
+test("the button is served to anybody, as a script a browser may keep for an hour", async () => {
+  const { handle } = await served();
+  const answer = await handle(new Request(`${SITE}/tab/button.js`));
+  assert.equal(answer.status, 200);
+  assert.equal(answer.headers.get("content-type"), "text/javascript; charset=utf-8");
+  assert.equal(answer.headers.get("cache-control"), "public, max-age=3600");
+  assert.match(await answer.text(), /^\/\*! The Pay with Tab button.*customElements/s);
+  assert.equal((await handle(new Request(`${SITE}/tab/button.js`, { method: "POST" }))).status, 405);
+});
+
+test("the button and its React component load on a server, where there are no elements", async () => {
+  const button = await import("../dist/button/index.js");
+  const { PayWithTab } = await import("../dist/react/index.js");
+  assert.equal(button.PAY_WITH_TAB, "pay-with-tab");
+  assert.doesNotThrow(() => button.definePayWithTab());
+  assert.equal(typeof PayWithTab, "function");
+});
+
 test("a relay that is down is not in the way of the rest", async () => {
   const { chain, call, connected, relay } = await served();
   await connected(personOf(chain, "11"), "ada");
