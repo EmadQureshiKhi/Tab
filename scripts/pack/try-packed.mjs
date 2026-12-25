@@ -10,8 +10,11 @@
  *
  * - imported by Node, and its exports compared with the workspace build's;
  * - resolved by a strict TypeScript consumer;
- * - bundled for a browser when the package's manifest carries no `bin` (the SDK
- *   is a server package), failing on any Node built-in it would need.
+ * - bundled for a browser when it is meant for one, failing on any Node
+ *   built-in it would need: all of a package without a `bin`, and the button.
+ *
+ * What a package only needs for one of its modules (React, an optional peer) is
+ * installed after everything else has loaded without it.
  *
  *   node scripts/pack/try-packed.mjs [--keep] [--out <dir>]
  *
@@ -41,6 +44,11 @@ const STARTER_STOPS = {
   "pay-a-community": [["pay.mjs", "--send"]],
   "pay-with-tab": [["server.mjs"], ["register.mjs", "--send"]],
 };
+
+/** Modules for a browser in a package whose others need Node. */
+const FOR_BROWSERS = ["@trytabai/sdk/button", "@trytabai/sdk/react"];
+/** Modules that need an optional peer. */
+const NEEDS_PEER = { "@trytabai/sdk/react": ["react", "@types/react"] };
 
 const run = (command, args, cwd) => {
   try {
@@ -88,12 +96,21 @@ try {
   say(`installed into ${project}`);
 
   // Node: every export is there, under the same names.
-  for (const { specifier } of modules) {
+  const loads = ({ specifier }) => {
     const seen = JSON.parse(run("node", ["--input-type=module", "-e", `console.log(JSON.stringify(Object.keys(await import(${JSON.stringify(specifier)})).sort()))`], project));
     const lost = workspaceExports.get(specifier).filter((name) => !seen.includes(name));
     if (seen.length === 0 || lost.length > 0) failures.push(`${specifier}: the installed copy exports ${seen.length} names and lacks ${lost.join(", ") || "none"}`);
     else say(`${specifier}: Node imports ${seen.length} exports`);
+  };
+  modules.filter(({ specifier }) => NEEDS_PEER[specifier] === undefined).forEach(loads);
+  for (const { directory, manifest, modules: exported } of packages) {
+    const { devDependencies = {} } = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
+    const peers = exported.flatMap(({ specifier }) => NEEDS_PEER[specifier] ?? []).map((name) => `${name}@${devDependencies[name]}`);
+    if (peers.length === 0) continue;
+    run("npm", ["install", "--no-audit", "--no-fund", "--ignore-scripts", ...peers], project);
+    say(`${manifest.name}: installed ${peers.join(" and ")} beside it`);
   }
+  modules.filter(({ specifier }) => NEEDS_PEER[specifier] !== undefined).forEach(loads);
 
   // Types: a strict consumer resolves every declaration without the workspace.
   writeFileSync(join(project, "use.ts"), modules.map(({ specifier }, i) => `import * as p${i} from ${JSON.stringify(specifier)};\nexport type P${i} = typeof p${i};`).join("\n"));
@@ -104,9 +121,9 @@ try {
   run("node", [join(REPO, "node_modules", "typescript", "bin", "tsc"), "-p", project], project);
   say(`a strict TypeScript project resolves the types of all ${modules.length} modules`);
 
-  // The browser: everything but the SDK, whose CLI and gateway need Node.
+  // The browser: everything but the SDK's modules for a server, its CLI and its gateway.
   const esbuild = createRequire(createRequire(join(REPO, "package.json")).resolve("tsx"))("esbuild");
-  for (const [i, { specifier }] of packages.filter(({ manifest }) => manifest.bin === undefined).flatMap((entry) => entry.modules).entries()) {
+  for (const [i, { specifier }] of packages.flatMap(({ manifest, modules: exported }) => exported.filter(({ specifier }) => manifest.bin === undefined || FOR_BROWSERS.includes(specifier))).entries()) {
     const entry = join(project, `browser-${i}.mjs`);
     writeFileSync(entry, `import * as all from ${JSON.stringify(specifier)};\nglobalThis.exported = Object.keys(all).length;\n`);
     const built = await esbuild.build({ entryPoints: [entry], bundle: true, platform: "browser", format: "esm", write: false, minify: true, logLevel: "silent", metafile: true }).catch((error) => error);
