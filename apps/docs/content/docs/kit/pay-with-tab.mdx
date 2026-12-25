@@ -105,7 +105,7 @@ return tryAgainLater(order);
 - **`units`** charges several at once: `{ tool: "photo", units: 3, id }`.
 - **The price is the one on chain**, never one your server names.
 - **It takes 10 to 25 seconds**, because the charge has to be in a block.
-  When `check` says that it can be charged, you can hand over the order meanwhile.
+  Hand the order over when `charge` says ok: `check` keeps nothing aside, so of five orders at once it can say yes to all five.
 - **`check(customer.id, { tool })`** says at once whether something could be charged now, how much it would be, and if not, why.
   It costs nothing, while a charge that tab-book itself turns down costs your operator the network fee of a transaction.
 

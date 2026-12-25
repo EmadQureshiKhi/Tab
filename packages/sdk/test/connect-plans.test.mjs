@@ -424,3 +424,35 @@ test("however many other charges were given back, a plan costs few reads", async
   assert.equal(value(await connect.connection("ada", { plan: "pro" })).state, "active");
   assert.ok(reads <= 10 && first >= reads + 40, `${first} reads the first time and ${reads} after it`);
 });
+
+test("an old refund never counts for a later period, also when a node is a block behind", async () => {
+  for (const every of ["day", 60]) {
+    const { chain, connect, connected, delivered, setUp } = await shop({ plans: { pro: { tool: "pro", denom: "umec", every, payments: 5 } } });
+    const ada = personOf(chain, "11", FAR);
+    await connected(ada, "ada", { plan: "pro" });
+    const length = every === "day" ? DAY : 60;
+    if (every === "day") chain.advance(DAY - 3_600);
+    value(await connect.subscription("ada", "pro"));
+    chain.advance(every === "day" ? 2 * 3_600 : 60);
+    // The payment of the period before goes back once the next one has begun.
+    chain.openDispute(ada.did, SERVICE, "umec", 1);
+    chain.advance(5);
+    chain.refund(ada.did, SERVICE, "umec", 1);
+    chain.advance(5);
+    const { smartQuery } = chain;
+    let behind = 0;
+    chain.smartQuery = async (contract, msg) => {
+      const answer = await smartQuery.call(chain, contract, msg);
+      if (msg.deliveries === undefined || delivered(ada.did).length < 2 || behind > 0) return answer;
+      behind += 1;
+      return { ok: true, value: { deliveries: answer.value.deliveries.filter(({ seq }) => seq !== 2) } };
+    };
+    assert.equal(value(await connect.subscription("ada", "pro")).charge.seq, 2, String(every));
+    assert.equal(value(await connect.connection("ada", { plan: "pro" })).state, "active", "once the node has caught up");
+    chain.advance(every === "day" ? 4 * 3_600 : 20);
+    const later = value(await connect.subscription("ada", "pro"));
+    assert.deepEqual([later.active, later.reason], [true, null], `${length} s`);
+    assert.equal(value(await value(await setUp()).subscription("ada", "pro")).active, true);
+    assert.equal(delivered(ada.did).length, 2);
+  }
+});

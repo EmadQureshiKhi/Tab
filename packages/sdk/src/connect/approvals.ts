@@ -197,6 +197,13 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
 
   // ---- where it stands
 
+  /** The keys this website ended. Another approval has another key, so nothing goes on with one of these. */
+  const endedKeys = new Set<string>();
+  const hasEnded = (address: string): void => {
+    if (endedKeys.size >= 10_000) endedKeys.clear();
+    endedKeys.add(address);
+  };
+
   const standingOf = async (approval: Approval, denom: string): Promise<Result<Standing>> => {
     const { info } = approval;
     const readAuth = () => findAuthorisation(chain, book.address, info.address, serviceId, denom);
@@ -217,8 +224,14 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
 
     if (info.revoked) return over("STOPPED");
     if (info.expiry <= now) return over("RAN_OUT");
+    // For good, so a node that has not seen it yet does not undo it.
+    if (endedKeys.has(info.address)) return over("ENDED_HERE");
     // With none and a nonce, the authorisation was taken back: a key that was charged had one.
-    if (auth.value === undefined ? nonce.value > 0n : endedByWebsite(auth.value.expiry, now)) return over("ENDED_HERE");
+    if (auth.value !== undefined && endedByWebsite(auth.value.expiry, now)) {
+      hasEnded(info.address);
+      return over("ENDED_HERE");
+    }
+    if (auth.value === undefined && nonce.value > 0n) return over("ENDED_HERE");
     if (spent >= cap) return over("CAP_USED");
     if (!serviceAllowed(info, serviceId)) return ok({ ...base, phase: "held", reason: reason("TAKEN_OFF") });
     const behind =
@@ -396,10 +409,15 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     return inKeysTurn(key.address, async (): Promise<Result<void>> => {
       const until = seconds() + CONNECT_ENDING_SECS;
       const marked = await authorise(key, denom, spent > 0n ? spent : 1n, until % 2 === 1 ? until : until + 1);
+      if (marked.ok) hasEnded(key.address);
       if (marked.ok || marked.error.code !== CHAIN_ERROR.contractError) return marked;
       // The book authorises nothing while the person is frozen or the service paused, but always lets a key take back what it authorised.
       const refusal = String(marked.error.details?.["contractMessage"] ?? marked.error.message);
-      if (nonce > 0n) return sendAs(key, { revoke_authorisation: { service_id: serviceId, denom } });
+      if (nonce > 0n) {
+        const taken = await sendAs(key, { revoke_authorisation: { service_id: serviceId, denom } });
+        if (taken.ok) hasEnded(key.address);
+        return taken;
+      }
       // Nothing was charged yet, so a key without an authorisation would look like one that has yet to make it.
       return fail("CONFLICT", "CANNOT_END_YET", `nothing can be charged now, and this can be ended from here once that changes (${refusal}); the customer can stop it in Tab at any time`, { retryable: true });
     });

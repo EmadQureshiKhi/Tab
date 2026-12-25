@@ -27,7 +27,7 @@ import { MAX_PLAN_PAYMENTS, periodAt, periodStart, readPlanLabel, sameTerms, typ
 import { ok, type Result } from "@tabai/shared";
 
 import type { Approval, Approvals } from "./approvals.js";
-import type { Charges } from "./charges.js";
+import { unheard, type Charges } from "./charges.js";
 
 const PLAN = "plan:";
 /**
@@ -112,7 +112,7 @@ export function createPlanTimes({ approvals, book, charges, serviceId, seconds }
       while (from > 0 && !settled.has(id(from))) from -= 1;
       let last = settled.get(id(from)) ?? null;
       // Read once, and beside the rest, for whoever approved last: nearly always the only one there is.
-      const refunds = charges.refundsOf(newest.info.did);
+      const refunds = unheard(charges.refundsOf(newest.info.did));
       const givenBackAt: GivenBackAt = (payment) => charges.givenBackAt(payment, payment.did === newest.info.did ? refunds : undefined);
       const earlier = await Promise.all(
         Array.from({ length: generation - 1 - from }, async (_, index): Promise<Result<readonly [Approval, bigint] | undefined>> => {

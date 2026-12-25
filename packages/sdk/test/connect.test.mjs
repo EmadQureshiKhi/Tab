@@ -774,3 +774,96 @@ test("what is owed counts what somebody else approved before", async () => {
   value(await connect.charge("ada", { tool: "photo", units: 2, id: "2" }));
   assert.equal(value(await connect.owed("ada")).amount, 3n * PHOTO);
 });
+
+test("what the website ended stays ended: after a refund, a raised cap, and for a node that is behind", async () => {
+  const { chain, connect, connected, delivered } = await shop();
+  const ada = personOf(chain, "11", { limit: 1_000n * PHOTO });
+  const { agent } = await connected(ada, "ada", { cap: 3n * PHOTO });
+  for (const [id, units] of [["1", 2], ["2", 1]]) value(await connect.charge("ada", { tool: "photo", units, id }));
+  chain.openDispute(ada.did, SERVICE, "umec", 1);
+  assert.equal(value(await connect.connection("ada")).reason.code, "CAP_USED");
+  assert.equal(value(await connect.end("ada")).reason.code, "ENDED_HERE", "used up is not ended: it could have room again");
+  chain.refund(ada.did, SERVICE, "umec", 1);
+  value(await ada.signer.executeContract(chain.book, { update_agent: { agent, caps: [{ denom: "umec", max_spend: String(9n * PHOTO) }] } }));
+  chain.advance(3_600);
+  assert.equal(value(await connect.connection("ada", { wait: true })).state, "ended");
+  assert.equal(refusal(await connect.charge("ada", { tool: "photo", id: "3" })).code, "ENDED_HERE");
+
+  // Both looks at the authorisation come from before the end.
+  await connected(ada, "bea");
+  value(await connect.charge("bea", { tool: "photo", units: 2, id: "1" }));
+  giveBack(chain, ada.did, 3);
+  const [now, before] = [chain.auths, structuredClone(chain.auths)];
+  value(await connect.end("bea"));
+  const { smartQuery } = chain;
+  let old = 0;
+  chain.smartQuery = async (contract, msg) => {
+    if (msg.authorisations === undefined || old === 2) return smartQuery.call(chain, contract, msg);
+    old += 1;
+    chain.auths.clear();
+    for (const [id, auth] of before) now.set(id, auth);
+    return smartQuery.call(chain, contract, msg);
+  };
+  assert.equal(value(await connect.connection("bea", { wait: true })).state, "ended");
+  await connect.drained();
+  assert.equal(refusal(await connect.charge("bea", { tool: "photo", id: "2" })).code, "ENDED_HERE");
+  assert.equal(delivered(ada.did).length, 3);
+});
+
+test("a repeat within the same block, from a node that is behind, is found and not refused", async () => {
+  for (const cap of [5n, 7n]) {
+    const { chain, connect, connected, delivered, waits } = await shop();
+    const ada = personOf(chain, "11", { limit: 1_000n * PHOTO });
+    await connected(ada, "ada", { cap: cap * PHOTO });
+    const first = value(await connect.charge("ada", { tool: "photo", units: 5, id: "1" }));
+    // The next look at one height is at the one before the charge.
+    const { smartQueryAt } = chain;
+    const asked = waits.length;
+    chain.smartQueryAt = async (contract, msg, height) => {
+      if (waits.length > asked) return smartQueryAt.call(chain, contract, msg, height);
+      if (msg.nonce !== undefined) return { ok: true, value: { nonce: 0 } };
+      if (msg.tab !== undefined) return { ok: true, value: { tab: { last_seq: 0, settled_seq: 0, open: "0" } } };
+      return smartQueryAt.call(chain, contract, msg, height);
+    };
+    const again = value(await connect.charge("ada", { tool: "photo", units: 5, id: "1" }));
+    assert.deepEqual(again, { ...first, before: true, txHash: null }, `cap ${cap}`);
+    assert.equal(delivered(ada.did).length, 1);
+  }
+});
+
+test("a cap raised a moment ago counts, though the first node asked did not know", async () => {
+  const { chain, connect, connected } = await shop();
+  const ada = personOf(chain, "11", { limit: 1_000n * PHOTO });
+  const { agent } = await connected(ada, "ada", { cap: 2n * PHOTO });
+  value(await connect.charge("ada", { tool: "photo", id: "1" }));
+  const before = structuredClone(chain.agents.get(agent));
+  value(await ada.signer.executeContract(chain.book, { update_agent: { agent, caps: [{ denom: "umec", max_spend: String(9n * PHOTO) }] } }));
+  const { smartQuery } = chain;
+  let old = true;
+  chain.smartQuery = async (contract, msg) => {
+    if (!old || msg.agent?.agent !== agent) return smartQuery.call(chain, contract, msg);
+    old = false;
+    const now = chain.agents.get(agent);
+    chain.agents.set(agent, before);
+    const answer = await smartQuery.call(chain, contract, msg);
+    chain.agents.set(agent, now);
+    return answer;
+  };
+  assert.equal(value(await connect.charge("ada", { tool: "photo", units: 4, id: "2" })).before, false);
+});
+
+test("a read that nobody waited for and that failed ends no process", async () => {
+  const { chain, connect, connected } = await shop();
+  const ada = personOf(chain, "11");
+  await connected(ada, "ada", { cap: PHOTO });
+  value(await connect.charge("ada", { tool: "photo", id: "1" }));
+  const unheard = [];
+  const note = (error) => unheard.push(error);
+  process.on("unhandledRejection", note);
+  const { smartQuery } = chain;
+  chain.smartQuery = async (contract, msg) => (msg.owner === undefined ? smartQuery.call(chain, contract, msg) : { ok: true, value: {} });
+  assert.equal(value(await connect.connection("ada")).reason.code, "CAP_USED");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  process.off("unhandledRejection", note);
+  assert.deepEqual(unheard, []);
+});

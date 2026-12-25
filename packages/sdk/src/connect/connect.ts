@@ -47,7 +47,7 @@ import { openMeService, type OpenMeServiceOptions } from "../me/open-service.js"
 import { createMeTabBookClient } from "../me/tab-book-client.js";
 
 import { createApprovals, type Approval, type Circumstances, type Newest, type Standing } from "./approvals.js";
-import { createCharges, reasonIn, refusedFor, type Charge, type Owed, type Recorded } from "./charges.js";
+import { createCharges, reasonIn, refusedFor, unheard, type Charge, type Owed, type Recorded } from "./charges.js";
 import { createCustomerKeys, customerProblem, type RequestNote } from "./keys.js";
 import { createPlanTimes, nextPayment, paidUpTo, periodDue, planConnection, planOf, type PlanTime } from "./plans.js";
 import { reason, type ConnectReason } from "./reasons.js";
@@ -392,12 +392,12 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
 
   /** Where an approval stands. `whole`: with everything it takes to say whether it can be charged, read side by side. */
   const look = async (customer: string, terms: Terms, whole = false): Promise<Result<Seen>> => {
-    const offered = whole && terms.plan !== null ? planTerms(terms.plan) : undefined;
+    const offered = whole && terms.plan !== null ? unheard(planTerms(terms.plan)) : undefined;
     const newest = await approvals.newest(customer, terms.connection);
     if (!newest.ok) return newest;
     const { approval } = newest.value;
     if (approval === undefined) return ok({ newest: newest.value, standing: undefined, time: undefined });
-    const ahead: Ahead | undefined = whole && !approval.info.revoked && approval.info.expiry > seconds() ? { around: approvals.circumstances(approval.info.did, terms.denom), offered } : undefined;
+    const ahead: Ahead | undefined = whole && !approval.info.revoked && approval.info.expiry > seconds() ? { around: unheard(approvals.circumstances(approval.info.did, terms.denom)), offered } : undefined;
     const standingRead = approvals.standingOf(approval, terms.denom);
     if (terms.plan === null) {
       const standing = await standingRead;
@@ -657,11 +657,9 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
   // ---- charging
 
   /** A live approval, finished, or the refusal the customer is shown. */
-  const chargeable = async (customer: string, terms: Terms): Promise<Result<Seen & { readonly standing: Standing }>> => {
-    const seen = await look(customer, terms);
-    if (!seen.ok) return seen;
-    if (seen.value.standing === undefined) return refusedFor(reason("NOT_CONNECTED"));
-    const done = await finished(customer, terms, seen.value);
+  const chargeable = async (customer: string, terms: Terms, seen: Seen): Promise<Result<Seen & { readonly standing: Standing }>> => {
+    if (seen.standing === undefined) return refusedFor(reason("NOT_CONNECTED"));
+    const done = await finished(customer, terms, seen);
     if (!done.ok) return done;
     const { standing } = done.value;
     if (standing === undefined || unfinished(done.value)) return refusedFor(reason("FINISHING"));
@@ -683,7 +681,9 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     const amount = (price.value ?? 0n) * BigInt(units);
     const no = (why: ConnectReason) => ok({ chargeable: false, amount, reason: why });
     if (price.value === undefined) return no(reason("NOT_PRICED"));
-    const live = await chargeable(customer, terms.value);
+    const seen = await look(customer, terms.value);
+    if (!seen.ok) return seen;
+    const live = await chargeable(customer, terms.value, seen.value);
     if (!live.ok) {
       const why = reasonIn(live.error);
       return why === undefined ? live : no(why);
@@ -708,6 +708,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
   };
 
   const charging = new Map<string, Promise<Result<Charge>>>();
+  const leftOf = ({ standing }: Seen): bigint => (standing === undefined ? 0n : standing.cap - standing.spent);
 
   const charge: TabConnect["charge"] = async (customer, { tool, units = 1, id }) => {
     const terms = termsOf(customer, {});
@@ -722,19 +723,28 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
       if (first.ok && first.value.tool === tool && first.value.units === units) return ok({ ...first.value, before: true });
       if (!first.ok) return first;
     }
-    const doing = (async (): Promise<Result<Charge>> => {
-      const live = await chargeable(customer, terms.value);
-      if (!live.ok) return reasonIn(live.error) === undefined ? live : ((await chargedBefore(customer, terms.value, tool, units, id)) ?? live);
+    const take = async (seen: Seen): Promise<Result<Charge>> => {
+      const live = await chargeable(customer, terms.value, seen);
+      if (!live.ok) return reasonIn(live.error) === undefined ? live : ((await chargedBefore(customer, terms.value, seen, tool, units, id)) ?? live);
       const { standing } = live.value;
       const { info, key } = standing.approval;
       const people = await approvals.peopleBefore(customer, key.connection, key.generation);
       if (!people.ok) return people;
       const once = (look?: (amount: bigint) => Promise<Result<ConnectReason | null>>): Promise<Result<Charge>> =>
-        charges.once({ key: key.key, did: info.did, denom: terms.value.denom, people: people.value, left: standing.cap - standing.spent }, tool, units, chargeMark(customer, id), look);
+        charges.once({ key: key.key, did: info.did, denom: terms.value.denom, people: people.value, left: standing.cap - standing.spent, nonce: standing.nonce }, tool, units, chargeMark(customer, id), look);
       let charged = await once(refusedLast.has(info.address) ? (amount) => inTheWay(standing, amount) : undefined);
       if (!charged.ok && (await creditRaised(charged, standing, tool, units))) charged = await once();
       keepOutcome(info.address, charged);
       return charged.ok ? charged : explained(charged, standing, tool, units);
+    };
+    const doing = (async (): Promise<Result<Charge>> => {
+      const seen = await look(customer, terms.value);
+      if (!seen.ok) return seen;
+      const answer = await take(seen.value);
+      if (answer.ok || !["CAP_USED", "CAP_TOO_SMALL"].includes(reasonIn(answer.error)?.code ?? "")) return answer;
+      // The customer may have raised it a moment ago, and the node that was asked did not know yet.
+      const again = await look(customer, terms.value);
+      return again.ok && leftOf(again.value) > leftOf(seen.value) ? take(again.value) : answer;
     })().finally(() => charging.delete(same));
     charging.set(same, doing);
     return inBackground(doing);
@@ -745,15 +755,11 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
    * up, stopped or held refuses the next charge, and not the one that is on the
    * tab already.
    */
-  const chargedBefore = async (customer: string, { connection, denom }: Terms, tool: string, units: number, id: string): Promise<Result<Charge> | undefined> => {
-    const newest = await approvals.newest(customer, connection);
-    if (!newest.ok) return newest;
-    if (newest.value.approval === undefined) return undefined;
-    const people = await approvals.peopleBefore(customer, connection, newest.value.nextGeneration);
+  const chargedBefore = async (customer: string, { connection, denom }: Terms, { newest, standing }: Seen, tool: string, units: number, id: string): Promise<Result<Charge> | undefined> => {
+    if (standing === undefined) return undefined;
+    const people = await approvals.peopleBefore(customer, connection, newest.nextGeneration);
     if (!people.ok) return people;
-    const height = await chain.getHeight();
-    if (!height.ok) return height;
-    return charges.before(people.value, denom, tool, units, chargeMark(customer, id), height.value);
+    return charges.already({ agent: standing.approval.info.address, nonce: standing.nonce }, people.value, denom, tool, units, chargeMark(customer, id));
   };
 
   /** Whether a charge refused for credit may go through now, the customer's limit being raised to what it is worth today. */
@@ -880,7 +886,8 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     if (!seen.ok) return seen;
     const { standing } = seen.value;
     if (standing === undefined) return ok(viewOf(terms.value, seen.value, "none", null));
-    if (standing.phase === "over") return ok(viewOf(terms.value, seen.value, "ended", standing.reason));
+    // One that is used up can have room again after a refund, or when the customer raises it.
+    if (standing.phase === "over" && standing.reason?.code !== "CAP_USED") return ok(viewOf(terms.value, seen.value, "ended", standing.reason));
     const ended = await inBackground(approvals.end(standing));
     return ended.ok ? ok(viewOf(terms.value, seen.value, "ended", reason("ENDED_HERE"))) : ended;
   };
