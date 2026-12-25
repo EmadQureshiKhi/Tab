@@ -67,6 +67,8 @@ interface Payment {
   readonly before: number;
 }
 
+type GivenBackAt = (payment: Payment) => Promise<Result<number | null>>;
+
 const paidPeriods = (nonce: bigint): number => Number(nonce > BigInt(MAX_PLAN_PAYMENTS) ? MAX_PLAN_PAYMENTS : nonce);
 
 const paymentOf = ({ info }: Approval, start: number, every: PlanEvery, paid: number, paidBefore: number): Payment => ({
@@ -83,7 +85,7 @@ const SETTLED_SECS = 3_900;
 export interface PlanTimesContext {
   readonly approvals: Pick<Approvals, "read">;
   readonly book: Pick<TabBook, "nonce">;
-  readonly charges: Pick<Charges, "givenBackAt">;
+  readonly charges: Pick<Charges, "givenBackAt" | "refundsOf">;
   readonly serviceId: string;
   /** Unix seconds. */
   readonly seconds: () => number;
@@ -94,21 +96,24 @@ export function createPlanTimes({ approvals, book, charges, serviceId, seconds }
   const settled = new Map<string, Payment | null>();
 
   /** Through when somebody had paid, as it stood at `at`, when they approved the plan anew. */
-  const paidAt = async (payment: Payment | null, at: number): Promise<Result<number>> => {
+  const paidAt = async (payment: Payment | null, at: number, givenBackAt: GivenBackAt): Promise<Result<number>> => {
     // Over by then, so nothing hangs on whether it was given back.
     if (payment === null || payment.end <= at) return ok(payment?.end ?? 0);
-    const back = await charges.givenBackAt(payment);
+    const back = await givenBackAt(payment);
     return back.ok ? ok(back.value !== null && back.value <= at ? payment.before : payment.end) : back;
   };
 
   return {
-    /** The place in time of the newest approval of a plan paid `every` so often; `nonce` is its last one. */
-    async of(newest: Approval, every: PlanEvery, nonce: bigint): Promise<Result<PlanTime>> {
+    /** The place in time of the newest approval of a plan paid `every` so often; `paidNow` is on its way to its last nonce, and what can be read meanwhile is. */
+    async of(newest: Approval, every: PlanEvery, paidNow: Promise<Result<bigint>>): Promise<Result<PlanTime>> {
       const { customer, connection, generation } = newest.key;
       const id = (at: number): string => JSON.stringify([customer, connection, at]);
       let from = generation - 1;
       while (from > 0 && !settled.has(id(from))) from -= 1;
       let last = settled.get(id(from)) ?? null;
+      // Read once, and beside the rest, for whoever approved last: nearly always the only one there is.
+      const refunds = charges.refundsOf(newest.info.did);
+      const givenBackAt: GivenBackAt = (payment) => charges.givenBackAt(payment, payment.did === newest.info.did ? refunds : undefined);
       const earlier = await Promise.all(
         Array.from({ length: generation - 1 - from }, async (_, index): Promise<Result<readonly [Approval, bigint] | undefined>> => {
           const approval = await approvals.read(customer, connection, from + 1 + index);
@@ -122,7 +127,7 @@ export function createPlanTimes({ approvals, book, charges, serviceId, seconds }
         const paid = one.value === undefined ? 0 : paidPeriods(one.value[1]);
         if (one.value !== undefined && paid > 0) {
           const { info } = one.value[0];
-          const before = await paidAt(last, info.added_at);
+          const before = await paidAt(last, info.added_at, givenBackAt);
           if (!before.ok) return before;
           last = paymentOf(one.value[0], Math.max(info.added_at, before.value), every, paid, before.value);
         }
@@ -132,12 +137,14 @@ export function createPlanTimes({ approvals, book, charges, serviceId, seconds }
         if (settled.size >= 10_000) settled.clear();
         settled.set(id(from + 1 + index), last);
       }
-      const before = await paidAt(last, newest.info.added_at);
+      const before = await paidAt(last, newest.info.added_at, givenBackAt);
       if (!before.ok) return before;
       const start = Math.max(newest.info.added_at, before.value);
-      const paid = paidPeriods(nonce);
+      const nonce = await paidNow;
+      if (!nonce.ok) return nonce;
+      const paid = paidPeriods(nonce.value);
       const payment = paid === 0 ? last : paymentOf(newest, start, every, paid, before.value);
-      const back = payment === null ? ok(null) : await charges.givenBackAt(payment);
+      const back = payment === null ? ok(null) : await givenBackAt(payment);
       if (!back.ok) return back;
       const gone = back.value !== null;
       // Once its period is over, or was approved anew since, the time now can be paid.

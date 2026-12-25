@@ -89,6 +89,16 @@ export interface Standing {
   readonly toAuthorise: bigint;
 }
 
+/** What {@link createApprovals} reads of a person at one moment. */
+export interface Circumstances {
+  readonly did: string;
+  readonly denom: string;
+  readonly owner: Result<Book.OwnerResponse>;
+  readonly id: Awaited<ReturnType<typeof readMeId>>;
+  readonly room: Result<Book.HeadroomResponse>;
+  readonly listed: Result<Registry.ServiceResponse>;
+}
+
 const lastEven = (n: number): number => n - (n % 2);
 
 export function createApprovals({ opened, keys, signing, signingFor, seconds, wait, logger }: ApprovalsContext) {
@@ -116,12 +126,29 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
    * request is only ever made for the one after the newest: so it looks ahead in
    * growing steps from the last one seen, and halves the way back.
    */
-  const newest = async (customer: string, connection: string): Promise<Result<Newest>> => {
+  const newest = (customer: string, connection: string): Promise<Result<Newest>> => {
     const id = JSON.stringify([customer, connection]);
+    // A page asks several things at once that all begin here: those share the read, and nothing that is asked later does.
+    if (asking.size === 0) queueMicrotask(() => asking.clear());
+    const asked = asking.get(id) ?? newestNow(id, customer, connection);
+    asking.set(id, asked);
+    return asked;
+  };
+  const asking = new Map<string, Promise<Result<Newest>>>();
+
+  const newestNow = async (id: string, customer: string, connection: string): Promise<Result<Newest>> => {
     let low = seen.get(id) ?? 0;
     let found: Approval | undefined;
     let missing: number | undefined;
-    if (low > 0) {
+    if (low === 0) {
+      // Most customers have approved once or never, and one step tells.
+      const [first, second] = await Promise.all([read(customer, connection, 1), read(customer, connection, 2)]);
+      if (!first.ok) return first;
+      if (!second.ok) return second;
+      if (second.value !== undefined) [low, found] = [2, second.value];
+      else if (first.value !== undefined) [low, found, missing] = [1, first.value, 2];
+      else missing = 1;
+    } else {
       const [known, next] = await Promise.all([read(customer, connection, low), read(customer, connection, low + 1)]);
       if (!known.ok) return known;
       if (!next.ok) return next;
@@ -228,15 +255,23 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     return sent.ok ? ok(true) : sent;
   };
 
-  /** Why the book would refuse this person now, whichever service asked; `amount` is what would be charged. */
-  const hindrance = async (did: string, denom: string, amount: bigint): Promise<Result<ConnectReason | null>> => {
-    const owner = await chain.smartQuery<Book.OwnerResponse>(book.address, { owner: { did } });
-    if (!owner.ok) return owner;
-    const [id, room, listed] = await Promise.all([
-      readMeId(chain.config, owner.value.owner.main),
+  /** What decides whether this person can be charged now, but for the amount: it can be read before that is known. */
+  const circumstances = async (did: string, denom: string) => {
+    const owned = chain.smartQuery<Book.OwnerResponse>(book.address, { owner: { did } });
+    const [owner, id, room, listed] = await Promise.all([
+      owned,
+      owned.then((found) => (found.ok ? readMeId(chain.config, found.value.owner.main) : found)),
       book.headroom(did, denom),
       chain.smartQuery<Registry.ServiceResponse>(contracts.registry, { service: { service_id: serviceId } }),
     ]);
+    return { did, denom, owner, id, room, listed };
+  };
+
+  /** Why the book would refuse this person now, whichever service asked; `amount` is what would be charged. */
+  const hindrance = async (did: string, denom: string, amount: bigint): Promise<Result<ConnectReason | null>> => hindranceIn(await circumstances(did, denom), amount);
+
+  const hindranceIn = async ({ did, denom, owner, id, room, listed }: Circumstances, amount: bigint): Promise<Result<ConnectReason | null>> => {
+    if (!owner.ok) return owner;
     if (owner.value.owner.frozen) return ok(reason("FROZEN"));
     if (!id.ok) return ok(reason("ME_ID_UNREADABLE"));
     const tier = id.value.found ? tierOf(id.value.id) : 0;
@@ -370,7 +405,7 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     });
   };
 
-  return { newest, read, peopleBefore, standingOf, hindrance, raiseLimit, finish, end };
+  return { newest, read, peopleBefore, standingOf, circumstances, hindrance, hindranceIn, raiseLimit, finish, end };
 }
 
 export type Approvals = ReturnType<typeof createApprovals>;

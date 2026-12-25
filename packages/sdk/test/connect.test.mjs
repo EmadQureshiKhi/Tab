@@ -312,7 +312,9 @@ test("somebody who is refused and tries over and over costs the operator one tra
   // Once it can be charged, it is.
   chain.setLimit(ada.did, "umec", 6n * PHOTO);
   assert.equal(value(await connect.charge("ada", { tool: "photo", id: "more-0" })).before, false);
+  const sent = chain.txs.length;
   assert.equal(refusal(await connect.charge("ada", { tool: "photo", units: 60, id: "far" })).code, "CAP_TOO_SMALL");
+  assert.equal(chain.txs.length, sent, "more than was approved needs no transaction to be refused");
   assert.equal(delivered(ada.did).length, 2);
 });
 

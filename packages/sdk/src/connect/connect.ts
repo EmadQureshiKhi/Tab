@@ -46,7 +46,7 @@ import { defaultLogger } from "../logger.js";
 import { openMeService, type OpenMeServiceOptions } from "../me/open-service.js";
 import { createMeTabBookClient } from "../me/tab-book-client.js";
 
-import { createApprovals, type Approval, type Newest, type Standing } from "./approvals.js";
+import { createApprovals, type Approval, type Circumstances, type Newest, type Standing } from "./approvals.js";
 import { createCharges, reasonIn, refusedFor, type Charge, type Owed, type Recorded } from "./charges.js";
 import { createCustomerKeys, customerProblem, type RequestNote } from "./keys.js";
 import { createPlanTimes, nextPayment, paidUpTo, periodDue, planConnection, planOf, type PlanTime } from "./plans.js";
@@ -378,29 +378,42 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     readonly newest: Newest;
     readonly standing: Standing | undefined;
     readonly time: PlanTime | undefined;
+    /** What {@link described} goes by, when it was read beside the rest. */
+    readonly ahead?: Ahead | undefined;
+  }
+  interface Ahead {
+    readonly around: Promise<Circumstances>;
+    readonly offered: Promise<Result<PlanTerms>> | undefined;
   }
 
   /** Paid subscriptions as last answered, by customer and plan. */
   const paid = new Map<string, { readonly at: number; readonly answer: Subscription }>();
   const paidId = (customer: string, plan: string): string => JSON.stringify([customer, plan]);
 
-  const look = async (customer: string, terms: Terms): Promise<Result<Seen>> => {
+  /** Where an approval stands. `whole`: with everything it takes to say whether it can be charged, read side by side. */
+  const look = async (customer: string, terms: Terms, whole = false): Promise<Result<Seen>> => {
+    const offered = whole && terms.plan !== null ? planTerms(terms.plan) : undefined;
     const newest = await approvals.newest(customer, terms.connection);
     if (!newest.ok) return newest;
     const { approval } = newest.value;
     if (approval === undefined) return ok({ newest: newest.value, standing: undefined, time: undefined });
-    const standing = await approvals.standingOf(approval, terms.denom);
-    if (!standing.ok) return standing;
-    if (terms.plan === null) return ok({ newest: newest.value, standing: standing.value, time: undefined });
+    const ahead: Ahead | undefined = whole && !approval.info.revoked && approval.info.expiry > seconds() ? { around: approvals.circumstances(approval.info.did, terms.denom), offered } : undefined;
+    const standingRead = approvals.standingOf(approval, terms.denom);
+    if (terms.plan === null) {
+      const standing = await standingRead;
+      return standing.ok ? ok({ newest: newest.value, standing: standing.value, time: undefined, ahead }) : standing;
+    }
     // Approved anew: what was answered of the approval before it is out of date.
     const answered = paidId(customer, terms.plan);
     if (paid.get(answered)?.answer.connection.key !== approval.info.address) paid.delete(answered);
-    const time = await times.of(approval, (plans.get(terms.plan) as PlanOptions).every, standing.value.nonce);
+    const nonce = standingRead.then((standing) => (standing.ok ? ok(standing.value.nonce) : standing));
+    const [standing, time] = await Promise.all([standingRead, times.of(approval, (plans.get(terms.plan) as PlanOptions).every, nonce)]);
+    if (!standing.ok) return standing;
     if (!time.ok) return time;
     // A plan that was paid to its end has used up its cap, and says so in its own words.
     const done = time.value.terms !== undefined && time.value.paid >= time.value.terms.payments;
     const over = done && (standing.value.phase === "on" || standing.value.reason?.code === "CAP_USED");
-    return ok({ newest: newest.value, standing: over ? { ...standing.value, phase: "over", reason: reason(time.value.givenBack ? "LAST_GIVEN_BACK" : "PLAN_DONE") } : standing.value, time: time.value });
+    return ok({ newest: newest.value, standing: over ? { ...standing.value, phase: "over", reason: reason(time.value.givenBack ? "LAST_GIVEN_BACK" : "PLAN_DONE") } : standing.value, time: time.value, ahead });
   };
 
   const viewOf = (terms: Terms, { standing, time }: Seen, state: ConnectionState, why: ConnectReason | null): Connection => ({
@@ -417,10 +430,10 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
   });
 
   /** The first thing that stands in the way of charging `amount` under a live approval, or null. */
-  const inTheWay = async (standing: Standing, amount: bigint): Promise<Result<ConnectReason | null>> => {
+  const inTheWay = async (standing: Standing, amount: bigint, around?: Promise<Circumstances>): Promise<Result<ConnectReason | null>> => {
     if (standing.reason !== null) return ok(standing.reason);
     if (standing.cap - standing.spent < amount) return ok(reason("CAP_TOO_SMALL"));
-    return approvals.hindrance(standing.approval.info.did, standing.denom, amount);
+    return around === undefined ? approvals.hindrance(standing.approval.info.did, standing.denom, amount) : approvals.hindranceIn(await around, amount);
   };
 
   /** Whether the key has yet to authorise the service: a node that is a block behind may not have shown it the approval. */
@@ -446,7 +459,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
   const connection = async (customer: string, asked: Which & { readonly wait?: boolean | undefined } = {}): Promise<Result<Connection>> => {
     const terms = termsOf(customer, asked);
     if (!terms.ok) return terms;
-    let seen = await look(customer, terms.value);
+    let seen = await look(customer, terms.value, true);
     if (!seen.ok) return seen;
     const { standing } = seen.value;
     if (standing === undefined) return ok(viewOf(terms.value, seen.value, "none", null));
@@ -473,12 +486,12 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     if (standing.phase === "over") return ok(viewOf(terms, seen, "ended", standing.reason));
     let amount = 1n;
     if (terms.plan !== null) {
-      const plan = await planTerms(terms.plan);
+      const plan = await (seen.ahead?.offered ?? planTerms(terms.plan));
       if (!plan.ok) return plan;
       if (!sameTerms(seen.time?.terms, plan.value)) return ok(viewOf(terms, seen, "blocked", reason("TERMS_CHANGED")));
       if (periodDue(seen.time as PlanTime, plan.value, seconds()) !== null) amount = plan.value.unitPrice;
     }
-    const why = await inTheWay(standing, amount);
+    const why = await inTheWay(standing, amount, seen.ahead?.around);
     if (!why.ok) return why;
     const stands = why.value ?? (seen.time?.givenBack === true ? reason("GIVEN_BACK") : null);
     return ok(viewOf(terms, seen, stands === null ? "active" : "blocked", stands));
@@ -717,7 +730,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
       const people = await approvals.peopleBefore(customer, key.connection, key.generation);
       if (!people.ok) return people;
       const once = (look?: (amount: bigint) => Promise<Result<ConnectReason | null>>): Promise<Result<Charge>> =>
-        charges.once({ key: key.key, did: info.did, denom: terms.value.denom, people: people.value }, tool, units, chargeMark(customer, id), look);
+        charges.once({ key: key.key, did: info.did, denom: terms.value.denom, people: people.value, left: standing.cap - standing.spent }, tool, units, chargeMark(customer, id), look);
       let charged = await once(refusedLast.has(info.address) ? (amount) => inTheWay(standing, amount) : undefined);
       if (!charged.ok && (await creditRaised(charged, standing, tool, units))) charged = await once();
       keepOutcome(info.address, charged);
@@ -788,7 +801,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
 
   /** Where a plan stands, after charging the period that is due. */
   const pay = async (customer: string, terms: Terms, attempt = 1): Promise<Result<Subscription>> => {
-    const looked = await look(customer, terms);
+    const looked = await look(customer, terms, true);
     if (!looked.ok) return looked;
     let seen = looked.value;
     const answer = (why: ConnectReason | null, made: Charge | null, view: Connection): Result<Subscription> => {
@@ -798,7 +811,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     };
     if (seen.standing === undefined) return answer(reason("NOT_CONNECTED"), null, viewOf(terms, seen, "none", null));
 
-    const offered = await planTerms(terms.plan as string);
+    const offered = await (seen.ahead?.offered ?? planTerms(terms.plan as string));
     if (!offered.ok) return offered;
     const done = await finished(customer, terms, seen);
     if (!done.ok) {
