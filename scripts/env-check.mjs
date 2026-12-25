@@ -114,6 +114,7 @@ const EXCLUDED_BASENAMES = new Set([
 /** Paths that are out of scope on top of the ignore rules. */
 const EXCLUDED_PREFIXES = [
   "starters/", // projects people copy out: each has settings, and an example file, of its own
+  "apps/app/components/shell/developer-snippets.ts", // code the landing page shows as text: nothing here runs it
 ];
 
 /** Paths whose undeclared reads warn rather than fail: the contract and deployment tooling. */
