@@ -75,7 +75,7 @@ Four calls do it:
 await tab.check(customer.id, { tool: "poster" });                      // could this be charged now, and if not, why
 await tab.charge(customer.id, { tool: "poster", id: order.id });       // charges it, once for each id
 await tab.subscription(customer.id, "pro");                            // have they paid for now; charges the period that is due
-await tab.owed(customer.id);                                           // what they have yet to settle with you, and by when
+await tab.owed(customer.id);                                           // what this customer has yet to settle with you, and by when
 ```
 
 - **`id` is your own for the charge**, such as an order number.
@@ -83,13 +83,16 @@ await tab.owed(customer.id);                                           // what t
   It looks among the customer's newest 200 charges.
 - **`customer.id` is your own for the customer**, and it must never change or pass to somebody else.
   Use the id in your database, not an email address.
+- **`account` is what your customer reads in Tab** before they approve, in `shop.mjs`.
+  Here it is the name they came in with.
+  In your own shop give something only its holder can have, such as a confirmed email address, so nobody can have a stranger pay for an account that looks like theirs.
 - **A refusal has words for the customer** when `error.details.reason` is there: show `error.message` as it is.
 - **A plan is charged when you ask about it.**
   Call `subscription` when the customer uses what it gives, or once a day for each of them.
   A period nobody asked about is never charged later.
 
 A new price goes on chain: add it on your shop's page in the Tab app, or write it in `sells.mjs` before you register.
-A plan whose price or period changes is not charged until the customer approves the new terms.
+A plan whose price changes is not charged until the customer approves the new one; to change how often it is paid, add a plan with another id.
 
 The [guide](https://docs.tabai.tech/kit/pay-with-tab) has every call, the button's settings, and how to add both to a site you already have.
 

@@ -71,6 +71,7 @@ export function createShop({ tab, secret, siteUrl }) {
   const connect = expressConnect(tab, {
     customerOf(request) {
       const customer = sessions.customerOf(request);
+      // `account` is shown to them in Tab. With real accounts, give a confirmed email address or the like: something nobody else can choose.
       return customer === null ? null : { id: customer.id, account: customer.name };
     },
   });

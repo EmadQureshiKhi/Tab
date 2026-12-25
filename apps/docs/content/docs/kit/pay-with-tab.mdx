@@ -47,13 +47,14 @@ const tab = connected.value;
 
 const app = express();
 app.use(yourSessions);
-const customerOf = ({ user }) => user && { id: user.id, account: user.name };
+const customerOf = ({ user }) => user && { id: user.id, account: user.confirmedEmail };
 app.use(expressConnect(tab, { customerOf }));
 ```
 
 `customerOf` says who is signed in, or nothing when nobody is.
 `id` is your own for the customer, and it must never change or pass to somebody else: use the id in your database, not an email address.
-`account` is what the customer sees in Tab, so they know which of their accounts they are paying for.
+`account` is what the customer sees in Tab, so they know which account they are paying for.
+Give something only its holder can have, such as a confirmed email address or a login that is taken once: with a name anybody may choose, somebody could have a stranger approve, and pay for, an account that looks like theirs.
 
 On your page:
 
@@ -120,7 +121,8 @@ However often you ask, and from however many pages, a period is charged once.
 - **One approval covers a set number of payments**, and then it is over.
   The customer sees the price, the number and the total before they sign.
 - **Other terms need another approval.**
-  When the plan's price or its period changes, nobody is charged until they approve the new terms.
+  When the plan's price changes, nobody is charged until they approve the new one.
+  How often it is paid belongs to the plan itself: to change that, add a plan with another id, and keep the old one in `plans` until its customers are done with it.
 - **Who stops keeps what they paid for.**
   `active` stays true to the end of the period, and approving again early pays for no day twice.
 - `every` is `day`, `week`, `month`, `year` or a number of seconds from 60, which lets you watch a payment come round on testnet.
@@ -138,7 +140,9 @@ The button says it too, with a link to settle it, and so does the customer's own
 - **How long they have is your service's settlement window**, chosen when you list it.
 - **Once it is overdue, anybody may mark it on chain, and then nobody can charge that person** until it is paid, you included.
   A reminder in good time is a kindness to both of you.
-- It covers everything on their tab with you, by use and by plan together, and goes on answering after they stop.
+- **It is this customer's own part**: what they were charged by use, or with `{ plan: "pro" }` for that plan.
+  Somebody who pays for two accounts at your site settles both at once in Tab, and neither account is told about the other.
+- It goes on answering after they stop, and counts their newest 2,000 charges with you.
 
 ## Everything on `tab`
 
@@ -150,9 +154,9 @@ Each call answers `{ ok: true, value }` or `{ ok: false, error }`, and nothing t
 | `check(customer, { tool, units })` | Whether it could be charged now, and why not |
 | `charge(customer, { tool, units, id })` | Charges by use, once for each `id` |
 | `subscription(customer, plan)` | Whether they have paid for now; charges the period that is due |
-| `owed(customer, { plan })` | What they have yet to settle with you, and by when |
+| `owed(customer, { plan })` | What this customer has yet to settle with you, and by when |
 | `end(customer, { plan })` | Ends an approval from your side; what was charged stays owed |
-| `invite(customer, { plan, again })` and `progress(customer, code)` | A code and a link to approve, and how it is doing, for a page or an app of your own without the button |
+| `invite(customer, { plan, account, again })` and `progress(customer, ticket)` | A code and a link to approve, with a `ticket` to ask how it is doing, for a page or an app of your own without the button |
 | `offer({ plan })` | The price as it is on chain now |
 | `drained()` | Resolves when everything begun is done; await it before the process exits |
 
@@ -173,7 +177,7 @@ A connection is in one of five states:
 | `endpoint` | Where the handler is mounted; `/tab` unless you say otherwise. Give the server the same with `path` |
 | `plan` | The plan to approve; without it, charging by use |
 | `label` | What the button says |
-| `theme` | `auto`, `light` or `dark` |
+| `theme` | `auto` (the default) is light or dark as your page is, by its CSS `color-scheme`; `light` and `dark` keep to one |
 | `tab-change` event | `event.detail` has `state` and `connection`; it also tells you when nobody is signed in |
 | `refresh()` | Looks again, after your page signed somebody in or charged something |
 
@@ -190,11 +194,15 @@ With a content security policy, allow `script-src 'self'` and `connect-src 'self
   tab-book takes a charge by it for no other.
 - **At most the cap**, in all, until the end date.
   They can change either later, or stop it, on the [Apps page](https://tabai.tech/agents) in Tab.
+  A plan's cap is all of its payments together: tab-book holds you to that total, and taking one payment each period is your part of the promise, which `subscription` keeps for you.
 - **Every charge is on their tab**, with your service's settlement and dispute windows.
   A wrong one can be [disputed](/concepts/disputes).
 - **Whether it is really you.**
   Tab's page asks your site itself, over HTTPS, and shows your address as confirmed or not.
   A site on your own computer cannot be asked, and the page says so.
+- **One request, once.**
+  Whoever has the code can approve or turn down that one request, as with a one-time link, so show it only to the customer who asked.
+  It is good for 15 minutes, and a customer who presses again gets the same one.
 
 Approving costs the customer the network fee of one transaction, two when it is their first time on Tab.
 It needs an ME ID of KYC level 2, the level that buys on credit.

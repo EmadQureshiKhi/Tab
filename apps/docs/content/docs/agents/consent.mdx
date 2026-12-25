@@ -61,10 +61,10 @@ The request is one JSON object with exactly these fields, `null` where one does 
 | `kind` | `app` (charged by use), `plan` or `agent` |
 | `signer` | Who signs: the service's operator, or for an agent its own key |
 | `service` | The service that asks; `null` for an agent |
-| `services` | For an agent, the services it wants to use, or `null` for any |
+| `services` | For an agent, the services it wants to use, or `null` for any; on Mainnet it names them, and each is one that Tab's curation has reviewed |
 | `key` | The key to be charged, base64: one of its own for each customer, or the agent's |
 | `name` | The agent's name, which goes on chain |
-| `account` | The customer's account at the website, shown to them and never put on chain |
+| `account` | The customer's account at the website, shown to them and never put on chain; `null` for an agent |
 | `caps` | The most it may be charged: `[{ "denom", "max" }]` |
 | `lasts` | For how many seconds; `null` for a plan |
 | `plan` | `{ id, tool, unitPrice, denom, every, payments, startsAt }` |
@@ -82,18 +82,20 @@ tab-on-me/connect/v1
 It is posted to `/v1/connect/requests` with the public key, the signature in hex and the SHA-256 of a read key, a random secret of the asker's own.
 With that read key the asker reads which ME IDs opened the code, and answers each with the [consent](#consent-to-be-added) of the request's key for it.
 
-A website shows that a request is its own when Tab's page asks it to: its server signs these five lines with the request's key.
+A website shows that a request is its own when Tab's page asks it to: its server signs these six lines with the request's key.
 
 ```text
 tab-on-me/connect-origin/v1
 chain id
 the site's origin
+service id
 the request's nonce
 the page's challenge
 ```
 
-Nothing in between is trusted.
-The person's page and tab-book each check the consent again, and until the person signs, nothing is approved.
+What passes in between can read a request and cannot change it: the person's page checks the signature and the consent again, and so does tab-book, and until the person signs, nothing is approved.
+An agent's request says nothing about who holds its key, since anybody can make one under any name.
+So the page shows the key itself, `tab agent connect` prints it, and the person compares the two.
 
 ## Metering claims
 

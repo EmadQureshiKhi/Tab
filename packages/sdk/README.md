@@ -209,12 +209,12 @@ const connected = await createTabConnect({
 if (!connected.ok) throw new Error(connected.error.message);
 const tab = connected.value;
 
-// After your sessions. `id` is your own for the customer and never changes.
-app.use(expressConnect(tab, { customerOf: (request) => request.user && { id: request.user.id, account: request.user.name } }));
+// After your sessions. `id` is your own for the customer and never changes; `account` is what they see in Tab, and only they can have it.
+app.use(expressConnect(tab, { customerOf: (request) => request.user && { id: request.user.id, account: request.user.confirmedEmail } }));
 
 await tab.charge(user.id, { tool: "poster", id: order.id });   // by use: once for each id
 await tab.subscription(user.id, "pro");                        // a plan: have they paid for now; charges the period that is due
-await tab.owed(user.id);                                       // what they have yet to settle with you, and by when
+await tab.owed(user.id);                                       // what this customer has yet to settle with you, and by when
 ```
 
 On the page:
@@ -248,7 +248,7 @@ Setup for one agent, whose owner has registered in the [Tab app](https://tabai.t
 Use the `tab` of a global install, so the path `tab connect` writes into the client's config stays where it is (`npx` keeps its copy in a cache that can be cleared):
 
 ```bash
-tab agent connect --name "Research bot"   # key in ~/.tab/keys, mode 600; prints a code the owner approves in the app
+tab agent connect --name "Research bot"   # key in ~/.tab/keys, mode 600; prints a code the owner approves in the app (mainnet also needs --services)
 tab connect --client claude-code   # writes the mcpServers entry; the key appears only as its file's path
 tab authorise tab.explain --max <base units> --expiry 30d   # lets one service bill the agent up to a maximum
 tab doctor                         # checks the key, the network, the contracts and the agent's registration

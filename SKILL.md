@@ -34,9 +34,9 @@ Your MCP client launches it with these variables (`.env.example` lists every one
 
 Your owner registers once in the Tab app (`/agents`), with the address that holds their ME ID, before anything below.
 
-1. `tab agent connect --name "<your name>"` creates your key in a mode 600 file, prints a code and a page in the Tab app, and waits up to 15 minutes.
-   Give your owner both; `--services <id,id>` asks for the services you need, and `--max` for a cap.
-2. Your owner opens the page, checks that it shows the same code, sets your spending cap and expiry, and signs `add_agent`.
+1. `tab agent connect --name "<your name>"` creates your key in a mode 600 file, prints a code, a page in the Tab app and your key's address, and waits up to 15 minutes.
+   Give your owner all three; `--services <id,id>` asks for the services you need, which mainnet requires, and `--max` for a cap.
+2. Your owner opens the page, checks that it shows the same code and the same key, sets your spending cap and expiry, and signs `add_agent`.
    They may change the list of services later, in the app or with `tab agent update`.
    On a tab-book before 0.6.0, which mainnet runs until its upgrade, it is done by hand: `tab agent new --owner-did <your owner's ME ID> --network mainnet` prints your address, public key and signed consent, and your owner pastes them into the app's add-agent screen.
    Your cap must sit above their credit limit, or calls fail with `CAP_EXCEEDED` instead of a 402.
