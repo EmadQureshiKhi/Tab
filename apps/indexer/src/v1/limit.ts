@@ -66,6 +66,13 @@ export class RateLimiter {
     return { allowed: true, remaining: this.perMinute - window.used, resetSeconds };
   }
 
+  /** What a client may still use in this window, without using any of it. */
+  left(client: string): number {
+    const window = this.#newer.get(client) ?? this.#older.get(client);
+    const at = this.#now();
+    return window === undefined || at - window.start >= WINDOW_MS || at < window.start ? this.perMinute : this.perMinute - window.used;
+  }
+
   get clients(): number {
     return this.#newer.size + this.#older.size;
   }

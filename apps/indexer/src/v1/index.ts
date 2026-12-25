@@ -19,6 +19,7 @@ import type { MeNetwork } from "@tabai/shared";
 import { Hono, type Context } from "hono";
 
 import type { ContractSet } from "../config.js";
+import { createConnectApi } from "../connect/api.js";
 import { computeCredit } from "../credit.js";
 import type { Sql } from "../db.js";
 import type { IndexView } from "../reads.js";
@@ -26,6 +27,7 @@ import { createReads } from "../reads.js";
 import type { IndexerStatus } from "../service.js";
 import type { CreditChain } from "../source.js";
 import type { WebhookApi } from "../webhooks/api.js";
+import { CONNECT_ROUTES, type ConnectRoute } from "./connect-routes.js";
 import { busy, check, failure, missing, readParameters, Refusal, Remembered } from "./http.js";
 import { clientOf, DEFAULT_PER_MINUTE, RateLimiter } from "./limit.js";
 import { openApiDocument } from "./openapi.js";
@@ -54,7 +56,10 @@ export interface V1Deps {
 
 /** Each webhook request reads several tables, and two of them send a request of their own. */
 export const WEBHOOK_COST = 10;
-/** The largest body a webhook request may have. */
+/** What a call to Connect that names no request, or is not signed or worded right, costs of its own allowance. */
+export const MISS_COST = 6;
+const MISSES: ReadonlySet<number> = new Set([400, 403, 404, 413]);
+/** The largest body a request may have. */
 const MAX_BODY_BYTES = 8 * 1024;
 
 /** Writes a failure to the log as `event`: the caller is told only that there was one. */
@@ -103,14 +108,16 @@ export function createV1(deps: V1Deps): Hono {
   const document = JSON.stringify(openApiDocument({ routes, chainId: network.chainId, perMinute: limiter.perMinute, webhookCost: WEBHOOK_COST }));
 
   const isWebhook = (c: Context): boolean => /\/webhooks(\/|$)/.test(c.req.path);
+  const connect = createConnectApi({ sql, network, book: deps.contracts?.book, ...(deps.nowMs === undefined ? {} : { now: () => Math.floor((deps.nowMs as () => number)() / 1000) }) });
 
-  // Any page may read; nothing here depends on who is asking, and no cookie is ever read. Webhook requests are not for browsers.
+  // Any page may read, and the page on which a person approves a request to connect may write to it; nothing here
+  // depends on who is asking, and no cookie is ever read. Webhook requests are not for browsers.
   app.use("*", async (c, next) => {
     if (!isWebhook(c)) {
       c.header("Access-Control-Allow-Origin", "*");
       c.header("Access-Control-Expose-Headers", "RateLimit, RateLimit-Policy, Retry-After");
       if (c.req.method === "OPTIONS") {
-        c.header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+        c.header("Access-Control-Allow-Methods", /\/connect\//.test(c.req.path) ? "GET, HEAD, POST, OPTIONS" : "GET, HEAD, OPTIONS");
         c.header("Access-Control-Allow-Headers", "*");
         c.header("Access-Control-Max-Age", "86400");
         return c.body(null, 204);
@@ -120,8 +127,8 @@ export function createV1(deps: V1Deps): Hono {
   });
 
   /** Takes the request's points, or refuses it. */
-  const spend = (c: Context, cost: number): void => {
-    const allowance = limiter.take(clientOf(c, deps.trustProxy ?? false), cost);
+  const spend = (c: Context, cost: number, client = clientOf(c, deps.trustProxy ?? false)): void => {
+    const allowance = limiter.take(client, cost);
     for (const [name, value] of Object.entries(limiter.headers(allowance))) c.header(name, value);
     if (allowance.allowed) return;
     throw new Refusal(
@@ -180,10 +187,39 @@ export function createV1(deps: V1Deps): Hono {
     });
   }
 
+  for (const route of CONNECT_ROUTES) {
+    app.on(route.method, route.path.replace(/\{(\w+)\}/g, ":$1"), async (c) => {
+      c.header("Cache-Control", "no-store");
+      const client = clientOf(c, deps.trustProxy ?? false);
+      // Wrong codes, keys and signatures have an allowance of their own, so guessing ends before anything is looked
+      // up, and a server that polls for many customers from one address is held by none of theirs.
+      const misses = `misses of ${client}`;
+      if (limiter.left(misses) < MISS_COST) spend(c, MISS_COST, misses);
+      try {
+        const params = readParameters(route.params, c.req.param() as Record<string, string>) as { readonly code: string };
+        const given = c.req.header("authorization");
+        const readKey = given === undefined || route.readKey === "none" ? null : (/^Bearer ([!-~]{16,256})$/.exec(given)?.[1] ?? "");
+        const asker = readKey !== null && (await connect.holdsReadKey(params.code, readKey));
+        if (!asker && (readKey !== null || route.readKey === "required")) {
+          throw new Refusal({ category: "AUTHORISATION", code: "READ_KEY_INVALID", message: "this needs the request's own read key, as a bearer token", retryable: false });
+        }
+        if (asker) spend(c, 1, `request ${params.code}`);
+        else if (route.id !== "createConnectRequest") spend(c, 1, client);
+        const body = route.body === undefined ? undefined : check(route.body, await readBody(c));
+        // An operator had to register a service to ask for it. An agent's key costs nothing to make, so its address counts.
+        const count = (signer: string, website: boolean): void => (website ? spend(c, 2, `signer ${signer}`) : spend(c, 10, client));
+        return c.json({ data: await route.handle(connect, { params: params as never, body: body as never, asker, count }) }, route.status);
+      } catch (error) {
+        if (error instanceof Refusal && MISSES.has(error.status)) limiter.take(misses, MISS_COST);
+        throw error;
+      }
+    });
+  }
+
   app.all("*", (c) => {
     spend(c, 1);
     if (c.req.path === "/v1/") return c.redirect("/v1", 308);
-    const known = [...routes.map((route) => ["GET", route.path] as const), ...WEBHOOK_ROUTES.map((route) => ["POST", route.path] as const)].find(([method, path]) =>
+    const known = [...routes.map((route) => ["GET", route.path] as const), ...WEBHOOK_ROUTES.map((route) => ["POST", route.path] as const), ...CONNECT_ROUTES.map((route) => [route.method, route.path] as const)].find(([method, path]) =>
       method !== c.req.method && new RegExp(`/v1${path.replace(/\{\w+\}/g, "[^/]+")}$`).test(c.req.path),
     );
     if (known !== undefined) {

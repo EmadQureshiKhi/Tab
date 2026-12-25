@@ -3,6 +3,7 @@
 import type { Row } from "../reads.js";
 import type { Sql } from "../db.js";
 import type { Route, Sample } from "./routes.js";
+import { CONNECT_ROUTES } from "./connect-routes.js";
 import { WEBHOOK_ROUTES } from "./webhook-routes.js";
 
 const escape = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -67,8 +68,8 @@ export function htmlPage({ routes, sample, network, chainId, perMinute, webhooks
     const link = example.includes(NONE) ? "No example yet: this index holds none." : `<a href="${escape(example)}"><code>${escape(example)}</code></a>`;
     return `<article><h3><code>GET /v1${escape(route.path)}</code></h3><p>${prose(route.summary)}${route.notes === undefined ? "" : ` ${prose(route.notes)}`}${cost}</p><p class="example">${link}</p></article>`;
   };
-  const hook = (route: (typeof WEBHOOK_ROUTES)[number]): string =>
-    `<article><h3><code>POST /v1${escape(route.path)}</code></h3><p>${prose(route.summary)}${route.notes === undefined ? "" : ` ${prose(route.notes)}`}</p></article>`;
+  const hook = (route: { readonly method?: string; readonly path: string; readonly summary: string; readonly notes?: string }): string =>
+    `<article><h3><code>${route.method ?? "POST"} /v1${escape(route.path)}</code></h3><p>${prose(route.summary)}${route.notes === undefined ? "" : ` ${prose(route.notes)}`}</p></article>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tab data API, ${escape(network)}</title><style>${STYLE}</style></head>
 <body>
@@ -86,6 +87,9 @@ ${tags.map((tag) => `<h2>${escape(tag)}</h2>\n${routes.filter((route) => route.t
 <h2>Webhooks</h2>
 <p>${webhooks ? "The same events, sent to an https endpoint of yours and signed as the Standard Webhooks specification describes. Each request below is signed with an ME key; <code>tab webhook add</code> of <code>@trytabai/sdk</code> does it for you." : "This deployment does not send webhooks; poll <code>/v1/events</code> instead."}</p>
 ${webhooks ? WEBHOOK_ROUTES.map(hook).join("\n") : ""}
+<h2>Connect</h2>
+<p>Where a website or an agent that asks to charge a person, and the page on which the person approves it, meet for a quarter of an hour. <code>@trytabai/sdk/connect</code> speaks it for you.</p>
+${CONNECT_ROUTES.map(hook).join("\n")}
 </body></html>
 `;
 }

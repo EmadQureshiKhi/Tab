@@ -593,3 +593,46 @@ export const SIGNED = {
 };
 export const SignedRequest = z.strictObject(SIGNED).meta({ id: "SignedRequest", description: "A request signed with an ME key." });
 export const NewWebhook = z.strictObject({ ...SIGNED, url: z.string().min(1).max(500).refine(isPlainText, "holds a control character"), filter: WebhookFilter }).meta({ id: "NewWebhook", description: "A signed request for a new subscription." });
+
+// ------------------------------------------------------------------ connect
+
+const Signature = z.string().regex(/^[0-9a-f]{128}$/);
+const ConnectCode = z
+  .string()
+  .regex(/^[0-9A-HJKMNP-TV-Z]{8}$/)
+  .meta({ id: "ConnectCode", description: "A request's code: 8 characters, upper case, without I, L, O and U. People are shown it with a dash in the middle." });
+
+export const NewConnectRequest = z
+  .strictObject({
+    payload: z.string().min(2).max(4_096).describe("The request, as `writeConnectRequest` of `@trytabai/sdk` writes it: JSON, kept and served exactly as sent."),
+    publicKey: z.string().regex(/^0[23][0-9a-f]{64}$/).describe("The signer's compressed secp256k1 public key, lower-case hex."),
+    signature: Signature.describe("64 bytes, lower-case hex, over `tab-on-me/connect/v1`, a line break and the payload."),
+    readKeyHash: z.string().regex(/^[0-9a-f]{64}$/).describe("SHA-256, lower-case hex, of a secret text of your own: whoever sends that text as a bearer token reads which ME IDs opened the request."),
+  })
+  .meta({ id: "NewConnectRequest", description: "A signed request to let a key charge somebody." });
+
+export const ConnectCreated = z
+  .strictObject({ code: ConnectCode, expiresAt: seconds("When the request runs out") })
+  .meta({ id: "ConnectCreated", description: "The code a person opens the request with." });
+
+export const ConnectPerson = z
+  .strictObject({ did: Did, signature: Signature.nullable().describe("The consent of the request's key to charge this person (`tab-on-me/add-agent/v1`), or null until it is given.") })
+  .meta({ id: "ConnectPerson", description: "A person who wants to approve a request." });
+
+export const ConnectRequestView = z
+  .strictObject({
+    code: ConnectCode,
+    payload: z.string().describe("The request exactly as it was signed. Check the signature, and on chain that `signer` operates `service`, before showing it to anyone."),
+    publicKey: z.string(),
+    signature: z.string(),
+    status: z.enum(["open", "declined", "expired"]),
+    opened: z.boolean().describe("Whether somebody has opened it."),
+    expiresAt: seconds("When it runs out"),
+    people: z.array(ConnectPerson).nullable().describe("Who wants to approve it; null unless asked with the request's read key."),
+  })
+  .meta({ id: "ConnectRequestView", description: "A request to connect." });
+
+export const ConnectParams = z.strictObject({ code: ConnectCode.describe("The request's code.") });
+export const ConnectPersonParams = z.strictObject({ code: ConnectCode.describe("The request's code."), did: Did.describe("The person's ME ID.") });
+export const ConnectAsk = z.strictObject({ did: Did }).meta({ id: "ConnectAsk", description: "Who wants to approve a request." });
+export const ConnectConsent = z.strictObject({ did: Did, signature: Signature }).meta({ id: "ConnectConsent", description: "The consent of a request's key for one person." });

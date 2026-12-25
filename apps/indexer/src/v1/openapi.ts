@@ -10,6 +10,7 @@
 import { z } from "zod";
 
 import { PUBLIC_TYPES } from "../events.js";
+import { CONNECT_ROUTES, type ConnectRoute } from "./connect-routes.js";
 import type { Route } from "./routes.js";
 import * as s from "./schemas.js";
 import { WEBHOOK_ROUTES, type WebhookRoute } from "./webhook-routes.js";
@@ -20,7 +21,7 @@ export const API_VERSION = "1.0.0";
 const REF = "#/components/schemas/";
 const ref = (name: string): Json => ({ $ref: `${REF}${name}` });
 /** Bodies a caller sends stay closed, so a misspelt field is refused rather than ignored. */
-const CLOSED: ReadonlySet<string> = new Set(["NewWebhook", "SignedRequest", "WebhookFilter"]);
+const CLOSED: ReadonlySet<string> = new Set(["ConnectAsk", "ConnectConsent", "NewConnectRequest", "NewWebhook", "SignedRequest", "WebhookFilter"]);
 
 const idOf = (schema: z.ZodType): string => {
   const id = schema.meta()?.id;
@@ -122,6 +123,25 @@ const webhookOperation = (route: WebhookRoute, cost: number): Json => {
   };
 };
 
+const connectOperation = (route: ConnectRoute): Json => {
+  const params = parameters(route.params, "path");
+  return {
+    operationId: route.id,
+    tags: ["Connect"],
+    summary: route.summary,
+    ...(route.notes === undefined ? {} : { description: route.notes }),
+    ...(params.length === 0 ? {} : { parameters: params }),
+    ...(route.body === undefined ? {} : { requestBody: { required: true, content: { "application/json": { schema: ref(idOf(route.body)) } } } }),
+    ...(route.readKey === "none" ? {} : { security: [...(route.readKey === "optional" ? [{}] : []), { readKey: [] }] }),
+    responses: {
+      [String(route.status)]: { description: "Done.", headers: RATE_HEADERS, content: { "application/json": { schema: ref(idOf(route.answer)) } } },
+      ...failures("400"),
+      "403": { description: "The signature or the read key is not the one this takes.", content: { "application/json": { schema: ref("Error") } } },
+      ...failures("404", "409", "429", "500", "503"),
+    },
+  };
+};
+
 export interface DocumentOptions {
   readonly routes: readonly Route[];
   readonly chainId: string;
@@ -133,6 +153,7 @@ export function openApiDocument({ routes, chainId, perMinute, webhookCost }: Doc
   const paths: Record<string, Json> = {};
   for (const route of routes) paths[`/v1${route.path}`] = { get: operation(route) };
   for (const route of WEBHOOK_ROUTES) paths[`/v1${route.path}`] = { post: webhookOperation(route, webhookCost) };
+  for (const route of CONNECT_ROUTES) paths[`/v1${route.path}`] = { ...paths[`/v1${route.path}`], [route.method.toLowerCase()]: connectOperation(route) };
   return {
     openapi: "3.1.0",
     info: {
@@ -146,7 +167,7 @@ export function openApiDocument({ routes, chainId, perMinute, webhookCost }: Doc
         "Times are unix seconds, except an event's `timestamp`.",
         "Every answer's `index` says how far the chain has been read.",
         `A client has ${perMinute} points a minute; a request costs one unless \`x-rate-limit-cost\` says more.`,
-        "Any web page may call the GET routes.",
+        "Any web page may call the GET routes, and those of Connect.",
       ].join("\n\n"),
     },
     servers: [{ url: "/" }],
@@ -158,6 +179,7 @@ export function openApiDocument({ routes, chainId, perMinute, webhookCost }: Doc
       { name: "Rounds", description: "Payout rounds and who was paid." },
       { name: "Events", description: "The feed of everything that happened." },
       { name: "Webhooks", description: "The same events, sent to an endpoint of yours. Every request is signed with an ME key." },
+      { name: "Connect", description: "Where a website or an agent that asks to charge a person, and the page on which the person approves it, meet for a quarter of an hour. Approving happens on chain." },
     ],
     paths,
     webhooks: {
@@ -186,6 +208,9 @@ export function openApiDocument({ routes, chainId, perMinute, webhookCost }: Doc
         },
       },
     },
-    components: { schemas: components() },
+    components: {
+      schemas: components(),
+      securitySchemes: { readKey: { type: "http", scheme: "bearer", description: "The text whose SHA-256 the request was made with (`readKeyHash`)." } },
+    },
   };
 }

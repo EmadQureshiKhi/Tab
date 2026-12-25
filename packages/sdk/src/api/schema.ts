@@ -79,6 +79,58 @@ export interface AgentDetail {
 /** A whole number of base units, as a decimal string, because it can be larger than a JSON number holds. */
 export type Amount = string;
 
+/** Who wants to approve a request. */
+export interface ConnectAsk {
+  readonly did: Did;
+}
+
+/** A request's code: 8 characters, upper case, without I, L, O and U. People are shown it with a dash in the middle. */
+export type ConnectCode = string;
+
+/** The consent of a request's key for one person. */
+export interface ConnectConsent {
+  readonly did: Did;
+  readonly signature: string;
+}
+
+/** The code a person opens the request with. */
+export interface ConnectCreated {
+  readonly code: ConnectCode;
+  /** When the request runs out, unix seconds. */
+  readonly expiresAt: number;
+}
+
+/** A person who wants to approve a request. */
+export interface ConnectPerson {
+  readonly did: Did;
+  /** The consent of the request's key to charge this person (`tab-on-me/add-agent/v1`), or null until it is given. */
+  readonly signature: string | null;
+}
+
+export interface ConnectPersonAnswer {
+  readonly data: ConnectPerson;
+}
+
+/** A request to connect. */
+export interface ConnectRequestView {
+  readonly code: ConnectCode;
+  /** The request exactly as it was signed. Check the signature, and on chain that `signer` operates `service`, before showing it to anyone. */
+  readonly payload: string;
+  readonly publicKey: string;
+  readonly signature: string;
+  readonly status: "open" | "declined" | "expired";
+  /** Whether somebody has opened it. */
+  readonly opened: boolean;
+  /** When it runs out, unix seconds. */
+  readonly expiresAt: number;
+  /** Who wants to approve it; null unless asked with the request's read key. */
+  readonly people: readonly ConnectPerson[] | null;
+}
+
+export interface CreateConnectRequestAnswer {
+  readonly data: ConnectCreated;
+}
+
 /** A person's credit limit in one denom. */
 export interface Credit {
   readonly did: Did;
@@ -204,6 +256,10 @@ export interface Error {
 export interface GetAgentAnswer {
   readonly index: Index;
   readonly data: AgentDetail;
+}
+
+export interface GetConnectRequestAnswer {
+  readonly data: ConnectRequestView;
 }
 
 export interface GetCreditAnswer {
@@ -372,6 +428,18 @@ export interface ListTabsAnswer {
 
 export interface ListWebhooksAnswer {
   readonly data: readonly Webhook[];
+}
+
+/** A signed request to let a key charge somebody. */
+export interface NewConnectRequest {
+  /** The request, as `writeConnectRequest` of `@trytabai/sdk` writes it: JSON, kept and served exactly as sent. */
+  readonly payload: string;
+  /** The signer's compressed secp256k1 public key, lower-case hex. */
+  readonly publicKey: string;
+  /** 64 bytes, lower-case hex, over `tab-on-me/connect/v1`, a line break and the payload. */
+  readonly signature: string;
+  /** SHA-256, lower-case hex, of a secret text of your own: whoever sends that text as a bearer token reads which ME IDs opened the request. */
+  readonly readKeyHash: string;
 }
 
 /** A signed request for a new subscription. */

@@ -66,6 +66,7 @@ function body(properties: Readonly<Record<string, Json>>, required: ReadonlySet<
 
 interface Operation {
   readonly operationId: string;
+  readonly tags: readonly string[];
   readonly summary: string;
   readonly parameters?: readonly { readonly name: string; readonly required: boolean; readonly description?: string; readonly schema: Json }[];
   readonly responses: Readonly<Record<string, { readonly content: { readonly "application/json": { readonly schema: { readonly $ref: string } } } }>>;
@@ -104,7 +105,8 @@ export function sdkTypes(): string {
   const paths: string[] = [];
   for (const [path, item] of Object.entries(document["paths"] as Record<string, { readonly get?: Operation }>)) {
     const { get } = item;
-    if (get === undefined) continue;
+    // Connect is spoken through the SDK's own Connect tools, not through the read client.
+    if (get === undefined || get.tags.includes("Connect")) continue;
     const params = get.parameters ?? [];
     const fields = Object.fromEntries(params.map(({ name, schema, description }) => [name, { ...schema, description }]));
     const answer = (get.responses["200"]?.content["application/json"].schema.$ref ?? "").slice(REF.length);

@@ -25,6 +25,7 @@ import { readParameters, Refusal, Remembered } from "../src/v1/http.js";
 import { RateLimiter } from "../src/v1/limit.js";
 import { createRoutes, type Route } from "../src/v1/routes.js";
 import { ErrorAnswer } from "../src/v1/schemas.js";
+import { CONNECT_ROUTES } from "../src/v1/connect-routes.js";
 import { WEBHOOK_ROUTES } from "../src/v1/webhook-routes.js";
 import { address, CONTRACTS, type FakeChain } from "./fake-chain.js";
 import { freshDatabase, postgresSkip, TEST_DATABASE_URL } from "./pg.js";
@@ -595,7 +596,7 @@ test("the OpenAPI document names every route, and everything it names is there",
     };
     assert.equal(document.openapi, "3.1.0");
     assert.match(document.info.description, /77 points a minute/);
-    assert.deepEqual(Object.keys(document.paths).sort(), [...ROUTES, ...WEBHOOK_ROUTES].map((entry) => `/v1${entry.path}`).sort());
+    assert.deepEqual(Object.keys(document.paths).sort(), [...ROUTES, ...WEBHOOK_ROUTES, ...CONNECT_ROUTES].map((entry) => `/v1${entry.path}`).sort());
 
     const operations = Object.entries(document.paths).flatMap(([path, methods]) => Object.values(methods).map((operation) => ({ path, operation })));
     assert.equal(new Set(operations.map(({ operation }) => operation.operationId)).size, operations.length);
