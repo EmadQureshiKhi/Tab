@@ -257,3 +257,118 @@ test("a customer who lowers the cap of a plan in Tab is not charged past it", as
   assert.deepEqual([answer.active, answer.reason.code], [false, "CAP_TOO_SMALL"]);
   assert.equal(delivered(ada.did).length, 1);
 });
+
+/** What was disputed on the tab, given back a moment later. */
+function giveBack(chain, did, seq, service = SERVICE) {
+  chain.openDispute(did, service, "umec", seq);
+  chain.advance(60);
+  chain.refund(did, service, "umec", seq);
+  chain.advance(60);
+}
+
+test("a payment that was given back pays for nothing any more, and the plan goes on with the next one", async () => {
+  const { chain, connect, connected, delivered } = await shop();
+  const ada = personOf(chain, "11", FAR);
+  await connected(ada, "ada", { plan: "pro" });
+  const start = [...chain.agents.values()][0].addedAt;
+  value(await connect.subscription("ada", "pro"));
+  // While it is in dispute, nobody has decided yet.
+  chain.openDispute(ada.did, SERVICE, "umec", 1);
+  chain.advance(90);
+  assert.equal(value(await connect.subscription("ada", "pro")).active, true);
+  chain.refund(ada.did, SERVICE, "umec", 1);
+  chain.advance(90);
+
+  const back = value(await connect.subscription("ada", "pro"));
+  assert.deepEqual([back.active, back.reason.code, back.connection.state, back.charge], [false, "GIVEN_BACK", "blocked", null]);
+  assert.equal(back.nextPayment, start + DAY);
+  assert.equal(value(await connect.connection("ada", { plan: "pro" })).reason.code, "GIVEN_BACK");
+  assert.equal(delivered(ada.did).length, 1, "the same day is not charged again");
+
+  chain.advance(DAY);
+  const next = value(await connect.subscription("ada", "pro"));
+  assert.deepEqual([next.active, next.reason, next.paidThrough], [true, null, start + 2 * DAY]);
+  chain.advance(90);
+  assert.equal(value(await connect.subscription("ada", "pro")).active, true, "yesterday's refund is yesterday's");
+  // The one before is given back late: today was paid all the same.
+  assert.equal(value(await connect.connection("ada", { plan: "pro" })).state, "active");
+});
+
+test("only the payment for today counts: not one before it, not another account's, not what was bought by use", async () => {
+  const { chain, connect, connected, delivered } = await shop();
+  const ada = personOf(chain, "11", FAR);
+  await connected(ada, "ada", { plan: "pro" });
+  value(await connect.subscription("ada", "pro"));
+  chain.advance(DAY);
+  value(await connect.subscription("ada", "pro"));
+  await connected(ada, "ada");
+  value(await connect.charge("ada", { tool: "photo", id: "one" }));
+  await connected(ada, "adas-son", { plan: "pro" });
+  value(await connect.subscription("adas-son", "pro"));
+  assert.equal(delivered(ada.did).length, 4);
+  for (const seq of [1, 3, 4]) giveBack(chain, ada.did, seq);
+  assert.equal(value(await connect.subscription("ada", "pro")).active, true);
+  assert.equal(value(await connect.subscription("adas-son", "pro")).active, false);
+  // Asked for again, a charge by use says that it was given back, and is not charged again.
+  const again = value(await connect.charge("ada", { tool: "photo", id: "one" }));
+  assert.deepEqual([again.before, again.givenBack, again.amount], [true, true, PHOTO]);
+  giveBack(chain, ada.did, 2);
+  assert.equal(value(await connect.subscription("ada", "pro")).active, false);
+  assert.equal(delivered(ada.did).length, 4);
+});
+
+test("cancelled and given back, it is over at once, and a new approval starts and is paid at once", async () => {
+  const { chain, connect, connected, delivered, open } = await shop();
+  const ada = personOf(chain, "11", FAR);
+  await connected(ada, "ada", { plan: "pro" });
+  value(await connect.subscription("ada", "pro"));
+  giveBack(chain, ada.did, 1);
+  value(await connect.end("ada", { plan: "pro" }));
+  const over = value(await connect.subscription("ada", "pro"));
+  assert.deepEqual([over.active, over.connection.state, over.nextPayment], [false, "ended", null]);
+
+  chain.advance(3_600);
+  const { code } = value(await connect.invite("ada", { plan: "pro" }));
+  assert.equal((await open(code)).request.plan.startsAt, null, "the first payment is due at once");
+  await connected(ada, "ada", { plan: "pro" });
+  const anew = value(await connect.subscription("ada", "pro"));
+  assert.equal(anew.active, true);
+  assert.equal(anew.paidThrough, [...chain.agents.values()].at(-1).addedAt + DAY);
+  assert.equal(delivered(ada.did).length, 2);
+});
+
+test("still approved and given back, it goes on at once when approved again", async () => {
+  const { chain, connect, connected, delivered } = await shop();
+  const ada = personOf(chain, "11", FAR);
+  await connected(ada, "ada", { plan: "pro" });
+  value(await connect.subscription("ada", "pro"));
+  giveBack(chain, ada.did, 1);
+  value(await connect.invite("ada", { plan: "pro" }));
+  const { connection } = await connected(ada, "ada", { plan: "pro", again: true });
+  assert.deepEqual([connection.state, connection.reason], ["active", null], "nothing stands in the way of the first payment");
+  assert.equal(refusal(await connect.invite("ada", { plan: "pro" })).code, "ALREADY_CONNECTED");
+  assert.equal(value(await connect.subscription("ada", "pro")).active, true);
+  assert.equal(delivered(ada.did).length, 2);
+});
+
+test("money that goes back after a new approval never moves what was paid under it", async () => {
+  const { chain, connect, connected, delivered, setUp } = await shop();
+  const ada = personOf(chain, "11", FAR);
+  await connected(ada, "ada", { plan: "pro" });
+  const start = [...chain.agents.values()][0].addedAt;
+  value(await connect.subscription("ada", "pro"));
+  chain.advance(3_600);
+  await connected(ada, "ada", { plan: "pro", again: true });
+  giveBack(chain, ada.did, 1);
+  const back = value(await connect.subscription("ada", "pro"));
+  assert.deepEqual([back.active, back.reason.code, back.nextPayment, delivered(ada.did).length], [false, "GIVEN_BACK", start + DAY, 1]);
+  chain.advance(DAY);
+  assert.equal(value(await connect.subscription("ada", "pro")).paidThrough, start + 2 * DAY);
+  // The same from a server that knows nothing yet, and a day later.
+  const fresh = value(await setUp());
+  assert.equal(value(await fresh.subscription("ada", "pro")).paidThrough, start + 2 * DAY);
+  chain.advance(DAY);
+  assert.equal(value(await connect.subscription("ada", "pro")).paidThrough, start + 3 * DAY);
+  assert.equal(value(await fresh.connection("ada", { plan: "pro" })).paidThrough, start + 3 * DAY);
+  assert.equal(delivered(ada.did).length, 3);
+});

@@ -349,6 +349,8 @@ function elementClass(): CustomElementConstructor {
       if (this.#state === "finishing" && !this.#isLate()) return [h("div", { class: "card" }, h("p", { class: "busy", role: "status" }, "Tab is finishing your approval"))];
 
       const active = this.#state === "active";
+      // Nothing is wrong with the approval: only the time now is not paid for.
+      const back = connection.reason?.code === "GIVEN_BACK";
       const paid = connection.paidThrough !== null && connection.paidThrough * 1000 > Date.now();
       const renew = this.#state === "ended" || NEEDS_APPROVAL.includes(connection.reason?.code ?? "");
       const manage = h("a", { href: linkOf(manageUrl), target: "_blank", rel: "noopener noreferrer", "data-key": "manage" }, active || this.#state === "finishing" ? "Manage in Tab" : "Open Tab");
@@ -365,7 +367,7 @@ function elementClass(): CustomElementConstructor {
       const lines = h(
         "div",
         { class: "stack" },
-        h("p", { class: "name" }, h("span", { class: active ? "dot" : "dot off" }), active ? "Paying with Tab" : this.#state === "ended" ? "Not paying with Tab" : "Tab cannot be charged"),
+        h("p", { class: "name" }, h("span", { class: active ? "dot" : "dot off" }), active ? "Paying with Tab" : this.#state === "ended" ? "Not paying with Tab" : back ? "Not paid for now" : "Tab cannot be charged"),
         active ? h("p", { class: "soft" }, standingWords(connection, offer)) : undefined,
         !active && connection.reason !== null ? h("p", { class: "soft" }, connection.reason.message) : undefined,
         owedWords(connection) === "" ? undefined : h("p", { class: connection.owed?.overdue === true ? "soft bad" : "soft" }, `${owedWords(connection)} `, manageUrl === settleUrl ? undefined : h("a", { href: linkOf(settleUrl), target: "_blank", rel: "noopener noreferrer", "data-key": "settle" }, "Settle in Tab")),
@@ -379,7 +381,7 @@ function elementClass(): CustomElementConstructor {
           h("div", { class: "row" }, this.#press("end-yes", "End it", () => void this.#end(), "quiet small"), this.#press("end-no", "Keep it", () => { this.#ending = false; this.#render(); }, "quiet small")),
         );
       } else {
-        const end = active ? this.#press("end", "End", () => { this.#ending = true; this.#render(); }, "quiet small") : undefined;
+        const end = active || back ? this.#press("end", "End", () => { this.#ending = true; this.#render(); }, "quiet small") : undefined;
         lines.append(h("div", { class: "row" }, renew ? ask("Approve again") : undefined, this.#state === "ended" ? undefined : manage, end));
       }
       return [h("div", { class: "card" }, lines)];

@@ -33,6 +33,8 @@ export const CONNECT_REASONS = {
   TOO_MANY_SERVICES: row("CONFLICT", "Your Tab account has used 32 services, and it takes no more in this currency."),
   TERMS_CHANGED: row("AUTHORISATION", "The plan or its price is not what you approved any more. Approve it again to go on."),
 
+  GIVEN_BACK: row("CONFLICT", "Your last payment was given back to you, so this is not paid for now. It goes on with the next payment, or at once if you approve it again."),
+
   // ---- nothing the customer can do
   FINISHING: row("UNAVAILABLE", "Tab is finishing your approval. This takes a few seconds."),
   ME_ID_UNREADABLE: row("UNAVAILABLE", "Your ME ID could not be read just now. Try again in a moment."),

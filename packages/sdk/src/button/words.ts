@@ -99,4 +99,4 @@ export function owedWords({ owed, asset }: Pick<TabConnection, "owed" | "asset">
 }
 
 /** The reasons only a new approval puts right, though the old one still stands. */
-export const NEEDS_APPROVAL: readonly string[] = ["CAP_TOO_SMALL", "TAKEN_OFF", "TERMS_CHANGED"];
+export const NEEDS_APPROVAL: readonly string[] = ["CAP_TOO_SMALL", "TAKEN_OFF", "TERMS_CHANGED", "GIVEN_BACK"];

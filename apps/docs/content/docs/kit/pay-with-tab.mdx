@@ -124,7 +124,7 @@ However often you ask, and from however many pages, a period is charged once.
   When the plan's price changes, nobody is charged until they approve the new one.
   How often it is paid belongs to the plan itself: to change that, add a plan with another id, and keep the old one in `plans` until its customers are done with it.
 - **Who stops keeps what they paid for.**
-  `active` stays true to the end of the period, and approving again early pays for no day twice.
+  `active` stays true to the end of the period, unless the payment was [given back](#give-money-back), and approving again early pays for no day twice.
 - `every` is `day`, `week`, `month`, `year` or a number of seconds from 60, which lets you watch a payment come round on testnet.
 
 ## Remind them to settle
@@ -143,6 +143,20 @@ The button says it too, with a link to settle it, and so does the customer's own
 - **It is this customer's own part**: what they were charged by use, or with `{ plan: "pro" }` for that plan.
   Somebody who pays for two accounts at your site settles both at once in Tab, and neither account is told about the other.
 - It goes on answering after they stop, and counts their newest 2,000 charges with you.
+
+## Give money back
+
+- **While the customer can still dispute a charge**, they open a dispute on it in Tab, and you press Accept and refund on your service's page there.
+  The amount waits in escrow meanwhile and goes back to them, and nobody has to trust anybody.
+- **Once they have settled it**, the money is with you already: send it back to their address from your own wallet.
+- **Answer in time.**
+  A dispute that gets no answer within the response window (36 hours on mainnet, 2 minutes on testnet) is decided for the customer.
+  A [webhook](/kit/webhooks) on `dispute.opened` tells you of each one, and [Disputes](/concepts/disputes) has what follows when you disagree.
+- **A plan's payment that was given back pays for nothing any more.**
+  `active` turns false, with the reason `GIVEN_BACK`, and that period is not charged again.
+  The plan goes on with the next payment, or at once if the customer approves it again.
+  While a dispute is open the period stays paid, and so it does when curation splits the amount.
+- **A charge by use that was given back** answers with `givenBack: true` when you ask for it again with its `id`, so you can stop handing it out.
 
 ## Everything on `tab`
 
@@ -196,7 +210,7 @@ With a content security policy, allow `script-src 'self'` and `connect-src 'self
   They can change either later, or stop it, on the [Apps page](https://tabai.tech/agents) in Tab.
   A plan's cap is all of its payments together: tab-book holds you to that total, and taking one payment each period is your part of the promise, which `subscription` keeps for you.
 - **Every charge is on their tab**, with your service's settlement and dispute windows.
-  A wrong one can be [disputed](/concepts/disputes).
+  A wrong one can be [disputed](/concepts/disputes) before it is settled.
 - **Whether it is really you.**
   Tab's page asks your site itself, over HTTPS, and shows your address as confirmed or not.
   A site on your own computer cannot be asked, and the page says so.

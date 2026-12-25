@@ -41,6 +41,8 @@ export interface Charge {
   readonly txHash: string | null;
   /** Whether it had been charged before this call. */
   readonly before: boolean;
+  /** Whether it was given back to the customer since, after a dispute. It is not charged again under the same id. */
+  readonly givenBack: boolean;
 }
 
 /** What a customer was charged and is not settled yet. The person who pays may have more on their tab with this service: other accounts and plans of theirs are not counted here. */
@@ -141,7 +143,7 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
     };
     const outcome = await recorder.recordDelivery(delivery);
     const amount = BigInt(units) * unitPrice;
-    const charge = (seq: number | null, txHash: string | null): Recorded => ({ kind: "charged", charge: { tool, units, denom, amount, did, seq, txHash, before: false } });
+    const charge = (seq: number | null, txHash: string | null): Recorded => ({ kind: "charged", charge: { tool, units, denom, amount, did, seq, txHash, before: false, givenBack: false } });
     if (outcome.ok) return charge(outcome.value.seq === undefined ? null : Number(outcome.value.seq), outcome.value.txHash ?? null);
 
     const { error } = outcome;
@@ -222,6 +224,45 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
     return ok({ did, denom, amount: toSettle(own), settleBy: by, overdue: by !== null && by < seconds() });
   };
 
+  /**
+   * When the last charge of a key was given back after a dispute, in Unix
+   * seconds; `null` when it was not. `from` is when that charge fell due.
+   */
+  const givenBackAt = async ({ did, agent, from }: { readonly did: string; readonly agent: string; readonly from: number }): Promise<Result<number | null>> => {
+    const refunds: Book.DisputeInfo[] = [];
+    let after = { service_id: serviceId as string, denom: "", seq: 0 };
+    for (;;) {
+      const page = await chain.smartQuery<Book.DisputesResponse>(book.address, { disputes: { did, start_after: after, limit: PAGE } });
+      if (!page.ok) return page;
+      const here = page.value.disputes.filter((dispute) => dispute.service_id === serviceId);
+      // A block's time may be up to a minute behind the clock that said the charge was due.
+      refunds.push(...here.filter(({ status, opened_at }) => status === "refunded" && opened_at >= from - 60));
+      const last = here.at(-1);
+      if (last === undefined || page.value.disputes.length < PAGE || here.length < page.value.disputes.length) break;
+      after = { service_id: serviceId, denom: last.denom, seq: last.seq };
+    }
+    for (const { denom, seq, resolved_at } of refunds.reverse()) {
+      let theirs = false;
+      let last = seq - 1;
+      for (;;) {
+        const page = await chain.smartQuery<Book.DeliveriesResponse>(book.address, { deliveries: { did, service_id: serviceId, denom, start_after: last, limit: PAGE } });
+        if (!page.ok) return page;
+        const { deliveries } = page.value;
+        const given = deliveries.find((delivery) => delivery.seq === seq);
+        if (given !== undefined) theirs = given.agent === agent;
+        // It was charged again since, and that stands: later refunds were looked at first.
+        if (!theirs || deliveries.some((delivery) => delivery.seq !== seq && delivery.agent === agent)) {
+          theirs = false;
+          break;
+        }
+        last = deliveries.at(-1)?.seq ?? last;
+        if (deliveries.length < PAGE) break;
+      }
+      if (theirs) return ok(resolved_at ?? seconds());
+    }
+    return ok(null);
+  };
+
   /** The nonces of a key that are taken or about to be. */
   interface Line {
     last: bigint;
@@ -255,7 +296,10 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
         if (found.value.tool !== tool || found.value.units !== units) {
           return fail("CONFLICT", "CHARGE_ID_USED", `this id was charged before for ${found.value.units} of ${found.value.tool}; every charge needs an id of its own`, { details: { tool: found.value.tool, units: found.value.units, seq } });
         }
-        return ok({ tool, units, denom, amount: BigInt(amount), did: person, seq, txHash: null, before: true });
+        // What was read of it before is as it was then: a dispute may have ended since.
+        const now = await chain.smartQueryAt<Book.DeliveriesResponse>(book.address, { deliveries: { did: person, service_id: serviceId, denom, start_after: seq - 1, limit: 1 } }, height.value);
+        if (!now.ok) return now;
+        return ok({ tool, units, denom, amount: BigInt(amount), did: person, seq, txHash: null, before: true, givenBack: now.value.deliveries[0]?.state === "refunded" });
       }
       if (!price.ok) return price;
       if (price.value === undefined) return refusedFor(reason("NOT_PRICED"), { tool, denom });
@@ -288,7 +332,7 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
     }
   };
 
-  return { priceOf, record, once, owed };
+  return { priceOf, record, once, owed, givenBackAt };
 }
 
 export type Charges = ReturnType<typeof createCharges>;

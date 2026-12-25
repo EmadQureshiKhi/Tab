@@ -58,7 +58,8 @@ export function createShop({ tab, secret, siteUrl }) {
     // The id is the poster's own, so nobody pays twice for one poster, however often this is asked.
     const charge = await tab.charge(customer.id, { tool: "poster", id: made.id });
     if (!charge.ok) return refused(charge.error);
-    const { amount, denom, before } = charge.value;
+    const { amount, denom, before, givenBack } = charge.value;
+    if (givenBack) return [402, { error: "You had your money back for this poster. Change a word or the style, and it is a new one." }];
     return [200, { svg: made.svg, paid: before ? "Yours already: not charged again" : `${coins(amount, denom)} went on your tab` }];
   }
   /** What a customer can put right is in the message. Everything else is for your log. */

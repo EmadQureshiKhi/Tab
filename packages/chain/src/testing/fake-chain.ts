@@ -131,6 +131,8 @@ interface FakeDelivery {
   state: "open" | "disputed" | "contested" | "escalated" | "refunded" | "upheld";
   settleBy: number;
   disputeBy: number;
+  disputedAt?: number;
+  resolvedAt?: number;
 }
 
 interface FakeTab {
@@ -481,7 +483,16 @@ export class FakeMeChain {
   /** Puts a delivery in dispute, as `open_dispute` would (no escrow is moved). */
   openDispute(did: string, serviceId: string, denom: string, seq: number): void {
     const delivery = this.tabs.get(`${did} ${serviceId} ${denom}`)?.deliveries.find((d) => d.seq === seq);
-    if (delivery !== undefined) delivery.state = "disputed";
+    if (delivery !== undefined) Object.assign(delivery, { state: "disputed", disputedAt: this.time });
+  }
+
+  /** Ends a dispute for the customer, as `accept_dispute` would: the agent may spend the amount again (no escrow is moved). */
+  refund(did: string, serviceId: string, denom: string, seq: number): void {
+    const delivery = this.tabs.get(`${did} ${serviceId} ${denom}`)?.deliveries.find((d) => d.seq === seq);
+    if (delivery === undefined) return;
+    Object.assign(delivery, { state: "refunded", resolvedAt: this.time });
+    const cap = this.agents.get(delivery.agent)?.caps.get(denom);
+    if (cap !== undefined) cap.spent = cap.spent > delivery.amount ? cap.spent - delivery.amount : 0n;
   }
 
   /** A signing client for `address`, shaped like `MeSigningClient`. */
@@ -753,10 +764,14 @@ export class FakeMeChain {
       }
       case "disputes": {
         const disputes = [];
-        for (const tab of this.tabs.values()) {
+        // In the order of the book's keys: a shorter name comes before a longer one.
+        const before = (a: string, b: string): number => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+        const after = a["start_after"] as { service_id: string; denom: string; seq: number } | null | undefined;
+        const past = (tab: FakeTab, seq: number): boolean => after === null || after === undefined || (before(tab.serviceId, after.service_id) || before(tab.denom, after.denom) || seq - after.seq) > 0;
+        for (const tab of [...this.tabs.values()].sort((a, b) => before(a.serviceId, b.serviceId) || before(a.denom, b.denom))) {
           if (tab.did !== s("did")) continue;
           for (const d of tab.deliveries) {
-            if (d.state === "open") continue;
+            if (d.state === "open" || !past(tab, d.seq)) continue;
             disputes.push({
               did: tab.did,
               service_id: tab.serviceId,
@@ -765,17 +780,17 @@ export class FakeMeChain {
               amount: (d.amount - d.fromPrepaid).toString(),
               credit: d.fromPrepaid.toString(),
               status: d.state === "disputed" ? "open" : d.state,
-              opened_at: d.at,
-              deadline: d.at + 120,
+              opened_at: d.disputedAt ?? d.at,
+              deadline: (d.disputedAt ?? d.at) + 120,
               reason_hash: "00".repeat(32),
               financed: false,
               contest_hash: null,
-              resolved_at: null,
-              resolved_by: null,
+              resolved_at: d.resolvedAt ?? null,
+              resolved_by: d.resolvedAt === undefined ? null : "service",
             });
           }
         }
-        return ok({ disputes });
+        return ok({ disputes: disputes.slice(0, Number(a["limit"] ?? 30)) });
       }
       case "service_stats":
         return ok({ service_id: s("service_id"), open_disputes: 0, lost_disputes: 0, upheld_disputes: 0 });

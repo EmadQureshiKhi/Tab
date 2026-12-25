@@ -9,7 +9,7 @@ import { showConnectCode } from "@tabai/chain";
 import { build } from "esbuild";
 
 import { installShop, SHOP, SITE, type Shop } from "./connect-world";
-import { OWNER } from "./world";
+import { DID, OWNER } from "./world";
 
 const READY = { waitUntil: "domcontentloaded" } as const;
 const html = (attributes = "", head = ""): string => `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">${head}<title>Shop</title><h1>The shop</h1><pay-with-tab ${attributes}></pay-with-tab><script type="module" src="/tab/button.js"></script></html>`;
@@ -93,6 +93,27 @@ test("a plan says its price, and once approved until when it is paid", async ({ 
   await expect(site.getByText(/No more payments are taken\. What you paid for lasts until/)).toBeVisible();
   await site.getByRole("button", { name: "End it" }).click();
   await expect(site.getByText(/^What you paid for lasts until .*20\d\d\.$/)).toBeVisible();
+});
+
+test("a plan whose payment was given back says that it is not paid for now, and what to do", async ({ page, context, baseURL }) => {
+  const { shop, site } = await both(page, context, baseURL ?? "", { attributes: 'plan="pro"' });
+  await site.getByRole("button", { name: "Pay with Tab" }).click();
+  await approve(page, (await site.getByRole("dialog").getByRole("link", { name: "Open Tab" }).getAttribute("href")) ?? "");
+  await site.getByRole("button", { name: "Go on" }).click();
+  await shop.connect.subscription("anna", "pro");
+  shop.chain.openDispute(DID, SHOP, "umec", 1);
+  shop.chain.refund(DID, SHOP, "umec", 1);
+  await site.evaluate(`document.querySelector("pay-with-tab").refresh()`);
+  await expect(site.getByText("Not paid for now", { exact: true })).toBeVisible();
+  await expect(site.getByText("Your last payment was given back to you", { exact: false })).toBeVisible();
+  await expect(site.getByText("What you paid for lasts until", { exact: false })).toHaveCount(0);
+  await expect(site.getByRole("button", { name: "End", exact: true })).toBeVisible();
+  await site.getByRole("button", { name: "Approve again" }).click();
+  await approve(page, (await site.getByRole("dialog").getByRole("link", { name: "Open Tab" }).getAttribute("href")) ?? "");
+  await site.getByRole("button", { name: "Go on" }).click();
+  await shop.connect.subscription("anna", "pro");
+  await site.evaluate(`document.querySelector("pay-with-tab").refresh()`);
+  await expect(site.getByText(/ every .*\. Paid until .*20\d\d$/)).toBeVisible();
 });
 
 test("turned down, and a code that ran out: each says so and offers a new one", async ({ page, context, baseURL }) => {

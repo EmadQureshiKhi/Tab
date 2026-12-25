@@ -143,7 +143,7 @@ export interface Connection {
 
 /** Whether a customer has what a plan gives. */
 export interface Subscription {
-  /** Whether they have paid for now. It stays true to the end of what was paid, also once they cancelled. */
+  /** Whether they have paid for now. It stays true to the end of what was paid, also once they cancelled, unless the payment was given back after a dispute. */
   readonly active: boolean;
   /** Unix seconds; `null` when nothing was ever paid. */
   readonly paidThrough: number | null;
@@ -327,7 +327,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
   const recorder = createMeTabBookClient({ signing, book, versions: opened.versions, now });
   const approvals = createApprovals({ opened, keys: keys.value, signing, signingFor, seconds, wait, logger });
   const charges = createCharges({ opened, recorder, seconds, wait });
-  const times = createPlanTimes({ approvals, book, serviceId, seconds });
+  const times = createPlanTimes({ approvals, book, charges, serviceId, seconds });
   const network = networkFor(chainId)?.key;
   const relay = createConnectRelay({
     ...(options.relayUrl === undefined ? { network: network === "mainnet" ? "mainnet" : "testnet" } : { baseUrl: options.relayUrl }),
@@ -476,7 +476,8 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     }
     const why = await inTheWay(standing, amount);
     if (!why.ok) return why;
-    return ok(viewOf(terms, seen, why.value === null ? "active" : "blocked", why.value));
+    const stands = why.value ?? (seen.time?.givenBack === true ? reason("GIVEN_BACK") : null);
+    return ok(viewOf(terms, seen, stands === null ? "active" : "blocked", stands));
   };
 
   // ---- asking to connect
@@ -498,7 +499,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     const { standing, time, newest } = seen.value;
     if (standing !== undefined && standing.phase !== "over" && asked.again !== true) {
       const changed = offered.value.plan !== null && !sameTerms(time?.terms, { id: offered.value.plan, ...offered.value });
-      if (!changed && standing.reason?.code !== "TAKEN_OFF") return fail("CONFLICT", "ALREADY_CONNECTED", "this customer has approved this already; to ask for a new approval, say `again: true`");
+      if (!changed && standing.reason?.code !== "TAKEN_OFF" && time?.givenBack !== true) return fail("CONFLICT", "ALREADY_CONNECTED", "this customer has approved this already; to ask for a new approval, say `again: true`");
     }
 
     const { connection } = terms.value;

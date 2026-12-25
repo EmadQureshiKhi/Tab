@@ -18,6 +18,7 @@ const tab = {
   pro: ok({ active: false, connection: { state: "none" }, reason: { code: "NOT_CONNECTED", message: "Tab is not connected yet." } }),
   refusal: undefined,
   charged: [],
+  givenBack: false,
   chainId: "mechain_400-1",
   serviceId: "acme.posters",
   site: { origin: ORIGIN, path: "/tab", appUrl: "https://tab.example", plans: ["pro"], usage: true },
@@ -28,7 +29,7 @@ const tab = {
     const mark = `${customer} ${tool} ${id}`;
     const before = tab.charged.includes(mark);
     if (!before) tab.charged.push(mark);
-    return ok({ amount: 200_000n, denom: "umec", before });
+    return ok({ amount: 200_000n, denom: "umec", before, givenBack: before && tab.givenBack });
   },
 };
 
@@ -70,6 +71,17 @@ test("a poster is charged once, however often it is asked for, and another one i
   assert.equal(tab.charged.length, 2);
   // Somebody with the same name is somebody else.
   assert.equal((await ask(await signUp("Ada")))[1].paid, "0.002 MEC went on your tab");
+});
+
+test("a poster whose money was given back is not handed out again", async () => {
+  const ada = await signUp("Ada");
+  await ask(ada);
+  tab.givenBack = true;
+  const [status, { error, svg }] = await ask(ada);
+  assert.deepEqual([status, svg], [402, undefined]);
+  assert.match(error, /You had your money back for this poster/);
+  assert.equal((await ask(ada, "Another one"))[0], 200);
+  tab.givenBack = false;
 });
 
 test("Pro covers posters; when its month could not be paid, nothing else is charged instead", async () => {

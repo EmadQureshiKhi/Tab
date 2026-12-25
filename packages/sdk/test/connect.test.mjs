@@ -45,7 +45,7 @@ test("a customer approves once, and is charged by use: once for each id", async 
   assert.equal(chain.balance(agent, "umec"), 0n, "the customer's key never holds anything");
 
   const charge = value(await connect.charge("ada", { tool: "photo", units: 3, id: "order-1" }));
-  assert.deepEqual({ ...charge, txHash: null }, { tool: "photo", units: 3, denom: "umec", amount: 3n * PHOTO, did: ada.did, seq: 1, txHash: null, before: false });
+  assert.deepEqual({ ...charge, txHash: null }, { tool: "photo", units: 3, denom: "umec", amount: 3n * PHOTO, did: ada.did, seq: 1, txHash: null, before: false, givenBack: false });
   assert.match(charge.txHash, /^[0-9A-F]{64}$/);
   const again = value(await connect.charge("ada", { tool: "photo", units: 3, id: "order-1" }));
   assert.deepEqual(again, { ...charge, txHash: null, before: true });
