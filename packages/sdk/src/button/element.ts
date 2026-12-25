@@ -127,6 +127,7 @@ function elementClass(): CustomElementConstructor {
     #finishingSince: number | undefined;
     /** One for each thing asked for; an answer to an earlier one is dropped. */
     #turn = 0;
+    #onPage = false;
 
     constructor() {
       super();
@@ -151,18 +152,21 @@ function elementClass(): CustomElementConstructor {
     }
 
     connectedCallback(): void {
+      this.#onPage = true;
       if (!this.hasAttribute("theme")) this.setAttribute("theme", "auto");
       document.addEventListener("visibilitychange", this.#seen);
       this.#render();
       void this.refresh();
     }
     disconnectedCallback(): void {
+      this.#onPage = false;
       document.removeEventListener("visibilitychange", this.#seen);
       clearTimeout(this.#timer);
       this.#turn += 1;
     }
     attributeChangedCallback(name: string, before: string | null, after: string | null): void {
-      if (before === after || !this.isConnected) return;
+      // Those the page was written with come before the element is connected, and are read then.
+      if (before === after || !this.#onPage) return;
       if (name === "label") return this.#render();
       this.#forget();
       if (this.#dialog.open) this.#dialog.close();

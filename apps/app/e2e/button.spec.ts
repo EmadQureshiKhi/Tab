@@ -15,7 +15,7 @@ const READY = { waitUntil: "domcontentloaded" } as const;
 const html = (attributes = "", head = ""): string => `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">${head}<title>Shop</title><h1>The shop</h1><pay-with-tab ${attributes}></pay-with-tab><script type="module" src="/tab/button.js"></script></html>`;
 
 /** Tab in one tab, with a wallet, and the website in another, with somebody signed in. */
-async function both(page: Page, context: BrowserContext, baseURL: string, { attributes = "", customer = "anna", ...options }: Parameters<typeof installShop>[2] & { attributes?: string; customer?: string | null } = {}): Promise<{ shop: Shop; site: Page; errors: string[]; said: () => Promise<string[]> }> {
+async function both(page: Page, context: BrowserContext, baseURL: string, { attributes = "", customer = "anna", ...options }: Parameters<typeof installShop>[2] & { attributes?: string; customer?: string | null } = {}): Promise<{ shop: Shop; site: Page; errors: string[]; looks: string[]; said: () => Promise<string[]> }> {
   const shop = await installShop(page, baseURL, options);
   await page.addInitScript(`localStorage.setItem("tab-wallet", ${JSON.stringify(JSON.stringify({ kind: "mewallet", address: OWNER }))})`);
   shop.session.customer = customer;
@@ -23,10 +23,12 @@ async function both(page: Page, context: BrowserContext, baseURL: string, { attr
   const errors: string[] = [];
   site.on("pageerror", (error) => errors.push(error.message));
   site.on("console", (message) => void (message.type() === "error" ? errors.push(message.text()) : undefined));
+  const looks: string[] = [];
+  site.on("request", (request) => void (new URL(request.url()).pathname === "/tab/status" ? looks.push(request.url()) : undefined));
   await site.addInitScript(`window.said = []; document.addEventListener("tab-change", (event) => window.said.push(event.detail.state));`);
   await shop.serve(site, html(attributes));
   await site.goto(`${options.siteUrl ?? SITE}/`, READY);
-  return { shop, site, errors, said: () => site.evaluate("window.said") };
+  return { shop, site, errors, looks, said: () => site.evaluate("window.said") };
 }
 
 async function approve(page: Page, url: string): Promise<void> {
@@ -79,8 +81,9 @@ test("pressed, shown as a code and a link, approved in Tab, and then the page kn
 });
 
 test("a plan says its price, and once approved until when it is paid", async ({ page, context, baseURL }) => {
-  const { shop, site } = await both(page, context, baseURL ?? "", { attributes: 'plan="pro" label="Go Pro" theme="dark"' });
+  const { shop, site, looks } = await both(page, context, baseURL ?? "", { attributes: 'plan="pro" label="Go Pro" theme="dark"' });
   await expect(site.getByText("0.05 MEC every month, 12 payments at most")).toBeVisible();
+  expect(looks, "one look at the page's start, whatever the button was written with").toHaveLength(1);
   await site.getByRole("button", { name: "Go Pro" }).click();
   const link = site.getByRole("link", { name: "Open Tab" });
   await approve(page, (await link.getAttribute("href")) ?? "");

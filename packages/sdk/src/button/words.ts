@@ -85,7 +85,7 @@ export function offerWords({ asset, cap, lasts, unitPrice, every, payments }: Ta
 export function standingWords({ plan, cap, spent, until, paidThrough, asset }: TabConnection, { unitPrice, every }: TabOffer): string {
   if (plan !== null) {
     const price = unitPrice === undefined || every === undefined ? "" : `${amountOf(unitPrice, asset)} every ${everyOf(every)}. `;
-    return `${price}${paidThrough === null ? "Your first payment is on its way" : `${paidThrough * 1000 > Date.now() ? "Paid" : "Was paid"} until ${dateOf(paidThrough)}`}`;
+    return `${price}${paidThrough === null ? "No payment taken yet" : `${paidThrough * 1000 > Date.now() ? "Paid" : "Was paid"} until ${dateOf(paidThrough)}`}`;
   }
   return `${amountOf(spent, asset)} used of ${amountOf(cap, asset)}${until === null ? "" : `, until ${dateOf(until)}`}`;
 }

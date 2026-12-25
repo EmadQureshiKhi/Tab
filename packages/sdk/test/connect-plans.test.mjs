@@ -282,6 +282,7 @@ test("a payment that was given back pays for nothing any more, and the plan goes
   const back = value(await connect.subscription("ada", "pro"));
   assert.deepEqual([back.active, back.reason.code, back.connection.state, back.charge], [false, "GIVEN_BACK", "blocked", null]);
   assert.equal(back.nextPayment, start + DAY);
+  assert.equal(back.paidThrough, null, "nothing was paid that they did not get back");
   assert.equal(value(await connect.connection("ada", { plan: "pro" })).reason.code, "GIVEN_BACK");
   assert.equal(delivered(ada.did).length, 1, "the same day is not charged again");
 
@@ -298,6 +299,7 @@ test("only the payment for today counts: not one before it, not another account'
   const { chain, connect, connected, delivered } = await shop();
   const ada = personOf(chain, "11", FAR);
   await connected(ada, "ada", { plan: "pro" });
+  const start = [...chain.agents.values()][0].addedAt;
   value(await connect.subscription("ada", "pro"));
   chain.advance(DAY);
   value(await connect.subscription("ada", "pro"));
@@ -313,7 +315,8 @@ test("only the payment for today counts: not one before it, not another account'
   const again = value(await connect.charge("ada", { tool: "photo", id: "one" }));
   assert.deepEqual([again.before, again.givenBack, again.amount], [true, true, PHOTO]);
   giveBack(chain, ada.did, 2);
-  assert.equal(value(await connect.subscription("ada", "pro")).active, false);
+  const second = value(await connect.subscription("ada", "pro"));
+  assert.deepEqual([second.active, second.paidThrough], [false, start + DAY], "the first day was paid, and stays so");
   assert.equal(delivered(ada.did).length, 4);
 });
 

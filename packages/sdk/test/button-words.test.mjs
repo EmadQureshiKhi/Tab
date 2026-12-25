@@ -41,7 +41,7 @@ test("a connection says what was used, or until when it is paid", () => {
   assert.equal(standingWords(usage, offer), `0.01 MEC used of 0.5 MEC, until ${dateOf(until)}`);
   assert.equal(standingWords({ ...usage, until: null }, offer), "0.01 MEC used of 0.5 MEC");
   const pro = { plan: "pro", asset: MEC, unitPrice: "5000000", every: "month", payments: 12 };
-  assert.equal(standingWords({ ...usage, plan: "pro" }, pro), "0.05 MEC every month. Your first payment is on its way");
+  assert.equal(standingWords({ ...usage, plan: "pro" }, pro), "0.05 MEC every month. No payment taken yet");
   assert.equal(standingWords({ ...usage, plan: "pro", paidThrough: until }, pro), `0.05 MEC every month. Paid until ${dateOf(until)}`);
   assert.equal(standingWords({ ...usage, plan: "pro", paidThrough: until }, { plan: "pro", asset: MEC }), `Paid until ${dateOf(until)}`);
   assert.equal(standingWords({ ...usage, plan: "pro", paidThrough: until - 91 * 86_400 }, pro), `0.05 MEC every month. Was paid until ${dateOf(until - 91 * 86_400)}`);
