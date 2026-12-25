@@ -271,6 +271,27 @@ test("smart queries: the answer, a contract refusal (not retried) and a transpor
   assert.equal((await chain.smartQuery("nope", {})).error.code, "INVALID_INPUT");
 });
 
+test("a query of one height waits for a node that is not there yet, and never reads another height", async () => {
+  let head = 98;
+  const asked = [];
+  const comet = fakeComet({});
+  comet.abciQuery = async ({ height }) => {
+    asked.push(height);
+    head += 1;
+    // Verbatim from testnet.
+    if (height > head) return { code: 26, log: "cannot query with height in the future; please provide a valid height: invalid height", value: new Uint8Array() };
+    return { code: 0, value: smartResponse({ at: height }) };
+  };
+  const waits = [];
+  const chain = value(await MeChainClient.fromComet(testnet, comet, { retry: { sleep: async (ms) => void waits.push(ms) } }));
+  const contract = "me1awf7h3ej4tfuwacta3yl8gduvut7j7kyz05e858mp32kvy7vyyjqfr0746";
+  assert.deepEqual(value(await chain.smartQueryAt(contract, { config: {} }, 100)), { at: 100 });
+  assert.deepEqual(asked, [100, 100]);
+  assert.deepEqual(waits, [1_000]);
+  head = 0;
+  assert.equal((await chain.smartQueryAt(contract, { config: {} }, 1_000)).error.code, "QUERY_FAILED", "and gives up on one that is far behind");
+});
+
 test("balances, heights and simulations", async () => {
   const comet = fakeComet({
     abci: {

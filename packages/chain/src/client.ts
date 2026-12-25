@@ -23,9 +23,9 @@ import { meAccountParser } from "./accounts.js";
 import { CHAIN_ERROR, ChainError, chainFail, invalidInput, readFailed } from "./errors.js";
 import type { ICosmWasmClient } from "./contract-client.js";
 import type { MeChainConfig } from "./networks.js";
-import { rawReaderAtHeight } from "./raw-state.js";
+import { rawReaderAtHeight, smartQueryAtHeight } from "./raw-state.js";
 import { restGet } from "./rest.js";
-import { withReadRetry, type RetryOptions } from "./retry.js";
+import { sleep, withReadRetry, type RetryOptions } from "./retry.js";
 import { classifyTxFailure } from "./tx/classify.js";
 import { parseGasPrice, publishedGasPrice, type GasPrice } from "./tx/fee.js";
 
@@ -179,6 +179,19 @@ export class MeChainClient implements ICosmWasmClient {
       return chainFail("UPSTREAM", CHAIN_ERROR.queryFailed, `the node could not run a query of ${contractAddress}: ${log.slice(0, 300)}`, {
         details,
       });
+    }
+  }
+
+  /**
+   * A smart query of the state at `height`. An RPC address can stand for several
+   * nodes, one a block behind another, so reads that have to agree with each
+   * other name one height. A node that is not there yet is asked again.
+   */
+  async smartQueryAt<T>(contractAddress: string, query: unknown, height: number): Promise<Result<T>> {
+    for (let attempt = 1; ; attempt += 1) {
+      const answer = await smartQueryAtHeight<T>(this.#comet, contractAddress, query, height, this.#retry);
+      if (answer.ok || attempt === 6 || !/height in the future/.test(answer.error.message)) return answer;
+      await (this.#retry.sleep ?? sleep)(1_000);
     }
   }
 

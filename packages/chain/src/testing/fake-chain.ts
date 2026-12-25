@@ -199,7 +199,7 @@ export interface FakeMeChainOptions {
 
 /**
  * The fake network and its three contracts. Its read surface matches the
- * `MeChainClient` methods Tab uses (`smartQuery`, `getTx`, `searchTxs`,
+ * `MeChainClient` methods Tab uses (`smartQuery`, `smartQueryAt`, `getTx`, `searchTxs`,
  * `getBalance`, `getAccount`, `getHeight`, `comet.status`), and {@link signer}
  * gives a `MeSigningClient`-shaped client for one address.
  */
@@ -599,6 +599,11 @@ export class FakeMeChain {
     else if (contract === this.bond) answer = this.#bondQuery(name, args);
     else return err(chainTabError("NOT_FOUND", CHAIN_ERROR.contractNotFound, `there is no contract at ${contract}`));
     return answer as Result<T>;
+  }
+
+  /** Always the newest state: this chain has one node, which keeps no older ones. */
+  smartQueryAt<T>(contract: string, query: unknown): Promise<Result<T>> {
+    return this.smartQuery<T>(contract, query);
   }
 
   #bookQuery(name: string, a: Record<string, unknown>): Result<unknown> {
