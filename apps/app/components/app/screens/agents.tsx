@@ -23,7 +23,7 @@ import { isMeAddress, MEC, ok, parseDisplayAmount, type MeAsset, type Result } f
 import { feeAllowance, searchTxs, type FeeAllowanceInfo } from "../../../src/chain/reads";
 import { agentServicesOf, durationWords, MAX_AGENT_SERVICES, servicesUpdate } from "../../../src/screens/v2";
 import { checkAgentForm, formServices, parsePastedKey, pubkeyBytes, signatureBytes, utcInputValue, verifyAgentConsent, type AgentForm, type ConsentCheck } from "../../../src/screens/agent-input";
-import { accessOf, accessState, everyWords, type Access, type AccessState } from "../../../src/connect/approval";
+import { accessEnd, accessOf, accessState, everyWords, type Access, type AccessState } from "../../../src/connect/approval";
 import { listAgents, type Query } from "../../../src/screens/owner";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
@@ -94,7 +94,7 @@ function AccessCard({ entry, nowSeconds, onStop }: { readonly entry: AccessEntry
               Spent <Amount base={cap.spent} denom={cap.denom} /> of <Amount base={cap.max_spend} denom={cap.denom} />
             </p>
           ))}
-          {live ? <p>Until {utcText(agent.expiry)}</p> : null}
+          {live ? <p>Until {utcText(accessEnd(agent, nowSeconds))}</p> : null}
         </div>
         {live && onStop !== undefined ? (
           <Button variant="outline" size="sm" onClick={() => onStop(agent)} aria-label={`Stop ${title}`} data-testid="access-stop">
@@ -684,7 +684,7 @@ export function AgentDetailView(props: {
                   })
                 )}
                 <dl>
-                  <FactRow label="Works until">{utcText(agent.expiry)}</FactRow>
+                  <FactRow label="Works until">{utcText(accessEnd(agent, props.nowSeconds))}</FactRow>
                   <FactRow label={website ? "Approved" : "Added"}>{utcText(agent.added_at)}</FactRow>
                   {plan === undefined ? null : <FactRow label="Payments">{plan.payments === 1 ? "One" : `${plan.payments}, then it ends`}</FactRow>}
                   <FactRow label="May use">

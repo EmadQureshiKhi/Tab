@@ -37,9 +37,9 @@ const connected = await createTabConnect({
   key: { mnemonicFile: "operator.mnemonic" },
   secret: process.env.CONNECT_SECRET,
   siteUrl: "https://posters.example",
-  // Charging by use: the most an approval may come to, and how long it lasts. A customer may pick less, or more.
+  // By use: the most it may come to, and for how long. A customer may change both.
   usage: { cap: "0.5", denom: "umec", lasts: "90d" },
-  // Plans: a tool of your price list, how often, and how many payments one approval covers.
+  // Plans: a tool of your price list, how often, and how many payments.
   plans: { pro: { tool: "pro", denom: "umec", every: "month", payments: 12 } },
 });
 if (!connected.ok) throw new Error(connected.error.message);
@@ -47,7 +47,8 @@ const tab = connected.value;
 
 const app = express();
 app.use(yourSessions);
-app.use(expressConnect(tab, { customerOf: (request) => request.user && { id: request.user.id, account: request.user.name } }));
+const customerOf = ({ user }) => user && { id: user.id, account: user.name };
+app.use(expressConnect(tab, { customerOf }));
 ```
 
 `customerOf` says who is signed in, or nothing when nobody is.
@@ -89,8 +90,10 @@ export { handler as GET, handler as POST, handler as OPTIONS };
 ```js
 const charged = await tab.charge(customer.id, { tool: "poster", id: order.id });
 if (charged.ok) return deliver(order);
-if (charged.error.details?.reason) return tell(customer, charged.error.message);   // words for the customer
-return tryAgainLater(order);                                                        // a node did not answer; ask again with the same id
+// Refused, with words for the customer.
+if (charged.error.details?.reason) return tell(customer, charged.error.message);
+// A node did not answer: ask again with the same id.
+return tryAgainLater(order);
 ```
 
 - **`id` is your own for the charge**, such as an order number.
@@ -117,7 +120,7 @@ However often you ask, and from however many pages, a period is charged once.
 - **One approval covers a set number of payments**, and then it is over.
   The customer sees the price, the number and the total before they sign.
 - **Other terms need another approval.**
-  When the plan's price goes up or its period changes, nobody is charged until they approve the new terms.
+  When the plan's price or its period changes, nobody is charged until they approve the new terms.
 - **Who stops keeps what they paid for.**
   `active` stays true to the end of the period, and approving again early pays for no day twice.
 - `every` is `day`, `week`, `month`, `year` or a number of seconds from 60, which lets you watch a payment come round on testnet.
@@ -149,7 +152,7 @@ A connection is in one of five states:
 
 ## The button
 
-| | |
+| On the element | What it is |
 |---|---|
 | `endpoint` | Where the handler is mounted; `/tab` unless you say otherwise. Give the server the same with `path` |
 | `plan` | The plan to approve; without it, charging by use |
@@ -159,7 +162,7 @@ A connection is in one of five states:
 | `refresh()` | Looks again, after your page signed somebody in or charged something |
 
 On a computer it shows a code and a QR code, so a customer can approve with the phone their ME Pass is on.
-On a phone it opens Tab.
+On a phone it is a button that opens Tab.
 It calls your own server and nobody else, and holds no key.
 
 With a content security policy, allow `script-src 'self'` and `connect-src 'self'`; the button needs nothing from another site.

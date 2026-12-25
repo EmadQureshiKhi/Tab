@@ -24,7 +24,7 @@ import { FakeMeChain } from "@tabai/chain/testing";
 import { err, ME_TESTNET, ok, type Result } from "@tabai/shared";
 
 import { proxy } from "../proxy";
-import { accessOf, accessState, approvalMessage, approvalTerms, askConsent, cautionsOf, checkRequest, everyWords, holdOf, loadAsked, loadAsker, proveSite, type Asked, type Asker, type CheckedRequest } from "../src/connect/approval";
+import { accessEnd, accessOf, accessState, approvalMessage, approvalTerms, askConsent, cautionsOf, checkRequest, everyWords, holdOf, loadAsked, loadAsker, proveSite, type Asked, type Asker, type CheckedRequest } from "../src/connect/approval";
 import { createRelay, createSite, type RelayedRequest, type Relay, type Site } from "../src/connect/calls";
 import { deliveryWords, type Query } from "../src/screens/owner";
 
@@ -390,6 +390,16 @@ test("where a key stands: stopped, over, ended by its website, used up", () => {
   assert.equal(accessState(info({}), NOW, [auth(NOW - (NOW % 2) + 2)]), "active");
   assert.equal(accessState(info({ caps: [{ denom: "umec", max_spend: "5", spent: "5" }] } as never), NOW), "used");
   assert.equal(accessState(info({ label: "bot", services: null, caps: [{ denom: "umec", max_spend: "5", spent: "5" }] } as never), NOW), "active");
+});
+
+test("a plan is listed until the end its approval named, and until its key's own end once that is over", () => {
+  const label = planLabel({ ...PRO, every: 60, payments: 10 }) ?? "";
+  const plan = (changes: Partial<Book.AgentInfo>): Book.AgentInfo => info({ label, expiry: NOW + 600 + 3_600, ...changes });
+  assert.equal(accessEnd(plan({ added_at: NOW + 20 }), NOW), NOW + 620, "its periods count from the block it landed in");
+  assert.equal(accessEnd(plan({ expiry: NOW + 900 + 3_600 }), NOW), NOW + 900, "a renewal starts when what was paid is over");
+  assert.equal(accessEnd(plan({ expiry: NOW + 100 }), NOW), NOW + 100, "the person set an earlier end");
+  assert.equal(accessEnd(plan({}), NOW + 700), NOW + 4_200);
+  assert.equal(accessEnd(info({}), NOW), NOW + 1_000);
 });
 
 test("a period is said as people say it, and a charge names the website and not a key", () => {

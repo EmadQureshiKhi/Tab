@@ -51,3 +51,8 @@
 .prose :not(pre) > code {
   overflow-wrap: anywhere;
 }
+
+/* A name in the first column of a table keeps enough room not to lose its last letter to the next line. */
+.prose td:first-child {
+  min-width: 7rem;
+}

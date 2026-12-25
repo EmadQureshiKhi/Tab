@@ -394,6 +394,18 @@ export function accessState(agent: Book.AgentInfo, now: number | undefined, auth
   return agent.caps.every((cap) => BigInt(cap.spent) >= BigInt(cap.max_spend)) ? "used" : "active";
 }
 
+/**
+ * Until when it may charge. A plan's key is good for a little longer than the
+ * plan, in case its approval lands late: this is when the plan ends, as the
+ * approval said, and once that is over, when the key is.
+ */
+export function accessEnd(agent: Pick<Book.AgentInfo, "label" | "expiry" | "added_at"> & { readonly services?: readonly string[] | null }, now: number | undefined): number {
+  const { plan } = accessOf(agent);
+  if (plan === undefined) return agent.expiry;
+  const end = Math.min(agent.expiry, Math.max(planEnd(agent.added_at, plan), agent.expiry - LANDING_SECS));
+  return now !== undefined && end <= now ? agent.expiry : end;
+}
+
 /** `month`, `30 days`, `90 seconds`: after "every". */
 export function everyWords(every: PlanEvery): string {
   if (typeof every === "string") return every;
