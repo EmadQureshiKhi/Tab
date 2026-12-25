@@ -20,6 +20,7 @@ import {
   registryPrice,
   revokeAllowanceMessage,
   revokeFeeAllowance,
+  settleBy,
   TabBook,
   TAB_EVENTS,
   tabEventType,
@@ -393,4 +394,13 @@ test("keys from the environment: one source per prefix", async () => {
   assert.equal((await loadKeyFromEnv({ KEEPER_MNEMONIC: "too short" }, "KEEPER")).ok, false);
   assert.equal((await loadKeyFromEnv({ KEEPER_MNEMONIC: MNEMONIC, KEEPER_PRIVATE_KEY: "01" }, "KEEPER")).ok, false);
   assert.equal(ME_TESTNET.chainId, "mechain_400-1");
+});
+
+test("what has to be settled by when: the earliest date of what is unpaid, open and not paid up front", () => {
+  const one = (settle_by, more = {}) => ({ state: "open", settled: false, amount: "300", from_prepaid: "0", settle_by, ...more });
+  assert.equal(settleBy([]), undefined);
+  // A service's window can be shortened, so a later delivery may be due first.
+  assert.equal(settleBy([one(500), one(400), one(900)]), 400);
+  assert.equal(settleBy([one(100, { settled: true }), one(200, { state: "disputed" }), one(300, { from_prepaid: "300" }), one(400, { from_prepaid: "299" })]), 400);
+  assert.equal(settleBy([one(200, { state: "refunded" })]), undefined);
 });
