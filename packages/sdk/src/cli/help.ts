@@ -91,10 +91,28 @@ const COMMANDS: readonly Command[] = [
     env: ["TAB_AGENT_MNEMONIC_FILE", "TAB_AGENT_FEE_GRANTER", "TAB_SERVICE_DIRECTORY", "TAB_BOOK_ADDRESS"],
   },
   {
+    name: "agent connect",
+    summary: [
+      "Ask a person to let this agent use their tab: prints a code and a page in Tab, where they see every",
+      "term and approve it with their wallet, and waits. Makes the agent's key when there is none yet.",
+    ],
+    forms: [
+      {
+        form: "agent connect",
+        usage: [
+          "--name <name> [--max <baseUnits>[<denom>],..] [--denom <d>] [--expiry 30d|<date>]",
+          "[--services <id,id,..|*>] [--out <path>] [--indexer-url <url>] [--json]",
+        ],
+      },
+    ],
+    env: ["TAB_AGENT_MNEMONIC_FILE", "TAB_BOOK_ADDRESS", "NEXT_PUBLIC_APP_URL"],
+  },
+  {
     name: "agent new",
     summary: [
-      "Create this agent's own key (a mode 600 file in ~/.tab/keys, never printed) and print what its owner",
-      "pastes into the Tab app: the address, the public key and the agent's signed consent.",
+      "The same by hand, for an owner whose ME ID you know: create the agent's own key (a mode 600 file in",
+      "~/.tab/keys, never printed) and print what they paste into the Tab app: the address, the public key",
+      "and the agent's signed consent.",
     ],
     forms: [{ form: "agent new", usage: ["--owner-did <did> [--book <me1..>] [--out <path>]", "[--services <id,id,..|*>] [--json]"] }],
     env: ["TAB_BOOK_ADDRESS"],

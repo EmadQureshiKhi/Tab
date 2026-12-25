@@ -67,7 +67,7 @@ interface Ready {
 }
 
 /** The chain, the book and what the book does at its version. */
-async function ready(options: DelegateOptions): Promise<Result<Ready>> {
+export async function ready(options: DelegateOptions): Promise<Result<Ready>> {
   const ctx = createChainContext({ settings: options.settings, ...(options.chain === undefined ? {} : { chain: options.chain }) });
   const book = ctx.contract("book");
   if (!book.ok) return book;

@@ -2,7 +2,8 @@
  * `tab`: the executable entry point of this package.
  *
  * `mcp` serves the four tools, and is what the `mcpServers`
- * stanza launches. `agent new` creates the agent's own key in a mode 600 file
+ * stanza launches. `agent connect` asks a person with a code to let the agent
+ * use their tab. `agent new` creates the agent's own key in a mode 600 file
  * and prints the address, public key and signed consent its owner adds; `key`
  * prints a configured key's address and public key. `connect` writes the
  * stanza. `doctor` checks the key, the network, the contracts and the agent's
@@ -41,6 +42,7 @@ import { validationError } from "../errors.js";
 import { TAB_MCP_SERVER_INFO, createTabMcpServer, stderrLogger, type ServingHttp } from "../mcp/server.js";
 import { AGENT_KEY_PREFIX, CONTRACT_VARIABLES, resolveContracts, resolveTabMcpSettings, type TabContracts, type TabMcpSettings } from "../mcp/settings.js";
 import { detectMcpClients } from "./client-config.js";
+import type { ApiFetch } from "../api/fetch.js";
 import type { IndexerFetch } from "../mcp/indexer-client.js";
 import { runConnect } from "./connect.js";
 import { runDoctor, type CheckStatus, type DoctorReport } from "./doctor.js";
@@ -57,7 +59,9 @@ import {
 import type { TabToolsetOptions } from "../mcp/toolset.js";
 import { runDelegate, runSettleAs, runSettleOwn, type DelegateOptions } from "./delegate.js";
 import { HELP, helpFor, strayOption } from "./help.js";
-import { commitWarning, keyDirectory, keyFilePath, prepareKeyDirectory } from "./key-file.js";
+import { runAgentConnect } from "./agent-connect.js";
+import { commitWarning, createKeyFile } from "./key-file.js";
+import { onNetwork, shellWord } from "./shell.js";
 import { describeServices, parseServices, runAgentUpdate, runCover } from "./book-v2.js";
 import { runRound } from "./round.js";
 import type { TreeFetch } from "../rounds/tree.js";
@@ -110,8 +114,10 @@ export interface CliOptions {
   readonly now?: () => number;
   /** The fetch `round` publishes and reads trees with; injected in tests. */
   readonly treeFetch?: TreeFetch;
-  /** How `round` waits between looks at the chain; injected in tests. */
+  /** How `round` and `agent connect` wait between looks; injected in tests. */
   readonly wait?: (ms: number) => Promise<void>;
+  /** The fetch `agent connect` reaches Tab's data API with; injected in tests. */
+  readonly apiFetch?: ApiFetch;
   /** Receives the listening server once `mcp --http` has bound it, so a test can close it. */
   readonly onServing?: (serving: ServingHttp) => void;
 }
@@ -188,12 +194,6 @@ function renderDoctor(report: DoctorReport, io: CliIo): void {
   );
   io.err(report.ok ? "This installation can read the deployment." : "This installation is not usable as configured.");
 }
-
-/** One word of a command somebody may paste into a shell. */
-const shellWord = (text: string): string => (/^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`);
-
-/** What a printed command needs to stay on this network; testnet is the default. */
-const onNetwork = (key: string): string => (key === "testnet" ? "" : ` --network ${key}`);
 
 // ---------------------------------------------------------------- commands
 
@@ -550,13 +550,22 @@ async function commandKey(flags: Flags, options: CliOptions): Promise<number> {
  * limit the agent to (tab-book 0.6.0 on): it is checked, carried in `--json`
  * as `services`, and said on stderr, since only the owner can set it.
  *
- * `tab agent update` is the owner's side: see `book-v2.ts`.
+ * `tab agent connect` (in `agent-connect.ts`) needs no owner named and nothing
+ * pasted, and `tab agent update` is the owner's side: see `book-v2.ts`.
  */
 async function commandAgent(flags: Flags, options: CliOptions): Promise<number> {
   const io = options.io ?? processIo;
   if (flags.positional[1] === "update") return runAgentUpdate(flags, await delegateOptions(flags, options));
+  if (flags.positional[1] === "connect") {
+    return runAgentConnect(flags, {
+      ...(await delegateOptions(flags, options)),
+      ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+      ...(options.apiFetch === undefined ? {} : { fetchImpl: options.apiFetch }),
+      ...(options.wait === undefined ? {} : { wait: options.wait }),
+    });
+  }
   if (flags.positional[1] !== "new") {
-    io.err(`tab agent: the subcommands are \`new\` and \`update\`, for example: ${CLI_NAME} agent new --owner-did <did> --network testnet`);
+    io.err(`tab agent: the subcommands are \`connect\`, \`new\` and \`update\`, for example: ${CLI_NAME} agent connect --name "Research bot"`);
     return 1;
   }
   const ownerDid = flags.values["owner-did"]?.trim();
@@ -587,32 +596,20 @@ async function commandAgent(flags: Flags, options: CliOptions): Promise<number> 
     io.err(`tab agent new: ${services.error.message}`);
     return 1;
   }
-  const directory = keyDirectory(env);
-  const chosen = flags.values["out"] === undefined ? undefined : resolvePath(options.cwd ?? process.cwd(), flags.values["out"]);
-  if (chosen === undefined) {
-    const prepared = prepareKeyDirectory(directory);
-    if (!prepared.ok) {
-      io.err(`tab agent new: ${prepared.error.message}`);
-      return 1;
-    }
-  }
-  const pathFor = (address: string): string => chosen ?? keyFilePath(directory, networkName, address);
-  const made = await createMnemonicFile(pathFor);
+  const made = await createKeyFile({ network: networkName, env, cwd: options.cwd ?? process.cwd(), out: flags.values["out"], warn: io.err });
   if (!made.ok) {
     io.err(`tab agent new: ${made.error.message}`);
     return 1;
   }
-  const out = pathFor(made.value.address);
-  const exposed = commitWarning(out);
-  if (exposed !== undefined) io.err(exposed);
-  const consent = signAddAgentConsent({ chainId, book, ownerDid }, made.value);
+  const { key, file: out } = made.value;
+  const consent = signAddAgentConsent({ chainId, book, ownerDid }, key);
   if (!consent.ok) {
     io.err(`tab agent new: ${consent.error.message}`);
     return 1;
   }
   const printed = {
-    address: made.value.address,
-    pubkey: Buffer.from(made.value.pubkey).toString("base64"),
+    address: key.address,
+    pubkey: Buffer.from(key.pubkey).toString("base64"),
     consent: Buffer.from(consent.value).toString("base64"),
     ownerDid,
     chainId,

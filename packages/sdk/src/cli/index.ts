@@ -10,9 +10,9 @@
 export * from "./client-config.js";
 export * from "./connect.js";
 export * from "./doctor.js";
-export * from "./key-file.js";
+export { commitWarning, committableIn, keyDirectory, keyFilePath, prepareKeyDirectory } from "./key-file.js";
 export * from "./main.js";
 export * from "./delegate.js";
-export * from "./book-v2.js";
+export { ANY_SERVICE, coverEstimate, describeServices, MAX_AGENT_SERVICES, MAX_COVER_READS, parseServices, runAgentUpdate, runCover, type CoverEstimate } from "./book-v2.js";
 export { runRound, DEFAULT_APPROVE_BY, DEFAULT_PAY_BY, type RoundOptions } from "./round.js";
 export * from "./webhook.js";

@@ -14,6 +14,8 @@ import { chmodSync, existsSync, lstatSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 
+import type { MeKey } from "@tabai/chain";
+import { createMnemonicFile } from "@tabai/chain/node";
 import { causeOf, ok, type Result } from "@tabai/shared";
 
 import { validationError } from "../errors.js";
@@ -75,4 +77,27 @@ export function commitWarning(file: string): string | undefined {
   const root = committableIn(file);
   if (root === undefined) return undefined;
   return `Warning: ${file} is inside the git work tree ${root}, which does not ignore it, so a commit could publish this key. Move the file out, or add ${relative(root, file)} to ${join(root, ".gitignore")} before you commit.`;
+}
+
+export interface NewKey {
+  readonly key: MeKey;
+  /** Its mnemonic's file, mode 600. */
+  readonly file: string;
+}
+
+/** A fresh key in a new file: `out`, or its place in `~/.tab/keys`. `warn` hears of a file git could pick up. */
+export async function createKeyFile(options: { readonly network: "testnet" | "mainnet"; readonly env: NodeJS.ProcessEnv; readonly cwd: string; readonly out?: string | undefined; readonly warn: (line: string) => void }): Promise<Result<NewKey>> {
+  const directory = keyDirectory(options.env);
+  const chosen = options.out === undefined ? undefined : resolve(options.cwd, options.out);
+  if (chosen === undefined) {
+    const prepared = prepareKeyDirectory(directory);
+    if (!prepared.ok) return prepared;
+  }
+  const pathFor = (address: string): string => chosen ?? keyFilePath(directory, options.network, address);
+  const made = await createMnemonicFile(pathFor);
+  if (!made.ok) return made;
+  const file = pathFor(made.value.address);
+  const exposed = commitWarning(file);
+  if (exposed !== undefined) options.warn(exposed);
+  return ok({ key: made.value, file });
 }
