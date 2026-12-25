@@ -214,6 +214,9 @@ It needs an ME ID of KYC level 2, the level that buys on credit.
   Whoever has both can charge your customers up to what each approved, and with another secret everybody has to approve you again.
 - **Run one process for each operator key.**
   It keeps count of the charges it is making in memory, so a host that runs several copies of your server at once is a poor fit.
+- **ME Network can pause**, and your site should not.
+  `createTabConnect` reads the chain once, when your server starts: when it cannot, `error.retryable` is true, so open your site without the button and try again in a minute.
+  Later, a call that finds no answer says so within about two minutes and charges nothing twice: keep the order and ask again with the same `id`.
 - **Keep some MEC on the operator.**
   On testnet an approval cost it 0.0002 MEC and a charge about 0.00013 MEC.
   Now and then it also pays 0.0001 MEC to have a customer's credit limit worked out afresh.

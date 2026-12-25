@@ -57,6 +57,10 @@ const BUTTON_HEADERS = { "content-type": "text/javascript; charset=utf-8", "cach
 /** What a customer puts right on Tab's home page: paying what is open, unfreezing. Everything else is on the page of the approvals. */
 const AT_HOME: ReadonlySet<string | undefined> = new Set<ConnectReasonCode>(["OVERDUE", "CREDIT_USED", "CREDIT_TOO_SMALL", "FROZEN"]);
 
+/** Errors that nobody on the page can do anything about, unless they say otherwise. */
+const OUT_OF_ORDER: ReadonlySet<TabError["category"]> = new Set(["UPSTREAM", "UNAVAILABLE", "CHAIN", "INTERNAL"]);
+const FOR_CUSTOMERS: ReadonlySet<string> = new Set(["ASKED_TOO_OFTEN", "TAB_BUSY"]);
+
 const json = (status: number, value: unknown, headers: Readonly<Record<string, string>> = {}): Answer => ({ status, headers: { ...JSON_HEADERS, ...headers }, body: JSON.stringify(value) });
 
 /** Amounts are base units, as text: JSON's numbers cannot hold them all. */
@@ -66,8 +70,12 @@ const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (_, 
 function createAnswers<R>(connect: TabConnect, { customerOf, logger = defaultLogger }: ConnectHandlerOptions<R>) {
   const { site } = connect;
 
-  const refuse = (error: TabError, headers?: Readonly<Record<string, string>>): Answer =>
-    json(httpStatusOf(error), { error: { code: error.code, message: error.message } }, headers);
+  /** The page shows the message as it is, so what a node or a server said goes to the log, and not to a customer. */
+  const refuse = (error: TabError, headers?: Readonly<Record<string, string>>): Answer => {
+    const said = !OUT_OF_ORDER.has(error.category) || FOR_CUSTOMERS.has(error.code) || error.details?.["reason"] !== undefined;
+    if (!said) logger.warn("Tab Connect could not answer a page", { code: error.code, message: error.message });
+    return json(httpStatusOf(error), { error: { code: error.code, message: said ? error.message : "Tab does not answer just now. Try again in a moment." } }, headers);
+  };
 
   const readBody = async (asked: Asked<R>): Promise<Result<Record<string, unknown>>> => {
     if (!/^application\/json\b/i.test(asked.header("content-type") ?? "")) return validationError("BODY_INVALID", "send JSON");

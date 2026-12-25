@@ -167,6 +167,25 @@ test("a relay that is down is not in the way of the rest", async () => {
   assert.equal(status.body.request, null);
 });
 
+test("a node that refuses is told to the website's log, and to the customer in plain words", async () => {
+  const world = await shop();
+  const warned = [];
+  const handle = connectHandler(world.connect, { customerOf, logger: { ...silent, warn: (message, context) => warned.push([message, context]) } });
+  const ask = (path, init = {}) => handle(new Request(`${SITE}/tab/${path}`, { ...init, headers: { origin: SITE, cookie: "session=ada", "content-type": "application/json" } }));
+  world.chain.smartQuery = async (contract) => ({ ok: false, error: { category: "UPSTREAM", code: "RPC_FAILED", message: `reading a query of ${contract} failed: Bad status on response: 403`, retryable: true } });
+  for (const [path, init] of [["status"], ["connect", { method: "POST", body: "{}" }], ["end", { method: "POST", body: "{}" }]]) {
+    warned.length = 0;
+    const answer = await ask(path, init);
+    assert.equal(answer.status, 502, path);
+    assert.deepEqual(await answer.json(), { error: { code: "RPC_FAILED", message: "Tab does not answer just now. Try again in a moment." } });
+    assert.equal(warned.length, 1);
+    assert.match(warned[0][1].message, /Bad status on response: 403/);
+  }
+  // What the website itself got wrong is said as it is, for whoever is building it.
+  const wrong = await handle(new Request(`${SITE}/tab/status?plan=gold`, { headers: { cookie: "session=ada" } }));
+  assert.match((await wrong.json()).error.message, /gold|plan/);
+});
+
 test("over HTTP, before and after a body parser, beside the website's own pages", async () => {
   const world = await shop();
   const middleware = expressConnect(world.connect, { customerOf, logger: silent });
