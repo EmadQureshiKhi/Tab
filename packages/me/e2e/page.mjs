@@ -19,7 +19,7 @@
  *
  *   pnpm test:page [--tarball <file>]
  *
- * It takes ports 44092 (the page) and 44093 (the stand-in Mainnet node).
+ * The page and the stand-in Mainnet node take ports that are free.
  * `PLAYWRIGHT_CHROMIUM_EXECUTABLE` names a browser to use instead of
  * Playwright's own.
  */
@@ -43,8 +43,16 @@ const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = join(PACKAGE, "..", "..");
 const APP = createRequire(join(REPO, "apps", "app", "package.json"));
 const esbuildPackage = createRequire(createRequire(join(REPO, "package.json")).resolve("tsx"));
-const PAGE = "http://127.0.0.1:44092";
-const NODE_PORT = 44093;
+/** A port nobody has now. A fixed one may be the near end of somebody's connection. */
+const freePort = () =>
+  new Promise((done, failed) => {
+    const server = createServer().once("error", failed).listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => done(port));
+    });
+  });
+const [PAGE_PORT, NODE_PORT] = [await freePort(), await freePort()];
+const PAGE = `http://127.0.0.1:${PAGE_PORT}`;
 const PROBE = { mainnet: FIELD.contract, testnet: "me1yg603fzc5cfhw5qhudzfzqddlux6qx2eckmvfjr80fkzn8t2cjcssjep5z" };
 /** The test vector every wallet publishes: it holds nothing. */
 const MNEMONIC = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -100,7 +108,7 @@ async function serve(project, command) {
   const [program, ...args] = command.split(" ");
   assert.equal(program, "node");
   const only = `const real = globalThis.fetch; globalThis.fetch = (url, init) => { const { pathname, search } = new URL(url); return real("http://127.0.0.1:${NODE_PORT}" + pathname + search, init); };`;
-  const server = spawn(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(only)}`, ...args], { cwd: project, env: { ...process.env, PORT: "44092" }, stdio: "inherit" });
+  const server = spawn(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(only)}`, ...args], { cwd: project, env: { ...process.env, PORT: String(PAGE_PORT) }, stdio: "inherit" });
   closing.push(() => server.kill());
   for (let tries = 0; ; tries += 1) {
     if (await fetch(PAGE).then((response) => response.ok, () => false)) return;
