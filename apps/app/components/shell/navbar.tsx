@@ -4,7 +4,8 @@
  * The masthead.
  *
  * Three columns on a wide screen so the links sit centred regardless of how long
- * the brand or the actions are, and two on a narrow one with the links folded
+ * the brand or the actions are, giving way only where the actions with a
+ * connected wallet would run into them, and two on a narrow one with the links folded
  * into a sheet. Links are mono, uppercase and letter-spaced, and the current one
  * is marked with a dotted underline rather than a colour alone, so the state
  * survives a reader who cannot separate the two.
@@ -106,7 +107,7 @@ export function Navbar({ pathname, networkKind, docsUrl }: NavbarProps) {
         folds into the sheet, which carries the switch too.
       */}
       <div data-shell="masthead-inner" className="w-full px-2">
-        <div data-shell="masthead-row" className="flex items-center justify-between py-2 lg:grid lg:grid-cols-[1fr_auto_1fr]">
+        <div data-shell="masthead-row" className="flex items-center justify-between py-2 lg:grid lg:grid-cols-[1fr_auto_minmax(max-content,1fr)]">
           <div className="flex shrink-0 items-center">
             <a href="/" aria-label="Tab home" className="flex items-center gap-2 no-underline">
               <img

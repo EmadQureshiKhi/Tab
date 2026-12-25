@@ -420,3 +420,20 @@ for (const width of [320, 375, 768]) {
     await noSidewaysScroll(page, "code");
   });
 }
+
+test("the menu's links and the wallet beside them never run into each other", async ({ page, baseURL }) => {
+  await installShop(page, baseURL ?? "");
+  await withWallet(page);
+  for (const width of [1024, 1060, 1100, 1180, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/agents", READY);
+    await expect(page.getByRole("link", { name: /^Connected with/ })).toBeVisible();
+    const [docs, network, theme] = await Promise.all([
+      page.locator("[data-shell=masthead]").getByRole("link", { name: "DOCS" }).boundingBox(),
+      page.locator("[data-shell=masthead]").getByRole("radiogroup", { name: "Network" }).boundingBox(),
+      page.locator("[data-shell=theme-toggle]").boundingBox(),
+    ]);
+    expect((docs?.x ?? 0) + (docs?.width ?? 0), `at ${width} px`).toBeLessThanOrEqual(network?.x ?? 0);
+    expect((theme?.x ?? 0) + (theme?.width ?? 0), `at ${width} px`).toBeLessThanOrEqual(width);
+  }
+});
