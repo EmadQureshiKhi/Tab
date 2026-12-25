@@ -10,10 +10,12 @@ import { keccak256, sha256 } from "@cosmjs/crypto";
 import { fromHex, toBase64, toHex } from "@cosmjs/encoding";
 
 import {
+  APP_LABEL,
   CONNECT_CODE_LETTERS,
   CONNECT_DOMAIN,
   connectUrlProblem,
   MeKey,
+  planLabel,
   readConnectCode,
   readConnectRequest,
   showConnectCode,
@@ -165,6 +167,8 @@ test("an agent signs for itself, says its name, and sends no browser anywhere", 
   refused(agentRequest({ services: ["a.b", "a.b"] }), /twice/);
   refused(agentRequest({ name: null }), /name/);
   refused(agentRequest({ name: "é".repeat(33) }), /64 bytes/);
+  // The labels of a website's keys, which a person's list tells websites by.
+  for (const name of [APP_LABEL, planLabel({ id: "pro", denom: "umec", unitPrice: 5_000_000n, every: "month", payments: 12 })]) refused(agentRequest({ name }), /gives a website's key/);
   refused(agentRequest({ answerUrl: "https://shop.example/x" }), /no answerUrl/);
   refused(appRequest({ name: "shop" }), /only an agent/);
   refused(appRequest({ services: ["a.b"] }), /only an agent/);

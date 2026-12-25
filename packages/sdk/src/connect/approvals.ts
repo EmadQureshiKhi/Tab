@@ -3,13 +3,13 @@
  * key does there itself: it authorises the service once it was approved, and it
  * ends that when the website ends the connection.
  *
- * An authorisation says by its last second whether the website ended it: an odd
- * one was ended here, an even one stands. It survives everything a person can
- * change about the key meanwhile, and needs no database on this side.
+ * An authorisation says by its last second whether the website ended it
+ * (`endedByWebsite`), so nothing about it needs a database on this side.
  */
 
 import {
   CHAIN_ERROR,
+  endedByWebsite,
   grantFeeAllowance,
   isNotFound,
   queryFeeAllowance,
@@ -83,7 +83,6 @@ export interface Standing {
   readonly behind: "nothing" | "raise" | "everything";
 }
 
-const isOdd = (n: number): boolean => n % 2 === 1;
 const lastEven = (n: number): number => n - (n % 2);
 
 export function createApprovals({ opened, keys, signing, signingFor, seconds, wait, logger }: ApprovalsContext) {
@@ -180,7 +179,7 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     if (info.revoked) return over("STOPPED");
     if (info.expiry <= now) return over("RAN_OUT");
     // With none and a nonce, the authorisation was taken back: a key that was charged had one.
-    if (auth.value === undefined ? nonce.value > 0n : isOdd(auth.value.expiry)) return over("ENDED_HERE");
+    if (auth.value === undefined ? nonce.value > 0n : endedByWebsite(auth.value.expiry)) return over("ENDED_HERE");
     if (spent >= cap) return over("CAP_USED");
     if (!serviceAllowed(info, serviceId)) return ok({ ...base, phase: "held", reason: reason("TAKEN_OFF") });
     const behind =
@@ -290,7 +289,7 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     const { key } = approval.key;
     await finishing.get(key.address);
     const until = seconds() + ENDING_SECS;
-    const marked = await authorise(key, denom, spent > 0n ? spent : 1n, isOdd(until) ? until : until + 1);
+    const marked = await authorise(key, denom, spent > 0n ? spent : 1n, endedByWebsite(until) ? until : until + 1);
     if (marked.ok || marked.error.code !== CHAIN_ERROR.contractError) return marked;
     // The book authorises nothing while the person is frozen or the service paused, but always lets a key take back what it authorised.
     const refusal = String(marked.error.details?.["contractMessage"] ?? marked.error.message);

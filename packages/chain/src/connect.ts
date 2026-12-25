@@ -31,7 +31,7 @@ import { addressOf, isCompressedPubkey, type MeKeyKind } from "./address.js";
 import type { ClaimKey } from "./claims.js";
 import { invalidInput } from "./errors.js";
 import type { MeKey } from "./keys.js";
-import { isPlanEvery, isPlanId, MAX_PLAN_PAYMENTS, type PlanEvery } from "./plans.js";
+import { APP_LABEL, isPlanEvery, isPlanId, MAX_PLAN_PAYMENTS, readPlanLabel, type PlanEvery } from "./plans.js";
 
 /** First line of every signed connect request. */
 export const CONNECT_DOMAIN = "tab-on-me/connect/v1";
@@ -220,6 +220,8 @@ function problemOf(r: Record<string, unknown>): string | undefined {
   const name = r["name"];
   if (agent) {
     if (typeof name !== "string" || !isPlainText(name) || new TextEncoder().encode(name).length > MAX_NAME_BYTES) return `an agent's name is plain text of up to ${MAX_NAME_BYTES} bytes`;
+    // The labels of a website's keys: an agent under one would be listed as a website.
+    if (name === APP_LABEL || readPlanLabel(name) !== undefined) return "an agent's name is not one that Tab gives a website's key";
   } else if (name !== null) return "only an agent's request carries a name";
   const account = r["account"];
   if (account !== null && (typeof account !== "string" || !isPlainText(account) || [...account].length > MAX_ACCOUNT_CHARS)) return `account is plain text of up to ${MAX_ACCOUNT_CHARS} characters, or null`;
@@ -366,6 +368,14 @@ export function verifyConnectOrigin(proof: ConnectOrigin, pubkey: Uint8Array, si
     return false;
   }
 }
+
+/**
+ * Whether an authorisation that ends at `expiry` was ended by the website. An
+ * authorisation of a website's key stands until an even second; the website ends
+ * it by one that is over in a moment, at an odd second. So everybody can read on
+ * chain who ended it, whatever the person changed about the key meanwhile.
+ */
+export const endedByWebsite = (expiry: number): boolean => expiry % 2 === 1;
 
 /** The letters of a request's code: no I, L, O or U, which are misread. */
 export const CONNECT_CODE_LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

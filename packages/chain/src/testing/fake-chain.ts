@@ -195,6 +195,8 @@ export interface FakeMeChainOptions {
   readonly height?: number;
   /** The tab-book version the fake behaves as; `0.5.0` unless set. */
   readonly bookVersion?: string;
+  /** Where its contracts stand, for a test beside something that has its own addresses. */
+  readonly contracts?: { readonly book: string; readonly registry: string; readonly bond: string };
 }
 
 /**
@@ -251,9 +253,9 @@ export class FakeMeChain {
     this.time = options.time ?? 1_797_120_000;
     this.height = options.height ?? 5_000_000;
     this.bookVersion = options.bookVersion ?? "0.5.0";
-    this.book = contractAddress(1);
-    this.registry = contractAddress(2);
-    this.bond = contractAddress(3);
+    this.book = options.contracts?.book ?? contractAddress(1);
+    this.registry = options.contracts?.registry ?? contractAddress(2);
+    this.bond = options.contracts?.bond ?? contractAddress(3);
     this.treasury = contractAddress(4);
     this.config = {
       network,

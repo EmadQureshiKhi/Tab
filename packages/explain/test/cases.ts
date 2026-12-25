@@ -1928,6 +1928,22 @@ const BASE_CASES: readonly Case[] = [
     world: bookV060,
   },
   {
+    name: "book add_agent for one service alone, on tab-book 0.6.0",
+    kind: "tab-book",
+    msg: {
+      add_agent: {
+        agent: AGENT,
+        pubkey: AGENT_PUBKEY,
+        caps: [{ denom: "umec", max_spend: "200000000" }],
+        expiry: NOW + 86_400,
+        label: "App account",
+        signature: agentConsent(DID_ALICE),
+        services: ["tab.demo.a"],
+      },
+    },
+    world: bookV060,
+  },
+  {
     name: "book add_agent with a list of services on tab-book 0.5.0",
     kind: "tab-book",
     msg: {

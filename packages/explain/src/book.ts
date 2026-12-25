@@ -353,7 +353,8 @@ function checkServices(d: Draft, services: readonly string[] | null | undefined,
     d.warn("refused", "BAD_SERVICES", `An agent's services are 1 to ${MAX_AGENT_SERVICES} distinct service ids, or ["*"] for any. The contract will refuse it.`);
   }
   for (const id of services) if (id !== "*") checkServiceId(d, id);
-  d.warn("info", "SERVICES_ONLY", "The agent may authorise, and be billed by, only the services listed.");
+  // For one service the sentence itself says so.
+  if (services.length !== 1) d.warn("info", "SERVICES_ONLY", "The agent may authorise, and be billed by, only the services listed.");
   return true;
 }
 
@@ -638,8 +639,11 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     d.parties.push(keyLine(m.agent, `Agent ${quoted(m.label)}`, "Signs metering claims; never holds your money or main key."));
     d.fact("Expiry", timeText(m.expiry));
     if (listed) d.fact("May authorise", servicesText(m.services ?? null));
+    const only = listed && m.services?.length === 1 && m.services[0] !== "*" ? m.services[0] : undefined;
     d.sentence =
-      m.caps.length === 0
+      m.caps.length > 0 && only !== undefined
+        ? `You let ${only} charge you up to ${capsText(m.caps)} in total until ${timeText(m.expiry)}, through the key ${quoted(m.label)} (${m.agent}), which can be used with no other service.`
+        : m.caps.length === 0
         ? `You add the agent ${quoted(m.label)} (${m.agent}) with no spending cap, so it cannot be charged until you set one; it expires ${timeText(m.expiry)}.`
         : `You add the agent ${quoted(m.label)} (${m.agent}), which may be charged up to ${capsText(m.caps)} in total until ${timeText(m.expiry)}.`;
   },
