@@ -7,9 +7,10 @@
  * The page stands on its own. It says who asks and what exactly is allowed,
  * finds the wallet and the ME ID in place, and lets a newcomer register
  * without leaving. What it says about a service is read from the chain; what
- * only the request says (an account name, a website) is shown as that. The
- * website learns nothing until the person presses Approve, and nobody is sent
- * anywhere on their own.
+ * only the request says (an account name, a website, an agent's name) is shown
+ * as that. Opening the page tells whoever asked that it was opened, and no more:
+ * their ME ID is named only once they press Approve. Nobody is sent anywhere on
+ * their own.
  */
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -29,6 +30,8 @@ import {
   loadAsked,
   loadAsker,
   proveSite,
+  reachOf,
+  troubleOf,
   type Asked,
   type Asker,
   type Checked,
@@ -54,8 +57,8 @@ import { windowWords } from "./services";
 
 /* ------------------------------------------------------------------ the page as it is drawn */
 
-/** Whether the website at the address in the request answered for it. One on somebody's own computer is never asked. */
-export type Proof = "none" | "asking" | "confirmed" | "unconfirmed" | "local";
+/** Whether the website of the request answered for it. One on this computer (`local`), or that names no address to ask at (`silent`), is not asked. */
+export type Proof = "none" | "asking" | "confirmed" | "unconfirmed" | "local" | "silent";
 
 /** Where the person stands. */
 export type Standing =
@@ -127,9 +130,9 @@ function WhoAsks({ code, checked, asker, proof }: Pick<ApproveViewProps, "code" 
       <dl>
         {asker === null ? (
           <>
-            <FactRow label="Name">{request.name}</FactRow>
+            <FactRow label="It calls itself">{request.name}</FactRow>
             <FactRow label="Its key">
-              <Address address={address} />
+              <Address address={address} full />
             </FactRow>
           </>
         ) : (
@@ -154,30 +157,44 @@ function WhoAsks({ code, checked, asker, proof }: Pick<ApproveViewProps, "code" 
             </FactRow>
           </>
         )}
-        {request.account === null ? null : <FactRow label="Your account there">{request.account}</FactRow>}
+        {asker === null ? null : (
+          <FactRow label="Your account there">{request.account ?? <span className="text-status-pending">It did not say</span>}</FactRow>
+        )}
         <FactRow label="Code">
           <span className="font-mono" data-testid="approve-code">
             {showConnectCode(code)}
           </span>
         </FactRow>
       </dl>
-      {asker !== null && proof === "unconfirmed" ? (
-        <p className="text-sm text-status-pending">
-          {site === null ? "The request" : new URL(site).host} did not answer when Tab asked whether this came from it. Go on only if you came here from a page you trust.
+      {asker === null ? (
+        <p className="text-sm text-status-pending" data-testid="approve-unnamed">
+          Nobody checked this name: anybody can ask under any. Whoever sent you this code holds the key and spends with it.
         </p>
-      ) : null}
-      {asker !== null && proof === "local" ? (
-        <p className="text-sm text-status-pending">
-          {site === null ? "This website" : new URL(site).host} runs on somebody&apos;s own computer, where Tab does not look, so nothing confirms who asks. Go on only if you are trying it out yourself.
-        </p>
-      ) : null}
+      ) : (
+        <SiteDoubt proof={proof} host={site === null ? "The website" : new URL(site).host} />
+      )}
       <p className="text-sm text-muted-foreground">
         {asker === null
-          ? `Your terminal shows this code too. Approve only if you started this yourself, a moment ago.`
-          : "Approve only if you started this yourself, a moment ago."}
+          ? "Approve only if you started this yourself, a moment ago, and your terminal shows this code and this key."
+          : request.account === null
+            ? "Approve only if you started this yourself, a moment ago, and are signed in there as yourself: what you approve pays for the account that asked."
+            : "Approve only if you started this yourself, a moment ago, and the account is yours."}
       </p>
     </Panel>
   );
+}
+
+/** What it means that nothing confirms the website of a request. */
+function SiteDoubt({ proof, host }: { readonly proof: Proof; readonly host: string }) {
+  const words = {
+    unconfirmed: `${host} did not answer when Tab asked whether this came from it. Go on only if you came here from a page you trust.`,
+    silent: `This names ${host} and no way to ask it, so nothing confirms that it came from there. Go on only if you came here from a page you trust.`,
+    none: "This names no website, so nothing confirms where it came from. Go on only if you came here from a page you trust.",
+    local: `${host} runs on somebody's own computer, where Tab does not look, so nothing confirms who asks. Go on only if you are trying it out yourself.`,
+    asking: undefined,
+    confirmed: undefined,
+  }[proof];
+  return words === undefined ? null : <p className="text-sm text-status-pending">{words}</p>;
 }
 
 const PRICES_SHOWN = 6;
@@ -196,6 +213,7 @@ function Terms(props: Pick<ApproveViewProps, "checked" | "asker" | "assets" | "n
     );
   if (plan !== null) {
     const first = firstPayment(request, now);
+    const period = typeof plan.every === "string" ? plan.every : "period";
     return (
       <Panel title="What you allow">
         <dl data-testid="approve-plan">
@@ -204,7 +222,7 @@ function Terms(props: Pick<ApproveViewProps, "checked" | "asker" | "assets" | "n
             <Amount base={plan.unitPrice} denom={plan.denom} strong /> every {everyWords(plan.every)}
           </FactRow>
           <FactRow label="Payments">{plan.payments === 1 ? "One" : `${plan.payments}, then it ends`}</FactRow>
-          <FactRow label="First payment">{first > now ? utcText(first) : "When you approve"}</FactRow>
+          <FactRow label="First payment">{first > now ? utcText(first) : "As soon as you approve"}</FactRow>
           <FactRow label="Ends">{utcText(planEnd(first, plan))}</FactRow>
           <FactRow label="In all">
             <Amount base={request.caps[0]?.max ?? "0"} denom={plan.denom} strong />, and never more
@@ -212,8 +230,9 @@ function Terms(props: Pick<ApproveViewProps, "checked" | "asker" | "assets" | "n
           {settle}
         </dl>
         <p className="text-sm text-muted-foreground">
-          Each payment goes on your tab when its {typeof plan.every === "string" ? plan.every : "period"} begins, and no {typeof plan.every === "string" ? plan.every : "period"} can be charged twice. Stop it at any time in Apps: payments you have not reached are never charged.
+          {name} takes a payment as each {period} begins. Tab holds it to the total and the end date and not to the day, so the most it could ever take, even at once, is <Amount base={request.caps[0]?.max ?? "0"} denom={plan.denom} />. Stop it at any time in Apps, and it can take nothing more.
         </p>
+        <p className="text-sm text-muted-foreground">What you sign ends an hour after the last {period}, in case it reaches the chain late.</p>
       </Panel>
     );
   }
@@ -221,7 +240,7 @@ function Terms(props: Pick<ApproveViewProps, "checked" | "asker" | "assets" | "n
     <Panel title="What you allow">
       {asker === null ? (
         <p className="text-sm text-muted-foreground">
-          The agent buys from {request.services === null ? "any service it chooses" : "the services below"}, and what it buys goes on your tab. It never holds your money.
+          The agent buys from {request.services === null ? "any service it chooses, reviewed by Tab or not," : "the services below"} and what it buys goes on your tab. It never holds your money.
         </p>
       ) : (
         <>
@@ -369,17 +388,28 @@ function NextStep(props: ApproveViewProps) {
 }
 
 function titleOf({ request }: CheckedRequest): string {
+  if (request.kind === "agent") return `Give an agent called “${request.name ?? ""}” a spending limit?`;
   if (request.plan !== null) return `Pay ${request.service ?? ""} ${amountText(request.plan.unitPrice, request.plan.denom)} every ${everyWords(request.plan.every)}?`;
-  return `Let ${request.service ?? request.name ?? "it"} charge your tab?`;
+  return `Let ${request.service ?? "it"} charge your tab?`;
 }
 
 export function ApproveView(props: ApproveViewProps) {
   const { networkName, checked, stage } = props;
   const name = askerName(checked);
   const agent = checked.request.kind === "agent";
+  // The page turns into another one, and what was pressed is gone: a screen reader and the keyboard go on from its heading.
+  const section = useRef<HTMLElement>(null);
+  const over = stage.at === "declined" || stage.at === "done";
+  useEffect(() => {
+    const heading = over ? section.current?.querySelector("h1") : null;
+    if (heading === null || heading === undefined) return;
+    heading.tabIndex = -1;
+    heading.focus();
+  }, [over]);
+  const { plan } = checked.request;
   if (stage.at === "declined") {
     return (
-      <section className="flex flex-col gap-6">
+      <section ref={section} className="flex flex-col gap-6">
         <ScreenHeader eyebrow={networkName} title="Turned down" />
         <Notice tone="muted" title="Nothing was approved">
           {name} was told, and this request cannot be used any more. If you did not start it, there is nothing else to do.
@@ -390,7 +420,7 @@ export function ApproveView(props: ApproveViewProps) {
   }
   if (stage.at === "done") {
     return (
-      <section className="flex flex-col gap-6">
+      <section ref={section} className="flex flex-col gap-6">
         <ScreenHeader eyebrow={networkName} title="Approved" />
         <Notice tone="settled" title={agent ? `${name} can use your tab` : stage.ready ? `${name} can charge your tab` : `${name} finishes the rest`} testId="approve-done">
           {agent
@@ -414,7 +444,7 @@ export function ApproveView(props: ApproveViewProps) {
   return (
     <section className="flex flex-col gap-6">
       <ScreenHeader eyebrow={networkName} title={titleOf(checked)}>
-        Nothing is charged by approving, and no money moves now. You sign once, and Tab shows you exactly what before you do.
+        {plan !== null && firstPayment(checked.request, props.now) <= props.now ? "The first payment goes on your tab once you approve, and no money moves until you settle." : "Nothing is charged by approving, and no money moves now."} You sign once, and Tab shows you exactly what before you do.
       </ScreenHeader>
       <WhoAsks code={props.code} checked={checked} asker={props.asker} proof={props.proof} />
       <Terms checked={checked} asker={props.asker} assets={props.assets} now={props.now} limits={props.limits} errors={props.errors} onLimits={props.onLimits} fixed={stage.at !== "review"} />
@@ -572,12 +602,13 @@ const FINISH_EVERY_MS = 3_000;
 /** Whether the service was authorised by the approved key, which is the website's own last step. */
 async function isSetUp(query: Query, book: string, { request, address }: CheckedRequest, now: () => number): Promise<boolean> {
   const read = await query<Book.AuthorisationsResponse>(book, { authorisations: { agent: address, limit: 100 } });
-  return read.ok && read.value.authorisations.some((auth) => auth.service_id === request.service && auth.expiry > now() && !endedByWebsite(auth.expiry));
+  return read.ok && read.value.authorisations.some((auth) => auth.service_id === request.service && auth.expiry > now() && !endedByWebsite(auth.expiry, now()));
 }
 
 function ApproveLoaded({ code, relay, query, book, checked, asker }: Loaded & { readonly code: string; readonly relay: Relay; readonly query: Query; readonly book: string }) {
   const app = useApp();
   const { request } = checked;
+  const name = askerName(checked);
   const { assets } = app.endpoints.network;
   const now = chainNowSeconds(app.heartbeat) ?? Math.floor(Date.now() / 1000);
   const nowRef = useRef(now);
@@ -591,11 +622,14 @@ function ApproveLoaded({ code, relay, query, book, checked, asker }: Loaded & { 
   }, []);
 
   const at = useMemo<Site | undefined>(() => (request.answerUrl === null || request.ref === null ? undefined : createSite(request.answerUrl, request.ref)), [request]);
-  const [proof, setProof] = useState<Proof>(checked.site === null ? "none" : at === undefined ? "local" : "asking");
+  const reach = reachOf(checked);
+  const [proof, setProof] = useState<Proof>(reach === "asked" ? "asking" : reach);
+  const proving = useRef<Promise<boolean> | undefined>(undefined);
   useEffect(() => {
     if (at === undefined) return;
     let stopped = false;
-    void proveSite(checked, at).then((proved) => {
+    proving.current = proveSite(checked, at);
+    void proving.current.then((proved) => {
       if (!stopped) setProof(proved ? "confirmed" : "unconfirmed");
     });
     return () => {
@@ -645,12 +679,18 @@ function ApproveLoaded({ code, relay, query, book, checked, asker }: Loaded & { 
     if (terms === undefined || did === undefined) return;
     resumed.current = true;
     setStage({ at: "asking", through: false });
+    // Somebody quicker than the website's answer would sign without having read that it gave none.
+    if (proof === "asking" && (await proving.current) === false) {
+      if (!left.current) setStage({ at: "review", problem: `${checked.site === null ? name : new URL(checked.site).host} did not confirm that this came from it. Read what it says under Who asks, and press again only if you still want to go on.` });
+      return;
+    }
+    if (left.current) return;
     const consent = await askConsent(code, checked, did, { relay, at, wait, stopped: () => left.current, onWaiting: () => setStage({ at: "asking", through: true }) });
     if (left.current) return;
     if (!consent.ok) {
       // Approved in another window meanwhile: this page then reads so, and goes on.
       lookAgain();
-      return setStage({ at: "review", problem: consent.error.message });
+      return setStage({ at: "review", problem: troubleOf(consent.error, name) });
     }
     setStage({ at: "signing" });
     const outcome = await app.sign({
@@ -671,7 +711,8 @@ function ApproveLoaded({ code, relay, query, book, checked, asker }: Loaded & { 
 
   const decline = async () => {
     const declined = await relay.decline(code);
-    setStage(declined.ok || !declined.error.retryable ? { at: "declined" } : { at: "review", problem: declined.error.message });
+    const told = declined.ok || declined.error.code === "CONNECT_REQUEST_DECLINED";
+    setStage(told ? { at: "declined" } : { at: "review", problem: troubleOf(declined.error, name) });
   };
 
   const standing = standingOf();

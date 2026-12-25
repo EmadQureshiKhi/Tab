@@ -58,8 +58,8 @@ export interface Shop {
   readonly relayed: Map<string, Relayed>;
   /** What Tab's page asked the website's server, in order. */
   readonly asked: { type: string; [field: string]: unknown }[];
-  /** Leaves a request of a customer, and returns its code and the address of its page. */
-  invite(customer: string, options?: { plan?: string; account?: string; again?: boolean }): Promise<{ code: string; url: string }>;
+  /** Leaves a request of a customer, and returns its code, the address of its page, and what the customer asks after it with. */
+  invite(customer: string, options?: { plan?: string; account?: string; again?: boolean }): Promise<{ code: string; url: string; ticket: string }>;
   /** Leaves an agent's request, as its terminal does, and answers whoever asks. */
   agent(name: string, options?: Partial<ConnectRequest>): { code: string; address: string };
   /** Leaves any request, signed by `key`. */
@@ -231,8 +231,8 @@ export async function installShop(page: Page, baseURL: string, options: ShopOpti
     session,
     invite: async (customer, invited = {}) => {
       chain.time = seconds();
-      const { code, url } = value(await connect.invite(customer, invited));
-      return { code: readConnectCode(code) ?? "", url };
+      const { code, url, ticket } = value(await connect.invite(customer, invited));
+      return { code: readConnectCode(code) ?? "", url, ticket };
     },
     agent: (name, changes = {}) => {
       const key = keyOf("a9");

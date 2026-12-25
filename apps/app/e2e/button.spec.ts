@@ -12,7 +12,7 @@ import { installShop, SHOP, SITE, type Shop } from "./connect-world";
 import { OWNER } from "./world";
 
 const READY = { waitUntil: "domcontentloaded" } as const;
-const html = (attributes = ""): string => `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Shop</title><h1>The shop</h1><pay-with-tab ${attributes}></pay-with-tab><script type="module" src="/tab/button.js"></script></html>`;
+const html = (attributes = "", head = ""): string => `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">${head}<title>Shop</title><h1>The shop</h1><pay-with-tab ${attributes}></pay-with-tab><script type="module" src="/tab/button.js"></script></html>`;
 
 /** Tab in one tab, with a wallet, and the website in another, with somebody signed in. */
 async function both(page: Page, context: BrowserContext, baseURL: string, { attributes = "", customer = "anna", ...options }: Parameters<typeof installShop>[2] & { attributes?: string; customer?: string | null } = {}): Promise<{ shop: Shop; site: Page; errors: string[]; said: () => Promise<string[]> }> {
@@ -92,7 +92,7 @@ test("a plan says its price, and once approved until when it is paid", async ({ 
   await site.getByRole("button", { name: "End", exact: true }).click();
   await expect(site.getByText(/No more payments are taken\. What you paid for lasts until/)).toBeVisible();
   await site.getByRole("button", { name: "End it" }).click();
-  await expect(site.getByText(/^What you paid for lasts until .*2027\.$/)).toBeVisible();
+  await expect(site.getByText(/^What you paid for lasts until .*20\d\d\.$/)).toBeVisible();
 });
 
 test("turned down, and a code that ran out: each says so and offers a new one", async ({ page, context, baseURL }) => {
@@ -187,6 +187,59 @@ test("its plan and its label can be changed while it is on the page, and two of 
   // A plan the server does not have is said, not guessed.
   await site.evaluate(`document.querySelector("#two").setAttribute("plan", "gold")`);
   await expect(site.locator("#two").getByRole("alert")).toContainText("gold");
+});
+
+test("it looks as the page does: light on a page that says nothing, whatever the computer prefers", async ({ page, context, baseURL }) => {
+  const { shop, site } = await both(page, context, baseURL ?? "");
+  const brightness = async (): Promise<number> => {
+    const text = site.getByText("Pay for what you use", { exact: false });
+    await expect(text).toBeVisible();
+    const color = await text.evaluate((element) => getComputedStyle(element).color);
+    return Math.max(...(color.match(/[0-9.]+/g) ?? []).slice(0, 3).map(Number));
+  };
+  await site.emulateMedia({ colorScheme: "dark" });
+  expect(await brightness(), "dark words on a white page").toBeLessThan(128);
+  await shop.serve(site, html("", `<meta name="color-scheme" content="light dark">`));
+  await site.reload(READY);
+  expect(await brightness(), "light words where the page turns dark").toBeGreaterThan(128);
+  await site.emulateMedia({ colorScheme: "light" });
+  expect(await brightness()).toBeLessThan(128);
+  await shop.serve(site, html('theme="dark"'));
+  await site.reload(READY);
+  expect(await brightness()).toBeGreaterThan(128);
+});
+
+test("a website that cannot finish its side says so after two minutes, and goes on once it can", async ({ page, context, baseURL }) => {
+  let down = false;
+  const { shop, site } = await both(page, context, baseURL ?? "", {
+    connect: {
+      signingFor: (key, feeGranter) => {
+        const signer = shop.chain.signer(key.address, feeGranter === undefined ? {} : { feeGranter });
+        const execute = (...args: Parameters<typeof signer.executeContract>) => (down ? Promise.resolve({ ok: false as const, error: { category: "UNAVAILABLE" as const, code: "NODE_DOWN", message: "no node", retryable: true } }) : signer.executeContract(...args));
+        return { ...signer, address: signer.address, executeContract: execute } as never;
+      },
+    },
+  });
+  await site.clock.install();
+  await site.reload(READY);
+  await site.getByRole("button", { name: "Pay with Tab" }).click();
+  const href = (await site.getByRole("link", { name: "Open Tab" }).getAttribute("href")) ?? "";
+  down = true;
+  await page.goto(href, READY);
+  await page.getByTestId("approve-submit").click();
+  await page.getByTestId("sheet-sign").click();
+  await expect(page.getByText(/^Final in block/)).toBeVisible();
+  await site.clock.runFor(10_000);
+  await expect(site.getByText(/Tab is finishing/).first()).toBeVisible();
+  await site.clock.fastForward(125_000);
+  await site.clock.runFor(5_000);
+  await site.keyboard.press("Escape");
+  await expect(site.getByText("Not finished yet")).toBeVisible();
+  await expect(site.getByRole("link", { name: "Manage in Tab" })).toBeVisible();
+  down = false;
+  await site.getByRole("button", { name: "Try again" }).click();
+  await site.clock.runFor(30_000);
+  await expect(site.getByText("Paying with Tab")).toBeVisible();
 });
 
 test("in a React app: rendered, told what changes, and taken off the page", async ({ page, context, baseURL }) => {

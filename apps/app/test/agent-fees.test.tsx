@@ -20,7 +20,7 @@ const LEFT = { spendLimit: { denom: "umec", amount: "4200000" }, expiration: "20
 
 const shown = (props: Partial<Parameters<typeof AgentFeesPanel>[0]>): string => {
   const noop = () => undefined;
-  const html = renderToStaticMarkup(<AgentFeesPanel agent={AGENT} owner={OWNER} allowance={null} until={NOW + 30 * DAY} over={false} canSign onPay={noop} onStop={noop} {...props} />);
+  const html = renderToStaticMarkup(<AgentFeesPanel agent={AGENT} owner={OWNER} allowance={null} until={NOW + 30 * DAY} over={false} canSign onPay={noop} onStop={noop} onRetry={noop} {...props} />);
   return html.replace(/<button[^>]*data-testid="([^"]+)"[^>]*>/g, "[$1]").replace(/<[^>]+>/g, "");
 };
 
@@ -48,7 +48,8 @@ test("a stopped agent: the owner is told what its key can still spend, and is of
   assert.match(left, /Stop paying its fees/);
   assert.doesNotMatch(left, /TAB_AGENT_FEE_GRANTER/);
   assert.equal(shown({ over: true }), "");
-  assert.equal(shown({ allowance: "unread" }), "", "nothing is claimed about an allowance that was not read");
+  assert.match(shown({ allowance: "unread" }), /could not be read|did not answer/i, "one that was not read is said, and can be read again");
+  assert.doesNotMatch(shown({ allowance: "unread" }), /needs a little MEC|You pay/, "and nothing is claimed about it");
 });
 
 test("what is signed ends with the agent, and after a year at most", () => {

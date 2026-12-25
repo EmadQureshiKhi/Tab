@@ -59,6 +59,7 @@ test("a website: who asks, what is allowed, one signature, and the website charg
   await expect(sheet.getByTestId("sheet-sentence")).toHaveText(new RegExp(`^You let ${SHOP.replace(".", "\\.")} charge you up to 0\\.2 MEC in total until .* which can be used with no other service\\.$`));
   await sign(page);
   await expect(page.getByTestId("approve-done")).toContainText(`${SHOP} can charge your tab`);
+  await expect(page.getByRole("heading", { name: "Approved" })).toBeFocused();
   expect(kinds(shop)).toEqual(["prove", "consent", "landed"]);
   const [request] = await walletRequests(page);
   expect(request?.contractAddress).toBe(BOOK);
@@ -92,7 +93,9 @@ test("a plan: its price, its payments and its end are shown and fixed, and its f
   await expect(page.getByRole("heading", { name: `Pay ${SHOP} 0.05 MEC every month?` })).toBeVisible();
   const plan = page.getByTestId("approve-plan");
   await expect(plan).toContainText("12, then it ends");
-  await expect(plan).toContainText("When you approve");
+  await expect(plan).toContainText("As soon as you approve");
+  await expect(page.getByText("The first payment goes on your tab once you approve", { exact: false })).toBeVisible();
+  await expect(page.getByText(`${SHOP} takes a payment as each month begins.`, { exact: false })).toContainText("the most it could ever take, even at once, is 0.6 MEC");
   await expect(plan).toContainText("0.6");
   await expect(page.locator("input")).toHaveCount(0);
   await page.getByTestId("approve-submit").click();
@@ -134,14 +137,14 @@ test("a newcomer opens their tab and approves without leaving the page: two sign
 test("a website whose server cannot be reached is named as not confirmed, and is approved through the relay", async ({ page, baseURL }) => {
   const shop = await installShop(page, baseURL ?? "", { siteDown: true });
   await withWallet(page);
-  const { url, code } = await shop.invite("anna");
+  const { url, ticket } = await shop.invite("anna");
   await page.goto(url, READY);
   await expect(page.getByTestId("approve-site")).toContainText("Not confirmed");
   await expect(page.getByText(/shop\.example did not answer when Tab asked/)).toBeVisible();
   await page.getByTestId("approve-submit").click();
   await expect(page.getByText(`Waiting for ${SHOP} to answer.`, { exact: false })).toBeVisible();
   // What the website's own page does every few seconds while it waits.
-  await shop.connect.progress("anna", code);
+  await shop.connect.progress("anna", ticket);
   await sign(page);
   // It reaches the chain by itself on the website's next look.
   const seen = await shop.connect.connection("anna", { wait: true });
@@ -152,13 +155,15 @@ test("a website whose server cannot be reached is named as not confirmed, and is
 test("a website on this machine is approved through the relay", async ({ page, baseURL }) => {
   const shop = await installShop(page, baseURL ?? "", { siteUrl: "http://localhost:3000" });
   await withWallet(page);
-  const { url, code } = await shop.invite("anna");
+  const { url, ticket } = await shop.invite("anna");
   await page.goto(url, READY);
   await expect(page.getByTestId("approve-site")).toContainText("localhost:3000");
+  await expect(page.getByText("It did not say")).toBeVisible();
+  await expect(page.getByText("what you approve pays for the account that asked", { exact: false })).toBeVisible();
   await expect(page.getByText("localhost:3000 runs on somebody's own computer", { exact: false })).toBeVisible();
   await page.getByTestId("approve-submit").click();
   await expect(page.getByText("Keep its page open.", { exact: false })).toBeVisible();
-  await shop.connect.progress("anna", code);
+  await shop.connect.progress("anna", ticket);
   await sign(page);
   await shop.connect.connection("anna", { wait: true });
   await expect(page.getByTestId("approve-done")).toContainText("can charge your tab");
@@ -168,12 +173,18 @@ test("a website on this machine is approved through the relay", async ({ page, b
 test("turning it down tells the website and signs nothing; the link is of no use after", async ({ page, baseURL }) => {
   const shop = await installShop(page, baseURL ?? "");
   await withWallet(page);
-  const { url, code } = await shop.invite("anna");
+  const { url, code, ticket } = await shop.invite("anna");
   await page.goto(url, READY);
+  // A relay that does not answer has turned nothing down.
+  await page.route("**/v1/connect/requests/*/decline", (route) => route.abort("connectionrefused"), { times: 1 });
+  await page.getByTestId("approve-decline").click();
+  await expect(page.getByText("Tab could not reach everything it needs. Try again in a moment.")).toBeVisible();
+  expect(shop.relayed.get(code)?.declined).toBe(false);
   await page.getByTestId("approve-decline").click();
   await expect(page.getByRole("heading", { name: "Turned down" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Turned down" })).toBeFocused();
   expect(shop.relayed.get(code)?.declined).toBe(true);
-  const seen = await shop.connect.progress("anna", code);
+  const seen = await shop.connect.progress("anna", ticket);
   expect(seen.ok && seen.value.status).toBe("declined");
   expect(await walletRequests(page)).toEqual([]);
   await page.goto(url, READY);
@@ -192,8 +203,10 @@ test("an agent asks with a code: its name, its caps and what it may use; it is o
   // As a person types it: small letters, a dash.
   await page.getByRole("textbox", { name: "Code" }).fill(showConnectCode(code).toLowerCase());
   await page.getByTestId("approve-open").click();
-  await expect(page.getByRole("heading", { name: "Let Research bot charge your tab?" })).toBeVisible();
-  await expect(page.getByText("Your terminal shows this code too.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Give an agent called “Research bot” a spending limit?" })).toBeVisible();
+  await expect(page.getByTestId("approve-unnamed")).toContainText("Nobody checked this name");
+  await expect(page.getByText("your terminal shows this code and this key", { exact: false })).toBeVisible();
+  await expect(page.getByText(address).first()).toBeVisible();
   await page.getByTestId("approve-submit").click();
   await sign(page);
   await expect(page.getByTestId("approve-done")).toContainText("Research bot can use your tab");
@@ -204,6 +217,49 @@ test("an agent asks with a code: its name, its caps and what it may use; it is o
   await page.goto("/agents", READY);
   await expect(page.getByRole("heading", { name: "Agents", exact: true })).toBeVisible();
   await expect(page.getByTestId("access-card")).toContainText("Research bot");
+  // One that has ended can still be stopped, which makes room for another.
+  const held = shop.chain.agents.get(address);
+  if (held === undefined) throw new Error("no such agent");
+  shop.chain.agents.set(address, { ...held, expiry: 1 });
+  await page.reload(READY);
+  await page.getByText("Over: 1 that can no longer charge you").click();
+  await expect(page.getByText("one that has ended counts until you stop it", { exact: false })).toBeVisible();
+  await page.getByTestId("access-stop").click();
+  await sign(page);
+  await expect(page.getByTestId("access-card")).toContainText("Revoked");
+  await expect(page.getByTestId("access-stop")).toHaveCount(0);
+});
+
+test("somebody quicker than the website's answer reads that it gave none before signing", async ({ page, baseURL }) => {
+  const shop = await installShop(page, baseURL ?? "");
+  await withWallet(page);
+  let answer = (): void => undefined;
+  const late = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("https://shop.example/tab/answer", async (route) => {
+    await late;
+    await route.abort("connectionrefused");
+  });
+  await page.goto((await shop.invite("anna")).url, READY);
+  await expect(page.getByTestId("approve-site")).toContainText("Checking");
+  await page.getByTestId("approve-submit").click();
+  await expect(page.getByTestId("approve-submit")).toContainText(`Asking ${SHOP}`);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  answer();
+  await expect(page.getByText("shop.example did not confirm that this came from it.", { exact: false })).toBeVisible();
+  await expect(page.getByTestId("approve-site")).toContainText("Not confirmed");
+  expect(await walletRequests(page)).toEqual([]);
+  // Pressed again, it goes on: the person has read it.
+  await page.getByTestId("approve-submit").click();
+  await expect(page.getByText(`Waiting for ${SHOP} to answer.`, { exact: false })).toBeVisible();
+});
+
+test("no other website can show Tab inside its own page", async ({ page, baseURL }) => {
+  const shop = await installShop(page, baseURL ?? "");
+  const { url } = await shop.invite("anna");
+  for (const path of [url, "/home", "/"]) {
+    const { headers } = await page.request.get(path).then((response) => ({ headers: response.headers() }));
+    expect([headers["x-frame-options"], headers["content-security-policy"]]).toEqual(["DENY", "frame-ancestors 'none'"]);
+  }
 });
 
 test("a page opened again after approving says so, and finishes what was left", async ({ page, baseURL }) => {

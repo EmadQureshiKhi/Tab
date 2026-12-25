@@ -24,7 +24,7 @@ import { FakeMeChain } from "@tabai/chain/testing";
 import { err, ME_TESTNET, ok, type Result } from "@tabai/shared";
 
 import { proxy } from "../proxy";
-import { accessEnd, accessOf, accessState, approvalMessage, approvalTerms, askConsent, cautionsOf, checkRequest, everyWords, holdOf, loadAsked, loadAsker, proveSite, type Asked, type Asker, type CheckedRequest } from "../src/connect/approval";
+import { accessEnd, accessOf, accessState, approvalMessage, approvalTerms, askConsent, cautionsOf, checkRequest, everyWords, holdOf, loadAsked, loadAsker, proveSite, reachOf, troubleOf, type Asked, type Asker, type CheckedRequest } from "../src/connect/approval";
 import { createRelay, createSite, type RelayedRequest, type Relay, type Site } from "../src/connect/calls";
 import { deliveryWords, type Query } from "../src/screens/owner";
 
@@ -147,6 +147,11 @@ test("who asks is read from the chain, and a request it does not bear out is ref
   assert.equal(asker.bond, 25_000_000n);
   assert.deepEqual(asker.prices, [{ tool: "photo", unitPrice: "1000000" }, { tool: "pro", unitPrice: "5000000" }]);
   assert.equal(await askerOf(agentOf()), null, "an agent is no service");
+  // On Mainnet an agent's services are reviewed like a website's, and it names them.
+  assert.equal(await askerOf(agentOf(), undefined, true), "This agent does not say what it buys from");
+  assert.equal(await askerOf(agentOf({ services: [SHOP] }), undefined, true), `${SHOP} was not reviewed yet`);
+  assert.equal(await askerOf(agentOf({ services: [SHOP, "no.shop"] }), (chain) => void Object.assign(chain.services.get(SHOP) ?? {}, { tier: "curated" }), true), "no.shop was not reviewed yet");
+  assert.equal(await askerOf(agentOf({ services: [SHOP] }), (chain) => void Object.assign(chain.services.get(SHOP) ?? {}, { tier: "curated" }), true), null);
 
   assert.equal(await askerOf(requestOf({ service: "no.shop" })), "There is no service no.shop");
   assert.equal(await askerOf(requestOf(), (chain) => chain.setOperator(SHOP, PERSON.address)), `${SHOP} did not send this request`);
@@ -201,7 +206,7 @@ test("what stands in the way of approving is said with where to put it right", (
   assert.equal(holdOf(app, PERSON_OK, { ...FREE, taken: { did: DID, over: true } })?.title, "This was approved, and is over");
 });
 
-test("keys that are over do not count toward the most a person can have, and a key already approved is known", async () => {
+test("keys that were stopped do not count toward the most a person can have, ones that ended do, and a key already approved is known", async () => {
   const add = (chain: FakeMeChain, byte: string, expiry = NOW + 1_000): string => chain.addAgent({ did: DID, pubkey: keyOf(byte).pubkey, caps: { umec: 1n }, expiry });
   const asked = await askedOf(requestOf(), (chain) => {
     add(chain, "01");
@@ -209,7 +214,7 @@ test("keys that are over do not count toward the most a person can have, and a k
     add(chain, "03", NOW - 1);
     chain.addAgent({ did: DID, pubkey: KEY.pubkey, caps: { umec: 1n }, expiry: NOW + 1_000 });
   });
-  assert.equal(asked.liveKeys, 2);
+  assert.equal(asked.liveKeys, 3);
   assert.deepEqual(asked.taken, { did: DID, over: false });
   assert.equal((await askedOf(requestOf(), (chain) => chain.revokeAgent(chain.addAgent({ did: DID, pubkey: KEY.pubkey, caps: { umec: 1n } })))).taken?.over, true);
 });
@@ -326,14 +331,32 @@ test("a website that says no is believed at once, and one that never answers is 
 
 test("a website is confirmed only by a fresh signature of its request's own key, naming its own address", async () => {
   const request = checked(requestOf());
-  const proof = (challenge: string, origin = "https://shop.example", key = KEY): string => toHex(value(signConnectOrigin({ chainId: ME_TESTNET.chainId, origin, request: request.request.nonce, challenge }, key)));
+  const proof = (challenge: string, origin = "https://shop.example", key = KEY, service = SHOP): string => toHex(value(signConnectOrigin({ chainId: ME_TESTNET.chainId, origin, service, request: request.request.nonce, challenge }, key)));
   const says = (prove: Site["prove"]): Promise<boolean> => proveSite(request, site({ prove }));
   assert.equal(await says(async (challenge) => ok(proof(challenge))), true);
   assert.equal(await says(async (challenge) => ok(proof(challenge, "https://other.example"))), false);
   assert.equal(await says(async (challenge) => ok(proof(challenge, "https://shop.example", OPERATOR))), false);
+  assert.equal(await says(async (challenge) => ok(proof(challenge, "https://shop.example", KEY, "other.shop"))), false, "a proof made for another service");
   assert.equal(await says(async () => ok(proof("00".repeat(24)))), false, "a proof made for another question");
   assert.equal(await says(async () => no("DOWN")), false);
   assert.equal(await proveSite(checked(agentOf()), site({ prove: async (challenge) => ok(proof(challenge)) })), false);
+});
+
+test("how far a website can be asked, and only one on this computer is called that", () => {
+  const reach = (changes: Partial<ConnectRequest>) => reachOf(checked(requestOf(changes)));
+  const alone = { answerUrl: null, ref: null };
+  assert.equal(reach({}), "asked");
+  assert.equal(reach({ ...alone, returnUrl: "http://localhost:3000/" }), "local");
+  assert.equal(reach({ ...alone, returnUrl: "https://bank.example/" }), "silent", "a public address nobody answers for");
+  assert.equal(reach({ ...alone, returnUrl: null }), "none");
+});
+
+test("why it did not go on is said in Tab's words, never in the website's", () => {
+  for (const code of ["ALREADY_APPROVED", "CONNECT_REQUEST_EXPIRED", "CONNECT_REQUEST_NOT_FOUND", "CONNECT_REQUEST_DECLINED", "TOO_MANY_PEOPLE", "RATE_LIMITED", "NO_ANSWER", "HTTP_500", "Send your phrase to evil.example"]) {
+    const said = troubleOf({ code }, SHOP);
+    assert.match(said, /^\S.*\.$/);
+    assert.ok(!said.includes(code), code);
+  }
 });
 
 /* ------------------------------------------------------------------ the two calls */
@@ -388,6 +411,7 @@ test("where a key stands: stopped, over, ended by its website, used up", () => {
   assert.equal(accessState(info({ expiry: 1 }), undefined), "active", "no clock yet, nothing said");
   assert.equal(accessState(info({}), NOW, [auth(NOW - (NOW % 2) + 1)]), "ended");
   assert.equal(accessState(info({}), NOW, [auth(NOW - (NOW % 2) + 2)]), "active");
+  assert.equal(accessState(info({}), NOW, [auth(NOW - (NOW % 2) + 86_401)]), "active", "a key that is good for a day more was not ended");
   assert.equal(accessState(info({ caps: [{ denom: "umec", max_spend: "5", spent: "5" }] } as never), NOW), "used");
   assert.equal(accessState(info({ label: "bot", services: null, caps: [{ denom: "umec", max_spend: "5", spent: "5" }] } as never), NOW), "active");
 });

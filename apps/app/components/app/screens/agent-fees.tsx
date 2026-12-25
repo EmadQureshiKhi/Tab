@@ -56,9 +56,11 @@ export function AgentFeesPanel(props: {
   readonly showAddress?: boolean;
   readonly onPay: () => void;
   readonly onStop: () => void;
+  readonly onRetry: () => void;
 }) {
   const { allowance, over, canSign } = props;
-  if (allowance === "unread" || (over && allowance === null)) return null;
+  if (allowance === "unread") return <ReadError what="who pays its network fees" message="ME Network did not answer." onRetry={props.onRetry} />;
+  if (over && allowance === null) return null;
   return (
     <Panel title="Network fees">
       <div className="flex flex-col gap-3 text-sm" data-testid="agent-fees">
@@ -149,6 +151,7 @@ export function AgentFees({ agent, book, owner, query }: { readonly agent: strin
       showAddress
       onPay={() => void app.sign(payFeesRequest(agent, label, expiry, now)).then(reload)}
       onStop={() => void app.sign(stopFeesRequest(agent, label)).then(reload)}
+      onRetry={reload}
     />
   );
 }

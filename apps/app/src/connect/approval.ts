@@ -12,6 +12,7 @@ import {
   APP_LABEL,
   connectKeyBytes,
   endedByWebsite,
+  isOwnMachine,
   planEnd,
   planLabel,
   readPlanLabel,
@@ -27,7 +28,7 @@ import {
   type TabRegistryContractTypes as Registry,
 } from "@tabai/chain";
 import { fromHex, toBase64 } from "@trytabai/explain";
-import { err, ok, parseDisplayAmount, UINT128_MAX, type MeAsset, type Result } from "@tabai/shared";
+import { err, ok, parseDisplayAmount, UINT128_MAX, type MeAsset, type Result, type TabError } from "@tabai/shared";
 
 import { isNotFoundError } from "../chain/reads";
 import { listAgents, type Query } from "../screens/owner";
@@ -87,7 +88,7 @@ export interface Asker {
 /** Reads who asks, or why this request may not be approved. */
 export async function loadAsker(query: Query, contracts: { readonly registry: string; readonly bond: string | undefined; readonly reviewedOnly: boolean }, request: ConnectRequest): Promise<Result<Checked<Asker | null>>> {
   const { service: serviceId, plan } = request;
-  if (serviceId === null) return ok({ ok: true, value: null });
+  if (serviceId === null) return contracts.reviewedOnly ? checkAgentServices(query, contracts.registry, request.services) : ok({ ok: true, value: null });
   const denom = request.caps[0]?.denom ?? "";
   const [listed, prices, bond] = await Promise.all([
     query<Registry.ServiceResponse>(contracts.registry, { service: { service_id: serviceId } }),
@@ -110,6 +111,17 @@ export async function loadAsker(query: Query, contracts: { readonly registry: st
     ok: true,
     value: { service, prices: inDenom.map(({ tool, unit_price }) => ({ tool, unitPrice: unit_price })), bond: bond?.ok === true ? BigInt(bond.value.free) : 0n },
   });
+}
+
+/** On Mainnet an agent names the services it buys from, each reviewed: a key good for any could be used for one that was not. */
+async function checkAgentServices(query: Query, registry: string, services: readonly string[] | null): Promise<Result<Checked<null>>> {
+  if (services === null) return ok(refuse("This agent does not say what it buys from", "On Mainnet, an agent has to name its services, and Tab's curation has to have reviewed each. Ask it for a new code with a list of them."));
+  const listed = await Promise.all(services.map((id) => query<Registry.ServiceResponse>(registry, { service: { service_id: id } })));
+  for (const [i, read] of listed.entries()) {
+    if (!read.ok && !isNotFoundError(read.error)) return read;
+    if (!read.ok || read.value.service.tier !== "curated") return ok(refuse(`${services[i]} was not reviewed yet`, "On Mainnet, an agent can ask only for services that Tab's curation has reviewed."));
+  }
+  return ok({ ok: true, value: null });
 }
 
 async function listPrices(query: Query, registry: string, serviceId: string): Promise<Result<Registry.Price[]>> {
@@ -140,6 +152,7 @@ export interface PersonCredit {
 /** What is on chain about the person and this request. */
 export interface Asked {
   readonly credit: readonly PersonCredit[];
+  /** Keys that were not stopped. The book counts one whose time is over until it is. */
   readonly liveKeys: number;
   /** The key as the book has it, once somebody approved it. */
   readonly taken: { readonly did: string; readonly over: boolean } | null;
@@ -176,7 +189,7 @@ export async function loadAsked(query: Query, book: string, did: string, checked
     const start = carried < baseline ? carried : baseline;
     rows.push({ denom, room: none ? start : left, starting: none, delinquent: room.value.delinquent });
   }
-  return ok({ credit: rows, liveKeys: agents.value.filter((agent) => !agent.revoked && agent.expiry > now).length, taken: taken.ok ? { did: taken.value.agent.did, over: taken.value.agent.revoked || taken.value.agent.expiry <= now } : null });
+  return ok({ credit: rows, liveKeys: agents.value.filter((agent) => !agent.revoked).length, taken: taken.ok ? { did: taken.value.agent.did, over: taken.value.agent.revoked || taken.value.agent.expiry <= now } : null });
 }
 
 /* ------------------------------------------------------------------ who may approve */
@@ -206,7 +219,7 @@ export function holdOf(request: ConnectRequest, person: Person, asked: Asked): H
   const level = levelHold(request, person.kycLevel);
   if (level !== undefined) return level;
   if (person.frozen) return { title: "Your apps and agents are frozen", text: "Nothing can charge you until you unfreeze, and nothing new can be set up.", fix: { href: "/home", label: "Go to Home to unfreeze" } };
-  if (asked.liveKeys >= MAX_LIVE_KEYS) return { title: `You have ${MAX_LIVE_KEYS} apps and agents`, text: "That is the most one person can have at a time. Stop one you no longer use.", fix: { href: "/agents", label: "See your apps and agents" } };
+  if (asked.liveKeys >= MAX_LIVE_KEYS) return { title: `You have ${MAX_LIVE_KEYS} apps and agents`, text: "That is the most one person can have at a time, and one that has ended counts until you stop it. Stop one you no longer use.", fix: { href: "/agents", label: "See your apps and agents" } };
   return undefined;
 }
 
@@ -240,7 +253,7 @@ export const termsOf = ({ plan }: ConnectRequest): PlanTerms | undefined =>
 export const firstPayment = (request: ConnectRequest, now: number): number => Math.max(now, request.plan?.startsAt ?? 0);
 
 /** A plan's periods count from the block its approval lands in, which is a little after it was read here. */
-const LANDING_SECS = 3_600;
+export const LANDING_SECS = 3_600;
 
 /** What the person set, for a request that lets them. */
 export interface Limits {
@@ -304,13 +317,34 @@ function signatureOf(hex: string): Uint8Array | undefined {
   return bytes?.length === 64 ? bytes : undefined;
 }
 
+/** How far a request's website can be asked: at its own address, not at all when it runs on this person's machine or names no address. */
+export function reachOf({ request, site }: CheckedRequest): "asked" | "local" | "silent" | "none" {
+  if (site === null) return "none";
+  if (request.answerUrl !== null && request.ref !== null) return "asked";
+  return isOwnMachine(new URL(site)) ? "local" : "silent";
+}
+
 /** Whether the request's own website answers at the address it names. */
 export async function proveSite({ request, pubkey, site }: CheckedRequest, at: Site): Promise<boolean> {
-  if (site === null) return false;
+  if (site === null || request.service === null) return false;
   const challenge = [...crypto.getRandomValues(new Uint8Array(24))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   const proof = await at.prove(challenge);
   const signature = proof.ok ? signatureOf(proof.value) : undefined;
-  return signature !== undefined && verifyConnectOrigin({ chainId: request.chainId, origin: site, request: request.nonce, challenge }, pubkey, signature);
+  return signature !== undefined && verifyConnectOrigin({ chainId: request.chainId, origin: site, service: request.service, request: request.nonce, challenge }, pubkey, signature);
+}
+
+/**
+ * Why it did not go on, in Tab's own words. What a website or the relay wrote is
+ * never shown: the page would be saying it.
+ */
+export function troubleOf({ code }: Pick<TabError, "code">, name: string): string {
+  if (code === "ALREADY_APPROVED") return `${name} says this request was approved a moment ago. This page is looking again.`;
+  if (code === "CONNECT_REQUEST_EXPIRED" || code === "CONNECT_REQUEST_NOT_FOUND") return "This request ran out. Start again on the website or in the tool that sent you here.";
+  if (code === "CONNECT_REQUEST_DECLINED") return "This request was turned down on another screen. Start again on the website or in the tool that sent you here.";
+  if (code === "TOO_MANY_PEOPLE") return "Too many people opened this request. Start again on the website or in the tool that sent you here.";
+  if (code === "RATE_LIMITED") return "Tab is busy. Wait a minute, then try again.";
+  if (code === "NO_ANSWER") return `${name} did not answer. Keep its page or terminal open and try again.`;
+  return "Tab could not reach everything it needs. Try again in a moment.";
 }
 
 /** How long the page waits for whoever asked to answer through the relay, and how often it looks. */
@@ -348,12 +382,12 @@ export async function askConsent(code: string, { request, pubkey }: CheckedReque
   onWaiting();
   for (let waited = 0; ; waited += LOOK_EVERY_MS) {
     const person = waited === 0 ? await relay.ask(code, did) : await relay.person(code, did);
-    if (stopped()) return err({ category: "CONFLICT", code: "STOPPED", message: "You left before it answered.", retryable: true });
+    if (stopped()) return err({ category: "CONFLICT", code: "STOPPED", message: "the page was left", retryable: true });
     if (person.ok) {
       const signature = person.value.signature === null ? undefined : checked(person.value.signature);
       if (signature !== undefined) return ok(signature);
     } else if (!person.error.retryable) return person;
-    if (waited >= ANSWER_WITHIN_MS) return err({ category: "UNAVAILABLE", code: "NO_ANSWER", message: `${request.service ?? "The agent"} did not answer. Nothing was approved. Keep its page or terminal open and try again.`, retryable: true });
+    if (waited >= ANSWER_WITHIN_MS) return err({ category: "UNAVAILABLE", code: "NO_ANSWER", message: "nobody answered in time", retryable: true });
     await wait(LOOK_EVERY_MS);
   }
 }
@@ -390,7 +424,7 @@ export function accessState(agent: Book.AgentInfo, now: number | undefined, auth
   if (now !== undefined && agent.expiry <= now) return "expired";
   const { kind, title } = accessOf(agent);
   if (kind === "agent") return "active";
-  if (authorisations?.some((auth) => auth.service_id === title && endedByWebsite(auth.expiry)) === true) return "ended";
+  if (now !== undefined && authorisations?.some((auth) => auth.service_id === title && endedByWebsite(auth.expiry, now)) === true) return "ended";
   return agent.caps.every((cap) => BigInt(cap.spent) >= BigInt(cap.max_spend)) ? "used" : "active";
 }
 

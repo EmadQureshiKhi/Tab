@@ -23,7 +23,7 @@ import { isMeAddress, MEC, ok, parseDisplayAmount, type MeAsset, type Result } f
 import { feeAllowance, searchTxs, type FeeAllowanceInfo } from "../../../src/chain/reads";
 import { agentServicesOf, durationWords, MAX_AGENT_SERVICES, servicesUpdate } from "../../../src/screens/v2";
 import { checkAgentForm, formServices, parsePastedKey, pubkeyBytes, signatureBytes, utcInputValue, verifyAgentConsent, type AgentForm, type ConsentCheck } from "../../../src/screens/agent-input";
-import { accessEnd, accessOf, accessState, everyWords, type Access, type AccessState } from "../../../src/connect/approval";
+import { accessEnd, accessOf, accessState, everyWords, MAX_LIVE_KEYS, type Access, type AccessState } from "../../../src/connect/approval";
 import { listAgents, type Query } from "../../../src/screens/owner";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
@@ -96,7 +96,7 @@ function AccessCard({ entry, nowSeconds, onStop }: { readonly entry: AccessEntry
           ))}
           {live ? <p>Until {utcText(accessEnd(agent, nowSeconds))}</p> : null}
         </div>
-        {live && onStop !== undefined ? (
+        {state !== "revoked" && onStop !== undefined ? (
           <Button variant="outline" size="sm" onClick={() => onStop(agent)} aria-label={`Stop ${title}`} data-testid="access-stop">
             Stop
           </Button>
@@ -176,6 +176,7 @@ export function AgentsListView({ networkName, agents, nowSeconds, example = fals
                   <summary className="min-h-11 cursor-pointer py-2 text-sm text-muted-foreground">
                     Over: {past.length} that can no longer charge you
                   </summary>
+                  {past.every(({ agent }) => agent.revoked) ? null : <p className="text-xs text-muted-foreground">You can have {MAX_LIVE_KEYS} at a time, and one that has ended counts until you stop it.</p>}
                   {list(past)}
                 </details>
               )}
@@ -973,6 +974,7 @@ function AgentDetailLoaded({ example, agent, book, owner, did, query }: { exampl
             canSign={app.wallet.signer?.supports.feeGranter === true}
             onPay={() => void app.sign(payFeesRequest(agent, detail.value.agent.label, detail.value.agent.expiry, now)).then(reload)}
             onStop={() => void app.sign(stopFeesRequest(agent, detail.value.agent.label)).then(reload)}
+            onRetry={reload}
           />
         ) : undefined
       }
