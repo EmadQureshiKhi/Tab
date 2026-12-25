@@ -13,6 +13,7 @@
  *   classified into `TabError` codes.
  * - `events`: `wasm-tab_*` events, read only from trusted contracts.
  * - `feegrant`, `authz` (delegated settlement), `me-id`, `claims`, `limit`, `explorer`, `book`.
+ * - `connect`, `plans`: a signed request to let a key charge a person, and plans paid each period.
  * - `fee-budget`: a hard daily fee budget for one key, read back from the chain.
  * - `generated`: typed contract clients and the event and reject-code tables.
  */
@@ -45,6 +46,8 @@ export * from "./claims.js";
 export * from "./version.js";
 export * from "./consent.js";
 export * from "./webhook-auth.js";
+export * from "./plans.js";
+export * from "./connect.js";
 export * from "./limit/index.js";
 export * from "./explorer.js";
 export * from "./book.js";
