@@ -13,7 +13,7 @@
 import { toUtf8, fromHex, toHex } from "@cosmjs/encoding";
 import { CosmWasmClient } from "@cosmjs/cosmwasm-stargate";
 import { QueryClient, type Account } from "@cosmjs/stargate";
-import { Comet1Client, Comet38Client, Tendermint37Client, type CometClient } from "@cosmjs/tendermint-rpc";
+import { Comet1Client, Comet38Client, HttpClient, Tendermint37Client, type CometClient } from "@cosmjs/tendermint-rpc";
 import { BinaryWriter } from "cosmjs-types/binary";
 import { SimulateResponse } from "cosmjs-types/cosmos/tx/v1beta1/service";
 import { QueryBalanceResponse } from "cosmjs-types/cosmos/bank/v1beta1/query";
@@ -57,6 +57,12 @@ export interface MeChainClientOptions {
   readonly gasPriceTtlMs?: number;
   /** Refuse a node whose chain id is not the configured network's. Default true. */
   readonly checkChainId?: boolean;
+  /**
+   * How long one call to the node's RPC may take. Default 20 seconds. Without
+   * a limit, a connection that hangs would hold up whatever waits its turn
+   * behind it for minutes.
+   */
+  readonly rpcTimeoutMs?: number;
 }
 
 const TX_HASH = /^[0-9A-Fa-f]{64}$/;
@@ -66,11 +72,13 @@ const TX_HASH = /^[0-9A-Fa-f]{64}$/;
  * cosmjs's `connectComet` reads the same status and keeps it to itself, so it
  * would have to be asked for twice.
  */
-async function cometAt(rpcUrl: string): Promise<{ readonly comet: CometClient; readonly chainId: string }> {
-  const first = await Tendermint37Client.connect(rpcUrl);
+async function cometAt(rpcUrl: string, timeoutMs: number): Promise<{ readonly comet: CometClient; readonly chainId: string }> {
+  const http = /^https?:/i.test(rpcUrl) ? new HttpClient(rpcUrl, timeoutMs) : undefined;
+  const first = http === undefined ? await Tendermint37Client.connect(rpcUrl) : Tendermint37Client.create(http);
   const { version, network: chainId } = (await first.status()).nodeInfo;
   const Client = version.startsWith("0.38.") ? Comet38Client : version.startsWith("1.") ? Comet1Client : undefined;
   if (Client === undefined) return { comet: first, chainId };
+  if (http !== undefined) return { comet: Client.create(http), chainId };
   first.disconnect();
   return { comet: await Client.connect(rpcUrl), chainId };
 }
@@ -97,7 +105,7 @@ export class MeChainClient implements ICosmWasmClient {
   /** Connects to the configured RPC and, unless told otherwise, checks it serves the configured chain. */
   static async connect(config: MeChainConfig, options: MeChainClientOptions = {}): Promise<Result<MeChainClient>> {
     try {
-      const { comet, chainId } = await withReadRetry(() => cometAt(config.rpcUrl), options.retry);
+      const { comet, chainId } = await withReadRetry(() => cometAt(config.rpcUrl, options.rpcTimeoutMs ?? 20_000), options.retry);
       return MeChainClient.#checked(config, comet, chainId, options);
     } catch (error) {
       return readFailed(`the RPC at ${config.rpcUrl}`, error);

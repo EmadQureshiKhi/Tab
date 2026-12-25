@@ -209,6 +209,32 @@ test("connecting asks a node for its status once, and a raw read is one question
   assert.ok((await MeChainClient.connect(config, { checkChainId: false })).ok);
 });
 
+test("a node that takes a call and never answers holds nobody up: the call ends and is made again", async (t) => {
+  let silent = 0;
+  let asked = 0;
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    asked += 1;
+    if (silent > 0) return void (silent -= 1);
+    response.setHeader("content-type", "application/json");
+    const { id } = JSON.parse(body);
+    response.end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32603, message: "Internal error", data: "read far enough" } }));
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  t.after(() => (server.closeAllConnections(), server.close()));
+  const config = value(chainConfig("testnet", { rpcUrl: `http://127.0.0.1:${server.address().port}` }));
+  const once = { rpcTimeoutMs: 100, retry: { attempts: 2, baseDelayMs: 1 } };
+  silent = 1;
+  assert.match(JSON.stringify((await MeChainClient.connect(config, once)).error), /read far enough/, "the second try had its answer");
+  assert.equal(asked, 2);
+  silent = 9;
+  const began = Date.now();
+  const refused = await MeChainClient.connect(config, once);
+  assert.deepEqual([refused.ok, refused.error.retryable, asked], [false, true, 4]);
+  assert.ok(Date.now() - began < 5_000);
+});
+
 test("accounts are read through the ME parser, EVM style included; a missing one is null", async () => {
   const evm = accounts[0];
   const comet = fakeComet({
