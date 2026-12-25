@@ -127,6 +127,8 @@ function elementClass(): CustomElementConstructor {
     #finishingSince: number | undefined;
     /** One for each thing asked for; an answer to an earlier one is dropped. */
     #turn = 0;
+    /** The key of the approval there was when a new one was asked for. */
+    #keyBefore: string | null = null;
     #onPage = false;
 
     constructor() {
@@ -218,6 +220,8 @@ function elementClass(): CustomElementConstructor {
       if (this.#invitation === undefined || this.#outcome !== undefined) return;
       const asked = status.request?.status;
       if (asked === "approved") {
+        // Read a moment apart, the request can be approved already where the approval is still the one before it: the next look shows the new one.
+        if (status.connection.key === this.#keyBefore) return;
         if (this.#state === "active") this.#outcome = "done";
         // Approved, and there is still something to put right: the card says what.
         else if (this.#state === "blocked" || this.#state === "ended") this.#forget();
@@ -289,6 +293,7 @@ function elementClass(): CustomElementConstructor {
       if (turn !== this.#turn) return this.#render();
       if (made.ok) {
         this.#invitation = made.value;
+        this.#keyBefore = this.#status?.connection.key ?? null;
         this.#render();
         if (!this.#dialog.open) this.#dialog.showModal();
         this.#later();

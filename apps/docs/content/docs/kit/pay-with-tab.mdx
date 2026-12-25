@@ -263,7 +263,7 @@ It needs an ME ID of KYC level 2, the level that buys on credit.
   `createTabConnect` reads the chain once, when your server starts: when it cannot, `error.retryable` is true, so open your site without the button and try again in a minute.
   Later, a call that finds no answer says so within about two minutes and charges nothing twice: keep the order and ask again with the same `id`.
 - **Give a busy site a node of its own**, with `rpcUrl` and `restUrl`.
-  The button reads the chain a few times for a newcomer and 10 to 20 times for somebody who pays with it, and the public nodes turn away a server that asks too often.
+  The button reads the chain a few times for a newcomer and 10 to 25 times for somebody who pays with it, and the public nodes turn away a server that asks too often.
 - **Keep some MEC on the operator.**
   On testnet an approval cost it 0.0002 MEC and a charge about 0.00013 MEC.
   Now and then it also pays 0.0001 MEC to have a customer's credit limit worked out afresh.

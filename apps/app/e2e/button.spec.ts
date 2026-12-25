@@ -119,6 +119,35 @@ test("a plan whose payment was given back says that it is not paid for now, and 
   await expect(site.getByText(/ every .*\. Paid until .*20\d\d$/)).toBeVisible();
 });
 
+test("approved again: an answer that still has the approval before it is not taken for the new one", async ({ page, context, baseURL }) => {
+  const { shop, site } = await both(page, context, baseURL ?? "", { attributes: 'plan="pro"' });
+  const link = site.getByRole("dialog").getByRole("link", { name: "Open Tab" });
+  await site.getByRole("button", { name: "Pay with Tab" }).click();
+  await approve(page, (await link.getAttribute("href")) ?? "");
+  await site.getByRole("button", { name: "Go on" }).click();
+  await shop.connect.subscription("anna", "pro");
+  shop.chain.openDispute(DID, SHOP, "umec", 1);
+  shop.chain.refund(DID, SHOP, "umec", 1);
+
+  // What the website reads for one answer is read a moment apart: the request is approved, and the approval is still the old one.
+  type Status = { connection: unknown; request: { status: string } | null };
+  let old: unknown;
+  let mixed = 0;
+  shop.serving.change = (path, body) => {
+    if (path !== "/tab/status") return body;
+    const status = body as Status;
+    if (status.request?.status !== "approved") old = status.connection;
+    if (status.request?.status !== "approved" || mixed > 0) return body;
+    mixed += 1;
+    return { ...status, connection: old };
+  };
+  await site.evaluate(`document.querySelector("pay-with-tab").refresh()`);
+  await site.getByRole("button", { name: "Approve again" }).click();
+  await approve(page, (await link.getAttribute("href")) ?? "");
+  await expect(site.getByRole("button", { name: "Go on" })).toBeVisible();
+  expect(mixed).toBe(1);
+});
+
 test("turned down, and a code that ran out: each says so and offers a new one", async ({ page, context, baseURL }) => {
   const { shop, site } = await both(page, context, baseURL ?? "");
   await site.getByRole("button", { name: "Pay with Tab" }).click();

@@ -68,6 +68,8 @@ export interface Shop {
   serve(page: Page, html?: string): Promise<void>;
   /** Who is signed in at the website: an id, or nobody. */
   session: { customer: string | null };
+  /** Changes what the website answers its own page, given the address and the answer. */
+  serving: { change?: (path: string, body: unknown) => unknown };
 }
 
 export interface ShopOptions extends Omit<WorldOptions, "onSigned"> {
@@ -204,6 +206,7 @@ export async function installShop(page: Page, baseURL: string, options: ShopOpti
     }),
   );
   const session: Shop["session"] = { customer: null };
+  const serving: Shop["serving"] = {};
   const handler = connectHandler(connect, { customerOf: () => (session.customer === null ? null : { id: session.customer, account: `${session.customer}@example.com` }) });
   const asked: Shop["asked"] = [];
   const serve = (tab: Page, html = "<!doctype html><title>Shop</title><h1>The shop</h1>") => tab.route(`${siteUrl}/**`, async (route) => {
@@ -215,7 +218,9 @@ export async function installShop(page: Page, baseURL: string, options: ShopOpti
     if (request.method() === "POST" && pathname === "/tab/answer") asked.push(JSON.parse(request.postData() ?? "{}") as Shop["asked"][number]);
     chain.time = seconds();
     const answer = await handler(new Request(request.url(), { method: request.method(), headers: await request.allHeaders(), ...(request.method() === "POST" ? { body: request.postData() ?? "" } : {}) }));
-    await route.fulfill({ status: answer.status, headers: Object.fromEntries(answer.headers), body: await answer.text() });
+    const body = await answer.text();
+    const changed = serving.change === undefined || answer.status !== 200 || pathname.endsWith(".js") ? body : JSON.stringify(serving.change(pathname, JSON.parse(body)));
+    await route.fulfill({ status: answer.status, headers: Object.fromEntries(answer.headers), body: changed });
   });
   await serve(page);
 
@@ -229,6 +234,7 @@ export async function installShop(page: Page, baseURL: string, options: ShopOpti
     leave,
     serve,
     session,
+    serving,
     invite: async (customer, invited = {}) => {
       chain.time = seconds();
       const { code, url, ticket } = value(await connect.invite(customer, invited));
