@@ -100,7 +100,10 @@ for (const page of ["README", "bill-your-api.mdx"]) {
       assert.match(await server.raw(`POST ${target} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`), /^HTTP\/1\.1 4\d\d /, target);
     }
     assert.equal((await fetch(`${server.url}/meter/forecast`, { method: "POST" })).status, 403);
-    assert.match(server.printed(), /refused forecast to somebody: METERING_CLAIM_MISSING: /, "it says who was refused, also when the request names nobody");
+    // What another process prints may arrive after its answer does.
+    const refused = /refused forecast to somebody: METERING_CLAIM_MISSING: /;
+    for (let looks = 0; looks < 100 && !refused.test(server.printed()); looks += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.match(server.printed(), refused, "it says who was refused, also when the request names nobody");
     server.alive();
   });
 }
