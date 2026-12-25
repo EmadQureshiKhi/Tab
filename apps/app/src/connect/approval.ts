@@ -428,6 +428,30 @@ export function accessState(agent: Book.AgentInfo, now: number | undefined, auth
   return agent.caps.every((cap) => BigInt(cap.spent) >= BigInt(cap.max_spend)) ? "used" : "active";
 }
 
+/** One key on the person's list: the key, and for a live one of a website, what that website may charge with it. */
+export interface AccessEntry {
+  readonly agent: Book.AgentInfo;
+  readonly authorisations?: readonly Book.AuthorisationInfo[];
+}
+
+/** The keys, each live one of a website with what it may charge, which says whether the website ended it. */
+export async function accessEntries(query: Query, book: string, agents: readonly Book.AgentInfo[], now: number | undefined): Promise<readonly AccessEntry[]> {
+  const entries: AccessEntry[] = [];
+  // A few at a time: a person may have 64 of them.
+  for (let from = 0; from < agents.length; from += 8) {
+    entries.push(
+      ...(await Promise.all(
+        agents.slice(from, from + 8).map(async (agent) => {
+          if (accessOf(agent).kind === "agent" || agent.revoked || (now !== undefined && agent.expiry <= now)) return { agent };
+          const read = await query<Book.AuthorisationsResponse>(book, { authorisations: { agent: agent.address, limit: 100 } });
+          return read.ok ? { agent, authorisations: read.value.authorisations } : { agent };
+        }),
+      )),
+    );
+  }
+  return entries;
+}
+
 /**
  * Until when it may charge. A plan's key is good for a little longer than the
  * plan, in case its approval lands late: this is when the plan ends, as the

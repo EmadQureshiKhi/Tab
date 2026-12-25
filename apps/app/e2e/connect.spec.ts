@@ -282,7 +282,11 @@ test("a website that ends it itself is shown so, can still be stopped for good, 
   await page.getByTestId("approve-submit").click();
   await sign(page);
   await expect(page.getByTestId("approve-done")).toBeVisible();
+  await page.goto("/home", READY);
+  await expect(page.getByText("Charges for what you use")).toBeVisible();
   expect((await shop.connect.end("anna")).ok).toBe(true);
+  await page.goto("/home", READY);
+  await expect(page.getByText("Nothing can charge your tab now.", { exact: false })).toBeVisible();
   await page.goto("/agents", READY);
   const card = page.getByTestId("access-card");
   await expect(card).toContainText("Ended by the website");

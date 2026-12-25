@@ -7,6 +7,7 @@
  */
 
 import type { MeIdLookup } from "@tabai/chain";
+import { ok, type Result } from "@tabai/shared";
 
 import { identityCard } from "../../../src/identity";
 import { loadOwnerHome, openTabsOf, settleAllPlan, settleHref, type DelinquentFix, type OwnerHome, type SettleAllPlan } from "../../../src/screens/owner";
@@ -19,9 +20,14 @@ import type { ExampleAccount } from "../example-owner";
 import { NetworkTotalsPanel } from "../network-totals";
 import { OwnerGate, useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
-import { accessOf } from "../../../src/connect/approval";
+import { accessEntries, accessOf, accessState, type AccessEntry } from "../../../src/connect/approval";
 import { coveredOf, durationWords } from "../../../src/screens/v2";
 import { AccessBadge, AccessLine } from "./agents";
+
+interface HomeRead extends OwnerHome {
+  /** What says of a website's key whether the website ended it. */
+  readonly access?: readonly AccessEntry[];
+}
 
 export interface HomeViewProps {
   readonly networkName: string;
@@ -31,7 +37,7 @@ export interface HomeViewProps {
   readonly frozenAt?: number | null | undefined;
   /** The book's claim age, for the freeze's words. */
   readonly claimMaxAgeSecs?: number | undefined;
-  readonly home: Loadable<OwnerHome>;
+  readonly home: Loadable<HomeRead>;
   /** The owner's ME ID, which the batch names. */
   readonly did?: string | undefined;
   /** The example account, shown with no wallet: its settle links name its ME ID, and it adds no agents. */
@@ -78,7 +84,8 @@ export function HomeView(props: HomeViewProps) {
   const { home, identity } = props;
   const card = identity.state === "ready" ? identityCard(identity.value) : undefined;
   // What can still charge the tab; the rest is on the list's own page.
-  const stillLive = home.state === "ready" ? home.value.agents.filter((agent) => !agent.revoked && (props.nowSeconds === undefined || agent.expiry > props.nowSeconds)) : [];
+  const access = home.state === "ready" ? (home.value.access ?? home.value.agents.map((agent) => ({ agent }))) : [];
+  const stillLive = access.filter(({ agent, authorisations }: AccessEntry) => ["active", "used"].includes(accessState(agent, props.nowSeconds, authorisations)));
   return (
     <section className="flex flex-col gap-6">
       <ScreenHeader
@@ -195,10 +202,10 @@ export function HomeView(props: HomeViewProps) {
 
           <Panel title="Apps and agents" aside={<a className="text-sm text-accent underline-offset-2 hover:underline" href="/agents">Manage</a>}>
             {stillLive.length === 0 ? (
-              <EmptyLine>Nothing can charge your tab yet. Press Pay with Tab on a website that offers it, or add the key your agent signs with.</EmptyLine>
+              <EmptyLine>{access.length === 0 ? "Nothing can charge your tab yet." : "Nothing can charge your tab now."} Press Pay with Tab on a website that offers it, or add the key your agent signs with.</EmptyLine>
             ) : (
               <ul className="flex flex-col divide-y divide-border/60">
-                {stillLive.map((agent) => {
+                {stillLive.map(({ agent }) => {
                   return (
                     <li key={agent.address} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
                       <a href={`/agents/${agent.address}`} className="flex min-w-0 flex-col gap-0.5 no-underline">
@@ -238,10 +245,14 @@ export function HomeScreen() {
 
 function HomeLoaded({ did, book, frozen, frozenAt, denoms, query, example }: { did: string; book: string; frozen: boolean; frozenAt: number | null | undefined; denoms: string[]; query: ReturnType<typeof useQuery>; example?: ExampleAccount }) {
   const app = useApp();
-  const [home, reload] = useRead(true, () => loadOwnerHome(query, book, did, denoms), [did, book, denoms.join(",")]);
   // The claim age says how long a call made before a freeze can still be billed; read only when a freeze has a moment.
   const [config] = useRead(frozen && frozenAt !== null && frozenAt !== undefined, () => query<{ claim_max_age_secs: number }>(book, { config: {} }), [book, frozen, frozenAt]);
   const nowSeconds = app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000);
+  const loadHome = async (): Promise<Result<HomeRead>> => {
+    const read = await loadOwnerHome(query, book, did, denoms);
+    return read.ok ? ok({ ...read.value, access: await accessEntries(query, book, read.value.agents, nowSeconds) }) : read;
+  };
+  const [home, reload] = useRead(true, loadHome, [did, book, denoms.join(",")]);
   return (
     <HomeView
       networkName={app.networkName}

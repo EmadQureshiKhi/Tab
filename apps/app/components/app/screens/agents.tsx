@@ -23,7 +23,7 @@ import { isMeAddress, MEC, ok, parseDisplayAmount, type MeAsset, type Result } f
 import { feeAllowance, searchTxs, type FeeAllowanceInfo } from "../../../src/chain/reads";
 import { agentServicesOf, durationWords, MAX_AGENT_SERVICES, servicesUpdate } from "../../../src/screens/v2";
 import { checkAgentForm, formServices, parsePastedKey, pubkeyBytes, signatureBytes, utcInputValue, verifyAgentConsent, type AgentForm, type ConsentCheck } from "../../../src/screens/agent-input";
-import { accessEnd, accessOf, accessState, everyWords, MAX_LIVE_KEYS, type Access, type AccessState } from "../../../src/connect/approval";
+import { accessEnd, accessEntries, accessOf, accessState, everyWords, MAX_LIVE_KEYS, type Access, type AccessEntry, type AccessState } from "../../../src/connect/approval";
 import { listAgents, type Query } from "../../../src/screens/owner";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
@@ -34,12 +34,6 @@ import { useRead } from "../use-read";
 import { AgentFeesPanel, payFeesRequest, stopFeesRequest } from "./agent-fees";
 
 /* ------------------------------------------------------------------ list */
-
-/** One key on the person's list: the key, and for a live one of a website, what that website may charge with it. */
-export interface AccessEntry {
-  readonly agent: Book.AgentInfo;
-  readonly authorisations?: readonly Book.AuthorisationInfo[];
-}
 
 const STATES: Record<AccessState, { readonly tone: "settled" | "danger" | "muted" | "pending"; readonly words: (access: Access) => string }> = {
   active: { tone: "settled", words: () => "Active" },
@@ -198,24 +192,9 @@ export function AgentsListScreen() {
   );
 }
 
-/** The person's keys, and for each live one of a website what it may charge, which says whether the website ended it. */
-export async function loadAccess(query: Query, book: string, did: string, now: number | undefined): Promise<Result<readonly AccessEntry[]>> {
+async function loadAccess(query: Query, book: string, did: string, now: number | undefined): Promise<Result<readonly AccessEntry[]>> {
   const agents = await listAgents(query, book, did);
-  if (!agents.ok) return agents;
-  const entries: AccessEntry[] = [];
-  // A few at a time: a person may have 64 of them.
-  for (let from = 0; from < agents.value.length; from += 8) {
-    entries.push(
-      ...(await Promise.all(
-        agents.value.slice(from, from + 8).map(async (agent) => {
-          if (accessOf(agent).kind === "agent" || agent.revoked || (now !== undefined && agent.expiry <= now)) return { agent };
-          const read = await query<Book.AuthorisationsResponse>(book, { authorisations: { agent: agent.address, limit: 100 } });
-          return read.ok ? { agent, authorisations: read.value.authorisations } : { agent };
-        }),
-      )),
-    );
-  }
-  return ok(entries);
+  return agents.ok ? ok(await accessEntries(query, book, agents.value, now)) : agents;
 }
 
 function AgentsListLoaded({ example, did, book, query }: { example: boolean; did: string; book: string; query: Query }) {
