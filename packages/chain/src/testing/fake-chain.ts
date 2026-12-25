@@ -25,6 +25,12 @@
  * failing the whole message; before 0.6.0 an item with `request_hash` fails
  * the whole message, as the real book's strict parser does. The cw2 record is
  * served through `rawQuery`.
+ *
+ * `register_owner`, `add_agent`, `update_agent`, `revoke_agent`, `authorise` and
+ * `revoke_authorisation` refuse what the book refuses, in its order and words.
+ * The seeding methods of the same names (`registerOwner`, `addAgent`, ...) check
+ * nothing: they set a test's stage. A transaction that names a fee granter needs
+ * its grant, sent as a message or put there with `grantFees`.
  */
 
 import { fromBase64, fromHex, fromUtf8, toBase64, toHex, toUtf8 } from "@cosmjs/encoding";
@@ -33,6 +39,7 @@ import { ME_TESTNET, err, ok, toBech32, type MeNetwork, type Result, type TabErr
 
 import type { ChainTx, RawEvent } from "../client.js";
 import { CLAIM_MAX_AGE_SECS, CLAIM_MAX_FUTURE_SECS, claimHashHex, verifyClaim, agentAddressFromPubkey } from "../claims.js";
+import { verifyAddAgentConsent } from "../consent.js";
 import { CHAIN_ERROR, chainTabError } from "../errors.js";
 import { TAB_EVENTS, type TabEventName } from "../generated/events.js";
 import { REJECT_CODES } from "../generated/reject-codes.js";
@@ -41,6 +48,8 @@ import type { CoinInput } from "../tx/raw.js";
 import { meRegistry, type SendOptions, type TxOutcome } from "../tx/signing-client.js";
 import type { EncodeObject, Registry } from "@cosmjs/proto-signing";
 import type { MsgExec, MsgGrant, MsgRevoke } from "cosmjs-types/cosmos/authz/v1beta1/tx";
+import { AllowedMsgAllowance, BasicAllowance } from "cosmjs-types/cosmos/feegrant/v1beta1/feegrant";
+import type { MsgGrantAllowance, MsgRevokeAllowance } from "cosmjs-types/cosmos/feegrant/v1beta1/tx";
 import { AcceptedMessageKeysFilter, CombinedLimit, ContractExecutionAuthorization, MaxFundsLimit } from "cosmjs-types/cosmwasm/wasm/v1/authz";
 import { MsgExecuteContract } from "cosmjs-types/cosmwasm/wasm/v1/tx";
 
@@ -77,7 +86,15 @@ interface FakeOwner {
   main: string;
   guardian: string | null;
   frozen: boolean;
+  frozenAt: number | null;
   registeredAt: number;
+}
+
+/** What is left of one fee allowance. */
+interface FakeFeeGrant {
+  left: bigint;
+  /** Unix seconds. */
+  readonly expiration: number;
 }
 
 interface FakeAgent {
@@ -88,6 +105,7 @@ interface FakeAgent {
   caps: Map<string, { max: bigint; spent: bigint }>;
   expiry: number;
   revoked: boolean;
+  revokedAt: number | null;
   addedAt: number;
   /** The services it may authorise (0.6.0); absent: any. */
   services?: readonly string[];
@@ -109,6 +127,7 @@ interface FakeDelivery {
   fromPrepaid: bigint;
   at: number;
   claimHash: string;
+  requestHash: string | null;
   state: "open" | "disputed" | "contested" | "escalated" | "refunded" | "upheld";
   settleBy: number;
   disputeBy: number;
@@ -141,6 +160,9 @@ type PersonRead = { readonly did: string; readonly tier: 0 | 1 | 2; readonly act
 /** What the fake's execute handlers answer: events, or a refusal of the whole message. */
 type ExecuteAnswer = { readonly events: RawEvent[] } | { readonly refused: TabError };
 
+const MAX_LIVE_AGENTS = 64;
+const MAX_COUNTERPARTIES = 32;
+const LABEL_MAX_BYTES = 64;
 const PROTOCOL_FEE_BPS = 50n;
 const FEE_FLOOR = 10_000n;
 
@@ -212,6 +234,10 @@ export class FakeMeChain {
 
   /** Settlement grants (authz contract execution authorizations), one per granter and grantee. */
   readonly authzGrants = new Map<string, FakeSettleGrant>();
+  /** Fee allowances for contract calls, by granter and grantee. */
+  readonly feeGrants = new Map<string, FakeFeeGrant>();
+  /** The services each person's agents ever authorised, by person and denom. */
+  readonly counterparties = new Map<string, Set<string>>();
 
   /** The next execute fails with this error before anything happens (a node outage, a timeout). */
   failNextExecute: TabError | undefined;
@@ -261,6 +287,12 @@ export class FakeMeChain {
     if (!this.accounts.has(address)) this.accounts.set(address, { accountNumber: this.accounts.size + 100, sequence: 0 });
   }
 
+  /** Gives `grantee` an account and lets `granter` pay `limit` of its fees until `expiration`. */
+  grantFees(granter: string, grantee: string, limit: bigint, expiration = this.time + 86_400): void {
+    this.feeGrants.set(`${granter} ${grantee}`, { left: limit, expiration });
+    this.fund(grantee, this.config.network.feeDenom, 0n);
+  }
+
   /** Puts a settlement grant in force from `granter` to `grantee`, replacing any (as authz keeps one per pair). */
   grantSettlement(
     granter: string,
@@ -304,7 +336,7 @@ export class FakeMeChain {
     if (grant.contract !== contract || name === undefined || !grant.keys.includes(name) || !fits || grant.callsRemaining === 0n) {
       return refuse(CHAIN_ERROR.authzRefused, "sdk", "failed to execute message; message index: 0: unauthorized");
     }
-    const tx = this.execute(granter, contract, msg, funds, grantee, grantee);
+    const tx = this.execute(granter, contract, msg, funds, undefined, grantee);
     if (!tx.ok) return tx;
     for (const coin of funds) grant.amounts.set(coin.denom, (grant.amounts.get(coin.denom) ?? 0n) - BigInt(coin.amount));
     if (grant.callsRemaining !== null) grant.callsRemaining -= 1n;
@@ -380,6 +412,7 @@ export class FakeMeChain {
       main: input.main,
       guardian: input.guardian ?? null,
       frozen: input.frozen ?? false,
+      frozenAt: input.frozen === true ? this.time : null,
       registeredAt: this.time,
     });
   }
@@ -395,6 +428,7 @@ export class FakeMeChain {
       caps: new Map(Object.entries(input.caps).map(([denom, max]) => [denom, { max, spent: 0n }])),
       expiry: input.expiry ?? this.time + 30 * 86_400,
       revoked: false,
+      revokedAt: null,
       addedAt: this.time,
       ...(input.services === undefined ? {} : { services: input.services }),
     });
@@ -403,12 +437,16 @@ export class FakeMeChain {
 
   revokeAgent(agent: string): void {
     const found = this.agents.get(agent);
-    if (found !== undefined) found.revoked = true;
+    if (found === undefined) return;
+    found.revoked = true;
+    found.revokedAt = this.time;
   }
 
   freeze(did: string, frozen = true): void {
     const owner = this.owners.get(did);
-    if (owner !== undefined) owner.frozen = frozen;
+    if (owner === undefined) return;
+    owner.frozen = frozen;
+    owner.frozenAt = frozen ? this.time : null;
   }
 
   authorise(agent: string, serviceId: string, denom: string, max: bigint, expiry?: number): void {
@@ -522,7 +560,7 @@ export class FakeMeChain {
       revoked: agent.revoked,
       added_at: agent.addedAt,
       // From 0.6.0 the book answers the list (`null` for any); before, no field.
-      ...(this.#v060 ? { revoked_at: null, services: agent.services === undefined ? null : [...agent.services] } : {}),
+      ...(this.#v060 ? { revoked_at: agent.revokedAt, services: agent.services === undefined ? null : [...agent.services] } : {}),
     };
   }
 
@@ -636,6 +674,7 @@ export class FakeMeChain {
             from_prepaid: d.fromPrepaid.toString(),
             at: d.at,
             claim_hash: d.claimHash,
+            ...(this.#v060 ? { request_hash: d.requestHash } : {}),
             cum_total: "0",
             cum_prepaid: "0",
             settle_by: d.settleBy,
@@ -917,6 +956,14 @@ export class FakeMeChain {
         pagination: { next_key: null, total: String(list.length) },
       });
     }
+    const allowance = /^\/cosmos\/feegrant\/v1beta1\/allowance\/(me1[0-9a-z]+)\/(me1[0-9a-z]+)$/.exec(url.pathname);
+    if (allowance !== null) {
+      const [, granter, grantee] = allowance;
+      const grant = this.feeGrants.get(`${granter} ${grantee}`);
+      if (grant === undefined) return reply(500, { code: 13, message: "fee-grant not found" });
+      const basic = { "@type": "/cosmos.feegrant.v1beta1.BasicAllowance", spend_limit: [{ denom: this.config.network.feeDenom, amount: grant.left.toString() }], expiration: new Date(grant.expiration * 1000).toISOString() };
+      return reply(200, { allowance: { granter, grantee, allowance: { "@type": "/cosmos.feegrant.v1beta1.AllowedMsgAllowance", allowance: basic, allowed_messages: ["/cosmwasm.wasm.v1.MsgExecuteContract"] } } });
+    }
     if (url.pathname === "/cosmos/base/tendermint/v1beta1/node_info") {
       return reply(200, { default_node_info: { network: this.config.network.chainId }, application_version: { version: "v2.0.20" } });
     }
@@ -938,7 +985,15 @@ export class FakeMeChain {
       return err(chainTabError("NOT_FOUND", CHAIN_ERROR.accountNotFound, `${signer} has no account on the fake chain`));
     }
     const coins = funds.map((coin) => ({ denom: coin.denom, amount: BigInt(coin.amount) }));
-    const feePayer = feeGranter ?? sender;
+    const feePayer = feeGranter ?? signer;
+    const allowance = feeGranter === undefined ? undefined : this.feeGrants.get(`${feeGranter} ${signer}`);
+    if (feeGranter !== undefined && (allowance === undefined || allowance.expiration <= this.time || allowance.left < FEE_FLOOR)) {
+      this.executed.push({ sender, contract, msg, ok: false });
+      const short = allowance !== undefined && allowance.expiration > this.time;
+      return err(
+        chainTabError("CHAIN", short ? CHAIN_ERROR.feeGrantExhausted : CHAIN_ERROR.feeGrantUnavailable, `${feeGranter} does not pay this fee for ${signer}`, { retryable: true, details: { stage: "check" } }),
+      );
+    }
     const feeDenom = this.config.network.feeDenom;
     const spend = new Map<string, bigint>();
     for (const coin of coins) spend.set(`${sender} ${coin.denom}`, (spend.get(`${sender} ${coin.denom}`) ?? 0n) + coin.amount);
@@ -959,6 +1014,10 @@ export class FakeMeChain {
       return err(answer.refused);
     }
     for (const [key, amount] of spend) this.balances.set(key, (this.balances.get(key) ?? 0n) - amount);
+    if (allowance !== undefined) {
+      allowance.left -= FEE_FLOOR;
+      if (allowance.left === 0n) this.feeGrants.delete(`${feeGranter} ${signer}`);
+    }
     account.sequence += 1;
     this.height += 1;
     const bytes = toUtf8(`${sender}|${this.height}|${this.txs.length}|${JSON.stringify(msg)}`);
@@ -992,30 +1051,26 @@ export class FakeMeChain {
     switch (name) {
       case "record_deliveries":
         return this.#recordDeliveries(sender, (a["items"] as Record<string, unknown>[]) ?? []);
-      case "authorise": {
-        const agent = this.agents.get(sender);
-        if (agent === undefined || agent.revoked) return { refused: contractRefusal("agent not found or revoked") };
-        const serviceId = String(a["service_id"]);
-        const denom = String(a["denom"]);
-        if (!this.services.has(serviceId)) return { refused: contractRefusal("service not found") };
-        const max = BigInt(String(a["max"]));
-        const expiry = Number(a["expiry"]);
-        this.authorise(sender, serviceId, denom, max, expiry);
-        return { events: [this.#event("authorised", { did: agent.did, agent: sender, service_id: serviceId, denom, max, expiry })] };
-      }
+      case "register_owner":
+        return this.#registerOwner(sender, a);
+      case "add_agent":
+        return this.#addAgent(sender, a);
+      case "update_agent":
+        return this.#updateAgent(sender, a);
+      case "authorise":
+        return this.#authorise(sender, a);
       case "revoke_authorisation": {
         const agent = this.agents.get(sender);
-        const key = `${sender} ${String(a["service_id"])} ${String(a["denom"])}`;
-        if (agent === undefined || !this.auths.has(key)) return { refused: contractRefusal("authorisation not found") };
-        this.auths.delete(key);
-        return { events: [this.#event("authorisation_revoked", { did: agent.did, agent: sender, service_id: String(a["service_id"]), denom: String(a["denom"]) })] };
+        if (agent === undefined) return { refused: contractRefusal(`${sender} is not an agent`) };
+        const [serviceId, denom] = [String(a["service_id"]), String(a["denom"])];
+        if (!this.auths.delete(`${sender} ${serviceId} ${denom}`)) return { refused: contractRefusal(`no authorisation for ${serviceId} in ${denom}`) };
+        return { events: [this.#event("authorisation_revoked", { did: agent.did, agent: sender, service_id: serviceId, denom })] };
       }
       case "revoke_agent": {
-        const agent = this.agents.get(String(a["agent"]));
-        const owner = agent === undefined ? undefined : this.owners.get(agent.did);
-        if (agent === undefined || owner === undefined || owner.main !== sender) return { refused: contractRefusal("unauthorized") };
-        agent.revoked = true;
-        return { events: [this.#event("agent_revoked", { did: agent.did, agent: agent.address })] };
+        const owned = this.#ownedAgent(sender, String(a["agent"]));
+        if ("refused" in owned) return owned;
+        this.revokeAgent(owned.agent.address);
+        return { events: [this.#event("agent_revoked", { did: owned.agent.did, agent: owned.agent.address })] };
       }
       case "settle":
         return this.#settle(sender, a, coins);
@@ -1068,6 +1123,150 @@ export class FakeMeChain {
       default:
         return { refused: contractRefusal(`the fake book does not execute ${name}`) };
     }
+  }
+
+  /** The sender's own owner record, or the book's refusal. */
+  #senderOwner(sender: string): { readonly owner: FakeOwner } | { readonly refused: TabError } {
+    const owner = [...this.owners.values()].find((entry) => entry.main === sender);
+    return owner === undefined ? { refused: contractRefusal(`${sender} is not a registered owner`) } : { owner };
+  }
+
+  /** The refusal of a person whose ME ID does not let them act now. */
+  #notEligible(main: string): TabError | null {
+    const read = this.#meIdOf(main);
+    if (!read.ok) return read.error;
+    if (read.value === null) return contractRefusal(`${main} has no ME ID as a main address`);
+    return read.value.tier === 0 ? contractRefusal(`the ME ID of ${main} is inactive or at KYC level 0`) : null;
+  }
+
+  #ownedAgent(sender: string, address: string): { readonly agent: FakeAgent } | { readonly refused: TabError } {
+    const found = this.#senderOwner(sender);
+    if ("refused" in found) return found;
+    const agent = this.agents.get(address);
+    if (agent === undefined) return { refused: contractRefusal(`${address} is not an agent`) };
+    if (agent.did !== found.owner.did) return { refused: contractRefusal(`agent ${address} belongs to another owner`) };
+    if (agent.revoked) return { refused: contractRefusal(`agent ${address} is revoked`) };
+    return { agent };
+  }
+
+  #registerOwner(sender: string, a: Record<string, unknown>): ExecuteAnswer {
+    const wrong = this.#notEligible(sender);
+    if (wrong !== null) return { refused: wrong };
+    const { did } = this.meIds.get(sender) as Exclude<FakeMeId, "fail">;
+    if (this.owners.has(did)) return { refused: contractRefusal(`DID ${did} already has an owner`) };
+    if (this.agents.has(sender)) return { refused: contractRefusal(`${sender} is already an owner or an agent and cannot take another role`) };
+    const guardian = typeof a["guardian"] === "string" ? a["guardian"] : undefined;
+    this.registerOwner({ did, main: sender, ...(guardian === undefined ? {} : { guardian }) });
+    return { events: [this.#event("owner_registered", { did, owner: sender, guardian: guardian ?? null })] };
+  }
+
+  /** What `caps`, `expiry`, `label` and `services` may not be, in the book's order and words; `null` when they are fine. */
+  #agentTerms(a: Record<string, unknown>): TabError | null {
+    const expiry = a["expiry"];
+    if (typeof expiry === "number" && expiry <= this.time) return contractRefusal(`expiry ${expiry} must be after the block time ${this.time}`);
+    const caps = a["caps"] as readonly { denom: string }[] | null | undefined;
+    if (caps !== null && caps !== undefined && new Set(caps.map((cap) => cap.denom)).size !== caps.length) return contractRefusal("a denom appears twice in the caps");
+    const label = a["label"];
+    if (typeof label === "string" && (toUtf8(label).length > LABEL_MAX_BYTES || /\p{Cc}/u.test(label))) return contractRefusal(`invalid label: at most ${LABEL_MAX_BYTES} bytes of text without control characters`);
+    const services = a["services"] as readonly string[] | null | undefined;
+    if (services !== null && services !== undefined) {
+      // Before 0.6.0 the book's parser refuses a field it does not know.
+      if (!this.#v060) return contractRefusal("Error parsing into type tab_types::book::ExecuteMsg: unknown field `services`");
+      if (services.length === 0 || services.length > MAX_COUNTERPARTIES || new Set(services).size !== services.length) {
+        return contractRefusal(`an agent's services are 1 to ${MAX_COUNTERPARTIES} distinct service ids, or ["*"] for any`);
+      }
+    }
+    return null;
+  }
+
+  #capsText = (agent: FakeAgent): string => [...agent.caps].map(([denom, cap]) => `${denom}:${cap.max}`).join(",");
+
+  /** `tab_agent_services`, when the message named them. */
+  #servicesEvent(agent: FakeAgent, services: unknown): RawEvent[] {
+    return Array.isArray(services) ? [this.#event("agent_services", { did: agent.did, agent: agent.address, services: agent.services?.join(",") ?? "*" })] : [];
+  }
+
+  #addAgent(sender: string, a: Record<string, unknown>): ExecuteAnswer {
+    const found = this.#senderOwner(sender);
+    if ("refused" in found) return found;
+    const { did } = found.owner;
+    const wrong = this.#notEligible(sender);
+    if (wrong !== null) return { refused: wrong };
+    const address = String(a["agent"]);
+    const pubkey = fromBase64(String(a["pubkey"]));
+    const derived = agentAddressFromPubkey(pubkey);
+    if (!derived.ok) return { refused: contractRefusal(`invalid public key: ${derived.error.message}`) };
+    if (derived.value !== address) return { refused: contractRefusal(`the public key belongs to ${derived.value}, not ${address}`) };
+    const consent = verifyAddAgentConsent({ chainId: this.config.network.chainId, book: this.book, ownerDid: did }, pubkey, fromBase64(String(a["signature"])));
+    if (!consent.ok || !consent.value) return { refused: contractRefusal("the agent key did not sign its consent to be added for this person") };
+    // Once an agent, always taken: a revoked one too.
+    if (this.agents.has(address)) return { refused: contractRefusal(`${address} is already an agent`) };
+    if ([...this.owners.values()].some((owner) => owner.main === address)) return { refused: contractRefusal(`${address} is already an owner or an agent and cannot take another role`) };
+    const terms = this.#agentTerms(a);
+    if (terms !== null) return { refused: terms };
+    if ([...this.agents.values()].filter((agent) => agent.did === did && !agent.revoked).length >= MAX_LIVE_AGENTS) {
+      return { refused: contractRefusal(`at most ${MAX_LIVE_AGENTS} unrevoked agents per person: revoke one first`) };
+    }
+    const services = a["services"] as readonly string[] | null | undefined;
+    this.addAgent({
+      did,
+      pubkey,
+      label: String(a["label"]),
+      caps: Object.fromEntries((a["caps"] as { denom: string; max_spend: string }[]).map((cap) => [cap.denom, BigInt(cap.max_spend)])),
+      expiry: Number(a["expiry"]),
+      ...(services === null || services === undefined || services[0] === "*" ? {} : { services }),
+    });
+    const agent = this.agents.get(address) as FakeAgent;
+    return { events: [this.#event("agent_added", { did, agent: address, label: agent.label, expiry: agent.expiry, caps: this.#capsText(agent) }), ...this.#servicesEvent(agent, services)] };
+  }
+
+  #updateAgent(sender: string, a: Record<string, unknown>): ExecuteAnswer {
+    const wrong = this.#notEligible(sender);
+    const found = this.#senderOwner(sender);
+    if ("refused" in found) return found;
+    if (wrong !== null) return { refused: wrong };
+    const owned = this.#ownedAgent(sender, String(a["agent"]));
+    if ("refused" in owned) return owned;
+    const terms = this.#agentTerms(a);
+    if (terms !== null) return { refused: terms };
+    const { agent } = owned;
+    const caps = a["caps"] as { denom: string; max_spend: string }[] | null | undefined;
+    // What was spent stays: only the cap moves.
+    if (caps !== null && caps !== undefined) agent.caps = new Map(caps.map((cap) => [cap.denom, { max: BigInt(cap.max_spend), spent: agent.caps.get(cap.denom)?.spent ?? 0n }]));
+    if (typeof a["expiry"] === "number") agent.expiry = a["expiry"];
+    if (typeof a["label"] === "string") agent.label = a["label"];
+    const services = a["services"] as readonly string[] | null | undefined;
+    if (services !== null && services !== undefined) {
+      if (services[0] === "*") delete agent.services;
+      else agent.services = [...services];
+    }
+    return { events: [this.#event("agent_updated", { did: agent.did, agent: agent.address, label: agent.label, expiry: agent.expiry, caps: this.#capsText(agent) }), ...this.#servicesEvent(agent, services)] };
+  }
+
+  #authorise(sender: string, a: Record<string, unknown>): ExecuteAnswer {
+    const agent = this.agents.get(sender);
+    if (agent === undefined) return { refused: contractRefusal(`${sender} is not an agent`) };
+    if (agent.revoked) return { refused: contractRefusal(`agent ${sender} is revoked`) };
+    if (agent.expiry <= this.time) return { refused: contractRefusal(`agent ${sender} has expired`) };
+    const owner = this.owners.get(agent.did);
+    if (owner?.frozen === true) return { refused: contractRefusal("the owner is frozen") };
+    const wrong = owner === undefined ? null : this.#notEligible(owner.main);
+    if (wrong !== null) return { refused: wrong };
+    const serviceId = String(a["service_id"]);
+    const denom = String(a["denom"]);
+    if (agent.services !== undefined && !agent.services.includes(serviceId)) return { refused: contractRefusal(`this agent may not authorise ${serviceId}: its owner listed the services it may`) };
+    const max = BigInt(String(a["max"]));
+    const expiry = Number(a["expiry"]);
+    if (expiry <= this.time) return { refused: contractRefusal(`expiry ${expiry} must be after the block time ${this.time}`) };
+    const service = this.services.get(serviceId);
+    if (service === undefined) return { refused: contractRefusal(`no service ${serviceId}`) };
+    if (!service.collections.has(denom)) return { refused: contractRefusal(`service ${serviceId} does not accept ${denom}`) };
+    if (service.paused === true) return { refused: contractRefusal(`service ${serviceId} is paused`) };
+    const known = this.counterparties.get(`${agent.did} ${denom}`) ?? new Set<string>();
+    if (!known.has(serviceId) && known.size >= MAX_COUNTERPARTIES) return { refused: contractRefusal(`at most ${MAX_COUNTERPARTIES} counterparties per person and denom`) };
+    this.counterparties.set(`${agent.did} ${denom}`, known.add(serviceId));
+    this.authorise(sender, serviceId, denom, max, expiry);
+    return { events: [this.#event("authorised", { did: agent.did, agent: sender, service_id: serviceId, denom, max, expiry })] };
   }
 
   /** The guard of `settle_own` and `settle_batch_own`: every DID must be the one `sender` registered as its owner. */
@@ -1180,10 +1379,12 @@ export class FakeMeChain {
 
     const agent = this.agents.get(agentAddress);
     if (agent === undefined) return 1;
-    if (agent.revoked) return 2;
+    // From 0.6.0 a claim signed before the stop is still taken while it is fresh.
+    const before = (at: number | null): boolean => this.#v060 && at !== null && issuedAt < at;
+    if (agent.revoked && !before(agent.revokedAt)) return 2;
     if (agent.expiry <= this.time) return 3;
     const owner = this.owners.get(agent.did);
-    if (owner === undefined || owner.frozen) return 4;
+    if (owner === undefined || (owner.frozen && !before(owner.frozenAt))) return 4;
     const meId = people.get(owner.main) ?? null;
     if (meId === "unreadable") return 24;
     if (meId === null) return 5;
@@ -1245,6 +1446,7 @@ export class FakeMeChain {
     if (shortfall > 0n && shortfall > this.#headroom(agent.did, denom).headroom) return 20;
     if (units === 0) return 21;
     if (!service.collections.has(denom)) return 22;
+    if (service.paused === true) return 23;
 
     tab.prepaid -= fromPrepaid;
     tab.lastSeq += 1;
@@ -1260,6 +1462,7 @@ export class FakeMeChain {
       fromPrepaid,
       at: this.time,
       claimHash: claimHash.ok ? claimHash.value : "none",
+      requestHash: requestHash === undefined ? null : toHex(requestHash),
       state: "open",
       settleBy: this.time + service.settlementWindowSecs,
       disputeBy: this.time + service.disputeWindowSecs,
@@ -1347,9 +1550,14 @@ export class FakeSigningClient {
   /**
    * One message, as `MeSigningClient.send` takes it: a contract call, or the
    * three authz messages of delegated settlement (`MsgGrant` of a contract
-   * execution authorization, `MsgRevoke`, `MsgExec` of one contract call).
+   * execution authorization, `MsgRevoke`, `MsgExec` of one contract call). A
+   * fee allowance may be taken back and given again in one transaction.
    */
   async send(messages: readonly EncodeObject[], options: SendOptions = {}): Promise<Result<TxOutcome>> {
+    if (messages.length === 2 && messages[0]?.typeUrl === "/cosmos.feegrant.v1beta1.MsgRevokeAllowance" && messages[1]?.typeUrl === "/cosmos.feegrant.v1beta1.MsgGrantAllowance") {
+      this.chain.feeGrants.delete(`${this.address} ${(messages[0].value as MsgRevokeAllowance).grantee}`);
+      return this.send([messages[1]], options);
+    }
     if (messages.length !== 1) return err(chainTabError("VALIDATION", CHAIN_ERROR.invalidInput, "the fake sends one message per transaction"));
     const elsewhere = this.#notAtSequence(options);
     if (elsewhere !== undefined) return elsewhere;
@@ -1398,6 +1606,21 @@ export class FakeSigningClient {
           return err(chainTabError("CHAIN", CHAIN_ERROR.authzNotFound, "the transaction failed in a block: authorization not found", { details: { stage: "deliver", codespace: "authz" } }));
         }
         tx = this.chain.plainTx(this.address, `revoke ${revoke.grantee}`);
+        break;
+      }
+      case "/cosmos.feegrant.v1beta1.MsgGrantAllowance": {
+        const { grantee, allowance } = value as unknown as MsgGrantAllowance;
+        if (this.chain.feeGrants.has(`${this.address} ${grantee}`)) {
+          return err(chainTabError("CHAIN", CHAIN_ERROR.txRefused, "the transaction failed in a block: fee allowance already exists", { details: { stage: "deliver", codespace: "sdk" } }));
+        }
+        const basic = BasicAllowance.decode(AllowedMsgAllowance.decode(allowance?.value ?? new Uint8Array()).allowance?.value ?? new Uint8Array());
+        tx = this.chain.plainTx(this.address, `grant fees ${grantee}`);
+        if (tx.ok) this.chain.grantFees(this.address, grantee, BigInt(basic.spendLimit[0]?.amount ?? "0"), basic.expiration === undefined ? Number.MAX_SAFE_INTEGER : Number(basic.expiration.seconds));
+        break;
+      }
+      case "/cosmos.feegrant.v1beta1.MsgRevokeAllowance": {
+        this.chain.feeGrants.delete(`${this.address} ${(value as unknown as MsgRevokeAllowance).grantee}`);
+        tx = this.chain.plainTx(this.address, "revoke fees");
         break;
       }
       default:

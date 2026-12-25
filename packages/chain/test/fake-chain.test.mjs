@@ -7,7 +7,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MeKey, TabBook, bookCapabilities, contractVersion, readMeId, registryPrice, requestHash, signClaim, versionAtLeast } from "../dist/index.js";
+import { toBase64 } from "@cosmjs/encoding";
+
+import { MeKey, TabBook, bookCapabilities, contractVersion, grantFeeAllowance, queryFeeAllowance, readMeId, registryPrice, requestHash, signAddAgentConsent, signClaim, versionAtLeast } from "../dist/index.js";
 import { FakeMeChain } from "../dist/testing/index.js";
 
 const MNEMONIC = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
@@ -205,3 +207,99 @@ test("from 0.6.0 an unreadable ME ID refuses only that person's items", async ()
   );
 });
 
+
+// ------------------------------------------------------------ owners and agents, by the book's rules
+
+const said = (result) => (result.ok ? "taken" : (result.error.details?.contractMessage ?? result.error.code));
+
+async function people() {
+  const w = await world({ bookVersion: "0.6.0" });
+  const { chain, owner, operator } = w;
+  chain.fund(owner.address, "umec", 10_000_000n);
+  const key = value(await MeKey.fromMnemonic(MNEMONIC, { index: 9 }));
+  const signing = chain.signer(owner.address);
+  const add = (over = {}, by = signing, did = "1000000000001") => {
+    const agentKey = over.key ?? key;
+    const signature = value(signAddAgentConsent({ chainId: "mechain_400-1", book: chain.book, ownerDid: did }, agentKey));
+    const { key: _key, ...rest } = over;
+    return by.executeContract(chain.book, {
+      add_agent: { agent: agentKey.address, pubkey: toBase64(agentKey.pubkey), caps: [{ denom: "umec", max_spend: "1000000" }], expiry: chain.time + 3600, label: "App account", signature: toBase64(signature), services: ["tab.demo.a"], ...rest },
+    });
+  };
+  chain.fund(key.address, "umec", 1_000_000n);
+  const authorise = (over = {}) => chain.signer(key.address).executeContract(chain.book, { authorise: { service_id: "tab.demo.a", denom: "umec", max: "1000000", expiry: chain.time + 3600, ...over } });
+  return { ...w, key, signing, operator, add, authorise };
+}
+
+test("add_agent takes a consenting key once, for good, from a registered owner in good standing", async () => {
+  const { chain, owner, add, signing, key } = await people();
+  assert.match(said(await add({}, chain.signer(key.address))), /is not a registered owner/);
+  assert.match(said(await add({}, signing, "1000000000002")), /did not sign its consent/);
+  assert.match(said(await add({ expiry: chain.time })), /must be after the block time/);
+  assert.match(said(await add({ label: "x".repeat(65) })), /invalid label/);
+  assert.match(said(await add({ services: [] })), /1 to 32 distinct service ids/);
+  chain.setMeId(owner.address, { did: "1000000000001", active: false, kycLevel: 2, regionId: "me_earth" });
+  assert.match(said(await add()), /inactive or at KYC level 0/);
+  chain.setMeId(owner.address, { did: "1000000000001", active: true, kycLevel: 2, regionId: "me_earth" });
+  assert.equal(said(await add()), "taken");
+  const { agent } = value(await chain.smartQuery(chain.book, { agent: { agent: key.address } }));
+  assert.deepEqual([agent.label, agent.services, agent.added_at, agent.revoked_at], ["App account", ["tab.demo.a"], chain.time, null]);
+  assert.equal(said(await signing.executeContract(chain.book, { revoke_agent: { agent: key.address } })), "taken");
+  assert.match(said(await signing.executeContract(chain.book, { revoke_agent: { agent: key.address } })), /is revoked/);
+  assert.match(said(await add()), /is already an agent/, "a stopped key is never taken again");
+});
+
+test("authorise asks for a live key, a person in good standing and a service on the key's list", async () => {
+  const { chain, owner, add, authorise, signing, key } = await people();
+  assert.match(said(await authorise()), /is not an agent/);
+  value(await add());
+  assert.match(said(await authorise({ service_id: "tab.demo.b" })), /its owner listed the services it may/);
+  assert.match(said(await authorise({ denom: "uusdt" })), /does not accept uusdt/);
+  assert.match(said(await authorise({ expiry: chain.time })), /must be after the block time/);
+  chain.freeze("1000000000001");
+  assert.match(said(await authorise()), /the owner is frozen/);
+  chain.freeze("1000000000001", false);
+  chain.services.get("tab.demo.a").paused = true;
+  assert.match(said(await authorise()), /is paused/);
+  chain.services.get("tab.demo.a").paused = false;
+  assert.equal(said(await authorise()), "taken");
+  // Narrowing the list stops the service at once; widening it lets it in again.
+  value(await signing.executeContract(chain.book, { update_agent: { agent: key.address, services: ["tab.demo.b"], caps: [{ denom: "umec", max_spend: "5" }], expiry: null, label: null } }));
+  assert.match(said(await authorise()), /its owner listed the services it may/);
+  value(await signing.executeContract(chain.book, { update_agent: { agent: key.address, services: ["*"], caps: null, expiry: null, label: null } }));
+  assert.equal(said(await authorise()), "taken");
+  chain.setMeId(owner.address, undefined);
+  assert.match(said(await authorise()), /has no ME ID/);
+  assert.equal(said(await chain.signer(key.address).executeContract(chain.book, { revoke_authorisation: { service_id: "tab.demo.a", denom: "umec" } })), "taken", "giving it up is always taken");
+  assert.match(said(await chain.signer(key.address).executeContract(chain.book, { revoke_authorisation: { service_id: "tab.demo.a", denom: "umec" } })), /no authorisation/);
+});
+
+test("a claim signed before its key was stopped is still taken while it is fresh, and none after", async () => {
+  const { chain, agentKey, operator, book, agent } = await world({ bookVersion: "0.6.0" });
+  const early = item(chain, agentKey, { nonce: 1n });
+  chain.advance(10);
+  chain.revokeAgent(agent);
+  const record = async (one) => value(await book.recordDeliveries(chain.signer(operator.address), [one])).rejected[0]?.reason ?? "recorded";
+  assert.equal(await record(item(chain, agentKey, { nonce: 2n })), "agent_revoked");
+  assert.equal(await record(early), "recorded");
+});
+
+test("a fee allowance pays for contract calls until it is used up or runs out, and gives the key its account", async () => {
+  const { chain, operator, key, add } = await people();
+  value(await add());
+  chain.accounts.delete(key.address);
+  const sponsor = chain.signer(operator.address);
+  const call = () => chain.signer(key.address).executeContract(chain.book, { authorise: { service_id: "tab.demo.a", denom: "umec", max: "1", expiry: chain.time + 60 } }, [], { feeGranter: operator.address });
+  assert.equal(said(await call()), "ACCOUNT_NOT_FOUND");
+  const terms = { spendLimit: 20_000n, denom: "umec", expiration: new Date((chain.time + 600) * 1000) };
+  value(await grantFeeAllowance(sponsor, key.address, terms));
+  assert.equal(value(await queryFeeAllowance(chain, operator.address, key.address)).spendLimit[0].amount, 20_000n);
+  assert.equal((await grantFeeAllowance(sponsor, key.address, terms)).ok, false, "one allowance for a pair");
+  value(await grantFeeAllowance(sponsor, key.address, terms, { replace: true }));
+  value(await call());
+  value(await call());
+  assert.equal(said(await call()), "FEE_GRANT_UNAVAILABLE", "used up");
+  value(await grantFeeAllowance(sponsor, key.address, terms));
+  chain.advance(601);
+  assert.equal(said(await call()), "FEE_GRANT_UNAVAILABLE", "ran out");
+});
