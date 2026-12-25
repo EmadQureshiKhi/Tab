@@ -831,6 +831,46 @@ test("a repeat within the same block, from a node that is behind, is found and n
   }
 });
 
+test("a node that has the nonce of a charge and not yet the charge, or stays behind: asked again later, and never refused", async () => {
+  for (const cap of [5n, 7n]) {
+    const { chain, connect, connected, delivered } = await shop();
+    const ada = personOf(chain, "11", { limit: 1_000n * PHOTO });
+    await connected(ada, "ada", { cap: cap * PHOTO });
+    value(await connect.charge("ada", { tool: "photo", units: 5, id: "1" }));
+    const { smartQueryAt } = chain;
+    let reads = 0;
+    chain.smartQueryAt = async (contract, msg, height) => {
+      if ((reads += 1) > 200) throw new Error("it goes on asking");
+      const answer = await smartQueryAt.call(chain, contract, msg, height);
+      if (msg.tab !== undefined) return { ok: true, value: { tab: { last_seq: 0, settled_seq: 0, open: "0" } } };
+      if (msg.agent !== undefined) return { ok: true, value: { agent: { ...answer.value.agent, caps: answer.value.agent.caps.map((one) => ({ ...one, spent: "0" })) } } };
+      return answer;
+    };
+    const again = refusal(await connect.charge("ada", { tool: "photo", units: 5, id: "1" }));
+    assert.deepEqual([again.code, again.retryable, again.details?.reason], ["NODE_BEHIND", true, undefined], `cap ${cap}`);
+    chain.smartQueryAt = smartQueryAt;
+    assert.equal(value(await connect.charge("ada", { tool: "photo", units: 5, id: "1" })).before, true);
+    assert.equal(delivered(ada.did).length, 1);
+  }
+  // Refused before, so what stands in the way is asked first; that question does not start the tries anew.
+  const { chain, connect, connected } = await shop();
+  const ada = personOf(chain, "11", { limit: 1_000n * PHOTO });
+  await connected(ada, "ada");
+  value(await connect.charge("ada", { tool: "photo", id: "1" }));
+  chain.freeze(ada.did);
+  assert.equal(refusal(await connect.charge("ada", { tool: "photo", id: "2" })).code, "FROZEN");
+  chain.freeze(ada.did, false);
+  const { smartQueryAt } = chain;
+  let asked = 0;
+  chain.smartQueryAt = async (contract, msg, height) => {
+    if (msg.nonce === undefined) return smartQueryAt.call(chain, contract, msg, height);
+    if ((asked += 1) > 20) throw new Error("it goes on asking");
+    return asked === 4 ? smartQueryAt.call(chain, contract, msg, height) : { ok: true, value: { nonce: 0 } };
+  };
+  assert.equal(refusal(await connect.charge("ada", { tool: "photo", id: "2" })).code, "NODE_BEHIND");
+  assert.equal(asked, 5);
+});
+
 test("a cap raised a moment ago counts, though the first node asked did not know", async () => {
   const { chain, connect, connected } = await shop();
   const ada = personOf(chain, "11", { limit: 1_000n * PHOTO });

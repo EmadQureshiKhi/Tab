@@ -99,7 +99,13 @@ export interface Charged {
   readonly people: ReadonlySet<string>;
   /** What is left of what they approved. */
   readonly left: bigint;
-  /** The key's last nonce when that was read: a node that knows only earlier ones is behind it. */
+  /** What had been charged to the key when that was read. */
+  readonly known: Known;
+}
+
+/** What a key had spent, and its last nonce, when they were read: a node that has less is behind. */
+export interface Known {
+  readonly spent: bigint;
   readonly nonce: bigint;
 }
 
@@ -181,12 +187,12 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
   };
 
   /** What one tab holds of charges with an id, as far as it was read. */
-  interface Known {
+  interface Searched {
     /** Every delivery up to this one was read, or is too old to be searched. */
     through: number;
     readonly byHash: Map<string, Book.Delivery>;
   }
-  const tabs = new Map<string, Known>();
+  const tabs = new Map<string, Searched>();
 
   /** Looks for a charge among the newest on the person's tab, as it was at `height`. */
   const find = async (did: string, denom: string, mark: string, height: number): Promise<Result<Book.Delivery | undefined>> => {
@@ -236,8 +242,15 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
 
   const behind = (): Result<never> => fail("UNAVAILABLE", "NODE_BEHIND", "the node is behind what was read before: ask again in a moment, with the same id", { retryable: true });
 
-  /** What was charged with this mark, looked for no earlier than where `nonce` was the key's last. */
-  const already = async ({ agent, nonce }: { readonly agent: string; readonly nonce: bigint }, people: ReadonlySet<string>, denom: string, tool: string, units: number, mark: Uint8Array): Promise<Result<Charge> | undefined> => {
+  /** Whether everything a key is known to have spent is on the tab as of `height`, so that a charge which is not found there was never made. */
+  const allThere = async (agent: string, denom: string, spent: bigint, height: number): Promise<Result<boolean>> => {
+    const read = await chain.smartQueryAt<Book.AgentResponse>(book.address, { agent: { agent } }, height);
+    if (!read.ok) return isNotFound(read.error) ? ok(false) : read;
+    return ok(BigInt(read.value.agent.caps.find((cap) => cap.denom === denom)?.spent ?? 0) >= spent);
+  };
+
+  /** What was charged with this mark, looked for no earlier than where the key had what is `known` of it. */
+  const already = async ({ agent, known }: { readonly agent: string; readonly known: Known }, people: ReadonlySet<string>, denom: string, tool: string, units: number, mark: Uint8Array): Promise<Result<Charge> | undefined> => {
     for (let attempt = 1; ; attempt += 1) {
       const height = await chain.getHeight();
       if (!height.ok) return height;
@@ -247,8 +260,12 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
       ]);
       if (found !== undefined) return found;
       if (!read.ok) return read;
-      if (BigInt(read.value.nonce) >= nonce) return undefined;
-      if (attempt === TRIES) return behind();
+      if (BigInt(read.value.nonce) >= known.nonce) {
+        const there = await allThere(agent, denom, known.spent, height.value);
+        if (!there.ok) return there;
+        if (there.value) return undefined;
+      }
+      if (attempt >= TRIES) return behind();
       await wait(RETRY_MS);
     }
   };
@@ -372,7 +389,7 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
   const lines = new Map<string, Line>();
 
   /** Charges by use, once for each `mark`. `inTheWay` is asked, once, before anything is sent. */
-  const once = async ({ key, did, denom, people, left, nonce: known }: Charged, tool: string, units: number, mark: Uint8Array, inTheWay?: (amount: bigint) => Promise<Result<ConnectReason | null>>): Promise<Result<Charge>> => {
+  const once = async ({ key, did, denom, people, left, known }: Charged, tool: string, units: number, mark: Uint8Array, inTheWay?: (amount: bigint) => Promise<Result<ConnectReason | null>>): Promise<Result<Charge>> => {
     const hash = toHex(mark);
     if (lines.size >= 10_000) for (const [address, idle] of lines) if (idle.waiting === 0 && idle.doubt.size === 0) lines.delete(address);
     const line = lines.get(key.address) ?? { last: 0n, waiting: 0, doubt: new Map<string, bigint>() };
@@ -392,16 +409,24 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
         if (found.ok) line.doubt.delete(hash);
         return found;
       }
-      if (BigInt(read.value.nonce) < known) {
-        // This may have been charged already, where this node has not looked yet.
-        if (attempt === TRIES) return behind();
+      // This may have been charged already, where this node has not looked yet.
+      let late = BigInt(read.value.nonce) < known.nonce;
+      if (!late) {
+        if (!price.ok) return price;
+        if (price.value === undefined) return refusedFor(reason("NOT_PRICED"), { tool, denom });
+        if (price.value * BigInt(units) > left) {
+          const there = await allThere(key.address, denom, known.spent, height.value);
+          if (!there.ok) return there;
+          // The book would say the same, after a transaction and a block.
+          if (there.value) return refusedFor(reason("CAP_TOO_SMALL"));
+          late = true;
+        }
+      }
+      if (late || !price.ok || price.value === undefined) {
+        if (attempt >= TRIES) return behind();
         await wait(RETRY_MS);
         continue;
       }
-      if (!price.ok) return price;
-      if (price.value === undefined) return refusedFor(reason("NOT_PRICED"), { tool, denom });
-      // The book would say the same, after a transaction and a block.
-      if (price.value * BigInt(units) > left) return refusedFor(reason("CAP_TOO_SMALL"));
       if (!asked && inTheWay !== undefined) {
         asked = true;
         const why = await inTheWay(price.value * BigInt(units));
@@ -427,7 +452,7 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
         return outcome.answer;
       }
       if (outcome.kind === "refused") return outcome.answer;
-      if (attempt === TRIES) return fail("UNAVAILABLE", "CHARGE_BUSY", "this customer is being charged by another server at the same moment, or the price is changing: ask again with the same id", { retryable: true });
+      if (attempt >= TRIES) return fail("UNAVAILABLE", "CHARGE_BUSY", "this customer is being charged by another server at the same moment, or the price is changing: ask again with the same id", { retryable: true });
       await wait(RETRY_MS);
     }
   };

@@ -731,7 +731,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
       const people = await approvals.peopleBefore(customer, key.connection, key.generation);
       if (!people.ok) return people;
       const once = (look?: (amount: bigint) => Promise<Result<ConnectReason | null>>): Promise<Result<Charge>> =>
-        charges.once({ key: key.key, did: info.did, denom: terms.value.denom, people: people.value, left: standing.cap - standing.spent, nonce: standing.nonce }, tool, units, chargeMark(customer, id), look);
+        charges.once({ key: key.key, did: info.did, denom: terms.value.denom, people: people.value, left: standing.cap - standing.spent, known: standing }, tool, units, chargeMark(customer, id), look);
       let charged = await once(refusedLast.has(info.address) ? (amount) => inTheWay(standing, amount) : undefined);
       if (!charged.ok && (await creditRaised(charged, standing, tool, units))) charged = await once();
       keepOutcome(info.address, charged);
@@ -759,7 +759,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     if (standing === undefined) return undefined;
     const people = await approvals.peopleBefore(customer, connection, newest.nextGeneration);
     if (!people.ok) return people;
-    return charges.already({ agent: standing.approval.info.address, nonce: standing.nonce }, people.value, denom, tool, units, chargeMark(customer, id));
+    return charges.already({ agent: standing.approval.info.address, known: standing }, people.value, denom, tool, units, chargeMark(customer, id));
   };
 
   /** Whether a charge refused for credit may go through now, the customer's limit being raised to what it is worth today. */
