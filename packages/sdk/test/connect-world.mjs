@@ -42,6 +42,7 @@ export function relayOf(chain) {
     const { pathname } = new URL(url);
     relay.calls.push(`${init.method ?? "GET"} ${pathname}`);
     if (relay.down) throw new TypeError("fetch failed");
+    if (relay.full) return new Response(JSON.stringify({ error: { category: "LIMIT", code: "RATE_LIMITED", message: "120 points a minute" } }), { status: 429 });
     const answer = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     const no = (status, category, code) => answer(status, { error: { category, code, message: code } });
     const [, , , , code, what] = pathname.split("/");
@@ -135,13 +136,13 @@ export async function shop({ start = true, ...options } = {}) {
     const { people } = relay.requests.get(code);
     if (!people.has(did)) people.set(did, null);
   };
-  const approve = async (person, typed, connect, { customer, plan, cap, lasts, services, consent } = {}) => {
+  const approve = async (person, typed, connect, { customer, ticket, cap, lasts, services, consent } = {}) => {
     const { code, request } = await open(typed);
     let signature = consent;
     if (signature === undefined && connect !== undefined) {
-      if (customer !== undefined) {
+      if (ticket !== undefined) {
         ask(code, person.did);
-        value(await connect.progress(customer, typed, { plan }));
+        value(await connect.progress(customer, ticket));
         signature = relay.requests.get(code).people.get(person.did);
       } else signature = value(await connect.consent(request.ref, person.did)).signature;
     }
@@ -165,11 +166,11 @@ export async function shop({ start = true, ...options } = {}) {
   const connect = start ? value(await setUp()) : undefined;
   /** Asks, approves and finishes in one go. */
   const connected = async (person, customer, { plan, again, ...changes } = {}) => {
-    const { code } = value(await connect.invite(customer, { plan, again }));
-    const { sent, agent } = await approve(person, code, connect, { plan, ...changes });
+    const { code, ticket } = value(await connect.invite(customer, { plan, again }));
+    const { sent, agent } = await approve(person, code, connect, changes);
     value(sent);
     const connection = value(await connect.connection(customer, { plan, wait: true }));
-    return { code, agent, connection };
+    return { code, ticket, agent, connection };
   };
   const delivered = (did, denom = "umec") => chain.tabs.get(`${did} ${SERVICE} ${denom}`)?.deliveries ?? [];
   return { chain, relay, operator, seller, setUp, connect, open, ask, approve, connected, delivered, waits };

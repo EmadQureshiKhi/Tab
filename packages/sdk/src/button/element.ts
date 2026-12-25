@@ -33,6 +33,8 @@ interface Invitation {
   readonly code: string;
   readonly url: string;
   readonly expiresAt: number;
+  /** Names the request to the website's server. */
+  readonly ticket: string;
 }
 type Answer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly status: number; readonly message: string };
 
@@ -40,6 +42,8 @@ const LOOK_MS = 2_500;
 /** A page left open somewhere behind asks less. */
 const LOOK_CLOSED_MS = 5_000;
 const LOOK_SLOWEST_MS = 20_000;
+/** An approval is finished in a few seconds. Past this, something is in its way. */
+const FINISHING_MS = 120_000;
 const SVG = "http://www.w3.org/2000/svg";
 
 type Child = Node | string | undefined;
@@ -119,6 +123,8 @@ function elementClass(): CustomElementConstructor {
     #ending = false;
     #timer: ReturnType<typeof setTimeout> | undefined;
     #failures = 0;
+    /** Since when an approval has been about to be finished. */
+    #finishingSince: number | undefined;
     /** One for each thing asked for; an answer to an earlier one is dropped. */
     #turn = 0;
 
@@ -174,9 +180,9 @@ function elementClass(): CustomElementConstructor {
     async refresh(): Promise<void> {
       clearTimeout(this.#timer);
       const turn = (this.#turn += 1);
-      const code = this.#outcome === undefined ? this.#invitation?.code : undefined;
+      const ticket = this.#outcome === undefined ? this.#invitation?.ticket : undefined;
       // Asked to wait, the server answers once an approval that landed can be charged.
-      const answer = await this.#call<TabStatus>("GET", "status", { ...(code === undefined ? {} : { code }), ...(this.#state === "finishing" ? { wait: "1" } : {}) });
+      const answer = await this.#call<TabStatus>("GET", "status", { ...(ticket === undefined ? {} : { ticket }), ...(this.#state === "finishing" ? { wait: "1" } : {}) });
       if (turn !== this.#turn) return;
       if (answer.ok) {
         this.#failures = 0;
@@ -202,6 +208,9 @@ function elementClass(): CustomElementConstructor {
     #take(status: TabStatus): void {
       this.#status = status;
       this.#state = status.connection.state;
+      this.#finishingSince = this.#state === "finishing" ? (this.#finishingSince ?? Date.now()) : undefined;
+      // It has been approved, so there is no code to show any more: the card says what can be done.
+      if (this.#isLate()) this.#forget();
       if (this.#invitation === undefined || this.#outcome !== undefined) return;
       const asked = status.request?.status;
       if (asked === "approved") {
@@ -213,11 +222,16 @@ function elementClass(): CustomElementConstructor {
       else if (asked === undefined && Date.now() / 1000 > this.#invitation.expiresAt + 30) this.#outcome = "expired";
     }
 
+    /** Whether an approval has been about to be finished for far too long. */
+    #isLate(): boolean {
+      return this.#finishingSince !== undefined && Date.now() - this.#finishingSince > FINISHING_MS;
+    }
+
     /** Whether, and when, to look again. */
     #later(): void {
       const open = this.#invitation !== undefined && this.#outcome === undefined;
       if (!this.isConnected || (!open && this.#state !== "finishing" && !(this.#failures > 0 && this.#status === undefined))) return;
-      const pace = this.#dialog.open || this.#state === "finishing" ? LOOK_MS : LOOK_CLOSED_MS;
+      const pace = this.#isLate() ? LOOK_SLOWEST_MS : this.#dialog.open || this.#state === "finishing" ? LOOK_MS : LOOK_CLOSED_MS;
       this.#timer = setTimeout(() => void this.refresh(), Math.min(pace * 2 ** Math.min(this.#failures, 5), LOOK_SLOWEST_MS));
     }
 
@@ -332,12 +346,22 @@ function elementClass(): CustomElementConstructor {
         return [h("p", { class: "soft busy", role: "status" }, this.#state === "finishing" ? "Tab is finishing your approval" : "Waiting for you in Tab"), this.#press("show", "Show the code", () => { this.#dialog.showModal(); this.#render(); }, "quiet")];
       }
       if (this.#state === "none") return kept([ask(), h("p", { class: "soft" }, offerWords(offer)), test, problem]);
-      if (this.#state === "finishing") return [h("div", { class: "card" }, h("p", { class: "busy", role: "status" }, "Tab is finishing your approval"))];
+      if (this.#state === "finishing" && !this.#isLate()) return [h("div", { class: "card" }, h("p", { class: "busy", role: "status" }, "Tab is finishing your approval"))];
 
       const active = this.#state === "active";
       const paid = connection.paidThrough !== null && connection.paidThrough * 1000 > Date.now();
       const renew = this.#state === "ended" || NEEDS_APPROVAL.includes(connection.reason?.code ?? "");
-      const manage = h("a", { href: linkOf(manageUrl), target: "_blank", rel: "noopener noreferrer", "data-key": "manage" }, active ? "Manage in Tab" : "Open Tab");
+      const manage = h("a", { href: linkOf(manageUrl), target: "_blank", rel: "noopener noreferrer", "data-key": "manage" }, active || this.#state === "finishing" ? "Manage in Tab" : "Open Tab");
+      if (this.#state === "finishing") {
+        const late = h(
+          "div",
+          { class: "stack" },
+          h("p", { class: "name" }, h("span", { class: "dot off" }), "Not finished yet"),
+          h("p", { class: "soft" }, "You approved this in Tab, but this site could not finish it. Nothing was charged. Try again in a moment."),
+          h("div", { class: "row" }, this.#press("retry", "Try again", () => { this.#finishingSince = undefined; void this.refresh(); }, "quiet small"), manage),
+        );
+        return [h("div", { class: "card" }, late)];
+      }
       const lines = h(
         "div",
         { class: "stack" },
@@ -380,7 +404,7 @@ function elementClass(): CustomElementConstructor {
       let inside: Child[];
       if (this.#outcome === "done") inside = [title("You pay with Tab"), say(`${service ?? "This site"} can charge your tab now.`), this.#press("close", "Go on", () => this.#dialog.close(), "plain")];
       else if (this.#outcome !== undefined) {
-        inside = [title(this.#outcome === "declined" ? "Turned down" : "The code ran out"), say(this.#outcome === "declined" ? "You turned this down in Tab. Nothing was approved." : "A code is good for 15 minutes. Nothing was approved."), this.#press("again", "Get a new code", () => void this.#ask(), "plain"), close("Close")];
+        inside = [title(this.#outcome === "declined" ? "Turned down" : "The code ran out"), say(this.#outcome === "declined" ? "This was turned down in Tab. Nothing was approved." : "A code is good for 15 minutes. Nothing was approved."), this.#press("again", "Get a new code", () => void this.#ask(), "plain"), close("Close")];
       } else {
         inside = [
           title("Approve it in Tab"),

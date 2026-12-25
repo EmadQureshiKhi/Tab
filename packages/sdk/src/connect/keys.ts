@@ -10,7 +10,9 @@
  * record it, so neither the secret nor the operator's key is enough alone.
  *
  * The note a request carries for this server (`ref`) is sealed with the same
- * secret. Tab and the relay pass it on and cannot read it.
+ * secret. Tab and the relay pass it on and cannot read it. So is the ticket the
+ * customer's own page holds while a request is open: with it this server asks the
+ * relay about that request and no other.
  */
 
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
@@ -23,6 +25,7 @@ import { validationError } from "../errors.js";
 const KEY_DOMAIN = "tab-on-me/connect-key/v1";
 const READ_DOMAIN = "tab-on-me/connect-read-key/v1";
 const NOTE_DOMAIN = "tab-on-me/connect-note/v1";
+const TICKET_DOMAIN = "tab-on-me/connect-ticket/v1";
 const CHARGE_DOMAIN = "tab-on-me/connect-charge/v1";
 
 const MIN_SECRET_BYTES = 32;
@@ -32,7 +35,7 @@ const MAX_CUSTOMER_BYTES = 200;
 export interface KeyRef {
   /** The website's own id of the customer. */
   readonly customer: string;
-  /** `usage`, or `plan:` and the plan's id. */
+  /** `usage`, or a plan's (`planConnection`). */
   readonly connection: string;
   /** From 1. */
   readonly generation: number;
@@ -52,11 +55,22 @@ export interface RequestNote extends KeyRef {
   readonly expiresAt: number;
 }
 
+/** What a customer's page holds of a request it waits for. */
+export interface RequestTicket extends KeyRef {
+  /** The request's code at the relay. */
+  readonly code: string;
+  /** Unix seconds. */
+  readonly expiresAt: number;
+}
+
 export interface CustomerKeys {
   keyOf(ref: KeyRef): CustomerKey;
   seal(note: RequestNote): string;
   /** The note, when this server sealed it. */
   open(sealed: string): RequestNote | undefined;
+  sealTicket(ticket: RequestTicket): string;
+  /** The ticket, when this server sealed it. */
+  openTicket(sealed: string): RequestTicket | undefined;
   /**
    * What marks one charge on chain, as the claim's request hash: made of the
    * customer and the website's own id for the charge, so one made before is found
@@ -84,7 +98,31 @@ export function createCustomerKeys(secret: string | Uint8Array, scope: { readonl
   // Written as JSON, so no two different lists of parts can read as one text.
   const mac = (domain: string, ...parts: readonly (string | number)[]): Buffer =>
     createHmac("sha256", bytes).update(JSON.stringify([domain, chainId, book, serviceId, ...parts])).digest();
-  const noteKey = mac(NOTE_DOMAIN);
+
+  /** Seals a few words, for one use, so that only the holder of the secret reads or writes them. */
+  const sealer = <T extends readonly unknown[]>(domain: string) => {
+    const key = mac(domain);
+    return {
+      seal(parts: T): string {
+        const iv = randomBytes(12);
+        const cipher = createCipheriv("aes-256-gcm", key, iv);
+        const text = Buffer.concat([cipher.update(JSON.stringify(parts), "utf8"), cipher.final()]);
+        return Buffer.concat([iv, cipher.getAuthTag(), text]).toString("base64url");
+      },
+      open(sealed: string): T | undefined {
+        try {
+          const all = Buffer.from(sealed, "base64url");
+          const decipher = createDecipheriv("aes-256-gcm", key, all.subarray(0, 12), { authTagLength: 16 });
+          decipher.setAuthTag(all.subarray(12, 28));
+          return JSON.parse(Buffer.concat([decipher.update(all.subarray(28)), decipher.final()]).toString("utf8")) as T;
+        } catch {
+          return undefined;
+        }
+      },
+    };
+  };
+  const notes = sealer<[customer: string, connection: string, generation: number, nonce: string, expiresAt: number]>(NOTE_DOMAIN);
+  const tickets = sealer<[customer: string, connection: string, generation: number, code: string, expiresAt: number]>(TICKET_DOMAIN);
 
   return ok({
     keyOf({ customer, connection, generation }) {
@@ -94,23 +132,19 @@ export function createCustomerKeys(secret: string | Uint8Array, scope: { readonl
         if (made.ok) return { customer, connection, generation, key: made.value, readKey: mac(READ_DOMAIN, customer, connection, generation).toString("base64url") };
       }
     },
-    seal({ customer, connection, generation, nonce, expiresAt }) {
-      const iv = randomBytes(12);
-      const cipher = createCipheriv("aes-256-gcm", noteKey, iv);
-      const text = Buffer.concat([cipher.update(JSON.stringify([customer, connection, generation, nonce, expiresAt]), "utf8"), cipher.final()]);
-      return Buffer.concat([iv, cipher.getAuthTag(), text]).toString("base64url");
-    },
+    seal: ({ customer, connection, generation, nonce, expiresAt }) => notes.seal([customer, connection, generation, nonce, expiresAt]),
     open(sealed) {
-      try {
-        const all = Buffer.from(sealed, "base64url");
-        const decipher = createDecipheriv("aes-256-gcm", noteKey, all.subarray(0, 12), { authTagLength: 16 });
-        decipher.setAuthTag(all.subarray(12, 28));
-        const text = Buffer.concat([decipher.update(all.subarray(28)), decipher.final()]).toString("utf8");
-        const [customer, connection, generation, nonce, expiresAt] = JSON.parse(text) as [string, string, number, string, number];
-        return { customer, connection, generation, nonce, expiresAt };
-      } catch {
-        return undefined;
-      }
+      const parts = notes.open(sealed);
+      if (parts === undefined) return undefined;
+      const [customer, connection, generation, nonce, expiresAt] = parts;
+      return { customer, connection, generation, nonce, expiresAt };
+    },
+    sealTicket: ({ customer, connection, generation, code, expiresAt }) => tickets.seal([customer, connection, generation, code, expiresAt]),
+    openTicket(sealed) {
+      const parts = tickets.open(sealed);
+      if (parts === undefined) return undefined;
+      const [customer, connection, generation, code, expiresAt] = parts;
+      return { customer, connection, generation, code, expiresAt };
     },
     chargeMark: (customer, id) => mac(CHARGE_DOMAIN, customer, id),
   });

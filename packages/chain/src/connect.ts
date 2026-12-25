@@ -31,7 +31,7 @@ import { addressOf, isCompressedPubkey, type MeKeyKind } from "./address.js";
 import type { ClaimKey } from "./claims.js";
 import { invalidInput } from "./errors.js";
 import type { MeKey } from "./keys.js";
-import { APP_LABEL, isPlanEvery, isPlanId, MAX_PLAN_PAYMENTS, readPlanLabel, type PlanEvery } from "./plans.js";
+import { APP_LABEL, isPlanEvery, isPlanId, MAX_PLAN_PAYMENTS, MAX_PLAN_SECS, planLabel, readPlanLabel, type PlanEvery } from "./plans.js";
 
 /** First line of every signed connect request. */
 export const CONNECT_DOMAIN = "tab-on-me/connect/v1";
@@ -53,6 +53,7 @@ const MAX_NAME_BYTES = 64;
 const MAX_URL_CHARS = 512;
 const MAX_REF_CHARS = 1_024;
 const MAX_CAPS = 2;
+const DAY = 86_400;
 
 export const CONNECT_KINDS = ["app", "plan", "agent"] as const;
 export type ConnectKind = (typeof CONNECT_KINDS)[number];
@@ -94,7 +95,7 @@ export interface ConnectRequest {
   readonly key: string;
   /** An agent's name, which goes on chain; `null` for a website. */
   readonly name: string | null;
-  /** Which account at the website this is for, in its own words. Shown, never put on chain. */
+  /** Which account at the website this is for, in its own words; `null` for an agent. Shown, never put on chain. */
   readonly account: string | null;
   /** The most it may ever be charged: one entry for a website, one per currency for an agent. */
   readonly caps: readonly ConnectCap[];
@@ -142,18 +143,21 @@ const AMOUNT = /^[1-9][0-9]{0,38}$/;
 const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}]|(?![\u200c\u200d])\p{Cf}/u;
 /** A character with a picture of its own: not a space, a joiner, a filler or the blank braille cell. */
 const VISIBLE = /[^\s\p{Default_Ignorable_Code_Point}\u2800]/u;
+/** More marks on one letter than any language writes: they are drawn over the lines around it. */
+const PILED = /((?:\p{M}[\u200c\u200d]*){4})(?:\p{M}[\u200c\u200d]*)+/gu;
 
 const isAmount = (value: unknown): value is string => typeof value === "string" && AMOUNT.test(value) && BigInt(value) <= UINT128_MAX;
 const isSeconds = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 
-/** Whether `text` can be shown to a person as it is: something to read, on one line, with nothing hidden in it. */
-export const isPlainText = (text: string): boolean => VISIBLE.test(text) && text.trim() === text && !HIDDEN.test(text);
+/** Whether `text` can be shown to a person as it is: something to read, on one line, with nothing hidden in it and nothing drawn out of it. */
+export const isPlainText = (text: string): boolean => VISIBLE.test(text) && text.trim() === text && !HIDDEN.test(text) && text.search(PILED) === -1;
 
 /** An account's name as a request can carry it: on one line, nothing hidden, cut where it is too long. `null` when nothing is left to read. */
 export function accountName(text: string): string | null {
   const plain = [...text]
     .map((char) => (HIDDEN.test(char) ? " " : char))
     .join("")
+    .replace(PILED, "$1")
     .replace(/\s+/gu, " ")
     .trim();
   const chars = [...plain];
@@ -162,6 +166,8 @@ export function accountName(text: string): string | null {
 }
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+/** Whether an address is on the machine of whoever opens it. */
+export const isOwnMachine = (url: URL): boolean => LOCAL_HOSTS.includes(url.hostname.replace(/\.$/, ""));
 const isMainnet = (chainId: string): boolean => networkFor(chainId)?.key === "mainnet";
 
 /** What is wrong with an address a request sends a browser to, or undefined. */
@@ -175,14 +181,15 @@ export function connectUrlProblem(use: "answerUrl" | "returnUrl", text: string, 
   }
   if (url.username !== "" || url.password !== "") return `${use} may carry no user name or password`;
   if (url.hash !== "") return `${use} may carry no #fragment`;
-  const local = LOCAL_HOSTS.includes(url.hostname);
+  // The dot that may end a full name changes nothing about where it leads.
+  const host = url.hostname.replace(/\.$/, "");
+  const local = isOwnMachine(url);
   if (use === "returnUrl" && local && url.protocol === "http:") {
     return isMainnet(chainId) ? "returnUrl must be https on Mainnet" : undefined;
   }
   if (url.protocol !== "https:") return `${use} must be https`;
-  // A browser is sent there: nothing on the person's own machine or network.
-  const host = url.hostname;
-  if (local || /^\[|^[0-9.]+$/.test(host) || !host.includes(".") || /\.(local|localhost|internal|lan|home|arpa)\.?$/.test(host)) return `${use} must name a public website`;
+  // No address that is plainly on the person's own machine or network. A public name can still lead there: a browser asks such a machine first.
+  if (local || /^\[|^[0-9.]+$/.test(host) || !host.includes(".") || /\.(local|localhost|internal|lan|home|arpa)$/.test(host)) return `${use} must name a public website`;
   return undefined;
 }
 
@@ -198,6 +205,9 @@ function planProblem(plan: unknown, chainId: string): string | undefined {
   if (!isPlanEvery(plan["every"])) return "a plan's period is day, week, month, year, or a whole number of seconds from 60 to a year";
   if (!isSeconds(plan["payments"]) || plan["payments"] > MAX_PLAN_PAYMENTS) return `a plan has 1 to ${MAX_PLAN_PAYMENTS} payments`;
   if (plan["startsAt"] !== null && !isSeconds(plan["startsAt"])) return "a plan's startsAt is a time in unix seconds, or null";
+  if (planLabel({ id: plan["id"], denom: plan["denom"], unitPrice: BigInt(plan["unitPrice"]), every: plan["every"], payments: plan["payments"] }) === undefined) {
+    return "a plan's terms fit the name its key gets on chain: give it a shorter id, or a price with fewer digits";
+  }
   return undefined;
 }
 
@@ -238,6 +248,7 @@ function problemOf(r: Record<string, unknown>): string | undefined {
     if (name === APP_LABEL || readPlanLabel(name) !== undefined) return "an agent's name is not one that Tab gives a website's key";
   } else if (name !== null) return "only an agent's request carries a name";
   const account = r["account"];
+  if (agent && account !== null) return "an agent's request names no account: that is a website's word for its customer";
   if (account !== null && (typeof account !== "string" || !isPlainText(account) || [...account].length > MAX_ACCOUNT_CHARS)) return `account is plain text of up to ${MAX_ACCOUNT_CHARS} characters, or null`;
 
   const caps = r["caps"];
@@ -278,6 +289,8 @@ function problemOf(r: Record<string, unknown>): string | undefined {
   const { issuedAt, expiresAt } = r;
   if (!isSeconds(issuedAt) || !isSeconds(expiresAt)) return "issuedAt and expiresAt are unix seconds";
   if (expiresAt <= issuedAt || expiresAt - issuedAt > CONNECT_REQUEST_MAX_AGE_SECS) return `a request is good for up to ${CONNECT_REQUEST_MAX_AGE_SECS} seconds`;
+  // Nobody has paid for more than one period ahead.
+  if (kind === "plan" && ((plan as ConnectPlan).startsAt ?? 0) > issuedAt + MAX_PLAN_SECS + DAY) return "a plan starts within a year";
   if (typeof r["nonce"] !== "string" || !NONCE.test(r["nonce"])) return "nonce is 16 to 64 letters, digits, - or _";
   return undefined;
 }
@@ -352,15 +365,17 @@ export interface ConnectOrigin {
   readonly chainId: string;
   /** The site as a browser names it: `https://shop.example`. */
   readonly origin: string;
+  /** The service the site is of: so another one that copies the site's key and note into a request of its own shows nothing. */
+  readonly service: string;
   /** The request's `nonce`. */
   readonly request: string;
   /** Fresh from whoever asks. */
   readonly challenge: string;
 }
 
-function originDigest({ chainId, origin, request, challenge }: ConnectOrigin): Result<Uint8Array> {
+function originDigest({ chainId, origin, service, request, challenge }: ConnectOrigin): Result<Uint8Array> {
   if (!NONCE.test(request) || !NONCE.test(challenge)) return invalidInput("the request's nonce and the challenge are 16 to 64 letters, digits, - or _");
-  const lines = [CONNECT_ORIGIN_DOMAIN, chainId, origin, request, challenge];
+  const lines = [CONNECT_ORIGIN_DOMAIN, chainId, origin, service, request, challenge];
   if (lines.some((line) => line === "" || /[\n\r]/.test(line))) return invalidInput("no part of an origin's proof may be empty or hold a line break");
   return ok(sha256(new TextEncoder().encode(lines.join("\n"))));
 }
@@ -383,13 +398,19 @@ export function verifyConnectOrigin(proof: ConnectOrigin, pubkey: Uint8Array, si
   }
 }
 
+/** How long an authorisation that a website ends still stands: past the time any block can have. */
+export const CONNECT_ENDING_SECS = 120;
+/** How far two clocks may be apart. */
+const ENDING_SLACK_SECS = 180;
+
 /**
- * Whether an authorisation that ends at `expiry` was ended by the website. An
- * authorisation of a website's key stands until an even second; the website ends
- * it by one that is over in a moment, at an odd second. So everybody can read on
- * chain who ended it, whatever the person changed about the key meanwhile.
+ * Whether an authorisation that ends at `expiry` was ended by the website, as of
+ * `now` (Unix seconds). An authorisation of a website's key stands until an even
+ * second; the website ends it by one that is over in a moment, at an odd second.
+ * So everybody can read on chain who ended it, whatever the person changed about
+ * the key meanwhile.
  */
-export const endedByWebsite = (expiry: number): boolean => expiry % 2 === 1;
+export const endedByWebsite = (expiry: number, now: number): boolean => expiry % 2 === 1 && expiry <= now + CONNECT_ENDING_SECS + ENDING_SLACK_SECS;
 
 /** The letters of a request's code: no I, L, O or U, which are misread. */
 export const CONNECT_CODE_LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

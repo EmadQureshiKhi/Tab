@@ -20,7 +20,7 @@ export interface TabConnection {
   /** Unix seconds. */
   readonly until: number | null;
   readonly paidThrough: number | null;
-  /** What the customer has yet to settle with this website, all their approvals together, and by when. */
+  /** What was charged under this customer's own approvals and is not settled yet, and by when it has to be. */
   readonly owed: { readonly amount: string; readonly settleBy: number | null; readonly overdue: boolean } | null;
   readonly asset: Asset;
 }

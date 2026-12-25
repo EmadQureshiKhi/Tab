@@ -17,7 +17,7 @@
  */
 
 import { toBase64, toHex } from "@cosmjs/encoding";
-import { isNotFound, registryPrice, settleBy, signClaim, type MeKey, type TabBookContractTypes as Book } from "@tabai/chain";
+import { isNotFound, registryPrice, settleBy, signClaim, toSettle, type MeKey, type TabBookContractTypes as Book } from "@tabai/chain";
 import { ok, type MeAddress, type Result, type ServiceId, type ToolName } from "@tabai/shared";
 
 import { fail, tabError } from "../errors.js";
@@ -43,7 +43,7 @@ export interface Charge {
   readonly before: boolean;
 }
 
-/** What a person has yet to settle with this service: everything on their tab with it, whoever of theirs it was charged to. */
+/** What a customer was charged and is not settled yet. The person who pays may have more on their tab with this service: other accounts and plans of theirs are not counted here. */
 export interface Owed {
   /** The ME ID that pays. */
   readonly did: string;
@@ -58,6 +58,8 @@ export interface Owed {
 /** How many of the newest charges on a tab are searched for an id. */
 const SEARCHED = 200;
 const PAGE = 100;
+/** How many pages of unsettled charges are added up: more than anybody's credit holds at any price worth charging. */
+const OWED_PAGES = 20;
 const TRIES = 4;
 const RETRY_MS = 2_000;
 
@@ -196,7 +198,8 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
     return ok(known.byHash.get(mark));
   };
 
-  const owed = async (did: string, denom: string): Promise<Result<Owed>> => {
+  /** What `keys` were charged on this person's tab and is not settled yet. */
+  const owed = async (did: string, denom: string, keys: ReadonlySet<string>): Promise<Result<Owed>> => {
     const nothing: Owed = { did, denom, amount: 0n, settleBy: null, overdue: false };
     const height = await chain.getHeight();
     if (!height.ok) return height;
@@ -204,10 +207,19 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
     if (!found.ok) return isNotFound(found.error) ? ok(nothing) : found;
     const { tab } = found.value;
     if (BigInt(tab.open) === 0n) return ok(nothing);
-    const unsettled = await chain.smartQueryAt<Book.DeliveriesResponse>(book.address, { deliveries: { did, service_id: serviceId, denom, start_after: tab.settled_seq, limit: PAGE } }, height.value);
-    if (!unsettled.ok) return unsettled;
-    const by = settleBy(unsettled.value.deliveries) ?? null;
-    return ok({ did, denom, amount: BigInt(tab.open), settleBy: by, overdue: (tab.delinquent_seq ?? null) !== null || (by !== null && by < seconds()) });
+    // Deliveries are numbered without a gap, so every page is asked for at once.
+    const pages = await Promise.all(
+      Array.from({ length: Math.min(OWED_PAGES, Math.ceil((tab.last_seq - tab.settled_seq) / PAGE)) }, (_, index) =>
+        chain.smartQueryAt<Book.DeliveriesResponse>(book.address, { deliveries: { did, service_id: serviceId, denom, start_after: tab.settled_seq + index * PAGE, limit: PAGE } }, height.value),
+      ),
+    );
+    const own: Book.Delivery[] = [];
+    for (const page of pages) {
+      if (!page.ok) return page;
+      own.push(...page.value.deliveries.filter((delivery) => keys.has(delivery.agent)));
+    }
+    const by = settleBy(own) ?? null;
+    return ok({ did, denom, amount: toSettle(own), settleBy: by, overdue: by !== null && by < seconds() });
   };
 
   /** The nonces of a key that are taken or about to be. */

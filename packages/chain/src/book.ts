@@ -96,10 +96,16 @@ export function jsonU64(value: bigint | number, label: string): Result<number> {
   return ok(Number(big));
 }
 
+type Payable = Pick<Delivery, "state" | "settled" | "amount" | "from_prepaid" | "settle_by">;
+/** What of one delivery is still to be paid, in base units. */
+const unpaid = (one: Payable): bigint => (one.state === "open" && !one.settled ? BigInt(one.amount) - BigInt(one.from_prepaid) : 0n);
+
+/** What of these deliveries is still to be paid, in base units. */
+export const toSettle = (deliveries: readonly Payable[]): bigint => deliveries.reduce((sum, one) => sum + unpaid(one), 0n);
+
 /** When the first of these deliveries that is still to be paid has to be settled by, in Unix seconds; undefined when none is. */
-export function settleBy(deliveries: readonly Pick<Delivery, "state" | "settled" | "amount" | "from_prepaid" | "settle_by">[]): number | undefined {
-  const dates = deliveries.filter((one) => one.state === "open" && !one.settled && BigInt(one.amount) > BigInt(one.from_prepaid)).map((one) => one.settle_by);
-  return dates.length === 0 ? undefined : Math.min(...dates);
+export function settleBy(deliveries: readonly Payable[]): number | undefined {
+  return deliveries.filter((one) => unpaid(one) > 0n).reduce<number | undefined>((first, { settle_by }) => (first === undefined || settle_by < first ? settle_by : first), undefined);
 }
 
 /** One item of `record_deliveries`, in the SDK's types. */

@@ -113,6 +113,11 @@ export async function runAgentConnect(flags: DelegateFlags, options: AgentConnec
   const listed = parseServices(flags.values["services"] ?? ANY_SERVICE);
   if (!listed.ok) return stop(listed.error.message);
   const services = listed.value[0] === ANY_SERVICE ? null : listed.value;
+  /** On Mainnet Tab takes no request for a key that may be used with any service, reviewed or not. */
+  const unnamed =
+    services === null && network.key === "mainnet"
+      ? "on Mainnet an agent asks for the services it buys from by name, and Tab's curation has reviewed each: add --services tab.explain,tab.watch. The Tab app lists them under Services, and the person can allow more later"
+      : undefined;
 
   const set = await ready(options);
   if (!set.ok) return stop(set.error.message);
@@ -143,7 +148,9 @@ export async function runAgentConnect(flags: DelegateFlags, options: AgentConnec
       io.err(`${key.address} is approved already.`);
       return approved(known.value, "already");
     }
+    if (unnamed !== undefined) return stop(unnamed);
   } else {
+    if (unnamed !== undefined) return stop(unnamed);
     const made = await createKeyFile({ network: network.key, env, cwd: options.cwd ?? process.cwd(), out: flags.values["out"], warn: io.err });
     if (!made.ok) return stop(made.error.message);
     ({ key, file } = made.value);
@@ -192,9 +199,10 @@ export async function runAgentConnect(flags: DelegateFlags, options: AgentConnec
   io.err("");
   io.err(`Code       ${code}`);
   io.err(`Page       ${url}`);
+  io.err(`Key        ${key.address}`);
   io.err(`Asks for   ${caps.value.map((cap) => money(cap.denom, cap.max)).join(" and ")} at most, until ${day(until.value)}, for ${describeServices(services)}, on ${network.name}`);
   io.err("");
-  io.err("Open the page, or type the code in Tab under Apps and agents, Enter a code. Nothing is approved before you sign there.");
+  io.err("Open the page, or type the code in Tab under Apps and agents, Enter a code. Check that it names the key above. Nothing is approved before you sign there.");
   io.err("Waiting for up to 15 minutes. Keep this running until it says you approved.");
 
   // ---- waiting

@@ -18,18 +18,18 @@ test("a customer approves once, and is charged by use: once for each id", async 
   assert.equal(value(await connect.connection("ada")).state, "none");
   assert.equal(refusal(await connect.charge("ada", { tool: "photo", id: "order-1" })).code, "NOT_CONNECTED");
 
-  const { code, url, expiresAt } = value(await connect.invite("ada", { account: "ada@example.com" }));
+  const { code, url, expiresAt, ticket } = value(await connect.invite("ada", { account: "ada@example.com" }));
   assert.match(code, /^[0-9A-Z]{4}-[0-9A-Z]{4}$/);
   assert.equal(url, `https://tabai.tech/approve/${code}?chain=mechain_400-1`);
   assert.equal(expiresAt, chain.time + 900);
-  assert.deepEqual(value(await connect.progress("ada", code)), { status: "open", opened: false });
+  assert.deepEqual(value(await connect.progress("ada", ticket)), { status: "open", opened: false });
 
-  const { sent, agent, request } = await approve(ada, code, connect, { customer: "ada" });
+  const { sent, agent, request } = await approve(ada, code, connect, { customer: "ada", ticket });
   value(sent);
   assert.equal(request.account, "ada@example.com");
   assert.equal(request.answerUrl, `${SITE}/tab/answer`);
   assert.ok(!request.ref.includes("ada"), "the note names nobody to whoever carries it");
-  assert.deepEqual(value(await connect.progress("ada", code)), { status: "approved", opened: true });
+  assert.deepEqual(value(await connect.progress("ada", ticket)), { status: "approved", opened: true });
 
   // The page of the website asks again and again, and the server finishes on the way.
   const first = value(await connect.connection("ada"));
@@ -206,7 +206,7 @@ test("a customer who comes back after a stop gets a new key, and nothing of the 
 test("the website ends an approval, and it stays ended whatever the customer changes", async () => {
   const { chain, connect, connected } = await shop();
   const ada = personOf(chain, "11");
-  const { agent, code } = await connected(ada, "ada");
+  const { agent, ticket } = await connected(ada, "ada");
   value(await connect.charge("ada", { tool: "photo", id: "order-1" }));
   const ended = value(await connect.end("ada"));
   assert.equal(ended.state, "ended");
@@ -221,7 +221,7 @@ test("the website ends an approval, and it stays ended whatever the customer cha
   assert.equal(value(await connect.end("ada")).state, "ended", "ending it twice is no matter");
   assert.equal(value(await connect.connection("nobody")).state, "none");
   assert.equal(value(await connect.end("nobody")).state, "none");
-  assert.equal(value(await connect.progress("ada", code)).status, "approved");
+  assert.equal(value(await connect.progress("ada", ticket)).status, "approved");
 });
 
 test("ending while the customer is frozen: taken back once it was charged, else said to be impossible yet", async () => {
@@ -355,7 +355,7 @@ test("what stands in the way is said in words for the customer, and nothing is r
   assert.equal(delivered(ada.did).length, 1);
 });
 
-test("what a customer owes and by when: the oldest unpaid charge counts, over all of one person's approvals", async () => {
+test("what a customer owes and by when: their own unpaid charges, and the oldest of them", async () => {
   const { chain, connect, connected } = await shop();
   const ada = personOf(chain, "11");
   assert.equal(value(await connect.owed("ada")), null, "nobody has approved yet");
@@ -368,22 +368,27 @@ test("what a customer owes and by when: the oldest unpaid charge counts, over al
   chain.advance(120);
   value(await connect.charge("ada", { tool: "photo", units: 2, id: "2" }));
   assert.deepEqual(value(await connect.owed("ada")), { ...nothing, amount: 3n * PHOTO, settleBy: first });
-  // A plan goes on the same tab with this service.
+  // A plan goes on the same tab with this service, and so does another account that the same person pays for: each is told its own.
   await connected(ada, "ada", { plan: "pro" });
   value(await connect.subscription("ada", "pro"));
-  assert.equal(value(await connect.owed("ada", { plan: "pro" })).amount, 3n * PHOTO + PRO);
+  assert.equal(value(await connect.owed("ada", { plan: "pro" })).amount, PRO);
+  await connected(ada, "her-daughter");
+  assert.deepEqual(value(await connect.owed("her-daughter")), nothing, "one who was charged nothing learns nothing of what the person owes");
+  value(await connect.charge("her-daughter", { tool: "photo", id: "1" }));
+  assert.equal(value(await connect.owed("her-daughter")).amount, PHOTO);
+  assert.equal(value(await connect.owed("ada")).amount, 3n * PHOTO);
 
   // Due at the second itself is still in time; one second later it is not.
   chain.advance(first - chain.time);
   assert.equal(value(await connect.owed("ada")).overdue, false);
   chain.advance(1);
-  assert.deepEqual(value(await connect.owed("ada")), { ...nothing, amount: 3n * PHOTO + PRO, settleBy: first, overdue: true });
+  assert.deepEqual(value(await connect.owed("ada")), { ...nothing, amount: 3n * PHOTO, settleBy: first, overdue: true });
 
   // What is disputed is not due, and what is settled is gone.
   chain.openDispute(ada.did, SERVICE, "umec", 1);
   assert.notEqual(value(await connect.owed("ada")).settleBy, first);
   const tab = chain.tabs.get(`${ada.did} ${SERVICE} umec`);
-  value(await ada.signer.executeContract(chain.book, { settle: { did: ada.did, service_id: SERVICE, denom: "umec", through_seq: tab.lastSeq } }, [{ denom: "umec", amount: 2n * PHOTO + PRO }]));
+  value(await ada.signer.executeContract(chain.book, { settle: { did: ada.did, service_id: SERVICE, denom: "umec", through_seq: tab.lastSeq } }, [{ denom: "umec", amount: 3n * PHOTO + PRO }]));
   assert.deepEqual(value(await connect.owed("ada")), nothing);
   // It can still be asked after the approval ended: what was charged stays to be settled.
   value(await connect.end("ada"));
@@ -406,36 +411,43 @@ test("a price that changes: the charge is made at the new one", async () => {
 test("two people open one request: both are answered, and the first on chain has it", async () => {
   const { chain, connect, approve, ask, relay } = await shop();
   const [ada, bob] = [personOf(chain, "11"), personOf(chain, "12")];
-  const { code } = value(await connect.invite("ada"));
+  const { code, ticket } = value(await connect.invite("ada"));
   ask(readConnectCode(code), ada.did);
   ask(readConnectCode(code), bob.did);
-  value(await connect.progress("ada", code));
+  value(await connect.progress("ada", ticket));
   const consents = relay.requests.get(readConnectCode(code)).people;
   value((await approve(bob, code, undefined, { consent: consents.get(bob.did) })).sent);
   const second = await approve(ada, code, undefined, { consent: consents.get(ada.did) });
   assert.match(refusal(second.sent).message, /already|never/);
   const connection = value(await connect.connection("ada", { wait: true }));
   assert.equal(connection.did, bob.did);
-  assert.equal(value(await connect.progress("ada", code)).status, "approved");
+  assert.equal(value(await connect.progress("ada", ticket)).status, "approved");
 });
 
 test("a request is only for the server that made it, and only while it lasts", async () => {
-  const { chain, connect, open, setUp } = await shop();
+  const { chain, connect, open, setUp, relay } = await shop();
   const ada = personOf(chain, "11");
-  const { code } = value(await connect.invite("ada"));
+  const { code, ticket } = value(await connect.invite("ada"));
   const { request } = await open(code);
   const proof = value(connect.prove(request.ref, "a-challenge-of-the-page"));
-  assert.ok(verifyConnectOrigin({ chainId: request.chainId, origin: SITE, request: request.nonce, challenge: "a-challenge-of-the-page" }, connectKeyBytes(request.key), fromHex(proof.signature)));
+  assert.ok(verifyConnectOrigin({ chainId: request.chainId, origin: SITE, service: SERVICE, request: request.nonce, challenge: "a-challenge-of-the-page" }, connectKeyBytes(request.key), fromHex(proof.signature)));
   assert.equal(refusal(await connect.consent(`${request.ref.slice(0, -2)}AA`, ada.did)).code, "NOTE_INVALID");
   assert.equal(refusal(await value(await setUp({ secret: "another secret of the tests, of more than 32 bytes" })).consent(request.ref, ada.did)).code, "NOTE_INVALID");
   value(await connect.consent(request.ref, ada.did));
   chain.advance(901);
   assert.equal(refusal(await connect.consent(request.ref, ada.did)).code, "CONNECT_REQUEST_EXPIRED");
   assert.equal(refusal(connect.prove(request.ref, "x")).code, "CONNECT_REQUEST_EXPIRED");
-  assert.equal(value(await connect.progress("ada", code)).status, "expired");
-  assert.equal(value(await connect.progress("ada", "ZZZZ-ZZZZ")).status, "expired");
-  assert.equal(value(await connect.progress("bob", code)).status, "expired", "and only for the customer it was made for");
-  assert.equal(refusal(await connect.progress("ada", "nope")).code, "CODE_INVALID");
+  assert.equal(value(await connect.progress("ada", ticket)).status, "expired");
+  // Nothing is asked of the relay for a code somebody made up, or for somebody else's request.
+  const asked = relay.calls.length;
+  for (const made of [code, "ZZZZ-ZZZZ", "", request.ref, `${ticket.slice(0, -2)}AA`]) assert.equal(refusal(await connect.progress("ada", made)).code, "TICKET_INVALID");
+  assert.equal(refusal(await connect.progress("bob", ticket)).code, "TICKET_INVALID", "and only for the customer it was made for");
+  assert.equal(relay.calls.length, asked);
+  relay.requests.clear();
+  assert.equal(value(await connect.progress("ada", ticket)).status, "expired", "also once the relay has forgotten it");
+  chain.advance(3_600);
+  relay.down = true;
+  assert.equal(value(await connect.progress("ada", ticket)).status, "expired");
 });
 
 test("Tab's page says that it landed, and the answer is that it can be used", async () => {
@@ -498,6 +510,89 @@ test("a person whose account has used 32 services is told so", async () => {
   const { code } = value(await connect.invite("ada"));
   value((await approve(ada, code, connect)).sent);
   assert.equal(value(await connect.connection("ada", { wait: true })).reason.code, "TOO_MANY_SERVICES");
+});
+
+test("pressed again, a customer gets the request that is open, and nobody uses up what the website may ask", async () => {
+  const { chain, connect, relay, ask, approve } = await shop();
+  const ada = personOf(chain, "11");
+  const first = value(await connect.invite("ada", { account: "ada@example.com" }));
+  assert.deepEqual(value(await connect.invite("ada", { account: "ada@example.com" })), first);
+  assert.equal(relay.requests.size, 1);
+  assert.notEqual(value(await connect.invite("ada", { plan: "pro" })).code, first.code, "a plan is another request");
+  assert.notEqual(value(await connect.invite("bob")).code, first.code);
+
+  // One that is of no more use is not given again: turned down, full of people, or nearly over.
+  chain.advance(1);
+  const held = relay.requests.get(readConnectCode(first.code));
+  for (let i = 0; i < 5; i += 1) ask(held.code, `30000000000${i}`);
+  const second = value(await connect.invite("ada", { account: "ada@example.com" }));
+  assert.notEqual(second.code, first.code);
+  relay.requests.get(readConnectCode(second.code)).declined = true;
+  assert.equal(value(await connect.progress("ada", second.ticket)).status, "declined");
+  chain.advance(1);
+  const third = value(await connect.invite("ada", { account: "ada@example.com" }));
+  assert.notEqual(third.code, second.code);
+  chain.advance(601);
+  const fourth = value(await connect.invite("ada", { account: "ada@example.com" }));
+  assert.notEqual(fourth.code, third.code);
+
+  // Somebody who turns every one down and asks again waits after five; others do not.
+  for (let i = 0; ; i += 1) {
+    chain.advance(1);
+    const more = await connect.invite("ada", { account: `${i}` });
+    if (more.ok) continue;
+    assert.equal(i, 4);
+    assert.equal(more.error.code, "ASKED_TOO_OFTEN");
+    break;
+  }
+  value(await connect.invite("eve"));
+  chain.advance(300);
+  const last = value(await connect.invite("ada"));
+  relay.full = true;
+  assert.equal(refusal(await connect.invite("zoe")).code, "TAB_BUSY", "in words for the customer, not the relay's own");
+  relay.full = false;
+  value((await approve(ada, last.code, connect)).sent);
+  assert.equal(value(await connect.connection("ada", { wait: true })).state, "active");
+});
+
+test("a look from before an end never undoes it", async () => {
+  const { chain, connect, connected, setUp } = await shop();
+  const ada = personOf(chain, "11");
+  const { agent } = await connected(ada, "ada");
+  value(await connect.charge("ada", { tool: "photo", id: "1" }));
+  // The customer raises the cap in Tab: whoever looks next has the key authorise the rest.
+  value(await ada.signer.executeContract(chain.book, { update_agent: { agent, caps: [{ denom: "umec", max_spend: "60000000" }] } }));
+  const other = value(await setUp());
+  const [ended] = await Promise.all([connect.end("ada"), connect.connection("ada"), connect.charge("ada", { tool: "photo", id: "2" }), connect.connection("ada", { wait: true })]);
+  assert.equal(value(ended).state, "ended");
+  await connect.drained();
+  chain.advance(200);
+  for (const server of [connect, other]) {
+    assert.equal(value(await server.connection("ada")).reason.code, "ENDED_HERE");
+    assert.equal(refusal(await server.charge("ada", { tool: "photo", id: "3" })).code, "ENDED_HERE");
+  }
+});
+
+test("a node that is a block behind does not make a live approval look ended", async () => {
+  const { chain, connect, connected } = await shop();
+  const ada = personOf(chain, "11");
+  const { agent } = await connected(ada, "ada");
+  value(await connect.charge("ada", { tool: "photo", id: "1" }));
+  const id = `${agent} ${SERVICE} umec`;
+  const auth = chain.auths.get(id);
+  const { smartQuery } = chain;
+  let behind = 0;
+  chain.smartQuery = async (contract, msg) => {
+    if (!Object.hasOwn(msg, "authorisations")) return smartQuery.call(chain, contract, msg);
+    chain.smartQuery = smartQuery;
+    behind += 1;
+    chain.auths.delete(id);
+    const answer = await smartQuery.call(chain, contract, msg);
+    chain.auths.set(id, auth);
+    return answer;
+  };
+  assert.equal(value(await connect.connection("ada")).state, "active");
+  assert.equal(behind, 1);
 });
 
 test("two servers of one website finish, charge and end the same approval without harm", async () => {

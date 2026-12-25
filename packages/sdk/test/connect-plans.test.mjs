@@ -126,10 +126,73 @@ test("other terms than the approved ones are never charged", async () => {
   assert.equal(value(await connect.connection("ada", { plan: "pro" })).state, "blocked");
   assert.ok((await connect.invite("ada", { plan: "pro" })).ok, "it can be approved anew without more ado");
   chain.setPrice(SERVICE, "pro", "umec", PRO);
+  // Paid at another pace it is another plan, which nobody has approved.
   const oftener = value(await setUp({ plans: { pro: { tool: "pro", denom: "umec", every: 3_600, payments: 5 } } }));
-  assert.equal(value(await oftener.subscription("ada", "pro")).reason.code, "TERMS_CHANGED");
+  assert.equal(value(await oftener.subscription("ada", "pro")).reason.code, "NOT_CONNECTED");
   assert.equal(delivered(ada.did).length, 1);
   assert.equal(value(await connect.subscription("ada", "pro")).active, true, "and at the old terms it goes on");
+});
+
+test("how long a payment lasts is not the customer's to write", async () => {
+  const { chain, connect, connected, delivered, setUp } = await shop();
+  const ada = personOf(chain, "11", FAR);
+  const { agent } = await connected(ada, "ada", { plan: "pro" });
+  const start = [...chain.agents.values()][0].addedAt;
+  value(await connect.subscription("ada", "pro"));
+  const rename = async (label) => value(await ada.signer.executeContract(chain.book, { update_agent: { agent, label } }));
+  // The label on chain is the customer's to change in Tab.
+  for (const label of ["Plan pro: 120 x 0.05 MEC / year", "Plan pro: 5 x 0.05 MEC / year", "my shop"]) {
+    await rename(label);
+    for (const server of [connect, value(await setUp())]) {
+      const told = value(await server.connection("ada", { plan: "pro" }));
+      assert.equal(told.paidThrough, start + DAY, label);
+      assert.equal(told.reason.code, "TERMS_CHANGED");
+    }
+  }
+  chain.advance(DAY);
+  const over = value(await connect.subscription("ada", "pro"));
+  assert.deepEqual([over.active, over.reason.code, over.paidThrough], [false, "TERMS_CHANGED", start + DAY]);
+  // What a new approval goes on from is not theirs to write either.
+  await connected(ada, "ada", { plan: "pro" });
+  const back = value(await connect.subscription("ada", "pro"));
+  assert.equal(back.charge.amount, PRO, "the first payment is due at once");
+  assert.equal(delivered(ada.did).length, 2);
+  // Renamed to what was approved, it goes on as if nothing had been.
+  await rename("Plan pro: 5 x 0.05 MEC / day");
+  assert.equal(value(await connect.subscription("ada", "pro")).active, true);
+});
+
+test("a payment that lands just after a new approval pays for its period, and the new approval goes on from there", async () => {
+  const { chain, connect, connected, approve, delivered, setUp } = await shop();
+  const ada = personOf(chain, "11", FAR);
+  await connected(ada, "ada", { plan: "pro" });
+  const start = [...chain.agents.values()][0].addedAt;
+  value(await connect.subscription("ada", "pro"));
+  chain.advance(DAY);
+  // The second day's payment is on its way, sent by another server, when the customer approves anew.
+  const other = value(await setUp());
+  const { execute } = chain;
+  let held;
+  chain.execute = (...args) => {
+    chain.execute = execute;
+    held = args;
+    return err(tabError("CHAIN", "TX_TIMEOUT", "not seen in time"));
+  };
+  assert.equal(refusal(await other.subscription("ada", "pro")).code, "CHARGE_UNCONFIRMED");
+  const { code } = value(await connect.invite("ada", { plan: "pro", again: true }));
+  value((await approve(ada, code, connect)).sent);
+  // It lands once the new approval has been looked at, and before anything of the new one does.
+  chain.execute = (...args) => {
+    chain.execute = execute;
+    value(execute.apply(chain, held));
+    return execute.apply(chain, args);
+  };
+  assert.equal(value(await connect.connection("ada", { plan: "pro" })).paidThrough, start + DAY);
+  await connect.drained();
+  assert.equal(delivered(ada.did).length, 2);
+  const now = value(await connect.subscription("ada", "pro"));
+  assert.deepEqual([now.active, now.charge, now.paidThrough], [true, null, start + 2 * DAY]);
+  assert.equal(delivered(ada.did).length, 2);
 });
 
 test("a period that cannot be paid says why, and is paid when it can", async () => {

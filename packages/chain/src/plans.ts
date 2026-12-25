@@ -18,7 +18,8 @@ export type PlanEvery = (typeof PLAN_UNITS)[number] | number;
 export const MAX_PLAN_PAYMENTS = 120;
 export const MIN_PLAN_SECS = 60;
 const DAY = 86_400;
-const MAX_PLAN_SECS = 366 * DAY;
+/** The longest one period may be. */
+export const MAX_PLAN_SECS = 366 * DAY;
 
 /** Short enough for a label with the largest price to fit the 64 bytes the book takes. */
 const PLAN_ID = /^[a-z0-9_-]{1,20}$/;

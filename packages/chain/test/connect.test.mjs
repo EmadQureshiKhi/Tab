@@ -14,7 +14,9 @@ import {
   APP_LABEL,
   CONNECT_CODE_LETTERS,
   CONNECT_DOMAIN,
+  CONNECT_ENDING_SECS,
   connectUrlProblem,
+  endedByWebsite,
   MeKey,
   planLabel,
   readConnectCode,
@@ -157,6 +159,10 @@ test("a plan's cap is its price times its payments, and its terms are bounded", 
   refused(planRequest({}, { id: "Pro plan" }), /id/);
   refused(planRequest({}, { startsAt: "soon" }), /startsAt/);
   assert.equal(readConnectRequest(JSON.stringify(planRequest({}, { startsAt: 1_800_100_000 }))).ok, true);
+  for (const startsAt of [1_800_000_000 + 368 * 86_400, 9_007_199_254_740_991]) refused(planRequest({}, { startsAt }), /within a year/);
+  // The terms go on chain as the key's label, which takes 64 bytes.
+  const long = { id: "a".repeat(20), unitPrice: "123456789012345678901234567", payments: 120 };
+  refused(planRequest({ caps: [{ denom: "umec", max: (BigInt(long.unitPrice) * 120n).toString() }] }, long), /shorter id/);
 });
 
 test("an agent signs for itself, says its name, and sends no browser anywhere", () => {
@@ -171,13 +177,15 @@ test("an agent signs for itself, says its name, and sends no browser anywhere", 
   // The labels of a website's keys, which a person's list tells websites by.
   for (const name of [APP_LABEL, planLabel({ id: "pro", denom: "umec", unitPrice: 5_000_000n, every: "month", payments: 12 })]) refused(agentRequest({ name }), /gives a website's key/);
   refused(agentRequest({ answerUrl: "https://shop.example/x" }), /no answerUrl/);
+  // It would read as a website's word for its customer.
+  refused(agentRequest({ account: "ada@example.com" }), /names no account/);
   refused(appRequest({ name: "shop" }), /only an agent/);
   refused(appRequest({ services: ["a.b"] }), /only an agent/);
 });
 
 test("text that hides or turns around what stands beside it is refused", () => {
-  for (const account of ["", " ada", "ada\nPay now", "ada\u202Emoc", "a\u200Bda", "\u2066ada", "ada\u0000", "\ud800", "ada\u2028x", "\u200d\u202e", "\u200d", "\u3164", "\u2800\ufe0f"]) refused(appRequest({ account }), /account/);
-  for (const account of [null, "ada@example.com", "Élodie", "علی‌رضا", "山田 太郎", "👩‍💻 dev"]) assert.equal(readConnectRequest(JSON.stringify(appRequest({ account }))).ok, true, String(account));
+  for (const account of ["", " ada", "ada\nPay now", "ada\u202Emoc", "a\u200Bda", "\u2066ada", "ada\u0000", "\ud800", "ada\u2028x", "\u200d\u202e", "\u200d", "\u3164", "\u2800\ufe0f", `a${"\u0301".repeat(5)}`, `a${"\u0301\u200d".repeat(5)}`]) refused(appRequest({ account }), /account/);
+  for (const account of [null, "ada@example.com", "Élodie", "علی‌رضا", "山田 太郎", "👩‍💻 dev", "Nguyễn Thị Ánh".normalize("NFD"), "שָׁלוֹם", "ที่นี่"]) assert.equal(readConnectRequest(JSON.stringify(appRequest({ account }))).ok, true, String(account));
 });
 
 test("an account's name is put in the shape a request can carry", () => {
@@ -195,6 +203,7 @@ test("an account's name is put in the shape a request can carry", () => {
     ["a".repeat(65), `${"a".repeat(63)}…`],
     [`${"a".repeat(62)} b${"c".repeat(9)}`, `${"a".repeat(62)}…`],
     ["👩‍💻".repeat(40), undefined],
+    [`a${"\u0301".repeat(40)}b`, `a${"\u0301".repeat(4)}b`],
   ];
   for (const [text, name] of shapes) {
     const shown = accountName(text);
@@ -218,6 +227,9 @@ test("a browser is sent only to a public website, and both addresses are on one"
     "https://[::1]/",
     "https://router/",
     "https://printer.local/",
+    "https://localhost./tab",
+    "https://printer.local./",
+    "https://router./",
     "https://a.internal/",
     "https://user:pass@shop.example/",
     "https://shop.example/#x",
@@ -234,15 +246,23 @@ test("a browser is sent only to a public website, and both addresses are on one"
 });
 
 test("only the key of the request shows a site's origin, for that request and that challenge", () => {
-  const proof = { chainId: "mechain_400-1", origin: "https://shop.example", request: "abcdefghij_-0123", challenge: "0123456789abcdef" };
+  const proof = { chainId: "mechain_400-1", origin: "https://shop.example", service: "shop.example", request: "abcdefghij_-0123", challenge: "0123456789abcdef" };
   const signature = value(signConnectOrigin(proof, CUSTOMER));
   assert.equal(verifyConnectOrigin(proof, CUSTOMER.pubkey, signature), true);
   assert.equal(verifyConnectOrigin(proof, OPERATOR.pubkey, signature), false);
-  for (const [field, other] of [["chainId", "me-chain"], ["origin", "https://evil.example"], ["request", "abcdefghij_-0124"], ["challenge", "0123456789abcdeg"]]) {
+  for (const [field, other] of [["chainId", "me-chain"], ["origin", "https://evil.example"], ["service", "evil.example"], ["request", "abcdefghij_-0124"], ["challenge", "0123456789abcdeg"]]) {
     assert.equal(verifyConnectOrigin({ ...proof, [field]: other }, CUSTOMER.pubkey, signature), false, field);
   }
   assert.equal(signConnectOrigin({ ...proof, challenge: "x" }, CUSTOMER).ok, false);
   assert.equal(signConnectOrigin({ ...proof, origin: "https://a\nhttps://b" }, CUSTOMER).ok, false);
+});
+
+test("an approval the website ended is told by its last second, and only once that is near", () => {
+  const now = 1_800_000_000;
+  assert.equal(endedByWebsite(now + CONNECT_ENDING_SECS + 1, now), true);
+  assert.equal(endedByWebsite(now - 86_401, now), true);
+  assert.equal(endedByWebsite(now + CONNECT_ENDING_SECS, now), false, "an even second is an approval's own end");
+  assert.equal(endedByWebsite(now + 86_401, now), false, "one that goes on for a day was ended by nobody");
 });
 
 test("a code is read however it is typed", () => {

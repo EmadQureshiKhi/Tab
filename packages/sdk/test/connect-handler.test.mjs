@@ -43,8 +43,9 @@ test("from the button's first look to an approval that Tab's page reports", asyn
   });
   const made = await call("POST", "connect", { body: {} });
   assert.equal(made.status, 200);
-  const { code } = made.body;
-  assert.deepEqual((await call("GET", `status?code=${code}`)).body.request, { status: "open", opened: false });
+  const { code, ticket } = made.body;
+  assert.deepEqual((await call("GET", `status?ticket=${ticket}`)).body.request, { status: "open", opened: false });
+  assert.equal((await call("GET", `status?ticket=${ticket}`, { session: "bob" })).body.request, null, "nobody else's");
 
   // Tab's page, on its own origin, without a session.
   const { request } = await open(code);
@@ -55,10 +56,10 @@ test("from the button's first look to an approval that Tab's page reports", asyn
   assert.equal(consent.headers.get("access-control-allow-origin"), TAB);
   assert.match((await tab({ type: "prove", ref: request.ref, challenge: "a-challenge-of-the-page" })).body.signature, /^[0-9a-f]{128}$/);
   value((await approve(ada, code, undefined, { consent: consent.body.signature })).sent);
-  assert.equal((await call("GET", `status?code=${code}`)).body.connection.state, "finishing");
-  assert.equal((await call("GET", `status?code=${code}&wait=1`)).body.connection.state, "active");
+  assert.equal((await call("GET", `status?ticket=${ticket}`)).body.connection.state, "finishing");
+  assert.equal((await call("GET", `status?ticket=${ticket}&wait=1`)).body.connection.state, "active");
   assert.deepEqual((await tab({ type: "landed", ref: request.ref })).body, { state: "active", reason: null });
-  const after = (await call("GET", `status?code=${code}`)).body;
+  const after = (await call("GET", `status?ticket=${ticket}`)).body;
   assert.equal(after.connection.state, "active");
   assert.equal(after.connection.cap, "50000000");
   assert.equal(after.request.status, "approved");
@@ -102,6 +103,7 @@ test("only the website's own pages, and only for whoever is signed in", async ()
   assert.equal(signedOut.headers.get("access-control-allow-origin"), null);
   assert.equal(relay.requests.size, 0);
   assert.equal((await call("GET", "nothing")).status, 404);
+  for (const inherited of ["constructor", "__proto__", "toString", "hasOwnProperty", ""]) assert.equal((await call("GET", inherited)).status, 404, inherited);
 });
 
 test("the address for Tab's page answers Tab's page alone, and only what it is for", async () => {
@@ -119,6 +121,21 @@ test("the address for Tab's page answers Tab's page alone, and only what it is f
   assert.equal(await ask("[]"), "BODY_INVALID");
   assert.equal(await ask("{"), "BODY_INVALID");
   assert.equal(await ask(JSON.stringify({ type: "consent", ref: "x".repeat(9_000), did: "1" })), "BODY_INVALID");
+});
+
+test("a body that goes on and on is read no further than the most this takes", async () => {
+  const { handle } = await served();
+  let given = 0;
+  const body = new ReadableStream({
+    pull(controller) {
+      given += 1;
+      if (given > 1_000) controller.close();
+      else controller.enqueue(new Uint8Array(4_096).fill(120));
+    },
+  });
+  const answer = await handle(new Request(`${SITE}/tab/answer`, { method: "POST", headers: { origin: TAB, "content-type": "application/json" }, body, duplex: "half" }));
+  assert.equal(answer.status, 400);
+  assert.ok(given < 10, `${given} pieces were read`);
 });
 
 test("the button is served to anybody, as a script a browser may keep for an hour", async () => {
@@ -140,10 +157,11 @@ test("the button and its React component load on a server, where there are no el
 });
 
 test("a relay that is down is not in the way of the rest", async () => {
-  const { chain, call, connected, relay } = await served();
+  const { chain, call, connect, connected, relay } = await served();
   await connected(personOf(chain, "11"), "ada");
+  const { ticket } = value(await connect.invite("ada", { again: true }));
   relay.down = true;
-  const status = await call("GET", "status?code=ABCD-1234");
+  const status = await call("GET", `status?ticket=${ticket}`);
   assert.equal(status.status, 200);
   assert.equal(status.body.connection.state, "active");
   assert.equal(status.body.request, null);

@@ -9,6 +9,7 @@
 
 import {
   CHAIN_ERROR,
+  CONNECT_ENDING_SECS,
   endedByWebsite,
   grantFeeAllowance,
   isNotFound,
@@ -37,8 +38,6 @@ const FEE_ALLOWANCE_SECS = 600;
 /** An allowance with at least this left, for at least this long, pays for the next transaction as it is. */
 const FEE_ENOUGH = 20_000n;
 const FEE_MARGIN_SECS = 60;
-/** How long an authorisation that is being ended still stands: past the time any block can have. */
-const ENDING_SECS = 120;
 /** A transaction that follows another by a block can reach a node that has not seen the first. */
 const TRIES = 4;
 const RETRY_MS = 3_000;
@@ -166,9 +165,13 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
 
   const standingOf = async (approval: Approval, denom: string): Promise<Result<Standing>> => {
     const { info } = approval;
-    const [auth, nonce] = await Promise.all([findAuthorisation(chain, book.address, info.address, serviceId, denom), book.nonce(info.address, serviceId)]);
-    if (!auth.ok) return auth;
+    const readAuth = () => findAuthorisation(chain, book.address, info.address, serviceId, denom);
+    const [first, nonce] = await Promise.all([readAuth(), book.nonce(info.address, serviceId)]);
+    if (!first.ok) return first;
     if (!nonce.ok) return nonce;
+    // A key that was charged had an authorisation. When one read of the two came from a node a block behind, the next has it.
+    const auth = first.value === undefined && nonce.value > 0n ? await readAuth() : first;
+    if (!auth.ok) return auth;
     const entry = info.caps.find((cap) => cap.denom === denom);
     const cap = BigInt(entry?.max_spend ?? 0);
     const spent = BigInt(entry?.spent ?? 0);
@@ -179,7 +182,7 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     if (info.revoked) return over("STOPPED");
     if (info.expiry <= now) return over("RAN_OUT");
     // With none and a nonce, the authorisation was taken back: a key that was charged had one.
-    if (auth.value === undefined ? nonce.value > 0n : endedByWebsite(auth.value.expiry)) return over("ENDED_HERE");
+    if (auth.value === undefined ? nonce.value > 0n : endedByWebsite(auth.value.expiry, now)) return over("ENDED_HERE");
     if (spent >= cap) return over("CAP_USED");
     if (!serviceAllowed(info, serviceId)) return ok({ ...base, phase: "held", reason: reason("TAKEN_OFF") });
     const behind =
@@ -265,8 +268,18 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     return last as Result<never>;
   };
 
-  /** Sends one message of a customer key. */
-  const sendAs = async (key: MeKey, msg: Book.ExecuteMsg): Promise<Result<void>> => {
+  /** What each key is sending, one thing after another: whatever is decided by where an approval stands is read and sent in one turn. */
+  const turns = new Map<string, Promise<unknown>>();
+  const inKeysTurn = <T>(address: string, work: () => Promise<T>): Promise<T> => {
+    const doing = (turns.get(address) ?? Promise.resolve()).then(work, work);
+    turns.set(address, doing);
+    const leave = (): void => void (turns.get(address) === doing && turns.delete(address));
+    doing.then(leave, leave);
+    return doing;
+  };
+
+  /** Sends one message of a customer key. `wanted` is asked before it is sent again: something else of the key may have landed in between. */
+  const sendAs = async (key: MeKey, msg: Book.ExecuteMsg, wanted?: () => Promise<Result<boolean>>): Promise<Result<void>> => {
     const paid = await sponsor(key.address);
     if (!paid.ok) return paid;
     const own = signingFor(key, operator.address);
@@ -276,28 +289,50 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
       const early = [CHAIN_ERROR.accountNotFound, CHAIN_ERROR.feeGrantUnavailable, CHAIN_ERROR.sequenceMismatch].some((code) => code === sent.error.code);
       if (!early || attempt === TRIES) return sent;
       await wait(RETRY_MS);
+      const still = await wanted?.();
+      if (still?.ok === false) return still;
+      if (still?.value === false) return ok(undefined);
     }
   };
 
-  const authorise = (key: MeKey, denom: string, max: bigint, expiry: number): Promise<Result<void>> =>
-    sendAs(key, { authorise: { service_id: serviceId, denom, max: max.toString(10), expiry } });
+  const authorise = (key: MeKey, denom: string, max: bigint, expiry: number, wanted?: () => Promise<Result<boolean>>): Promise<Result<void>> =>
+    sendAs(key, { authorise: { service_id: serviceId, denom, max: max.toString(10), expiry } }, wanted);
+
+  /** Where an approval stands on chain now. */
+  const standingNow = async ({ key: { customer, connection, generation } }: Approval, denom: string): Promise<Result<Standing | undefined>> => {
+    const approval = await read(customer, connection, generation);
+    if (!approval.ok) return approval;
+    return approval.value === undefined ? ok(undefined) : standingOf(approval.value, denom);
+  };
+  const isBehind = (standing: Standing | undefined): standing is Standing => standing?.phase === "on" && standing.behind !== "nothing";
 
   const finishing = new Map<string, Promise<Result<void>>>();
 
-  /** Has the key authorise the service up to what was approved. Asked twice at once, it is done once. */
-  const finish = ({ approval, denom, cap }: Standing): Promise<Result<void>> => {
+  /**
+   * Has the key authorise the service up to what was approved. Asked twice at
+   * once, it is done once. Where the approval stands is read again when its turn
+   * comes, so what was looked at before an end never undoes it.
+   */
+  const finish = ({ approval, denom }: Standing): Promise<Result<void>> => {
     const { address } = approval.key.key;
     const before = finishing.get(address);
     if (before !== undefined) return before;
-    const doing = (async (): Promise<Result<void>> => {
-      const done = await authorise(approval.key.key, denom, cap, lastEven(approval.info.expiry));
+    const doing = inKeysTurn(address, async (): Promise<Result<void>> => {
+      const now = await standingNow(approval, denom);
+      if (!now.ok) return now;
+      if (!isBehind(now.value)) return ok(undefined);
+      const wanted = async (): Promise<Result<boolean>> => {
+        const again = await standingNow(approval, denom);
+        return again.ok ? ok(isBehind(again.value)) : again;
+      };
+      const done = await authorise(approval.key.key, denom, now.value.cap, lastEven(now.value.approval.info.expiry), wanted);
       if (!done.ok) {
         logger.warn("an approval could not be finished yet: its key could not authorise the service", { key: address, code: done.error.code, message: done.error.message });
         return done;
       }
       if (approval.key.generation > 1) await endEarlier(approval, denom);
       return done;
-    })().finally(() => finishing.delete(address));
+    }).finally(() => finishing.delete(address));
     finishing.set(address, doing);
     return doing;
   };
@@ -312,17 +347,18 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
   };
 
   /** Ends an approval for good from this side. */
-  const end = async ({ approval, denom, spent, nonce }: Standing): Promise<Result<void>> => {
+  const end = ({ approval, denom, spent, nonce }: Standing): Promise<Result<void>> => {
     const { key } = approval.key;
-    await finishing.get(key.address);
-    const until = seconds() + ENDING_SECS;
-    const marked = await authorise(key, denom, spent > 0n ? spent : 1n, endedByWebsite(until) ? until : until + 1);
-    if (marked.ok || marked.error.code !== CHAIN_ERROR.contractError) return marked;
-    // The book authorises nothing while the person is frozen or the service paused, but always lets a key take back what it authorised.
-    const refusal = String(marked.error.details?.["contractMessage"] ?? marked.error.message);
-    if (nonce > 0n) return sendAs(key, { revoke_authorisation: { service_id: serviceId, denom } });
-    // Nothing was charged yet, so a key without an authorisation would look like one that has yet to make it.
-    return fail("CONFLICT", "CANNOT_END_YET", `nothing can be charged now, and this can be ended from here once that changes (${refusal}); the customer can stop it in Tab at any time`, { retryable: true });
+    return inKeysTurn(key.address, async (): Promise<Result<void>> => {
+      const until = seconds() + CONNECT_ENDING_SECS;
+      const marked = await authorise(key, denom, spent > 0n ? spent : 1n, until % 2 === 1 ? until : until + 1);
+      if (marked.ok || marked.error.code !== CHAIN_ERROR.contractError) return marked;
+      // The book authorises nothing while the person is frozen or the service paused, but always lets a key take back what it authorised.
+      const refusal = String(marked.error.details?.["contractMessage"] ?? marked.error.message);
+      if (nonce > 0n) return sendAs(key, { revoke_authorisation: { service_id: serviceId, denom } });
+      // Nothing was charged yet, so a key without an authorisation would look like one that has yet to make it.
+      return fail("CONFLICT", "CANNOT_END_YET", `nothing can be charged now, and this can be ended from here once that changes (${refusal}); the customer can stop it in Tab at any time`, { retryable: true });
+    });
   };
 
   return { newest, read, peopleBefore, standingOf, hindrance, raiseLimit, finish, end };

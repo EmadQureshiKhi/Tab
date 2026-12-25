@@ -25,7 +25,6 @@ import {
   type MeKey,
   MeSigningClient,
   planLabel,
-  readConnectCode,
   readConnectRequest,
   sameTerms,
   showConnectCode,
@@ -50,7 +49,7 @@ import { createMeTabBookClient } from "../me/tab-book-client.js";
 import { createApprovals, type Approval, type Newest, type Standing } from "./approvals.js";
 import { createCharges, reasonIn, refusedFor, type Charge, type Owed, type Recorded } from "./charges.js";
 import { createCustomerKeys, customerProblem, type RequestNote } from "./keys.js";
-import { createPlanTimes, nextPayment, paidUpTo, periodDue, type PlanTime } from "./plans.js";
+import { createPlanTimes, nextPayment, paidUpTo, periodDue, planConnection, planOf, type PlanTime } from "./plans.js";
 import { reason, type ConnectReason } from "./reasons.js";
 import { createConnectRelay, type RelayRequest } from "./relay.js";
 
@@ -72,7 +71,11 @@ export interface PlanOptions {
   /** The tool of the service's price list that one period is charged as. */
   readonly tool: string;
   readonly denom: string;
-  /** `day`, `week`, `month`, `year`, or a number of seconds. */
+  /**
+   * `day`, `week`, `month`, `year`, or a number of seconds. Never change it on a
+   * plan somebody has: add a plan with another id, and keep this one for them.
+   * Nobody has approved a plan at its new pace, and what they paid was for the old one.
+   */
   readonly every: PlanEvery;
   /** How many payments one approval covers, 120 at most. */
   readonly payments: number;
@@ -161,6 +164,8 @@ export interface ConnectInvitation {
   readonly url: string;
   /** Unix seconds. */
   readonly expiresAt: number;
+  /** What {@link TabConnect.progress} takes to say how it is doing. Only your server can read it, so the customer's page can hold it. */
+  readonly ticket: string;
 }
 
 /** How a request to connect is doing. */
@@ -185,13 +190,15 @@ export interface TabConnect {
 
   offer(which?: Which): Promise<Result<Offer>>;
   /**
-   * Makes a request the customer can approve in Tab. One who is connected
-   * already is refused, unless `again` says that a new approval is wanted, for a
-   * higher cap or a later end; the old one ends once the new one stands.
+   * Makes a request the customer can approve in Tab, or gives them the one that
+   * is still open. One who is connected already is refused, unless `again` says
+   * that a new approval is wanted, for a higher cap or a later end; the old one
+   * ends once the new one stands. `account` is shown to whoever approves: name
+   * it by what is theirs alone, such as a confirmed email address.
    */
   invite(customer: string, options?: Which & { readonly account?: string | undefined; readonly again?: boolean | undefined }): Promise<Result<ConnectInvitation>>;
-  /** Looks at a request once, and answers whoever wants to approve it. Call it every few seconds while the customer is at it. */
-  progress(customer: string, code: string, which?: Which): Promise<Result<InvitationProgress>>;
+  /** Looks at a request once, by its ticket, and answers whoever wants to approve it. Call it every few seconds while the customer is at it. */
+  progress(customer: string, ticket: string): Promise<Result<InvitationProgress>>;
 
   /** What a customer has approved. `wait` waits for an approval to be finished instead of answering `finishing`. */
   connection(customer: string, options?: Which & { readonly wait?: boolean | undefined }): Promise<Result<Connection>>;
@@ -206,8 +213,8 @@ export interface TabConnect {
   /** Whether a customer has paid for a plan now. Charges the period when it is due, once. */
   subscription(customer: string, plan: string): Promise<Result<Subscription>>;
   /**
-   * What the person who approved has yet to settle with your service, and by
-   * when, so you can remind them; `null` when nobody approved. They settle in Tab.
+   * What this customer was charged and is not settled yet, and by when it has to
+   * be, so you can remind them; `null` when nobody approved. They settle in Tab.
    */
   owed(customer: string, which?: Which): Promise<Result<Owed | null>>;
   /** Ends an approval from this side. What was charged stays to be settled; what was paid for stays paid. */
@@ -226,6 +233,12 @@ export interface TabConnect {
 
 const REQUEST_SECS = 900;
 const FRESH_MS = 60_000;
+/** A request with less left than this is not given to anybody again. */
+const REUSED_SECS = 300;
+/** As many ME IDs as Tab lets look at one request: whoever comes later needs another. */
+const REQUEST_PEOPLE = 5;
+/** How many requests one customer may have made anew in a while: Tab allows a website only so many. */
+const ASKS = { most: 5, secs: 300 } as const;
 const DURATION = /^([1-9][0-9]{0,5})([smhdw])$/;
 const UNIT_SECS = { s: 1, m: 60, h: 3_600, d: 86_400, w: 604_800 } as const;
 const USAGE = "usage";
@@ -307,14 +320,14 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
   }
   const keys = createCustomerKeys(options.secret, { chainId, book: book.address, serviceId });
   if (!keys.ok) return keys;
-  const { keyOf, seal, open, chargeMark } = keys.value;
+  const { keyOf, seal, open, sealTicket, openTicket, chargeMark } = keys.value;
 
   const signing = options.signing ?? new MeSigningClient(chain, keySigner(operator));
   const signingFor = options.signingFor ?? ((key: MeKey, feeGranter: string) => new MeSigningClient(chain, keySigner(key), { feeGranter }));
   const recorder = createMeTabBookClient({ signing, book, versions: opened.versions, now });
   const approvals = createApprovals({ opened, keys: keys.value, signing, signingFor, seconds, wait, logger });
   const charges = createCharges({ opened, recorder, seconds, wait });
-  const times = createPlanTimes({ approvals, book, serviceId });
+  const times = createPlanTimes({ approvals, book, serviceId, seconds });
   const network = networkFor(chainId)?.key;
   const relay = createConnectRelay({
     ...(options.relayUrl === undefined ? { network: network === "mainnet" ? "mainnet" : "testnet" } : { baseUrl: options.relayUrl }),
@@ -337,7 +350,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     if (wrong !== undefined) return validationError("CUSTOMER_INVALID", wrong);
     if (plan === undefined) return use === undefined ? validationError("PLAN_MISSING", `this server charges by plan only: ${[...plans.keys()].join(", ")}`) : ok({ plan: null, connection: USAGE, denom: use.denom });
     const found = plans.get(plan);
-    return found === undefined ? validationError("PLAN_UNKNOWN", `there is no plan ${JSON.stringify(plan)}`) : ok({ plan, connection: `plan:${plan}`, denom: found.denom });
+    return found === undefined ? validationError("PLAN_UNKNOWN", `there is no plan ${JSON.stringify(plan)}`) : ok({ plan, connection: planConnection(plan, found.every), denom: found.denom });
   };
 
   /** A plan at the registry's price now. */
@@ -382,7 +395,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     // Approved anew: what was answered of the approval before it is out of date.
     const answered = paidId(customer, terms.plan);
     if (paid.get(answered)?.answer.connection.key !== approval.info.address) paid.delete(answered);
-    const time = await times.of(approval, standing.value.nonce);
+    const time = await times.of(approval, (plans.get(terms.plan) as PlanOptions).every, standing.value.nonce);
     if (!time.ok) return time;
     // A plan that was paid to its end has used up its cap, and says so in its own words.
     const done = time.value.terms !== undefined && time.value.paid >= time.value.terms.payments;
@@ -468,6 +481,13 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
 
   // ---- asking to connect
 
+  /** The request each customer was given last, for each of their connections: pressed again, they get the same one while it is open. */
+  const inviting = new Map<string, { readonly wanted: string; readonly code: string; readonly invitation: ConnectInvitation }>();
+  /** When each customer had requests made anew. */
+  const asks = new Map<string, readonly number[]>();
+
+  const asksLately = (customer: string): readonly number[] => (asks.get(customer) ?? []).filter((at) => at > seconds() - ASKS.secs);
+
   const invite: TabConnect["invite"] = async (customer, asked = {}) => {
     const terms = termsOf(customer, asked);
     if (!terms.ok) return terms;
@@ -481,7 +501,21 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
       if (!changed && standing.reason?.code !== "TAKEN_OFF") return fail("CONFLICT", "ALREADY_CONNECTED", "this customer has approved this already; to ask for a new approval, say `again: true`");
     }
 
-    const { key, readKey } = keyOf({ customer, connection: terms.value.connection, generation: newest.nextGeneration });
+    const { connection } = terms.value;
+    const generation = newest.nextGeneration;
+    const { key, readKey } = keyOf({ customer, connection, generation });
+    const account = accountName(asked.account ?? "");
+    const request = JSON.stringify([customer, connection]);
+    const wanted = JSON.stringify([generation, account, offered.value], (_, item: unknown) => (typeof item === "bigint" ? item.toString(10) : item));
+    const before = inviting.get(request);
+    if (before?.wanted === wanted && before.invitation.expiresAt > seconds() + REUSED_SECS) {
+      const still = await relay.read(before.code, readKey);
+      if (still.ok && still.value.status === "open" && (still.value.people ?? []).length < REQUEST_PEOPLE) return ok(before.invitation);
+    }
+    if (asksLately(customer).length >= ASKS.most) {
+      return fail("UNAVAILABLE", "ASKED_TOO_OFTEN", "You asked for many codes in a short time. Wait five minutes, then try again.", { retryable: true });
+    }
+
     const issuedAt = seconds();
     const expiresAt = issuedAt + REQUEST_SECS;
     const nonce = randomBytes(16).toString("base64url");
@@ -515,10 +549,10 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
       services: null,
       key: toBase64(key.pubkey),
       name: null,
-      account: accountName(asked.account ?? ""),
+      account,
       answerUrl,
       returnUrl: `${origin}/`,
-      ref: seal({ customer, connection: terms.value.connection, generation: newest.nextGeneration, nonce, expiresAt }),
+      ref: seal({ customer, connection, generation, nonce, expiresAt }),
       issuedAt,
       expiresAt,
       nonce,
@@ -527,9 +561,17 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     const signature = signConnectRequest(payload.value, operator);
     if (!signature.ok) return signature;
     const left = await relay.create({ payload: payload.value, publicKey: toHex(operator.pubkey), signature: toHex(signature.value), readKeyHash: sha256Hex(readKey) });
-    if (!left.ok) return left;
+    if (!left.ok) {
+      return left.error.code === "RATE_LIMITED" ? fail("UNAVAILABLE", "TAB_BUSY", "Many people are connecting here right now. Try again in a minute.", { retryable: true, cause: left.error }) : left;
+    }
     const code = showConnectCode(left.value.code);
-    return ok({ code, url: `${appOrigin}/approve/${code}?chain=${encodeURIComponent(chainId)}`, expiresAt: left.value.expiresAt });
+    const ticket = sealTicket({ customer, connection, generation, code: left.value.code, expiresAt: left.value.expiresAt });
+    const invitation: ConnectInvitation = { code, url: `${appOrigin}/approve/${code}?chain=${encodeURIComponent(chainId)}`, expiresAt: left.value.expiresAt, ticket };
+    if (asks.size >= 10_000) asks.clear();
+    asks.set(customer, [...asksLately(customer), seconds()]);
+    if (inviting.size >= 10_000) inviting.clear();
+    inviting.set(request, { wanted, code: left.value.code, invitation });
+    return ok(invitation);
   };
 
   const consentOf = (key: MeKey, did: string): Result<string> => {
@@ -537,23 +579,18 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     return signature.ok ? ok(toHex(signature.value)) : signature;
   };
 
-  const progress: TabConnect["progress"] = async (customer, typed, which = {}) => {
-    const terms = termsOf(customer, which);
-    if (!terms.ok) return terms;
-    const code = readConnectCode(typed);
-    if (code === undefined) return validationError("CODE_INVALID", "a code is 8 letters and digits, such as K7QF-2MXP");
-    const newest = await approvals.newest(customer, terms.value.connection);
+  const progress: TabConnect["progress"] = async (customer, sealed) => {
+    // The relay is asked about requests of this customer's own and no others: whoever makes codes up would use up what it lets this server ask.
+    const ticket = openTicket(sealed);
+    if (ticket === undefined || ticket.customer !== customer) return validationError("TICKET_INVALID", "this is not a request that was made for this customer");
+    const { connection, generation, code, expiresAt } = ticket;
+    const newest = await approvals.newest(customer, connection);
     if (!newest.ok) return newest;
-    const { approval, nextGeneration } = newest.value;
-    const { key, readKey } = keyOf({ customer, connection: terms.value.connection, generation: nextGeneration });
+    if (newest.value.nextGeneration > generation) return ok({ status: "approved", opened: true });
+    if (expiresAt + REQUEST_SECS <= seconds()) return ok({ status: "expired", opened: false });
+    const { key, readKey } = keyOf({ customer, connection, generation });
     const seen: Result<RelayRequest> = await relay.read(code, readKey);
-    if (!seen.ok) {
-      const { code: why } = seen.error;
-      if (why !== "READ_KEY_INVALID" && why !== "CONNECT_REQUEST_NOT_FOUND") return seen;
-      // It is not for the next key: for the one that was approved last, or somebody else's.
-      const landed = why === "READ_KEY_INVALID" && approval !== undefined && (await relay.read(code, approval.key.readKey)).ok;
-      return ok({ status: landed ? "approved" : "expired", opened: landed });
-    }
+    if (!seen.ok) return seen.error.code === "CONNECT_REQUEST_NOT_FOUND" ? ok({ status: "expired", opened: false }) : seen;
     const request = readConnectRequest(seen.value.payload);
     if (seen.value.status === "open" && request.ok && request.value.key === toBase64(key.pubkey)) {
       for (const person of seen.value.people ?? []) {
@@ -588,7 +625,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
   const prove: TabConnect["prove"] = (sealed, challenge) => {
     const note = noted(sealed);
     if (!note.ok) return note;
-    const signature = signConnectOrigin({ chainId, origin, request: note.value.nonce, challenge }, keyOf(note.value).key);
+    const signature = signConnectOrigin({ chainId, origin, service: serviceId, request: note.value.nonce, challenge }, keyOf(note.value).key);
     return signature.ok ? ok({ signature: toHex(signature.value) }) : signature;
   };
 
@@ -596,8 +633,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     // It may have been approved in its last second, so a request that ran out just now still counts.
     const note = open(sealed);
     if (note === undefined || note.expiresAt + REQUEST_SECS <= seconds()) return fail("AUTHORISATION", "NOTE_INVALID", "this request was not made by this site, or is over");
-    const plan = note.connection === USAGE ? undefined : note.connection.slice("plan:".length);
-    return connection(note.customer, { plan, wait: true });
+    return connection(note.customer, { plan: planOf(note.connection), wait: true });
   };
 
   // ---- charging
@@ -790,8 +826,12 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     if (!terms.ok) return terms;
     const newest = await approvals.newest(customer, terms.value.connection);
     if (!newest.ok) return newest;
-    const { approval } = newest.value;
-    return approval === undefined ? ok(null) : charges.owed(approval.info.did, terms.value.denom);
+    const { approval, nextGeneration } = newest.value;
+    if (approval === undefined) return ok(null);
+    // Of this customer's own keys alone: the same person may have approved somebody else's account here, which is not this one's to know.
+    const { connection } = terms.value;
+    const own = Array.from({ length: nextGeneration - 1 }, (_, index) => keyOf({ customer, connection, generation: index + 1 }).key.address);
+    return charges.owed(approval.info.did, terms.value.denom, new Set(own));
   };
 
   const end: TabConnect["end"] = async (customer, which = {}) => {

@@ -1,15 +1,23 @@
-/** The button's looks. They live in its shadow tree, so neither the page's styles nor these reach across. */
+/**
+ * The button's looks. They live in its shadow tree, so neither the page's styles nor these reach across.
+ *
+ * `theme="auto"` is as light or dark as the page is: it goes by the page's own
+ * `color-scheme`, never by the visitor's system, which a page that is always
+ * light does not follow either. A page that says nothing is light.
+ */
 
-const LIGHT = "--ink:#131316;--soft:#55555e;--ground:#fff;--raised:#f4f5f6;--line:#d9dbdf;--press:#131316;--press-ink:#fff;--good:#0b7a5e;--bad:#b42318;color-scheme:light";
-const DARK = "--ink:#f4f4f6;--soft:#a5a7b0;--ground:#101114;--raised:#1b1d21;--line:#33363d;--press:#fff;--press-ink:#131316;--good:#4cd3ab;--bad:#ff8f84;color-scheme:dark";
+const LIGHT = { ink: "#131316", soft: "#55555e", ground: "#fff", raised: "#f4f5f6", line: "#d9dbdf", press: "#131316", "press-ink": "#fff", good: "#0b7a5e", bad: "#b42318" };
+const DARK: typeof LIGHT = { ink: "#f4f4f6", soft: "#a5a7b0", ground: "#101114", raised: "#1b1d21", line: "#33363d", press: "#fff", "press-ink": "#131316", good: "#4cd3ab", bad: "#ff8f84" };
+const NAMES = Object.keys(LIGHT) as (keyof typeof LIGHT)[];
+const colours = (of: (name: keyof typeof LIGHT) => string): string => NAMES.map((name) => `--${name}:${of(name)}`).join(";");
 
 export const STYLE = `
-:host{${LIGHT};display:inline-block;max-width:100%;color:var(--ink);font:400 14px/1.45 var(--tab-font,system-ui,-apple-system,"Segoe UI",sans-serif);text-align:start}
+:host{${colours((name) => LIGHT[name])};color-scheme:light;display:inline-block;max-width:100%;color:var(--ink);font:400 14px/1.45 var(--tab-font,system-ui,-apple-system,"Segoe UI",sans-serif);text-align:start}
 :host([hidden]){display:none}
-:host([theme=dark]){${DARK}}
-@media (prefers-color-scheme:dark){:host([theme=auto]){${DARK}}}
+:host([theme=dark]){${colours((name) => DARK[name])};color-scheme:dark}
+@supports (color:light-dark(#000,#fff)){:host([theme=auto]){${colours((name) => `light-dark(${LIGHT[name]},${DARK[name]})`)};color-scheme:inherit}}
 *{box-sizing:border-box;margin:0}
-button,a.press{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 18px;border:1px solid transparent;border-radius:var(--tab-radius,10px);background:var(--press);color:var(--press-ink);font-family:inherit;font-size:15px;font-weight:600;line-height:1.2;text-decoration:none;cursor:pointer;touch-action:manipulation}
+button,a.press{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 18px;border:1px solid rgb(128 128 128/.55);border-radius:var(--tab-radius,10px);background:var(--press);color:var(--press-ink);font-family:inherit;font-size:15px;font-weight:600;line-height:1.2;text-decoration:none;cursor:pointer;touch-action:manipulation}
 button:hover,a.press:hover{opacity:.88}
 button:focus-visible,a:focus-visible{outline:2px solid var(--good);outline-offset:2px}
 button:disabled{opacity:.55;cursor:default}

@@ -21,7 +21,11 @@ import { BUTTON_SOURCE } from "./button-source.js";
 import type { Connection, TabConnect } from "./connect.js";
 import type { ConnectReasonCode } from "./reasons.js";
 
-/** Who is signed in: the id your app knows them by, and, for them to recognise, the account they use. */
+/**
+ * Who is signed in: the id your app knows them by, and the account they use, for
+ * whoever approves to recognise. Give what is theirs alone, such as a confirmed
+ * email address: under a name they choose, one customer could pass for another.
+ */
 export type SignedIn = string | { readonly id: string; readonly account?: string | undefined };
 
 export interface ConnectHandlerOptions<R> {
@@ -101,15 +105,15 @@ function createAnswers<R>(connect: TabConnect, { customerOf, logger = defaultLog
 
     if (route === "status") {
       const plan = text(asked.url.searchParams.get("plan"));
-      const code = text(asked.url.searchParams.get("code"));
+      const ticket = text(asked.url.searchParams.get("ticket"));
       // Asked to wait, it answers once the approval can be used: a host that stops a function after its answer needs that.
       const wait = asked.url.searchParams.get("wait") === "1";
       const [connection, offer, progress, owed] = await Promise.all([
         connect.connection(id, { plan, wait }),
         connect.offer({ plan }),
-        code === undefined ? undefined : connect.progress(id, code, { plan }),
+        ticket === undefined ? undefined : connect.progress(id, ticket),
         // Somebody at an approval asks every few seconds, and what they owe is not what they look at.
-        code === undefined ? connect.owed(id, { plan }) : undefined,
+        ticket === undefined ? connect.owed(id, { plan }) : undefined,
       ]);
       if (!connection.ok) return refuse(connection.error);
       if (!offer.ok) return refuse(offer.error);
@@ -172,11 +176,16 @@ function createAnswers<R>(connect: TabConnect, { customerOf, logger = defaultLog
     "button.js": { methods: ["GET"], answer: async () => ({ status: 200, headers: BUTTON_HEADERS, body: BUTTON_SOURCE }) },
   };
 
+  const routeOf = ({ pathname }: URL) => {
+    const name = pathname.startsWith(`${site.path}/`) ? pathname.slice(site.path.length + 1) : "";
+    return Object.hasOwn(ROUTES, name) ? ROUTES[name] : undefined;
+  };
+
   return {
     /** Whether one of these addresses is meant. */
-    isFor: (url: URL): boolean => url.pathname.startsWith(`${site.path}/`) && Object.hasOwn(ROUTES, url.pathname.slice(site.path.length + 1)),
+    isFor: (url: URL): boolean => routeOf(url) !== undefined,
     async answer(asked: Asked<R>): Promise<Answer> {
-      const route = ROUTES[asked.url.pathname.slice(site.path.length + 1)];
+      const route = routeOf(asked.url);
       if (route === undefined) return refuse(tabError("NOT_FOUND", "NOT_FOUND", "there is nothing at this address"));
       if (!route.methods.includes(asked.method)) return json(405, { error: { code: "METHOD_NOT_ALLOWED", message: `use ${route.methods[0]}` } }, { allow: route.methods.join(", ") });
       try {
@@ -198,10 +207,7 @@ export function connectHandler(connect: TabConnect, options: ConnectHandlerOptio
       method: request.method,
       url: new URL(request.url),
       header: (name) => request.headers.get(name),
-      body: async () => {
-        const text = await request.text();
-        return Buffer.byteLength(text) > MAX_BODY_BYTES ? null : text;
-      },
+      body: () => textOf(request.body ?? []),
     });
     return new Response(status === 204 ? null : body, { status, headers });
   };
@@ -263,9 +269,14 @@ async function bodyOf(request: ConnectNodeRequest): Promise<string | null> {
   if (typeof request.body === "string") return request.body;
   if (request.body instanceof Uint8Array) return Buffer.from(request.body).toString("utf8");
   if (request.body !== undefined && request.body !== null) return JSON.stringify(request.body);
+  return textOf(request);
+}
+
+/** A body as text, read no further than the most this takes. */
+async function textOf(body: AsyncIterable<unknown> | Iterable<unknown>): Promise<string | null> {
   const chunks: Uint8Array[] = [];
   let size = 0;
-  for await (const chunk of request) {
+  for await (const chunk of body) {
     const bytes = typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Uint8Array);
     size += bytes.byteLength;
     if (size > MAX_BODY_BYTES) return null;

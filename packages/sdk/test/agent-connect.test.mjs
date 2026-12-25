@@ -84,6 +84,7 @@ test("the code is shown, whoever opens it gets the consent, and what they approv
     if (look === 1) {
       assert.equal(w.shown(), w.held().code, "the code is there before anybody has to act");
       assert.match(w.err.join("\n"), new RegExp(`Page {7}https://tabai\\.tech/approve/\\S+\\?chain=mechain_400-1`));
+      assert.match(w.err.join("\n"), new RegExp(`Key {8}${agentAddressFromPubkey(connectKeyBytes(JSON.parse(w.held().payload).key)).value}`), "to compare with the page");
       assert.match(w.err.join("\n"), /0\.05 MEC at most, until .* UTC, for tab\.explain, tab\.watch, on ME Network Testnet/);
     }
     if (look === 2) w.looksAt(ada);
@@ -223,6 +224,12 @@ test("what cannot be asked is refused before a key is made", async () => {
   }
   assert.deepEqual(readdirSync(w.home), []);
   assert.equal(w.relay.requests.size, 0);
+
+  // On Mainnet, an agent that may use any service could be used for one nobody reviewed.
+  const main = world();
+  main.env.ME_CHAIN_ID = "me-chain";
+  assert.match((await main.run(["--name", NAME])).err, /asks for the services it buys from by name/);
+  assert.deepEqual(readdirSync(main.home), []);
 
   const old = world({ bookVersion: "0.5.0" });
   const answer = await old.run(["--name", NAME]);
