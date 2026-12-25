@@ -44,6 +44,7 @@ test("a connection says what was used, or until when it is paid", () => {
   assert.equal(standingWords({ ...usage, plan: "pro" }, pro), "0.05 MEC every month. Your first payment is on its way");
   assert.equal(standingWords({ ...usage, plan: "pro", paidThrough: until }, pro), `0.05 MEC every month. Paid until ${dateOf(until)}`);
   assert.equal(standingWords({ ...usage, plan: "pro", paidThrough: until }, { plan: "pro", asset: MEC }), `Paid until ${dateOf(until)}`);
+  assert.equal(standingWords({ ...usage, plan: "pro", paidThrough: until - 91 * 86_400 }, pro), `0.05 MEC every month. Was paid until ${dateOf(until - 91 * 86_400)}`);
   // Within a day or so the hour counts.
   const now = Date.UTC(2027, 0, 5, 12);
   assert.match(dateOf(now / 1000 + 3_600, now), /\d:\d\d/);

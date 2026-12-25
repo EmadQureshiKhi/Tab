@@ -50,7 +50,7 @@ export interface Owed {
   readonly denom: string;
   /** Base units; 0 when nothing is owed. */
   readonly amount: bigint;
-  /** When the first of it has to be settled by, in Unix seconds. After that, nobody can charge this person until it is paid. */
+  /** When the first of it has to be settled by, in Unix seconds. After that it can be marked overdue on chain, and then nobody can charge this person until it is paid. */
   readonly settleBy: number | null;
   readonly overdue: boolean;
 }
