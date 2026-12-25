@@ -355,6 +355,42 @@ test("what stands in the way is said in words for the customer, and nothing is r
   assert.equal(delivered(ada.did).length, 1);
 });
 
+test("what a customer owes and by when: the oldest unpaid charge counts, over all of one person's approvals", async () => {
+  const { chain, connect, connected } = await shop();
+  const ada = personOf(chain, "11");
+  assert.equal(value(await connect.owed("ada")), null, "nobody has approved yet");
+  await connected(ada, "ada");
+  const nothing = { did: ada.did, denom: "umec", amount: 0n, settleBy: null, overdue: false };
+  assert.deepEqual(value(await connect.owed("ada")), nothing);
+
+  value(await connect.charge("ada", { tool: "photo", id: "1" }));
+  const first = chain.time + 300;
+  chain.advance(120);
+  value(await connect.charge("ada", { tool: "photo", units: 2, id: "2" }));
+  assert.deepEqual(value(await connect.owed("ada")), { ...nothing, amount: 3n * PHOTO, settleBy: first });
+  // A plan goes on the same tab with this service.
+  await connected(ada, "ada", { plan: "pro" });
+  value(await connect.subscription("ada", "pro"));
+  assert.equal(value(await connect.owed("ada", { plan: "pro" })).amount, 3n * PHOTO + PRO);
+
+  // Due at the second itself is still in time; one second later it is not.
+  chain.advance(first - chain.time);
+  assert.equal(value(await connect.owed("ada")).overdue, false);
+  chain.advance(1);
+  assert.deepEqual(value(await connect.owed("ada")), { ...nothing, amount: 3n * PHOTO + PRO, settleBy: first, overdue: true });
+
+  // What is disputed is not due, and what is settled is gone.
+  chain.openDispute(ada.did, SERVICE, "umec", 1);
+  assert.notEqual(value(await connect.owed("ada")).settleBy, first);
+  const tab = chain.tabs.get(`${ada.did} ${SERVICE} umec`);
+  value(await ada.signer.executeContract(chain.book, { settle: { did: ada.did, service_id: SERVICE, denom: "umec", through_seq: tab.lastSeq } }, [{ denom: "umec", amount: 2n * PHOTO + PRO }]));
+  assert.deepEqual(value(await connect.owed("ada")), nothing);
+  // It can still be asked after the approval ended: what was charged stays to be settled.
+  value(await connect.end("ada"));
+  assert.deepEqual(value(await connect.owed("ada")), nothing);
+  assert.equal(refusal(await connect.owed("ada", { plan: "gone" })).code, "PLAN_UNKNOWN");
+});
+
 test("a price that changes: the charge is made at the new one", async () => {
   const { chain, connect, connected } = await shop();
   await connected(personOf(chain, "11"), "ada");

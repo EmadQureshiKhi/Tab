@@ -62,6 +62,8 @@ test("pressed, shown as a code and a link, approved in Tab, and then the page kn
   expect((await shop.connect.charge("anna", { tool: "photo", id: "one" })).ok).toBe(true);
   await site.evaluate(`document.querySelector("pay-with-tab").refresh()`);
   await expect(site.getByText(/^0\.01 MEC used of 0\.5 MEC/)).toBeVisible();
+  await expect(site.getByText(/^0\.01 MEC on your tab here, to settle by .+\. Settle in Tab$/)).toBeVisible();
+  await expect(site.getByRole("link", { name: "Settle in Tab" })).toHaveAttribute("href", `${baseURL}/home?chain=mechain_400-1`);
 
   await site.getByRole("button", { name: "End", exact: true }).click();
   await site.getByRole("button", { name: "Keep it" }).click();

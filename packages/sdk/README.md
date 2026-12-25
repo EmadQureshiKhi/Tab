@@ -214,6 +214,7 @@ app.use(expressConnect(tab, { customerOf: (request) => request.user && { id: req
 
 await tab.charge(user.id, { tool: "poster", id: order.id });   // by use: once for each id
 await tab.subscription(user.id, "pro");                        // a plan: have they paid for now; charges the period that is due
+await tab.owed(user.id);                                       // what they have yet to settle with you, and by when
 ```
 
 On the page:

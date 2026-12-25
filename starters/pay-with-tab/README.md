@@ -69,12 +69,13 @@ KEY_FILE=me.mnemonic npm run register -- --take-back --send      # asks for the 
 
 ## Sell your own work
 
-Three calls do it:
+Four calls do it:
 
 ```js
 await tab.check(customer.id, { tool: "poster" });                      // could this be charged now, and if not, why
 await tab.charge(customer.id, { tool: "poster", id: order.id });       // charges it, once for each id
 await tab.subscription(customer.id, "pro");                            // have they paid for now; charges the period that is due
+await tab.owed(customer.id);                                           // what they have yet to settle with you, and by when
 ```
 
 - **`id` is your own for the charge**, such as an order number.

@@ -14,7 +14,7 @@ import { CreditGauge } from "../../custom-ui/credit-gauge";
 import { assetUnitFor } from "../../custom-ui/format";
 import { Button } from "../../ui/button";
 import { useApp, type Loadable } from "../app-state";
-import { ActionButton, Amount, amountText, EmptyLine, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge } from "../kit";
+import { ActionButton, Amount, amountText, EmptyLine, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge, utcText } from "../kit";
 import type { ExampleAccount } from "../example-owner";
 import { NetworkTotalsPanel } from "../network-totals";
 import { OwnerGate, useQuery } from "../owner-gate";
@@ -41,6 +41,37 @@ export interface HomeViewProps {
   readonly onSettleAll: (plan: SettleAllPlan) => void;
   readonly onUnfreeze: () => void;
   readonly onRetry: () => void;
+}
+
+/** What one service is owed, and by when. */
+function TabRow({ tab, settleBy, nowSeconds, href }: { readonly tab: OwnerHome["tabs"][number]; readonly settleBy: number | undefined; readonly nowSeconds: number | undefined; readonly href: string }) {
+  const overdue = (tab.delinquent_seq ?? null) !== null || (settleBy !== undefined && nowSeconds !== undefined && settleBy < nowSeconds);
+  return (
+    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="font-mono text-sm font-medium text-foreground">{tab.service_id}</p>
+        <p className="text-xs text-muted-foreground">
+          {tab.last_seq === tab.settled_seq + 1 ? `Delivery ${tab.last_seq}` : `Deliveries ${tab.settled_seq + 1} to ${tab.last_seq}`} unpaid
+          {overdue ? ", overdue" : ""}
+          {coveredOf(tab) > 0n ? `; ${amountText(coveredOf(tab), tab.denom)} of it goes back to the cover pool first` : ""}
+        </p>
+        {settleBy === undefined ? null : (
+          <p className={overdue ? "text-xs text-status-danger" : "text-xs text-muted-foreground"}>
+            {overdue ? "Was due " : "Settle by "}
+            <span className="whitespace-nowrap">{utcText(settleBy)}</span>
+          </p>
+        )}
+      </div>
+      <div className="flex items-center gap-3">
+        <Amount base={tab.open} denom={tab.denom} strong />
+        <Button asChild variant="outline" size="sm">
+          <a className="no-underline" href={href}>
+            Settle
+          </a>
+        </Button>
+      </div>
+    </li>
+  );
 }
 
 export function HomeView(props: HomeViewProps) {
@@ -150,24 +181,13 @@ export function HomeView(props: HomeViewProps) {
             ) : (
               <ul className="flex flex-col divide-y divide-border/60">
                 {openTabsOf(home.value.tabs).map((tab) => (
-                  <li key={`${tab.service_id}-${tab.denom}`} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <p className="font-mono text-sm font-medium text-foreground">{tab.service_id}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {tab.last_seq === tab.settled_seq + 1 ? `Delivery ${tab.last_seq}` : `Deliveries ${tab.settled_seq + 1} to ${tab.last_seq}`} unpaid
-                        {tab.delinquent_seq === null || tab.delinquent_seq === undefined ? "" : ", overdue"}
-                        {coveredOf(tab) > 0n ? `; ${amountText(coveredOf(tab), tab.denom)} of it goes back to the cover pool first` : ""}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <Amount base={tab.open} denom={tab.denom} strong />
-                      <Button asChild variant="outline" size="sm">
-                        <a className="no-underline" href={settleHref(tab, props.example === true ? props.did : undefined)}>
-                          Settle
-                        </a>
-                      </Button>
-                    </div>
-                  </li>
+                  <TabRow
+                    key={`${tab.service_id}-${tab.denom}`}
+                    tab={tab}
+                    settleBy={home.value.due.find((entry) => entry.tab.service_id === tab.service_id && entry.tab.denom === tab.denom)?.by}
+                    nowSeconds={props.nowSeconds}
+                    href={settleHref(tab, props.example === true ? props.did : undefined)}
+                  />
                 ))}
               </ul>
             )}

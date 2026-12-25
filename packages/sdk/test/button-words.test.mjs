@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { amountOf, dateOf, lengthOf, offerWords, standingWords } from "../dist/button/words.js";
+import { amountOf, dateOf, lengthOf, offerWords, owedWords, standingWords } from "../dist/button/words.js";
 import { PayWithTab } from "../dist/react/index.js";
 
 const MEC = { symbol: "MEC", decimals: 8 };
@@ -48,6 +48,16 @@ test("a connection says what was used, or until when it is paid", () => {
   const now = Date.UTC(2027, 0, 5, 12);
   assert.match(dateOf(now / 1000 + 3_600, now), /\d:\d\d/);
   assert.doesNotMatch(dateOf(now / 1000 + 10 * 86_400, now), /\d:\d\d/);
+});
+
+test("what is owed says how much and by when, and stands out once it is late", () => {
+  const settleBy = Math.floor(Date.now() / 1000) + 2 * 86_400;
+  const words = (owed) => owedWords({ owed, asset: MEC });
+  assert.equal(words({ amount: "2200000", settleBy, overdue: false }), `0.022 MEC on your tab here, to settle by ${dateOf(settleBy)}.`);
+  assert.equal(words({ amount: "2200000", settleBy, overdue: true }), `0.022 MEC on your tab here, due since ${dateOf(settleBy)}.`);
+  assert.equal(words({ amount: "2200000", settleBy: null, overdue: false }), "0.022 MEC on your tab here.");
+  assert.equal(words(null), "");
+  assert.equal(words(undefined), "");
 });
 
 test("on a server the React component is an empty tag with its attributes", () => {

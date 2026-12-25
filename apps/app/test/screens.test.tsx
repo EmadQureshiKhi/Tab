@@ -186,7 +186,7 @@ test("home: credit per denom, open tabs, agents, the delinquency fix and the fro
     agents: [agent],
     delinquent: [{ tab: { ...tab, delinquent_seq: 2 }, seq: 2, due: { did: "7", service_id: "tab.demo.a", denom: "umec", from_seq: 2, through_seq: 2, total: "300000", prepaid: "0", disputed: "0", financed: "0", due: "300000" } }],
     due: [
-      { tab, due: { did: "7", service_id: "tab.demo.a", denom: "umec", from_seq: 2, through_seq: 4, total: "600000", prepaid: "0", disputed: "0", financed: "0", due: "600000" } },
+      { tab, due: { did: "7", service_id: "tab.demo.a", denom: "umec", from_seq: 2, through_seq: 4, total: "600000", prepaid: "0", disputed: "0", financed: "0", due: "600000" }, by: NOW + 86_400 },
       { tab: { ...tab, service_id: "other.svc", last_seq: 1, settled_seq: 0 }, due: { did: "7", service_id: "other.svc", denom: "umec", from_seq: 1, through_seq: 1, total: "100000", prepaid: "0", disputed: "0", financed: "0", due: "100000" } },
     ],
   };
@@ -199,6 +199,13 @@ test("home: credit per denom, open tabs, agents, the delinquency fix and the fro
   assert.match(out, /Your apps and agents are frozen/);
   assert.match(out, /tab\.demo\.a/);
   assert.match(out, /research-bot/);
+  const dated = (tabs: (typeof tab)[], by: number | undefined) =>
+    html(<HomeView {...props} frozen={false} home={{ state: "ready", value: { ...home, tabs, delinquent: [], due: [{ ...home.due[0]!, by }] } }} />).replace(/<[^>]+>/g, "");
+  const at = (seconds: number) => `${new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  assert.ok(dated([tab], NOW + 86_400).includes(`Deliveries 2 to 4 unpaidSettle by ${at(NOW + 86_400)}`));
+  assert.ok(dated([tab], NOW).includes(`Settle by ${at(NOW)}`), "the last second is still in time");
+  assert.ok(dated([tab], NOW - 1).includes(`Deliveries 2 to 4 unpaid, overdueWas due ${at(NOW - 1)}`), "late before anybody marked it");
+  assert.doesNotMatch(dated([tab], undefined), /Settle by|Was due/);
   const empty = html(<HomeView {...props} frozen={false} home={{ state: "ready", value: { credit: [], tabs: [], agents: [], delinquent: [], due: [] } }} />);
   assert.match(empty, /No open tabs/);
   assert.match(empty, /Nothing can charge your tab yet/);

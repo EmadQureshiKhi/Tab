@@ -20,6 +20,8 @@ export interface TabConnection {
   /** Unix seconds. */
   readonly until: number | null;
   readonly paidThrough: number | null;
+  /** What the customer has yet to settle with this website, all their approvals together, and by when. */
+  readonly owed: { readonly amount: string; readonly settleBy: number | null; readonly overdue: boolean } | null;
   readonly asset: Asset;
 }
 
@@ -42,6 +44,7 @@ export interface TabStatus {
   readonly connection: TabConnection;
   readonly request: { readonly status: "open" | "approved" | "declined" | "expired"; readonly opened: boolean } | null;
   readonly manageUrl: string;
+  readonly settleUrl: string;
 }
 
 /** `0.05 MEC`. */
@@ -85,6 +88,14 @@ export function standingWords({ plan, cap, spent, until, paidThrough, asset }: T
     return `${price}${paidThrough === null ? "Your first payment is on its way" : `Paid until ${dateOf(paidThrough)}`}`;
   }
   return `${amountOf(spent, asset)} used of ${amountOf(cap, asset)}${until === null ? "" : `, until ${dateOf(until)}`}`;
+}
+
+/** What is on the customer's tab, and by when they settle it. */
+export function owedWords({ owed, asset }: Pick<TabConnection, "owed" | "asset">): string {
+  if (!owed) return "";
+  const amount = amountOf(owed.amount, asset);
+  if (owed.settleBy === null) return `${amount} on your tab here.`;
+  return owed.overdue ? `${amount} on your tab here, due since ${dateOf(owed.settleBy)}.` : `${amount} on your tab here, to settle by ${dateOf(owed.settleBy)}.`;
 }
 
 /** The reasons only a new approval puts right, though the old one still stands. */

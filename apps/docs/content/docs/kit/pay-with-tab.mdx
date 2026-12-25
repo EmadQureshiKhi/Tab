@@ -125,6 +125,20 @@ However often you ask, and from however many pages, a period is charged once.
   `active` stays true to the end of the period, and approving again early pays for no day twice.
 - `every` is `day`, `week`, `month`, `year` or a number of seconds from 60, which lets you watch a payment come round on testnet.
 
+## Remind them to settle
+
+```js
+const { value: owed } = await tab.owed(customer.id);
+if (owed?.settleBy) remind(customer, owed);
+```
+
+`owed` says what the customer has yet to settle with your service: `amount` in base units, `settleBy` in Unix seconds for the oldest unpaid charge, and `overdue`.
+The button says it too, with a link to settle it, and so does the customer's own home page in Tab.
+
+- **How long they have is your service's settlement window**, chosen when you list it.
+- **While something is overdue, nobody can charge that person**, you included, so a reminder a day before is a kindness to both.
+- It covers everything on their tab with you, by use and by plan together, and goes on answering after they stop.
+
 ## Everything on `tab`
 
 Each call answers `{ ok: true, value }` or `{ ok: false, error }`, and nothing throws.
@@ -135,6 +149,7 @@ Each call answers `{ ok: true, value }` or `{ ok: false, error }`, and nothing t
 | `check(customer, { tool, units })` | Whether it could be charged now, and why not |
 | `charge(customer, { tool, units, id })` | Charges by use, once for each `id` |
 | `subscription(customer, plan)` | Whether they have paid for now; charges the period that is due |
+| `owed(customer, { plan })` | What they have yet to settle with you, and by when |
 | `end(customer, { plan })` | Ends an approval from your side; what was charged stays owed |
 | `invite(customer, { plan, again })` and `progress(customer, code)` | A code and a link to approve, and how it is doing, for a page or an app of your own without the button |
 | `offer({ plan })` | The price as it is on chain now |
@@ -163,6 +178,7 @@ A connection is in one of five states:
 
 On a computer it shows a code and a QR code, so a customer can approve with the phone their ME Pass is on.
 On a phone it is a button that opens Tab.
+Once a customer pays with it, it shows what they used, what is on their tab and by when to settle it.
 It calls your own server and nobody else, and holds no key.
 
 With a content security policy, allow `script-src 'self'` and `connect-src 'self'`; the button needs nothing from another site.

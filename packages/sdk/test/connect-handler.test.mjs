@@ -27,7 +27,7 @@ async function served(options) {
 }
 
 test("from the button's first look to an approval that Tab's page reports", async () => {
-  const { chain, call, open, approve } = await served();
+  const { chain, call, connect, open, approve } = await served();
   const ada = personOf(chain, "11");
   const first = await call("GET", "status");
   assert.equal(first.status, 200);
@@ -36,9 +36,10 @@ test("from the button's first look to an approval that Tab's page reports", asyn
     chain: "mechain_400-1",
     service: "shop.example",
     offer: { plan: null, cap: "50000000", lasts: 30 * 86_400, asset: { denom: "umec", symbol: "MEC", decimals: 8 } },
-    connection: { state: "none", reason: null, plan: null, key: null, did: null, cap: "0", spent: "0", until: null, paidThrough: null, asset: { denom: "umec", symbol: "MEC", decimals: 8 } },
+    connection: { state: "none", reason: null, plan: null, key: null, did: null, cap: "0", spent: "0", until: null, paidThrough: null, owed: null, asset: { denom: "umec", symbol: "MEC", decimals: 8 } },
     request: null,
     manageUrl: "https://tabai.tech/agents?chain=mechain_400-1",
+    settleUrl: "https://tabai.tech/home?chain=mechain_400-1",
   });
   const made = await call("POST", "connect", { body: {} });
   assert.equal(made.status, 200);
@@ -62,6 +63,11 @@ test("from the button's first look to an approval that Tab's page reports", asyn
   assert.equal(after.connection.cap, "50000000");
   assert.equal(after.request.status, "approved");
   assert.equal((await call("POST", "connect", { body: {} })).status, 409);
+  // What is on the tab, and by when it is settled.
+  const { settleBy } = value(await connect.owed("ada"));
+  assert.equal(settleBy, null);
+  value(await connect.charge("ada", { tool: "photo", id: "one" }));
+  assert.deepEqual((await call("GET", "status")).body.connection.owed, { amount: "1000000", settleBy: chain.time + 300, overdue: false });
   // Where to put it right: what is paid or unfrozen on Tab's home page, everything else beside the approvals.
   const sentTo = async () => new URL((await call("GET", "status")).body.manageUrl).pathname;
   assert.equal(await sentTo(), "/agents");

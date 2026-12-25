@@ -32,6 +32,7 @@ import type {
   AgentResponse,
   ConfigResponse,
   DelegatesResponse,
+  Delivery,
   DueResponse,
   ExecuteMsg,
   HeadroomResponse,
@@ -93,6 +94,12 @@ export function jsonU64(value: bigint | number, label: string): Result<number> {
   const big = typeof value === "bigint" ? value : Number.isSafeInteger(value) ? BigInt(value) : -1n;
   if (big < 0n || big > SAFE) return invalidInput(`${label} must be a whole number from 0 to 2^53 - 1`);
   return ok(Number(big));
+}
+
+/** When the first of these deliveries that is still to be paid has to be settled by, in Unix seconds; undefined when none is. */
+export function settleBy(deliveries: readonly Pick<Delivery, "state" | "settled" | "amount" | "from_prepaid" | "settle_by">[]): number | undefined {
+  const dates = deliveries.filter((one) => one.state === "open" && !one.settled && BigInt(one.amount) > BigInt(one.from_prepaid)).map((one) => one.settle_by);
+  return dates.length === 0 ? undefined : Math.min(...dates);
 }
 
 /** One item of `record_deliveries`, in the SDK's types. */

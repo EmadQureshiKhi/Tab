@@ -22,6 +22,6 @@ export {
   type UsageOptions,
   type Which,
 } from "./connect.js";
-export type { Charge } from "./charges.js";
+export type { Charge, Owed } from "./charges.js";
 export { connectHandler, expressConnect, type ConnectHandlerOptions, type ConnectNodeRequest, type ConnectNodeResponse, type SignedIn } from "./handler.js";
 export { CONNECT_REASONS, type ConnectReason, type ConnectReasonCode } from "./reasons.js";

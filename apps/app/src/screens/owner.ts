@@ -6,7 +6,7 @@
  * returns one value or the first failure; nothing is defaulted to zero.
  */
 
-import { APP_LABEL, readPlanLabel, type TabBookContractTypes as Book } from "@tabai/chain";
+import { APP_LABEL, readPlanLabel, settleBy, type TabBookContractTypes as Book } from "@tabai/chain";
 import { ok, type Result } from "@tabai/shared";
 
 export type Query = <T>(contract: string, msg: unknown) => Promise<Result<T>>;
@@ -29,8 +29,8 @@ export interface OwnerHome {
   readonly tabs: readonly Book.TabInfo[];
   readonly agents: readonly Book.AgentInfo[];
   readonly delinquent: readonly DelinquentFix[];
-  /** What is due now on each open tab, through its last delivery. */
-  readonly due: readonly { readonly tab: Book.TabInfo; readonly due: Book.DueResponse }[];
+  /** What is due now on each open tab, through its last delivery, and when the first of it has to be settled by. */
+  readonly due: readonly { readonly tab: Book.TabInfo; readonly due: Book.DueResponse; readonly by?: number | undefined }[];
 }
 
 /** One `settle_batch` paying everything due, with exactly one coin per denom. */
@@ -109,11 +109,16 @@ export async function loadOwnerHome(query: Query, book: string, did: string, den
     if (!due.ok) return due;
     delinquent.push({ tab, seq, due: due.value });
   }
-  const dueNow: { tab: Book.TabInfo; due: Book.DueResponse }[] = [];
+  const dueNow: OwnerHome["due"][number][] = [];
   for (const tab of openTabsOf(tabs.value)) {
-    const due = await query<Book.DueResponse>(book, { due: { did, service_id: tab.service_id, denom: tab.denom, through_seq: tab.last_seq } });
+    const key = { did, service_id: tab.service_id, denom: tab.denom };
+    const [due, unsettled] = await Promise.all([
+      query<Book.DueResponse>(book, { due: { ...key, through_seq: tab.last_seq } }),
+      query<Book.DeliveriesResponse>(book, { deliveries: { ...key, start_after: tab.settled_seq, limit: 30 } }),
+    ]);
     if (!due.ok) return due;
-    dueNow.push({ tab, due: due.value });
+    // A date that could not be read hides nothing else.
+    dueNow.push({ tab, due: due.value, by: unsettled.ok ? settleBy(unsettled.value.deliveries) : undefined });
   }
   return ok({ credit, tabs: tabs.value, agents: agents.value, delinquent, due: dueNow });
 }

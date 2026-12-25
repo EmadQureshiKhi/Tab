@@ -154,6 +154,13 @@ test("status bar: no new block for two minutes says ME Network paused", async ({
   await expect(page.getByTestId("status-paused")).toContainText("ME Network paused.", { timeout: 30_000 });
 });
 
+test("home: every open tab says by when it is settled", async ({ page }) => {
+  await installWorld(page);
+  await connect(page);
+  await page.goto("/home", READY);
+  await expect(page.getByText(/^Settle by \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/)).toHaveCount(2);
+});
+
 test("settle link: the amount in the link is only compared, and a link for the other network is not followed", async ({ page }) => {
   await installWorld(page);
   await connect(page);

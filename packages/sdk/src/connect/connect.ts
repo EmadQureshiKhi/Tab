@@ -48,7 +48,7 @@ import { openMeService, type OpenMeServiceOptions } from "../me/open-service.js"
 import { createMeTabBookClient } from "../me/tab-book-client.js";
 
 import { createApprovals, type Approval, type Newest, type Standing } from "./approvals.js";
-import { createCharges, reasonIn, refusedFor, type Charge, type Recorded } from "./charges.js";
+import { createCharges, reasonIn, refusedFor, type Charge, type Owed, type Recorded } from "./charges.js";
 import { createCustomerKeys, customerProblem, type RequestNote } from "./keys.js";
 import { createPlanTimes, nextPayment, paidUpTo, periodDue, type PlanTime } from "./plans.js";
 import { reason, type ConnectReason } from "./reasons.js";
@@ -205,6 +205,11 @@ export interface TabConnect {
   charge(customer: string, use: { readonly tool: string; readonly units?: number; readonly id: string }): Promise<Result<Charge>>;
   /** Whether a customer has paid for a plan now. Charges the period when it is due, once. */
   subscription(customer: string, plan: string): Promise<Result<Subscription>>;
+  /**
+   * What the person who approved has yet to settle with your service, and by
+   * when, so you can remind them; `null` when nobody approved. They settle in Tab.
+   */
+  owed(customer: string, which?: Which): Promise<Result<Owed | null>>;
   /** Ends an approval from this side. What was charged stays to be settled; what was paid for stays paid. */
   end(customer: string, which?: Which): Promise<Result<Connection>>;
 
@@ -780,6 +785,15 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     return why === undefined ? explainedRefusal : answer(why, null, viewOf(terms, seen, "blocked", why));
   };
 
+  const owed: TabConnect["owed"] = async (customer, which = {}) => {
+    const terms = termsOf(customer, which);
+    if (!terms.ok) return terms;
+    const newest = await approvals.newest(customer, terms.value.connection);
+    if (!newest.ok) return newest;
+    const { approval } = newest.value;
+    return approval === undefined ? ok(null) : charges.owed(approval.info.did, terms.value.denom);
+  };
+
   const end: TabConnect["end"] = async (customer, which = {}) => {
     const terms = termsOf(customer, which);
     if (!terms.ok) return terms;
@@ -805,6 +819,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     check,
     charge,
     subscription,
+    owed,
     end,
     consent,
     prove,

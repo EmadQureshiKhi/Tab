@@ -17,7 +17,7 @@
  */
 
 import { toBase64, toHex } from "@cosmjs/encoding";
-import { isNotFound, registryPrice, signClaim, type MeKey, type TabBookContractTypes as Book } from "@tabai/chain";
+import { isNotFound, registryPrice, settleBy, signClaim, type MeKey, type TabBookContractTypes as Book } from "@tabai/chain";
 import { ok, type MeAddress, type Result, type ServiceId, type ToolName } from "@tabai/shared";
 
 import { fail, tabError } from "../errors.js";
@@ -41,6 +41,18 @@ export interface Charge {
   readonly txHash: string | null;
   /** Whether it had been charged before this call. */
   readonly before: boolean;
+}
+
+/** What a person has yet to settle with this service: everything on their tab with it, whoever of theirs it was charged to. */
+export interface Owed {
+  /** The ME ID that pays. */
+  readonly did: string;
+  readonly denom: string;
+  /** Base units; 0 when nothing is owed. */
+  readonly amount: bigint;
+  /** When the first of it has to be settled by, in Unix seconds. After that, nobody can charge this person until it is paid. */
+  readonly settleBy: number | null;
+  readonly overdue: boolean;
 }
 
 /** How many of the newest charges on a tab are searched for an id. */
@@ -184,6 +196,20 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
     return ok(known.byHash.get(mark));
   };
 
+  const owed = async (did: string, denom: string): Promise<Result<Owed>> => {
+    const nothing: Owed = { did, denom, amount: 0n, settleBy: null, overdue: false };
+    const height = await chain.getHeight();
+    if (!height.ok) return height;
+    const found = await chain.smartQueryAt<Book.TabResponse>(book.address, { tab: { did, service_id: serviceId, denom } }, height.value);
+    if (!found.ok) return isNotFound(found.error) ? ok(nothing) : found;
+    const { tab } = found.value;
+    if (BigInt(tab.open) === 0n) return ok(nothing);
+    const unsettled = await chain.smartQueryAt<Book.DeliveriesResponse>(book.address, { deliveries: { did, service_id: serviceId, denom, start_after: tab.settled_seq, limit: PAGE } }, height.value);
+    if (!unsettled.ok) return unsettled;
+    const by = settleBy(unsettled.value.deliveries) ?? null;
+    return ok({ did, denom, amount: BigInt(tab.open), settleBy: by, overdue: (tab.delinquent_seq ?? null) !== null || (by !== null && by < seconds()) });
+  };
+
   /** The nonces of a key that are taken or about to be. */
   interface Line {
     last: bigint;
@@ -250,7 +276,7 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
     }
   };
 
-  return { priceOf, record, once };
+  return { priceOf, record, once, owed };
 }
 
 export type Charges = ReturnType<typeof createCharges>;

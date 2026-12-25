@@ -9,7 +9,7 @@
 
 import { qrCode } from "./qr.js";
 import { STYLE } from "./style.js";
-import { dateOf, NEEDS_APPROVAL, offerWords, standingWords, type TabConnection, type TabStatus } from "./words.js";
+import { dateOf, NEEDS_APPROVAL, offerWords, owedWords, standingWords, type TabConnection, type TabStatus } from "./words.js";
 
 export const PAY_WITH_TAB = "pay-with-tab";
 /** Fired when what the customer has approved changes, and once when it is first known. */
@@ -327,7 +327,7 @@ function elementClass(): CustomElementConstructor {
       }
       if (status === undefined) return kept([this.#press("retry", label, () => void this.refresh()), problem]);
 
-      const { connection, manageUrl, offer } = status;
+      const { connection, manageUrl, settleUrl, offer } = status;
       if (this.#invitation !== undefined && this.#outcome === undefined && !this.#dialog.open) {
         return [h("p", { class: "soft busy", role: "status" }, this.#state === "finishing" ? "Tab is finishing your approval" : "Waiting for you in Tab"), this.#press("show", "Show the code", () => { this.#dialog.showModal(); this.#render(); }, "quiet")];
       }
@@ -344,6 +344,7 @@ function elementClass(): CustomElementConstructor {
         h("p", { class: "name" }, h("span", { class: active ? "dot" : "dot off" }), active ? "Paying with Tab" : this.#state === "ended" ? "Not paying with Tab" : "Tab cannot be charged"),
         active ? h("p", { class: "soft" }, standingWords(connection, offer)) : undefined,
         !active && connection.reason !== null ? h("p", { class: "soft" }, connection.reason.message) : undefined,
+        owedWords(connection) === "" ? undefined : h("p", { class: connection.owed?.overdue === true ? "soft bad" : "soft" }, `${owedWords(connection)} `, manageUrl === settleUrl ? undefined : h("a", { href: linkOf(settleUrl), target: "_blank", rel: "noopener noreferrer", "data-key": "settle" }, "Settle in Tab")),
         !active && paid ? h("p", { class: "soft" }, `What you paid for lasts until ${dateOf(connection.paidThrough ?? 0)}.`) : undefined,
         test,
         problem,

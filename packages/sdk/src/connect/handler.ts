@@ -80,10 +80,12 @@ function createAnswers<R>(connect: TabConnect, { customerOf, logger = defaultLog
 
   const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 
-  const viewOf = ({ denom, ...view }: Connection): unknown => {
+  const viewOf = ({ denom, ...view }: Connection) => {
     const { symbol, decimals } = connect.asset(denom);
     return { ...view, asset: { denom, symbol, decimals } };
   };
+
+  const inTab = (page: "home" | "agents"): string => `${site.appUrl}/${page}?chain=${encodeURIComponent(connect.chainId)}`;
 
   /** For the website's own pages. */
   const own = async (asked: Asked<R>, route: "status" | "connect" | "end"): Promise<Answer> => {
@@ -102,10 +104,18 @@ function createAnswers<R>(connect: TabConnect, { customerOf, logger = defaultLog
       const code = text(asked.url.searchParams.get("code"));
       // Asked to wait, it answers once the approval can be used: a host that stops a function after its answer needs that.
       const wait = asked.url.searchParams.get("wait") === "1";
-      const [connection, offer, progress] = await Promise.all([connect.connection(id, { plan, wait }), connect.offer({ plan }), code === undefined ? undefined : connect.progress(id, code, { plan })]);
+      const [connection, offer, progress, owed] = await Promise.all([
+        connect.connection(id, { plan, wait }),
+        connect.offer({ plan }),
+        code === undefined ? undefined : connect.progress(id, code, { plan }),
+        // Somebody at an approval asks every few seconds, and what they owe is not what they look at.
+        code === undefined ? connect.owed(id, { plan }) : undefined,
+      ]);
       if (!connection.ok) return refuse(connection.error);
       if (!offer.ok) return refuse(offer.error);
       if (progress !== undefined && !progress.ok) logger.warn("a request to connect could not be looked at", { code: progress.error.code, message: progress.error.message });
+      if (owed !== undefined && !owed.ok) logger.warn("what a customer owes could not be read", { code: owed.error.code, message: owed.error.message });
+      const due = owed?.ok === true ? owed.value : null;
       const { denom, ...terms } = offer.value;
       const { symbol, decimals } = connect.asset(denom);
       return json(
@@ -114,9 +124,10 @@ function createAnswers<R>(connect: TabConnect, { customerOf, logger = defaultLog
           chain: connect.chainId,
           service: connect.serviceId,
           offer: { ...terms, asset: { denom, symbol, decimals } },
-          connection: viewOf(connection.value),
+          connection: { ...viewOf(connection.value), owed: due === null || due.amount === 0n ? null : { amount: due.amount, settleBy: due.settleBy, overdue: due.overdue } },
           request: progress?.ok === true ? progress.value : null,
-          manageUrl: `${site.appUrl}/${AT_HOME.has(connection.value.reason?.code) ? "home" : "agents"}?chain=${encodeURIComponent(connect.chainId)}`,
+          manageUrl: inTab(AT_HOME.has(connection.value.reason?.code) ? "home" : "agents"),
+          settleUrl: inTab("home"),
         }),
       );
     }
