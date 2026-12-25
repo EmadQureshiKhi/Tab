@@ -16,7 +16,7 @@
  * two stops: revoke this agent, or freeze every agent at once.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { TabBookContractTypes as Book, TabRegistryContractTypes as Registry } from "@tabai/chain";
 import { isMeAddress, MEC, ok, parseDisplayAmount, type MeAsset, type Result } from "@tabai/shared";
 
@@ -31,6 +31,7 @@ import { chainNowSeconds, useApp, type Loadable } from "../app-state";
 import { ActionButton, Address, Amount, amountText, EmptyLine, FactRow, Field, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge, utcText } from "../kit";
 import { OwnerGate, useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
+import { AgentFeesPanel, payFeesRequest, stopFeesRequest } from "./agent-fees";
 
 /* ------------------------------------------------------------------ list */
 
@@ -568,6 +569,8 @@ export function AgentDetailView(props: {
   onRevoke: () => void;
   onFreeze: () => void;
   onRetry: () => void;
+  /** Who pays its network fees, for its owner. */
+  fees?: ReactNode;
 }) {
   const { detail } = props;
   return (
@@ -762,6 +765,7 @@ export function AgentDetailView(props: {
                 )}
               </Panel>
               )}
+              {website ? null : props.fees}
               {props.isOwner ? (
                 <Panel title="Stop it">
                   <p className="text-sm text-muted-foreground">
@@ -949,6 +953,7 @@ function AgentDetailLoaded({ example, agent, book, owner, did, query }: { exampl
     [agent, book, owner, app.features.bookKnown, app.features.refundLowersSpent],
   );
   const isOwner = detail.state === "ready" && detail.value.agent.did === did;
+  const now = chainNowSeconds(app.heartbeat) ?? Math.floor(Date.now() / 1000);
   return (
     <AgentDetailView
       networkName={app.networkName}
@@ -957,6 +962,20 @@ function AgentDetailLoaded({ example, agent, book, owner, did, query }: { exampl
       nowSeconds={app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000)}
       isOwner={isOwner}
       example={example}
+      fees={
+        detail.state === "ready" && isOwner && !example ? (
+          <AgentFeesPanel
+            agent={agent}
+            owner={owner}
+            allowance={detail.value.allowance}
+            until={detail.value.agent.expiry}
+            over={detail.value.agent.revoked || detail.value.agent.expiry <= now}
+            canSign={app.wallet.signer?.supports.feeGranter === true}
+            onPay={() => void app.sign(payFeesRequest(agent, detail.value.agent.label, detail.value.agent.expiry, now)).then(reload)}
+            onStop={() => void app.sign(stopFeesRequest(agent, detail.value.agent.label)).then(reload)}
+          />
+        ) : undefined
+      }
       onRestoreCap={(denom, refunded) => {
         if (detail.state !== "ready") return;
         const caps = restoredCaps(detail.value.agent, denom, refunded);

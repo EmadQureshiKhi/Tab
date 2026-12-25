@@ -45,7 +45,7 @@ export async function connectTabWallet(kind: WalletKind, network: NetworkKey, or
   return connected.ok ? connected : { ok: false, error: withTabHint(connected.error) };
 }
 
-const GRANT_WORDS = { fee_grant: "gas sponsorship", delegate_grant: "a settlement grant", delegate_revoke: "a revoke of a settlement grant" } as const;
+const GRANT_WORDS = { fee_grant: "gas sponsorship", fee_revoke: "an end to gas sponsorship", delegate_grant: "a settlement grant", delegate_revoke: "a revoke of a settlement grant" } as const;
 
 const cannotSign = (what: string): Result<never> => ({
   ok: false,
@@ -65,8 +65,9 @@ export async function sendWith(wallet: MeWallet, send: SheetSend, onHash: (hash:
     }
     if (!signsAnyMessage(wallet)) return cannotSign(GRANT_WORDS[send.type]);
     // The message builders carry a signing library, so they load with the first grant.
-    const { grantFeeAllowance, grantSettlement, revokeSettlement } = await import("./grants");
+    const { grantFeeAllowance, grantSettlement, revokeFeeAllowance, revokeSettlement } = await import("./grants");
     if (send.type === "fee_grant") return grantFeeAllowance(wallet, send.grantee, send.terms, onHash);
+    if (send.type === "fee_revoke") return revokeFeeAllowance(wallet, send.grantee, onHash);
     if (send.type === "delegate_grant") return grantSettlement(wallet, send.grantee, send.terms, onHash);
     return revokeSettlement(wallet, send.grantee, onHash);
   })();

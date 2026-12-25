@@ -48,6 +48,7 @@ import { OtherNetwork } from "../other-network";
 import { useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
 import { WalletChoice } from "../wallet-choice";
+import { AgentFees } from "./agent-fees";
 import { windowWords } from "./services";
 
 /* ------------------------------------------------------------------ the page as it is drawn */
@@ -92,6 +93,8 @@ export interface ApproveViewProps {
   readonly onApprove: () => void;
   readonly onDecline: () => void;
   readonly onRetry: () => void;
+  /** Shown once an agent is approved: who pays its network fees. */
+  readonly fees?: ReactNode;
 }
 
 /** Whoever asks, as the chain names it: a website may write any address in its request. */
@@ -389,6 +392,7 @@ export function ApproveView(props: ApproveViewProps) {
               ? "If you started on another screen, it goes on there by itself."
               : "Your approval is on chain, and it has not picked it up yet. Go back to its page; it does so when you open it."}
         </Notice>
+        {props.fees}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
           <Back checked={checked} primary />
           <Button asChild variant="customTallSecondary" size="lg" className="h-auto min-h-10 w-full py-2 sm:w-auto">
@@ -695,6 +699,7 @@ function ApproveLoaded({ code, relay, query, book, checked, asker }: Loaded & { 
         app.refreshIdentity();
         reloadAsked();
       }}
+      fees={request.kind === "agent" && app.wallet.address !== undefined ? <AgentFees agent={checked.address} book={book} owner={app.wallet.address} query={query} /> : undefined}
     />
   );
 

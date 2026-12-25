@@ -4,7 +4,7 @@
  * wallet that signs any message takes them.
  */
 
-import { grantAllowanceMessage, meRegistry, revokeSettleGrantMessage, settleGrantMessage } from "@tabai/chain";
+import { grantAllowanceMessage, meRegistry, revokeAllowanceMessage, revokeSettleGrantMessage, settleGrantMessage } from "@tabai/chain";
 import type { Result as ChainResult } from "@tabai/shared";
 import { MeError, type AnyMessage, type Result, type SentTx, type SigningWallet } from "@trytabai/me";
 
@@ -40,6 +40,10 @@ async function submit(wallet: SigningWallet, message: ChainResult<AnyMessage>, o
 /** Grants `grantee` a fee allowance limited to contract calls. */
 export const grantFeeAllowance = (wallet: SigningWallet, grantee: string, terms: FeeGrantTerms, onHash?: OnHash): Promise<Result<SentTx>> =>
   submit(wallet, grantAllowanceMessage(meRegistry(), wallet.address, grantee, terms), onHash);
+
+/** Ends the fee allowance `grantee` has from this wallet. */
+export const revokeFeeAllowance = (wallet: SigningWallet, grantee: string, onHash?: OnHash): Promise<Result<SentTx>> =>
+  submit(wallet, revokeAllowanceMessage(wallet.address, grantee), onHash);
 
 /** `MsgGrant` of a contract execution authorization on tab-book. */
 export const grantSettlement = (wallet: SigningWallet, grantee: string, terms: SettlementGrantTerms, onHash?: OnHash): Promise<Result<SentTx>> =>

@@ -63,6 +63,8 @@ export type SignRequest =
     }
   | { readonly type: "probe"; readonly contract: string; readonly title: string; readonly network?: "testnet" | "mainnet" }
   | { readonly type: "fee_grant"; readonly grantee: string; readonly granteeLabel: string; readonly terms: FeeGrantTerms; readonly title: string }
+  /** End it (`MsgRevokeAllowance`). */
+  | { readonly type: "fee_revoke"; readonly grantee: string; readonly granteeLabel: string; readonly title: string }
   /** Delegated settlement: let `grantee` settle the person's tabs from their balance (authz `MsgGrant`). */
   | { readonly type: "delegate_grant"; readonly grantee: string; readonly terms: SettlementGrantTerms; readonly title: string }
   /** End it (authz `MsgRevoke`). */
@@ -89,6 +91,7 @@ export interface SheetLine {
 export type SheetSend =
   | { readonly type: "execute"; readonly contract: string; readonly msg: object; readonly funds: readonly Coin[]; readonly feeGranter: string | undefined }
   | { readonly type: "fee_grant"; readonly grantee: string; readonly terms: FeeGrantTerms }
+  | { readonly type: "fee_revoke"; readonly grantee: string }
   | { readonly type: "delegate_grant"; readonly grantee: string; readonly terms: SettlementGrantTerms }
   | { readonly type: "delegate_revoke"; readonly grantee: string };
 
@@ -306,6 +309,7 @@ export async function buildSheet(request: SignRequest, sender: string, chainId: 
     return { ...sheetFromExplanation(explanation, request.title, request.funds, request.feeGranter), explained: { input, explanation } };
   }
   if (request.type === "probe") return probeSheet(request.contract, sender, chainId, request.title, host);
+  if (request.type === "fee_revoke") return feeRevokeSheet(request, sender, chainId);
   return feeGrantSheet(request, sender, chainId);
 }
 
@@ -365,6 +369,24 @@ function feeGrantSheet(request: Extract<SignRequest, { type: "fee_grant" }>, sen
     complete: true,
     blocked: undefined,
     send: { type: "fee_grant", grantee: request.grantee, terms: request.terms },
+  };
+}
+
+function feeRevokeSheet(request: Extract<SignRequest, { type: "fee_revoke" }>, sender: string, chainId: string): SheetModel {
+  return {
+    status: "explained",
+    title: request.title,
+    sentence: `You stop paying the network fees of ${request.granteeLabel}. From then on it pays its own.`,
+    amounts: [],
+    recipients: [],
+    parties: [{ role: "Agent key that loses your fee allowance", address: request.grantee, amount: null, identity: "An agent key (keys hold no ME ID)", identityTone: "muted", firstPayment: null, note: "Its caps and what it may buy stay as they are." }],
+    facts: [{ label: "Network", value: networkFor(chainId)?.name ?? chainId }],
+    warnings: [],
+    feeSentence: `You pay the network fee for this from ${sender}.`,
+    messageHash: null,
+    complete: true,
+    blocked: undefined,
+    send: { type: "fee_revoke", grantee: request.grantee },
   };
 }
 

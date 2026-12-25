@@ -142,6 +142,7 @@ test("a wallet that signs contract calls only says which wallet can sign a grant
   const { wallet } = recordingWallet("mewallet");
   for (const [send, what] of [
     [{ type: "fee_grant", grantee: DELEGATE, terms: { spendLimit: 1n, denom: "umec", expiration: new Date() } }, "gas sponsorship"],
+    [{ type: "fee_revoke", grantee: DELEGATE }, "an end to gas sponsorship"],
     [{ type: "delegate_grant", grantee: DELEGATE, terms: TERMS }, "a settlement grant"],
     [{ type: "delegate_revoke", grantee: DELEGATE }, "a revoke of a settlement grant"],
   ] as const) {
@@ -152,5 +153,7 @@ test("a wallet that signs contract calls only says which wallet can sign a grant
   }
   const { wallet: keplr, messages } = recordingWallet("keplr");
   assert.equal((await sendWith(keplr, { type: "delegate_revoke", grantee: DELEGATE }, () => undefined)).ok, true);
-  assert.equal(messages.length, 1);
+  assert.equal((await sendWith(keplr, { type: "fee_revoke", grantee: DELEGATE }, () => undefined)).ok, true);
+  assert.deepEqual(messages.map((message) => message.typeUrl), ["/cosmos.authz.v1beta1.MsgRevoke", "/cosmos.feegrant.v1beta1.MsgRevokeAllowance"]);
+  assert.deepEqual(messages[1]?.value, { granter: ADDRESS, grantee: DELEGATE });
 });

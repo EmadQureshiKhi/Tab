@@ -196,6 +196,9 @@ test("an agent asks with a code: its name, its caps and what it may use; it is o
   await page.getByTestId("approve-submit").click();
   await sign(page);
   await expect(page.getByTestId("approve-done")).toContainText("Research bot can use your tab");
+  // It needs a little MEC of its own; this wallet cannot pay its fees for it.
+  await expect(page.getByTestId("agent-fees")).toContainText("Send it some. With Keplr you can pay its fees");
+  await expect(page.getByTestId("agent-fees")).toContainText(address);
   expect(shop.chain.agents.get(address)?.did).toBe(DID);
   await page.goto("/agents", READY);
   await expect(page.getByRole("heading", { name: "Agents", exact: true })).toBeVisible();
