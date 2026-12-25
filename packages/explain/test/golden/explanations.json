@@ -24884,6 +24884,160 @@
         "message_hash": "286ebba0313acc2ad69e6cd6268a360200d822ba9722ba8555077b114af1f95a"
       }
     },
+    "book add_agent for one plan of a website": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "add_agent",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You let tab.demo.a charge you up to 2 MEC in total until 2026-11-14T00:00:00Z, through the key \"Plan pro: 12 x 0.05 MEC / month\" (me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9), which can be used with no other service.",
+      "amounts": [
+        {
+          "label": "Cap in MEC",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [
+        {
+          "role": "You (the signer)",
+          "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581092",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": null
+        },
+        {
+          "role": "Agent \"Plan pro: 12 x 0.05 MEC / month\"",
+          "address": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+          "amount": null,
+          "holder": "agent_key",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Signs metering claims; never holds your money or main key."
+        }
+      ],
+      "facts": [
+        {
+          "label": "Agent's consent",
+          "value": "This agent key agreed to work for ME ID 2612129581092."
+        },
+        {
+          "label": "Expiry",
+          "value": "2026-11-14T00:00:00Z"
+        },
+        {
+          "label": "May authorise",
+          "value": "tab.demo.a"
+        }
+      ],
+      "warnings": [],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"add_agent\":{\"agent\":\"me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\",\"caps\":[{\"denom\":\"umec\",\"max_spend\":\"200000000\"}],\"expiry\":1794614400,\"label\":\"Plan pro: 12 x 0.05 MEC / month\",\"pubkey\":\"A2CKwP7AiiUigRIByeG7d0AYYTy1/fxw2nMwX0zFJjfL\",\"services\":[\"tab.demo.a\"],\"signature\":\"iODa0RY8nbFOZqb0pGVSuIV/BBzbYv59l87Jxa/UX8pgkYuHx7hzrdJ3cPAzvzJL99NTTt75c3dgNAVmXZH3fQ==\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"add_agent\":{\"agent\":\"me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\",\"caps\":[{\"denom\":\"umec\",\"max_spend\":\"200000000\"}],\"expiry\":1794614400,\"label\":\"Plan pro: 12 x 0.05 MEC / month\",\"pubkey\":\"A2CKwP7AiiUigRIByeG7d0AYYTy1/fxw2nMwX0zFJjfL\",\"services\":[\"tab.demo.a\"],\"signature\":\"iODa0RY8nbFOZqb0pGVSuIV/BBzbYv59l87Jxa/UX8pgkYuHx7hzrdJ3cPAzvzJL99NTTt75c3dgNAVmXZH3fQ==\"}}",
+        "message_hash": "12c117726fc41adfcff6d7e05d57c0d8372f4abe3a72b4ed18310daf8393bb8e"
+      }
+    },
+    "book add_agent for one service, in an agent's own name": {
+      "status": "explained",
+      "contract": "tab-book",
+      "contract_address": "me1j5tlef5my5r9ml7dn22mhe437md325t3tecdps",
+      "message": "add_agent",
+      "network": {
+        "chain_id": "mechain_400-1",
+        "name": "ME Network Testnet"
+      },
+      "sender": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+      "sentence": "You add the agent \"research-bot\" (me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9), which may be charged up to 2 MEC in total until 2026-11-14T00:00:00Z, by tab.demo.a alone.",
+      "amounts": [
+        {
+          "label": "Cap in MEC",
+          "amount": {
+            "denom": "umec",
+            "base": "200000000",
+            "display": "2 MEC",
+            "words": "two MEC",
+            "known": true
+          }
+        }
+      ],
+      "recipients": [],
+      "parties": [
+        {
+          "role": "You (the signer)",
+          "address": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+          "amount": null,
+          "holder": "person",
+          "me_id": {
+            "status": "active",
+            "did": "2612129581092",
+            "kyc_level": 2,
+            "region": "me_earth",
+            "tier": 2
+          },
+          "first_payment": null,
+          "note": null
+        },
+        {
+          "role": "Agent \"research-bot\"",
+          "address": "me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9",
+          "amount": null,
+          "holder": "agent_key",
+          "me_id": null,
+          "first_payment": null,
+          "note": "Signs metering claims; never holds your money or main key."
+        }
+      ],
+      "facts": [
+        {
+          "label": "Agent's consent",
+          "value": "This agent key agreed to work for ME ID 2612129581092."
+        },
+        {
+          "label": "Expiry",
+          "value": "2026-11-14T00:00:00Z"
+        },
+        {
+          "label": "May authorise",
+          "value": "tab.demo.a"
+        }
+      ],
+      "warnings": [],
+      "fee": {
+        "payer": "me1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q",
+        "sponsored": false,
+        "sentence": "You pay the network fee in MEC from this address."
+      },
+      "complete": true,
+      "canonical": {
+        "msg_json": "{\"add_agent\":{\"agent\":\"me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\",\"caps\":[{\"denom\":\"umec\",\"max_spend\":\"200000000\"}],\"expiry\":1794614400,\"label\":\"research-bot\",\"pubkey\":\"A2CKwP7AiiUigRIByeG7d0AYYTy1/fxw2nMwX0zFJjfL\",\"services\":[\"tab.demo.a\"],\"signature\":\"iODa0RY8nbFOZqb0pGVSuIV/BBzbYv59l87Jxa/UX8pgkYuHx7hzrdJ3cPAzvzJL99NTTt75c3dgNAVmXZH3fQ==\"}}",
+        "bytes_text": "tab-on-me/execute/v1\nmechain_400-1\nme1j5tlef5my5r9ml7dn22mhe437md325t3tecdps\nme1qpawta9zepd7ruzk6mct6mpgn0gew4mdrdqa3q\n\n{\"add_agent\":{\"agent\":\"me1nghs3x9cma3sjug767xrxvlycavd2v9y86rny9\",\"caps\":[{\"denom\":\"umec\",\"max_spend\":\"200000000\"}],\"expiry\":1794614400,\"label\":\"research-bot\",\"pubkey\":\"A2CKwP7AiiUigRIByeG7d0AYYTy1/fxw2nMwX0zFJjfL\",\"services\":[\"tab.demo.a\"],\"signature\":\"iODa0RY8nbFOZqb0pGVSuIV/BBzbYv59l87Jxa/UX8pgkYuHx7hzrdJ3cPAzvzJL99NTTt75c3dgNAVmXZH3fQ==\"}}",
+        "message_hash": "7e5192ad405cc4dae8f144a8a7831c425432b150c847ebef8f7e33f14c79247c"
+      }
+    },
     "book add_agent with a list of services on tab-book 0.5.0": {
       "status": "explained",
       "contract": "tab-book",

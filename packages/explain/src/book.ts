@@ -336,6 +336,9 @@ function servicesText(services: readonly string[] | null): string {
   return listText(services.map((id) => id));
 }
 
+/** The two labels the Tab app gives a key that a website holds for its customer: by use, and a plan with its terms. */
+const WEBSITE_KEY = /^(?:App account|Plan [a-z0-9_-]{1,20}: [1-9][0-9]{0,2} x [0-9.]{1,40} (?:MEC|USDT) \/ (?:day|week|month|year|[1-9][0-9]{1,7}s))$/;
+
 /**
  * The rules tab-book 0.6.0 holds an agent's service list to, and what 0.5.0
  * does with one: it knows no such field and refuses the whole message, even
@@ -641,11 +644,11 @@ export const BOOK_EXPLAINERS: Explainers<BookMessages> = {
     if (listed) d.fact("May authorise", servicesText(m.services ?? null));
     const only = listed && m.services?.length === 1 && m.services[0] !== "*" ? m.services[0] : undefined;
     d.sentence =
-      m.caps.length > 0 && only !== undefined
+      m.caps.length > 0 && only !== undefined && WEBSITE_KEY.test(m.label)
         ? `You let ${only} charge you up to ${capsText(m.caps)} in total until ${timeText(m.expiry)}, through the key ${quoted(m.label)} (${m.agent}), which can be used with no other service.`
         : m.caps.length === 0
         ? `You add the agent ${quoted(m.label)} (${m.agent}) with no spending cap, so it cannot be charged until you set one; it expires ${timeText(m.expiry)}.`
-        : `You add the agent ${quoted(m.label)} (${m.agent}), which may be charged up to ${capsText(m.caps)} in total until ${timeText(m.expiry)}.`;
+        : `You add the agent ${quoted(m.label)} (${m.agent}), which may be charged up to ${capsText(m.caps)} in total until ${timeText(m.expiry)}${only === undefined ? "" : `, by ${only} alone`}.`;
   },
 
   async update_agent(d, m) {
