@@ -155,7 +155,7 @@ The button says it too, with a link to settle it, and so does the customer's own
 - **A plan's payment that was given back pays for nothing any more.**
   `active` turns false, with the reason `GIVEN_BACK`, and that period is not charged again.
   The plan goes on with the next payment, or at once if the customer approves it again.
-  While a dispute is open the period stays paid, and so it does when curation splits the amount.
+  While a dispute is open the period stays paid, and so it does when the dispute ends with half to each side.
 - **A charge by use that was given back** answers with `givenBack: true` when you ask for it again with its `id`, so you can stop handing it out.
 
 ## Everything on `tab`
