@@ -12,9 +12,10 @@ import { eventsNamed, executeMessage, normaliseFunds, readTabEvents, type TabRou
 import { buildMerkleTree, isDenom, isMeAddress, ok, sealTreeMessage, UINT128_MAX, type MerkleTree, type Result, type TreeVersion } from "@tabai/shared";
 
 import { fail, validationError } from "../errors.js";
+import { sha256Hex } from "../hash.js";
 import { plainLine, quoted } from "../text.js";
 import { findLanded, sendOnce, type RoundsSigner } from "./once.js";
-import { payoutWords, sha256Hex, type PayoutList } from "./payouts.js";
+import { payoutWords, type PayoutList } from "./payouts.js";
 import { readConfig, readRound, readRoundsAfter, type RoundsContext } from "./reads.js";
 import { ROUND_RECORD_VERSION, type RoundPayeeRecord, type RoundRecord, type RoundStore } from "./record.js";
 import { checkPayees, pooled, skipReasonOf, type PayeeStanding, type PayoutCheck } from "./standing.js";

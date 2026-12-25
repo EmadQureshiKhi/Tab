@@ -9,11 +9,10 @@
  * at once, so a person fixes the file in one go.
  */
 
-import { createHash } from "node:crypto";
-
 import { formatBaseUnits, isMeAddress, MAX_TREE_LINES, MEC, ok, parseDisplayAmount, UINT128_MAX, USDT, type MeAsset, type Result } from "@tabai/shared";
 
 import { validationError } from "../errors.js";
+import { sha256Hex } from "../hash.js";
 import { quoted } from "../text.js";
 
 /** One person to pay, as a caller hands it over. Give `amount` (coins) or `baseAmount` (base units), not both. */
@@ -50,8 +49,6 @@ export interface PayoutList {
   /** CSV columns that were not read. */
   readonly ignored: readonly string[];
 }
-
-export const sha256Hex = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
 /** The symbol and decimals of a coin a round can pay, or `undefined` for one this package does not know. */
 export const payoutAsset = (denom: string): MeAsset | undefined => [MEC, USDT].find((asset) => asset.denom === denom);

@@ -374,11 +374,11 @@ function tabBook({ outcome, agent = { did: "7" }, open = "300000", headroom = "1
 }
 
 test("a recorded delivery becomes a receipt with the open amount and headroom after", async () => {
-  const recorded = { did: "7", serviceId: SERVICE, denom: "umec", amount: 300_000n, fromPrepaid: 0n };
+  const recorded = { did: "7", serviceId: SERVICE, denom: "umec", seq: 1n, amount: 300_000n, fromPrepaid: 0n };
   const book = tabBook({ outcome: { ok: true, value: { tx: { hash: txHash(1) }, recorded: [recorded], rejected: [] } }, version: "0.6.0" });
   const client = createMeTabBookClient({ signing: {}, book, now: () => 42 });
   const receipt = value(await client.recordDelivery(delivery(meAddress(1))));
-  assert.deepEqual(receipt, { charged: 300_000n, openAfter: 300_000n, headroomAfter: 1_250_000n, txHash: txHash(1), recordedAt: 42 });
+  assert.deepEqual(receipt, { charged: 300_000n, seq: 1n, openAfter: 300_000n, headroomAfter: 1_250_000n, txHash: txHash(1), recordedAt: 42 });
   assert.equal(book.sent[0][0].signature.length, 64);
   assert.equal(book.sent[0][0].expectedUnitPrice, 100_000n);
   assert.equal("requestHash" in book.sent[0][0], false, "a plain claim is recorded without a hash");

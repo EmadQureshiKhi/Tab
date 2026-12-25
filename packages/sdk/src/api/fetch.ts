@@ -87,7 +87,7 @@ function refused(url: string, response: ApiResponse, body: unknown): Result<neve
 }
 
 /** One request. Every way it can go wrong is an error result, `retryable` when asking again may help. */
-export async function request(target: TabApiTarget, method: "GET" | "POST", path: string, body?: unknown): Promise<Result<Record<string, unknown>>> {
+export async function request(target: TabApiTarget, method: "GET" | "POST", path: string, body?: unknown, headers: Readonly<Record<string, string>> = {}): Promise<Result<Record<string, unknown>>> {
   const origin = apiOrigin(target);
   if (!origin.ok) return origin;
   const send = target.fetchImpl ?? (globalThis as { fetch?: ApiFetch }).fetch;
@@ -99,7 +99,7 @@ export async function request(target: TabApiTarget, method: "GET" | "POST", path
   try {
     response = await send(url, {
       method,
-      headers: { accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      headers: { accept: "application/json", ...headers, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(timeoutMs),
       redirect: "error",

@@ -1,0 +1,255 @@
+/**
+ * The addresses a website serves for Tab Connect, all under one path:
+ *
+ * - `GET  status`  what the signed-in customer has approved, and how a request is doing;
+ * - `POST connect` makes a request to approve;
+ * - `POST end`     ends an approval;
+ * - `POST answer`  what Tab's approval page asks this server.
+ *
+ * The first three are for the website's own pages: they need the website's own
+ * session, and the two that change something are refused to any other page. The
+ * last is called from Tab's page in the customer's browser. It carries no session
+ * and needs none: the sealed note in the request says which customer it is about.
+ */
+
+import { httpStatusOf, ok, type Result, type TabError } from "@tabai/shared";
+
+import { tabError, validationError } from "../errors.js";
+import { defaultLogger, type Logger } from "../logger.js";
+import type { Connection, TabConnect } from "./connect.js";
+
+/** Who is signed in: the id your app knows them by, and, for them to recognise, the account they use. */
+export type SignedIn = string | { readonly id: string; readonly account?: string | undefined };
+
+export interface ConnectHandlerOptions<R> {
+  /** Reads your own session. Nobody signed in: `null`. */
+  readonly customerOf: (request: R) => SignedIn | null | undefined | Promise<SignedIn | null | undefined>;
+  readonly logger?: Logger;
+}
+
+interface Asked<R> {
+  readonly request: R;
+  readonly method: string;
+  readonly url: URL;
+  readonly header: (name: string) => string | null;
+  /** The body as text, or `null` when it is larger than anything this takes. */
+  readonly body: () => Promise<string | null>;
+}
+
+interface Answer {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: string;
+}
+
+const MAX_BODY_BYTES = 8_192;
+const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
+
+const json = (status: number, value: unknown, headers: Readonly<Record<string, string>> = {}): Answer => ({ status, headers: { ...JSON_HEADERS, ...headers }, body: JSON.stringify(value) });
+
+/** Amounts are base units, as text: JSON's numbers cannot hold them all. */
+const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value, (_, item: unknown) => (typeof item === "bigint" ? item.toString(10) : item)));
+
+/** Answers a call, or nothing when it is not for one of these addresses. */
+function createAnswers<R>(connect: TabConnect, { customerOf, logger = defaultLogger }: ConnectHandlerOptions<R>) {
+  const { site } = connect;
+
+  const refuse = (error: TabError, headers?: Readonly<Record<string, string>>): Answer =>
+    json(httpStatusOf(error), { error: { code: error.code, message: error.message } }, headers);
+
+  const readBody = async (asked: Asked<R>): Promise<Result<Record<string, unknown>>> => {
+    if (!/^application\/json\b/i.test(asked.header("content-type") ?? "")) return validationError("BODY_INVALID", "send JSON");
+    const text = await asked.body();
+    if (text === null) return validationError("BODY_INVALID", "the body is too large");
+    try {
+      const value: unknown = JSON.parse(text === "" ? "{}" : text);
+      if (typeof value === "object" && value !== null && !Array.isArray(value)) return ok(value as Record<string, unknown>);
+    } catch {
+      // Said below.
+    }
+    return validationError("BODY_INVALID", "the body is not a JSON object");
+  };
+
+  const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
+
+  const viewOf = ({ denom, ...view }: Connection): unknown => {
+    const { symbol, decimals } = connect.asset(denom);
+    return { ...view, asset: { denom, symbol, decimals } };
+  };
+
+  /** For the website's own pages. */
+  const own = async (asked: Asked<R>, route: "status" | "connect" | "end"): Promise<Answer> => {
+    if (route !== "status") {
+      const from = asked.header("origin");
+      if (from !== site.origin) {
+        return refuse(tabError("AUTHORISATION", "ORIGIN_REFUSED", `this is called from ${site.origin} only${from === null ? "" : `, and this page is at ${from}: set siteUrl to where your pages are`}`));
+      }
+    }
+    const signedIn = await customerOf(asked.request);
+    if (signedIn === null || signedIn === undefined || signedIn === "") return json(401, { error: { code: "NOT_SIGNED_IN", message: "Sign in here first." } });
+    const { id, account } = typeof signedIn === "string" ? { id: signedIn, account: undefined } : signedIn;
+
+    if (route === "status") {
+      const plan = text(asked.url.searchParams.get("plan"));
+      const code = text(asked.url.searchParams.get("code"));
+      // Asked to wait, it answers once the approval can be used: a host that stops a function after its answer needs that.
+      const wait = asked.url.searchParams.get("wait") === "1";
+      const [connection, offer, progress] = await Promise.all([connect.connection(id, { plan, wait }), connect.offer({ plan }), code === undefined ? undefined : connect.progress(id, code, { plan })]);
+      if (!connection.ok) return refuse(connection.error);
+      if (!offer.ok) return refuse(offer.error);
+      if (progress !== undefined && !progress.ok) logger.warn("a request to connect could not be looked at", { code: progress.error.code, message: progress.error.message });
+      const { denom, ...terms } = offer.value;
+      const { symbol, decimals } = connect.asset(denom);
+      return json(
+        200,
+        plain({
+          chain: connect.chainId,
+          service: connect.serviceId,
+          offer: { ...terms, asset: { denom, symbol, decimals } },
+          connection: viewOf(connection.value),
+          request: progress?.ok === true ? progress.value : null,
+          manageUrl: `${site.appUrl}/agents?chain=${encodeURIComponent(connect.chainId)}`,
+        }),
+      );
+    }
+
+    const body = await readBody(asked);
+    if (!body.ok) return refuse(body.error);
+    const plan = text(body.value["plan"]);
+    if (route === "connect") {
+      const made = await connect.invite(id, { plan, account, again: body.value["again"] === true });
+      return made.ok ? json(200, made.value) : refuse(made.error);
+    }
+    const ended = await connect.end(id, { plan });
+    return ended.ok ? json(200, plain({ connection: viewOf(ended.value) })) : refuse(ended.error);
+  };
+
+  /** For Tab's approval page, on its own origin. */
+  const tabs = async (asked: Asked<R>): Promise<Answer> => {
+    const cors = { "access-control-allow-origin": site.appUrl, vary: "Origin" };
+    if (asked.method === "OPTIONS") {
+      return { status: 204, headers: { ...cors, "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type", "access-control-max-age": "600" }, body: "" };
+    }
+    if (asked.header("origin") !== site.appUrl) return refuse(tabError("AUTHORISATION", "ORIGIN_REFUSED", `this is called from ${site.appUrl} only`), cors);
+    const body = await readBody(asked);
+    if (!body.ok) return refuse(body.error, cors);
+    const { type } = body.value;
+    const [ref, did, challenge] = [text(body.value["ref"]), text(body.value["did"]), text(body.value["challenge"])];
+    let answer: Result<unknown>;
+    if (type === "consent" && ref !== undefined && did !== undefined) answer = await connect.consent(ref, did);
+    else if (type === "prove" && ref !== undefined && challenge !== undefined) answer = connect.prove(ref, challenge);
+    else if (type === "landed" && ref !== undefined) {
+      const landed = await connect.landed(ref);
+      answer = landed.ok ? ok({ state: landed.value.state, reason: landed.value.reason }) : landed;
+    } else answer = validationError("BODY_INVALID", "ask for `consent` with ref and did, `prove` with ref and challenge, or say `landed` with ref");
+    return answer.ok ? json(200, answer.value, cors) : refuse(answer.error, cors);
+  };
+
+  const ROUTES: Readonly<Record<string, { readonly methods: readonly string[]; readonly answer: (asked: Asked<R>) => Promise<Answer> }>> = {
+    status: { methods: ["GET"], answer: (asked) => own(asked, "status") },
+    connect: { methods: ["POST"], answer: (asked) => own(asked, "connect") },
+    end: { methods: ["POST"], answer: (asked) => own(asked, "end") },
+    answer: { methods: ["POST", "OPTIONS"], answer: tabs },
+  };
+
+  return {
+    /** Whether one of these addresses is meant. */
+    isFor: (url: URL): boolean => url.pathname.startsWith(`${site.path}/`) && Object.hasOwn(ROUTES, url.pathname.slice(site.path.length + 1)),
+    async answer(asked: Asked<R>): Promise<Answer> {
+      const route = ROUTES[asked.url.pathname.slice(site.path.length + 1)];
+      if (route === undefined) return refuse(tabError("NOT_FOUND", "NOT_FOUND", "there is nothing at this address"));
+      if (!route.methods.includes(asked.method)) return json(405, { error: { code: "METHOD_NOT_ALLOWED", message: `use ${route.methods[0]}` } }, { allow: route.methods.join(", ") });
+      try {
+        return await route.answer(asked);
+      } catch (thrown) {
+        logger.error("Tab Connect could not answer a call", { address: asked.url.pathname, message: String(thrown) });
+        return json(500, { error: { code: "INTERNAL", message: "Something went wrong here. Try again in a moment." } });
+      }
+    },
+  };
+}
+
+/** The addresses of Tab Connect for anything that speaks `Request` and `Response`: Hono, Next.js, Bun, Deno, a worker. */
+export function connectHandler(connect: TabConnect, options: ConnectHandlerOptions<Request>): (request: Request) => Promise<Response> {
+  const answers = createAnswers(connect, options);
+  return async (request) => {
+    const { status, headers, body } = await answers.answer({
+      request,
+      method: request.method,
+      url: new URL(request.url),
+      header: (name) => request.headers.get(name),
+      body: async () => {
+        const text = await request.text();
+        return Buffer.byteLength(text) > MAX_BODY_BYTES ? null : text;
+      },
+    });
+    return new Response(status === 204 ? null : body, { status, headers });
+  };
+}
+
+/** The request fields the middleware reads. An Express `req`, or a plain `node:http` one, satisfies it. */
+export interface ConnectNodeRequest extends AsyncIterable<unknown> {
+  readonly method?: string | undefined;
+  readonly url?: string | undefined;
+  /** Express's address before its router rewrote it. */
+  readonly originalUrl?: string | undefined;
+  readonly headers: Readonly<Record<string, string | string[] | undefined>>;
+  /** What a body parser before this left. */
+  readonly body?: unknown;
+}
+
+/** The response fields the middleware touches. */
+export interface ConnectNodeResponse {
+  statusCode: number;
+  setHeader(name: string, value: string): unknown;
+  end(body?: string): unknown;
+}
+
+/**
+ * The same addresses for Express and plain `node:http`: `app.use(expressConnect(connect, { customerOf }))`,
+ * mounted at the root, after your sessions. Every other address goes to `next`.
+ */
+export function expressConnect<R extends ConnectNodeRequest>(connect: TabConnect, options: ConnectHandlerOptions<R>): (request: R, response: ConnectNodeResponse, next: (error?: unknown) => void) => void {
+  const answers = createAnswers(connect, options);
+  return (request, response, next) => {
+    // The host is not the caller's to say: only the path and the query are read from here.
+    const url = URL.parse(request.originalUrl ?? request.url ?? "/", "http://localhost");
+    if (url === null || !answers.isFor(url)) {
+      next();
+      return;
+    }
+    answers
+      .answer({
+        request,
+        method: request.method ?? "GET",
+        url,
+        header: (name) => {
+          const value = request.headers[name];
+          return (Array.isArray(value) ? value[0] : value) ?? null;
+        },
+        body: () => bodyOf(request),
+      })
+      .then(({ status, headers, body }) => {
+        response.statusCode = status;
+        for (const [name, value] of Object.entries(headers)) response.setHeader(name, value);
+        if (status === 204) response.end();
+        else response.end(body);
+      })
+      .catch(next);
+  };
+}
+
+async function bodyOf(request: ConnectNodeRequest): Promise<string | null> {
+  if (typeof request.body === "string") return request.body;
+  if (request.body instanceof Uint8Array) return Buffer.from(request.body).toString("utf8");
+  if (request.body !== undefined && request.body !== null) return JSON.stringify(request.body);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const bytes = typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Uint8Array);
+    size += bytes.byteLength;
+    if (size > MAX_BODY_BYTES) return null;
+    chunks.push(bytes);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}

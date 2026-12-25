@@ -49,6 +49,7 @@ import {
 } from "../server/metering.js";
 import { createBookVersionReader, type BookVersionReader } from "./book-version.js";
 import { claimWireBytes } from "./claims.js";
+import { inTurn } from "./in-turn.js";
 import { NonceOrder, type CallTimes, type ClaimRef, type ExpectedCall } from "./nonce-order.js";
 
 export interface MeTabBookClientOptions {
@@ -101,15 +102,6 @@ interface Waiting {
 }
 
 type ItemOutcome = { readonly txHash: string; readonly recorded?: DeliveryRecorded; readonly rejected?: DeliveryRejected };
-
-/** The line belongs to the key on its chain: every client in this process that signs with it takes turns, whichever object it signs through. */
-const lanes = new Map<string, Promise<unknown>>();
-function inTurn<T>(signing: MeSigningClient, work: () => Promise<T>): Promise<T> {
-  const lane = `${signing.chain?.config?.network?.chainId} ${signing.address}`;
-  const mine = (lanes.get(lane) ?? Promise.resolve()).then(work, work);
-  lanes.set(lane, mine.catch(() => undefined));
-  return mine;
-}
 
 /** The refusal for a bound claim on a book before 0.6.0: the Agent signs a plain claim instead. */
 export const requestHashUnsupported = (version: string) =>
@@ -325,6 +317,7 @@ export function createMeTabBookClient(options: MeTabBookClientOptions): MeTabBoo
     }
     return ok({
       charged: recorded.amount,
+      seq: recorded.seq,
       openAfter: BigInt(tab.value.open),
       headroomAfter: BigInt(headroom.value.headroom),
       txHash,

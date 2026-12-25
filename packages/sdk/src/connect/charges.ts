@@ -1,0 +1,249 @@
+/**
+ * Charging a customer key: the key signs a claim, and the operator records it in
+ * the same line of transactions as everything else it records.
+ *
+ * What a website asks for twice is charged once. Each charge by use carries a
+ * mark made of the website's own id for it, and tab-book keeps the mark with the
+ * delivery. A charge is signed with the nonce that follows the last one on chain,
+ * and the deliveries are searched for its mark in the state that nonce was read
+ * from: anything charged since takes the nonce, so the claim is refused and the
+ * search is made again. One whose fate is unknown keeps its nonce when it is
+ * asked for again, so that at most one of the two is ever taken. This holds over
+ * restarts, lost answers and nodes that are a block apart.
+ *
+ * Several charges of one customer made at once go together, one nonce after
+ * another. Two servers doing that for the same customer and the same id at the
+ * same moment is the one thing it does not cover: run one process per operator.
+ */
+
+import { toBase64, toHex } from "@cosmjs/encoding";
+import { isNotFound, registryPrice, signClaim, type MeKey, type TabBookContractTypes as Book } from "@tabai/chain";
+import { ok, type MeAddress, type Result, type ServiceId, type ToolName } from "@tabai/shared";
+
+import { fail, tabError } from "../errors.js";
+import type { OpenedMeService } from "../me/open-service.js";
+import type { MeTabBookClient } from "../me/tab-book-client.js";
+import type { MeteredDelivery } from "../server/metering.js";
+import { CONNECT_REASONS, reason, REASON_OF_REJECTION, type ConnectReason, type ConnectReasonCode } from "./reasons.js";
+
+/** One charge as it stands on the customer's tab. */
+export interface Charge {
+  readonly tool: string;
+  readonly units: number;
+  readonly denom: string;
+  /** Base units. */
+  readonly amount: bigint;
+  /** The ME ID that pays. */
+  readonly did: string;
+  /** Its number on that person's tab with this service; `null` when the chain could not be read back. */
+  readonly seq: number | null;
+  /** The transaction, when this call sent it. */
+  readonly txHash: string | null;
+  /** Whether it had been charged before this call. */
+  readonly before: boolean;
+}
+
+/** How many of the newest charges on a tab are searched for an id. */
+const SEARCHED = 200;
+const PAGE = 100;
+const TRIES = 4;
+const RETRY_MS = 2_000;
+
+/** The refusal of a charge, with the reason in it for the customer. */
+export const refusedFor = (why: ConnectReason, details: Readonly<Record<string, string | number | boolean>> = {}): Result<never> =>
+  fail(CONNECT_REASONS[why.code].category, why.code, why.message, { retryable: CONNECT_REASONS[why.code].category === "UNAVAILABLE", details: { reason: why.code, ...details } });
+
+/** The reason in an error made by {@link refusedFor}. */
+export function reasonIn(error: { readonly details?: Readonly<Record<string, unknown>> | undefined }): ConnectReason | undefined {
+  const code = error.details?.["reason"];
+  return typeof code === "string" && Object.hasOwn(CONNECT_REASONS, code) ? reason(code as ConnectReasonCode) : undefined;
+}
+
+export interface ChargesContext {
+  readonly opened: OpenedMeService;
+  readonly recorder: Pick<MeTabBookClient, "recordDelivery">;
+  readonly seconds: () => number;
+  readonly wait: (ms: number) => Promise<void>;
+}
+
+/** The approval a charge is made under. */
+export interface Charged {
+  readonly key: MeKey;
+  readonly did: string;
+  readonly denom: string;
+  /** Everybody a charge of this customer may be on the tab of. */
+  readonly people: ReadonlySet<string>;
+}
+
+/** What one claim says. */
+export interface Claimed {
+  readonly key: MeKey;
+  readonly did: string;
+  readonly denom: string;
+  readonly tool: string;
+  readonly units: number;
+  readonly unitPrice: bigint;
+  readonly nonce: bigint;
+  readonly requestHash?: Uint8Array;
+}
+
+export type Recorded =
+  | { readonly kind: "charged"; readonly charge: Charge }
+  /** The book has taken this nonce, or a later one, already. */
+  | { readonly kind: "overtaken" }
+  /** The registry's price is another one. */
+  | { readonly kind: "repriced" }
+  /** It may be charged or not. */
+  | { readonly kind: "unknown"; readonly answer: Result<never> }
+  | { readonly kind: "refused"; readonly answer: Result<never> };
+
+export function createCharges({ opened, recorder, seconds, wait }: ChargesContext) {
+  const { book, chain, chainId, contracts, service } = opened;
+  const serviceId = service.service_id as ServiceId;
+
+  /** The registry's price now, or undefined when the tool has none. */
+  const priceOf = async (tool: string, denom: string): Promise<Result<bigint | undefined>> => {
+    const price = await registryPrice(chain, contracts.registry, serviceId, tool, denom);
+    return price.ok ? ok(price.value ?? undefined) : price;
+  };
+
+  /** Signs one claim and has it recorded. */
+  const record = async ({ key, did, denom, tool, units, unitPrice, nonce, requestHash }: Claimed): Promise<Recorded> => {
+    const issuedAt = BigInt(seconds());
+    const signature = signClaim(
+      { chainId, book: book.address, serviceId, agent: key.address, denom, tool, units: BigInt(units), unitPrice, issuedAt, nonce, ...(requestHash === undefined ? {} : { requestHash }) },
+      key,
+    );
+    if (!signature.ok) return { kind: "refused", answer: signature };
+    const asset = opened.asset(denom);
+    const delivery: MeteredDelivery = {
+      agent: key.address as MeAddress,
+      serviceId,
+      asset: { chainId, denom, symbol: asset.symbol, decimals: asset.decimals },
+      tool: tool as ToolName,
+      units,
+      expectedUnitPrice: unitPrice,
+      claim: { issuedAt, nonce, signature: toBase64(signature.value), ...(requestHash === undefined ? {} : { requestHash: toHex(requestHash) }) },
+    };
+    const outcome = await recorder.recordDelivery(delivery);
+    const amount = BigInt(units) * unitPrice;
+    const charge = (seq: number | null, txHash: string | null): Recorded => ({ kind: "charged", charge: { tool, units, denom, amount, did, seq, txHash, before: false } });
+    if (outcome.ok) return charge(outcome.value.seq === undefined ? null : Number(outcome.value.seq), outcome.value.txHash ?? null);
+
+    const { error } = outcome;
+    const { details = {} } = error;
+    if (error.code === "DELIVERY_RECORDED_FIGURES_UNREAD") return charge(Number(details["seq"]), String(details["txHash"]));
+    const rejection = String(details["rejection"] ?? "");
+    if (rejection === "nonce_not_increasing") return { kind: "overtaken" };
+    if (rejection === "price_changed_mid_call") return { kind: "repriced" };
+    const why = REASON_OF_REJECTION[rejection];
+    if (why !== undefined) return { kind: "refused", answer: refusedFor(reason(why), { rejection }) };
+    if (rejection !== "") return { kind: "refused", answer: outcome };
+    return {
+      kind: "unknown",
+      answer: {
+        ok: false,
+        error: tabError("UNAVAILABLE", "CHARGE_UNCONFIRMED", `whether this was charged is not known yet: ask for it again with the same id, which never charges twice (${error.message})`, {
+          retryable: true,
+          details: { cause: error.code },
+          cause: { code: error.code, message: error.message },
+        }),
+      },
+    };
+  };
+
+  /** What one tab holds of charges with an id, as far as it was read. */
+  interface Known {
+    /** Every delivery up to this one was read, or is too old to be searched. */
+    through: number;
+    readonly byHash: Map<string, Book.Delivery>;
+  }
+  const tabs = new Map<string, Known>();
+
+  /** Looks for a charge among the newest on the person's tab, as it was at `height`. */
+  const find = async (did: string, denom: string, mark: string, height: number): Promise<Result<Book.Delivery | undefined>> => {
+    const id = `${did} ${denom}`;
+    if (tabs.size >= 2_000 && !tabs.has(id)) tabs.clear();
+    const known = tabs.get(id) ?? { through: 0, byHash: new Map<string, Book.Delivery>() };
+    tabs.set(id, known);
+    const tab = await chain.smartQueryAt<Book.TabResponse>(book.address, { tab: { did, service_id: serviceId, denom } }, height);
+    if (!tab.ok) return isNotFound(tab.error) ? ok(undefined) : tab;
+    const last = tab.value.tab.last_seq;
+    let after = Math.max(known.through, last - SEARCHED);
+    while (after < last) {
+      const page = await chain.smartQueryAt<Book.DeliveriesResponse>(book.address, { deliveries: { did, service_id: serviceId, denom, start_after: after, limit: PAGE } }, height);
+      if (!page.ok) return page;
+      for (const delivery of page.value.deliveries) {
+        if (typeof delivery.request_hash === "string") known.byHash.set(delivery.request_hash.toLowerCase(), delivery);
+        after = Math.max(after, delivery.seq);
+      }
+      if (page.value.deliveries.length === 0) break;
+      known.through = Math.max(known.through, after);
+    }
+    for (const [old, delivery] of known.byHash) if (delivery.seq <= known.through - SEARCHED) known.byHash.delete(old);
+    return ok(known.byHash.get(mark));
+  };
+
+  /** The nonces of a key that are taken or about to be. */
+  interface Line {
+    last: bigint;
+    waiting: number;
+    /** The nonces of charges whose fate is unknown, by their mark. */
+    readonly doubt: Map<string, bigint>;
+  }
+  const lines = new Map<string, Line>();
+
+  /** Charges by use, once for each `mark`. */
+  const once = async ({ key, did, denom, people }: Charged, tool: string, units: number, mark: Uint8Array): Promise<Result<Charge>> => {
+    const hash = toHex(mark);
+    if (lines.size >= 10_000) for (const [address, idle] of lines) if (idle.waiting === 0 && idle.doubt.size === 0) lines.delete(address);
+    const line = lines.get(key.address) ?? { last: 0n, waiting: 0, doubt: new Map<string, bigint>() };
+    lines.set(key.address, line);
+
+    for (let attempt = 1; ; attempt += 1) {
+      const height = await chain.getHeight();
+      if (!height.ok) return height;
+      const [read, price, ...founds] = await Promise.all([
+        chain.smartQueryAt<Book.NonceResponse>(book.address, { nonce: { agent: key.address, service_id: serviceId } }, height.value),
+        priceOf(tool, denom),
+        ...Array.from(new Set([did, ...people]), async (person) => ({ person, found: await find(person, denom, hash, height.value) })),
+      ]);
+      if (!read.ok) return read;
+      for (const { person, found } of founds) {
+        if (!found.ok) return found;
+        if (found.value === undefined) continue;
+        const { seq, amount } = found.value;
+        line.doubt.delete(hash);
+        if (found.value.tool !== tool || found.value.units !== units) {
+          return fail("CONFLICT", "CHARGE_ID_USED", `this id was charged before for ${found.value.units} of ${found.value.tool}; every charge needs an id of its own`, { details: { tool: found.value.tool, units: found.value.units, seq } });
+        }
+        return ok({ tool, units, denom, amount: BigInt(amount), did: person, seq, txHash: null, before: true });
+      }
+      if (!price.ok) return price;
+      if (price.value === undefined) return refusedFor(reason("NOT_PRICED"), { tool, denom });
+
+      // From here to the hand-over nothing is awaited, so charges made at once take their nonces, and their places, in one order.
+      const taken = BigInt(read.value.nonce);
+      for (const [doubted, nonce] of line.doubt) if (nonce <= taken) line.doubt.delete(doubted);
+      let nonce = line.doubt.get(hash);
+      if (nonce === undefined) {
+        nonce = (line.waiting > 0 && line.last > taken ? line.last : taken) + 1n;
+        line.last = nonce;
+      }
+      line.waiting += 1;
+      const outcome = await record({ key, did, denom, tool, units, unitPrice: price.value, nonce, requestHash: mark }).finally(() => (line.waiting -= 1));
+      if (outcome.kind === "charged") return ok(outcome.charge);
+      if (outcome.kind === "unknown") {
+        line.doubt.set(hash, nonce);
+        return outcome.answer;
+      }
+      if (outcome.kind === "refused") return outcome.answer;
+      if (attempt === TRIES) return fail("UNAVAILABLE", "CHARGE_BUSY", "this customer is being charged by another server at the same moment, or the price is changing: ask again with the same id", { retryable: true });
+      await wait(RETRY_MS);
+    }
+  };
+
+  return { priceOf, record, once };
+}
+
+export type Charges = ReturnType<typeof createCharges>;

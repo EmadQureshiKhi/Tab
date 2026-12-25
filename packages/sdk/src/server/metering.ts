@@ -105,6 +105,8 @@ export interface MeteredDelivery {
 export interface DeliveryReceipt {
   /** `units * expectedUnitPrice`, in base units. */
   readonly charged: bigint;
+  /** The delivery's number on the person's tab, when the client knows it. */
+  readonly seq?: bigint;
   /** The open amount for this person, service and denom after the charge. */
   readonly openAfter: bigint;
   /** Credit headroom left for this person in this denom. */

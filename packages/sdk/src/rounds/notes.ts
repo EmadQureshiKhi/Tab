@@ -7,8 +7,9 @@
 import { ok, type MerkleTree, type Result } from "@tabai/shared";
 
 import { fail } from "../errors.js";
+import { sha256Hex } from "../hash.js";
 import { quoted } from "../text.js";
-import { payoutWords, sha256Hex, type Payout, type PayoutList } from "./payouts.js";
+import { payoutWords, type Payout, type PayoutList } from "./payouts.js";
 
 /** A payout list that agrees with a sealed tree. */
 export interface TreeNotes {
