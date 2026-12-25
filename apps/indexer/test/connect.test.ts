@@ -179,13 +179,19 @@ test("only a service's operator asks for it, for this deployment, now", { skip }
   }
 });
 
-test("on Mainnet only a reviewed service asks", { skip }, async () => {
+test("on Mainnet only a reviewed service is asked for", { skip }, async () => {
   const w = await world({ network: ME_MAINNET });
   try {
     const sent = body(request({ chainId: "me-chain" }));
     assert.equal((await w.ask("POST", "/connect/requests", sent)).code, "SERVICE_NOT_CURATED");
+    // An agent names its services, and one that was not reviewed gets nobody's key through it either.
+    const bot = async (services: string[] | null) => w.ask("POST", "/connect/requests", body(agentRequest(20, { chainId: "me-chain", services }), keyFrom(20)));
+    assert.equal((await bot(null)).code, "SERVICES_UNNAMED");
+    assert.equal((await bot([A])).code, "SERVICE_NOT_CURATED");
     await w.sql`UPDATE indexer.service SET tier = 'curated' WHERE service_id = ${A}`;
     assert.equal((await w.ask("POST", "/connect/requests", sent)).status, 201);
+    assert.equal((await bot([A])).status, 201);
+    assert.match((await bot([A, "no.such.service"])).message ?? "", /no\.such\.service has not been/);
   } finally {
     await w.end();
   }
@@ -288,14 +294,25 @@ test("guessing is dear, and a busy website's customers do not use up its server'
     assert.equal(await until(() => w.ask("POST", "/connect/requests", { ...body(request()), signature: "11".repeat(64) }, { ip: "198.51.100.5" })), 10);
     // A key made for the occasion that claims to be a service's.
     assert.equal(await until(() => w.ask("POST", "/connect/requests", body(request({ signer: keyFrom(9).address }), keyFrom(9)), { ip: "198.51.100.6" })), 10);
-    // Whoever saw a website's request cannot use up the website's allowance by sending it again.
+    // And no wrong one keeps the right read key from its answer, or a website from leaving its request.
+    const busy = { ip: "198.51.100.8" };
+    const mine = `/connect/requests/${await w.create()}`;
+    assert.equal(await until(() => w.ask("GET", wrong, undefined, busy)), 10);
+    assert.equal((await w.ask("GET", mine, undefined, { ...busy, readKey: READ_KEY })).status, 200);
+    for (const readKey of [WRONG_KEY, "short", undefined]) assert.equal((await w.ask("GET", mine, undefined, { ...busy, ...(readKey === undefined ? {} : { readKey }) })).code, "RATE_LIMITED");
+    assert.equal((await w.ask("GET", wrong, undefined, { ...busy, readKey: READ_KEY })).code, "RATE_LIMITED", "and that a code is none is not said either");
+    assert.equal((await w.ask("POST", "/connect/requests", body(request()), busy)).status, 201);
+
+    // Whoever saw a website's request cannot use up the website's allowance by sending it again, nor do it for nothing.
     const seen = body(request());
     assert.equal((await w.ask("POST", "/connect/requests", seen)).status, 201);
     assert.equal(await until(() => w.ask("POST", "/connect/requests", { ...seen, readKeyHash: sha("mine") }, { ip: "198.51.100.7" })), 10);
 
-    // Thirty requests a minute, with the one above, for one operator, whatever addresses its servers have.
+    assert.equal(await until(() => w.ask("POST", "/connect/requests", seen, { ip: "198.51.100.9" })), 60);
+
+    // Sixty requests a minute, with the three above, for one operator, whatever addresses its servers have.
     const codes: string[] = [];
-    for (let i = 0; i < 29; i += 1) codes.push(await w.create());
+    for (let i = 0; i < 57; i += 1) codes.push(await w.create());
     assert.equal((await w.ask("POST", "/connect/requests", body(request()), { ip: "198.51.100.3" })).code, "RATE_LIMITED");
     // Each of them is polled on its own allowance, all from one address.
     for (let round = 0; round < 3; round += 1) for (const code of codes) assert.equal((await w.ask("GET", `/connect/requests/${code}`, undefined, { readKey: READ_KEY })).status, 200);

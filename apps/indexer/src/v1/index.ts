@@ -19,7 +19,7 @@ import type { MeNetwork } from "@tabai/shared";
 import { Hono, type Context } from "hono";
 
 import type { ContractSet } from "../config.js";
-import { createConnectApi } from "../connect/api.js";
+import { createConnectApi, type CountRequest } from "../connect/api.js";
 import { computeCredit } from "../credit.js";
 import type { Sql } from "../db.js";
 import type { IndexView } from "../reads.js";
@@ -193,13 +193,18 @@ export function createV1(deps: V1Deps): Hono {
       const client = clientOf(c, deps.trustProxy ?? false);
       // Wrong codes, keys and signatures have an allowance of their own, so guessing ends before anything is looked
       // up, and a server that polls for many customers from one address is held by none of theirs.
-      const misses = `misses of ${client}`;
-      if (limiter.left(misses) < MISS_COST) spend(c, MISS_COST, misses);
+      // Leaving a request has one more of its own: a guess elsewhere on a website's address never keeps it from asking.
+      const misses = `misses of ${client}${route.id === "createConnectRequest" ? " when leaving one" : ""}`;
+      const spent = limiter.left(misses) < MISS_COST;
       try {
         const params = readParameters(route.params, c.req.param() as Record<string, string>) as { readonly code: string };
         const given = c.req.header("authorization");
         const readKey = given === undefined || route.readKey === "none" ? null : (/^Bearer ([!-~]{16,256})$/.exec(given)?.[1] ?? "");
-        const asker = readKey !== null && (await connect.holdsReadKey(params.code, readKey));
+        // The right read key is no guess, so it is heard whatever else came from its address; past the allowance a
+        // wrong one, or a code that is none, learns nothing but that.
+        const holds = async (): Promise<boolean> => readKey !== null && connect.holdsReadKey(params.code, readKey);
+        const asker = spent ? await holds().catch(() => false) : await holds();
+        if (spent && !asker) spend(c, MISS_COST, misses);
         if (!asker && (readKey !== null || route.readKey === "required")) {
           throw new Refusal({ category: "AUTHORISATION", code: "READ_KEY_INVALID", message: "this needs the request's own read key, as a bearer token", retryable: false });
         }
@@ -207,7 +212,7 @@ export function createV1(deps: V1Deps): Hono {
         else if (route.id !== "createConnectRequest") spend(c, 1, client);
         const body = route.body === undefined ? undefined : check(route.body, await readBody(c));
         // An operator had to register a service to ask for it. An agent's key costs nothing to make, so its address counts.
-        const count = (signer: string, website: boolean): void => (website ? spend(c, 2, `signer ${signer}`) : spend(c, 10, client));
+        const count: CountRequest = (what, signer) => (what === "website" ? spend(c, 1, `signer ${signer}`) : spend(c, what === "agent" ? 10 : 1, client));
         return c.json({ data: await route.handle(connect, { params: params as never, body: body as never, asker, count }) }, route.status);
       } catch (error) {
         if (error instanceof Refusal && MISSES.has(error.status)) limiter.take(misses, MISS_COST);

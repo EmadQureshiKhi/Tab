@@ -56,9 +56,12 @@ export interface ConnectView {
   readonly people: readonly ConnectPerson[] | null;
 }
 
+/** Holds a request that is left here to an allowance: one its signer left before (`"again"`), a website's, or an agent's. */
+export type CountRequest = (what: "again" | "website" | "agent", signer: string) => void;
+
 export interface ConnectApi {
-  /** `count` is called with whoever signed it once nothing else is wrong, and may refuse. */
-  create(body: NewConnectRequest, count: (signer: string, website: boolean) => void): Promise<{ readonly code: string; readonly expiresAt: number }>;
+  /** `count` is called with what it is once nothing else is wrong, and may refuse. */
+  create(body: NewConnectRequest, count: CountRequest): Promise<{ readonly code: string; readonly expiresAt: number }>;
   /** Whether `readKey` is the one of the request. */
   holdsReadKey(code: string, readKey: string): Promise<boolean>;
   /** The request as anybody sees it, or, `asker`, as whoever made it does. */
@@ -138,9 +141,18 @@ export function createConnectApi({ sql, network, book, now = () => Math.floor(Da
     people,
   });
 
+  /** On Mainnet an agent asks only for services that were reviewed, by name: a key that may use any could be used for one that was not. */
+  const checkAgentServices = async (services: readonly string[] | null): Promise<void> => {
+    if (network.key !== "mainnet") return;
+    if (services === null) throw denied("SERVICES_UNNAMED", "on Mainnet an agent names the services it asks for, and each is one that Tab's curation has reviewed");
+    const reviewed = await sql<{ service_id: string }[]>`SELECT service_id FROM indexer.service WHERE tier = 'curated' AND service_id = ANY(${[...services]})`;
+    const not = services.find((id) => !reviewed.some((row) => row.service_id === id));
+    if (not !== undefined) throw denied("SERVICE_NOT_CURATED", `on Mainnet an agent may ask only for services Tab's curation has reviewed, and ${not} has not been`);
+  };
+
   /** A website asks only as the operator of its service, and on Mainnet only once the service was reviewed. */
-  const checkService = async ({ service, signer }: ConnectRequest): Promise<void> => {
-    if (service === null) return;
+  const checkService = async ({ service, services, signer }: ConnectRequest): Promise<void> => {
+    if (service === null) return checkAgentServices(services);
     const [row] = await sql<{ operator: string; tier: string; paused: boolean }[]>`SELECT operator, tier, paused FROM indexer.service WHERE service_id = ${service}`;
     if (row === undefined) throw missing("SERVICE_NOT_FOUND", `${service} is not registered on ${network.chainId} as far as this index has read; a new service shows here within a minute`);
     if (row.operator !== signer) throw denied("OPERATOR_MISMATCH", `${service} is operated by ${row.operator}, and this request is signed by ${signer}`);
@@ -166,9 +178,12 @@ export function createConnectApi({ sql, network, book, now = () => Math.floor(Da
         return { code: same.code, expiresAt: request.expiresAt };
       };
       const before = await known();
-      if (before !== undefined) return before;
+      if (before !== undefined) {
+        count("again", request.signer);
+        return before;
+      }
       await checkService(request);
-      count(request.signer, request.service !== null);
+      count(request.service === null ? "agent" : "website", request.signer);
 
       await forgetRequests(sql, at);
       for (let attempt = 0; attempt < 5; attempt += 1) {

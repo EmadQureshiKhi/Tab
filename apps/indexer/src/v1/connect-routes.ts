@@ -5,7 +5,7 @@
 
 import { z } from "zod";
 
-import type { ConnectApi } from "../connect/api.js";
+import type { ConnectApi, CountRequest } from "../connect/api.js";
 import * as s from "./schemas.js";
 
 interface ConnectInput {
@@ -13,8 +13,8 @@ interface ConnectInput {
   readonly body: never;
   /** The request's read key came with the call. */
   readonly asker: boolean;
-  /** Counts a new request against whoever may be held to it, and refuses it past their allowance. */
-  readonly count: (signer: string, website: boolean) => void;
+  /** Counts a request that is left here against whoever may be held to it, and refuses it past their allowance. */
+  readonly count: CountRequest;
 }
 
 export interface ConnectRoute {
@@ -48,7 +48,7 @@ export const CONNECT_ROUTES: readonly ConnectRoute[] = [
     method: "POST",
     path: "/connect/requests",
     summary: "Leave a signed request to connect, and get the code a person opens it with.",
-    notes: "A website's request is signed by its service's operator; on Mainnet the service must be one that Tab's curation has reviewed. An agent's is signed by its own key. A request is good for 15 minutes.",
+    notes: "A website's request is signed by its service's operator; on Mainnet the service must be one that Tab's curation has reviewed. An agent's is signed by its own key, and on Mainnet it names its services, each of them reviewed. A request is good for 15 minutes.",
     params: z.strictObject({}),
     body: s.NewConnectRequest,
     status: 201,
