@@ -70,9 +70,9 @@ test("the Next.js route and the Node server refuse what is not theirs to forward
   assert.equal(refused.status, 403);
 
   const { server } = await import(pathToFileURL(join(files, "node-proxy.js")).href);
-  await new Promise((ready) => server.listen(44090, "127.0.0.1", ready));
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
   try {
-    const answer = await fetch("http://127.0.0.1:44090/api/me-chain/rpc", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "unsafe_flush_mempool", params: {} }) });
+    const answer = await fetch(`http://127.0.0.1:${server.address().port}/api/me-chain/rpc`, { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "unsafe_flush_mempool", params: {} }) });
     assert.equal(answer.status, 403);
   } finally {
     await new Promise((closed) => server.close(closed));

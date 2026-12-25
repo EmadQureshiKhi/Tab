@@ -209,19 +209,19 @@ test("a node that does not answer, or breaks off, is a 502, and an oversized ans
 
 test("a node's redirect is not followed: what it points at is never asked, and the answer is a 502", async (t) => {
   const asked = [];
-  const listen = (port, answer) =>
+  const listen = (name, answer) =>
     new Promise((up) => {
       const server = createServer((request, response) => {
-        asked.push(port);
+        asked.push(name);
         answer(response);
-      }).listen(port, "127.0.0.1", up);
+      }).listen(0, "127.0.0.1", () => up(`http://127.0.0.1:${server.address().port}`));
       t.after(() => new Promise((done) => server.close(done)));
     });
   let status = 302;
-  await listen(44088, (response) => response.writeHead(status, { location: "http://127.0.0.1:44089/secret" }).end());
-  await listen(44089, (response) => response.end('{"secret":true}'));
+  const elsewhere = await listen("elsewhere", (response) => response.end('{"secret":true}'));
+  const node = await listen("node", (response) => response.writeHead(status, { location: `${elsewhere}/secret` }).end());
   // The proxy's own fetch, against real servers.
-  const proxy = createChainProxy({ basePath: "/api/chain", restUrl: "http://127.0.0.1:44088", rpcUrl: "http://127.0.0.1:44088" });
+  const proxy = createChainProxy({ basePath: "/api/chain", restUrl: node, rpcUrl: node });
   for (status of [301, 302, 303, 307, 308]) {
     for (const request of [get(CONFIG), rpc({ jsonrpc: "2.0", id: 1, method: "status" })]) {
       const response = await proxy(request);
@@ -230,7 +230,7 @@ test("a node's redirect is not followed: what it points at is never asked, and t
       assert.doesNotMatch(await response.text(), /secret/);
     }
   }
-  assert.deepEqual([...new Set(asked)], [44088]);
+  assert.deepEqual([...new Set(asked)], ["node"]);
   // Where the platform hides a redirect behind a status of 0, it is refused as well.
   const hidden = proxyOver({}, () => ({ type: "opaqueredirect", status: 0, body: null, headers: new Headers() }));
   assert.equal((await hidden.proxy(get(CONFIG))).status, 502);
@@ -374,9 +374,9 @@ test("nodeListener: the past block a read names reaches the node through a real 
   const sent = [];
   const { proxy } = proxyOver({}, (_url, init) => (sent.push(init.headers), new Response("{}")));
   const server = createServer(nodeListener(proxy));
-  await new Promise((done) => server.listen(44095, "127.0.0.1", done));
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
   t.after(() => new Promise((done) => server.close(done)));
-  const read = await fetch(`http://127.0.0.1:44095/api/chain/rest/${CONFIG}`, { headers: { "X-Cosmos-Block-Height": "6019509" } });
+  const read = await fetch(`http://127.0.0.1:${server.address().port}/api/chain/rest/${CONFIG}`, { headers: { "X-Cosmos-Block-Height": "6019509" } });
   assert.equal(read.status, 200);
   assert.deepEqual(sent, [{ accept: "application/json", "x-cosmos-block-height": "6019509" }]);
 });
@@ -410,9 +410,10 @@ test("nodeListener: a caller whose large body is refused reads why, and the conn
 test("nodeListener: a real server forwards, refuses and limits by the connection's address", async (t) => {
   const { proxy, calls } = proxyOver({ readsPerMinute: 5 });
   const server = createServer(nodeListener(proxy));
-  await new Promise((done) => server.listen(44094, "127.0.0.1", done));
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
   t.after(() => new Promise((done) => server.close(done)));
-  const base = "http://127.0.0.1:44094/api/chain";
+  const site = `http://127.0.0.1:${server.address().port}`;
+  const base = `${site}/api/chain`;
 
   const read = await fetch(`${base}/rest/metaearth/did/did?address=${ADDR}`);
   assert.equal(read.status, 200);
@@ -423,7 +424,7 @@ test("nodeListener: a real server forwards, refuses and limits by the connection
   const sent = await fetch(`${base}/rpc`, { method: "POST", headers: { "content-type": "application/json" }, body });
   assert.equal(sent.status, 200);
   assert.equal(calls[1].body, body);
-  assert.equal((await fetch("http://127.0.0.1:44094/elsewhere")).status, 404);
+  assert.equal((await fetch(`${site}/elsewhere`)).status, 404);
 
   // A body that keeps coming without a declared length is refused, and the refusal arrives.
   const chunked = await new Promise((resolve, reject) => {
