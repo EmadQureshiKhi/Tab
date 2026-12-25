@@ -226,6 +226,8 @@ export class FakeMeChain {
   readonly nonces = new Map<string, number>();
   readonly tabs = new Map<string, FakeTab>();
   readonly limits = new Map<string, bigint>();
+  /** The limits the book worked out earlier, where they are lower than what it would work out now. */
+  readonly savedLimits = new Map<string, bigint>();
   readonly history = new Map<string, HistoryRecord[]>();
   readonly meIds = new Map<string, FakeMeId>();
   readonly balances = new Map<string, bigint>();
@@ -463,8 +465,11 @@ export class FakeMeChain {
     this.delegates.set(agent, map);
   }
 
-  setLimit(did: string, denom: string, limit: bigint): void {
+  /** `saved` is a lower limit the book worked out earlier: it stays in force until `refresh_limit`. */
+  setLimit(did: string, denom: string, limit: bigint, saved?: bigint): void {
     this.limits.set(`${did} ${denom}`, limit);
+    if (saved === undefined) this.savedLimits.delete(`${did} ${denom}`);
+    else this.savedLimits.set(`${did} ${denom}`, saved);
   }
 
   /** Marks the tab's oldest unsettled delivery delinquent, as `mark_delinquent` would. */
@@ -521,7 +526,9 @@ export class FakeMeChain {
   }
 
   #headroom(did: string, denom: string): { limit: bigint; open: bigint; headroom: bigint; delinquent: boolean } {
-    const { limit } = this.#limit(did, denom);
+    const { limit: now } = this.#limit(did, denom);
+    const saved = this.savedLimits.get(`${did} ${denom}`) ?? now;
+    const limit = saved < now ? saved : now;
     const open = this.#openTotal(did, denom);
     return { limit, open, headroom: limit > open ? limit - open : 0n, delinquent: this.#delinquent(did) };
   }
@@ -725,7 +732,7 @@ export class FakeMeChain {
           computed: limit.toString(),
           effective: limit.toString(),
           delinquent: this.#delinquent(s("did")),
-          cached: { value: limit.toString(), tier, computed_at: this.time },
+          cached: { value: (this.savedLimits.get(`${s("did")} ${s("denom")}`) ?? limit).toString(), tier, computed_at: this.time },
         });
       }
       case "history": {
@@ -1078,6 +1085,12 @@ export class FakeMeChain {
         if ("refused" in owned) return owned;
         this.revokeAgent(owned.agent.address);
         return { events: [this.#event("agent_revoked", { did: owned.agent.did, agent: owned.agent.address })] };
+      }
+      case "refresh_limit": {
+        const [did, denom] = [String(a["did"]), String(a["denom"])];
+        this.savedLimits.delete(`${did} ${denom}`);
+        const { limit, tier } = this.#limit(did, denom);
+        return { events: [this.#event("limit_refreshed", { did, denom, tier, limit: limit.toString() })] };
       }
       case "settle":
         return this.#settle(sender, a, coins);

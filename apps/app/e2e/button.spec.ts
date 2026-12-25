@@ -86,7 +86,7 @@ test("a plan says its price, and once approved until when it is paid", async ({ 
   await shop.connect.subscription("anna", "pro");
   await site.getByRole("button", { name: "Go on" }).click();
   await site.evaluate(`document.querySelector("pay-with-tab").refresh()`);
-  await expect(site.getByText(/^Paid until .*2027$/)).toBeVisible();
+  await expect(site.getByText(/ every .*\. Paid until .*2027$/)).toBeVisible();
   await site.getByRole("button", { name: "End", exact: true }).click();
   await expect(site.getByText(/No more payments are taken\. What you paid for lasts until/)).toBeVisible();
   await site.getByRole("button", { name: "End it" }).click();

@@ -10,6 +10,7 @@ import { keccak256, sha256 } from "@cosmjs/crypto";
 import { fromHex, toBase64, toHex } from "@cosmjs/encoding";
 
 import {
+  accountName,
   APP_LABEL,
   CONNECT_CODE_LETTERS,
   CONNECT_DOMAIN,
@@ -175,8 +176,32 @@ test("an agent signs for itself, says its name, and sends no browser anywhere", 
 });
 
 test("text that hides or turns around what stands beside it is refused", () => {
-  for (const account of ["", " ada", "ada\nPay now", "ada\u202Emoc", "a\u200Bda", "\u2066ada", "ada\u0000", "\ud800", "ada\u2028x", "\u200d\u202e"]) refused(appRequest({ account }), /account/);
+  for (const account of ["", " ada", "ada\nPay now", "ada\u202Emoc", "a\u200Bda", "\u2066ada", "ada\u0000", "\ud800", "ada\u2028x", "\u200d\u202e", "\u200d", "\u3164", "\u2800\ufe0f"]) refused(appRequest({ account }), /account/);
   for (const account of [null, "ada@example.com", "Élodie", "علی‌رضا", "山田 太郎", "👩‍💻 dev"]) assert.equal(readConnectRequest(JSON.stringify(appRequest({ account }))).ok, true, String(account));
+});
+
+test("an account's name is put in the shape a request can carry", () => {
+  const shapes = [
+    ["ada@example.com", "ada@example.com"],
+    ["  Ada\n Lovelace\t", "Ada Lovelace"],
+    ["ada\u202Emoc", "ada moc"],
+    ["\ud800ada", "ada"],
+    ["علی‌رضا", "علی‌رضا"],
+    ["\u200b\u2066 ", null],
+    ["\u200d", null],
+    ["\u3164\u2800", null],
+    ["", null],
+    ["a".repeat(64), "a".repeat(64)],
+    ["a".repeat(65), `${"a".repeat(63)}…`],
+    [`${"a".repeat(62)} b${"c".repeat(9)}`, `${"a".repeat(62)}…`],
+    ["👩‍💻".repeat(40), undefined],
+  ];
+  for (const [text, name] of shapes) {
+    const shown = accountName(text);
+    if (name !== undefined) assert.equal(shown, name, JSON.stringify(text));
+    // Whatever comes out, a request takes it.
+    assert.equal(readConnectRequest(JSON.stringify(appRequest({ account: shown }))).ok, true, JSON.stringify(text));
+  }
 });
 
 test("a browser is sent only to a public website, and both addresses are on one", () => {

@@ -78,9 +78,12 @@ export function offerWords({ asset, cap, lasts, unitPrice, every, payments }: Ta
   return cap === undefined || lasts === undefined ? "" : `Pay for what you use: ${amountOf(cap, asset)} at most, for ${lengthOf(lasts)}`;
 }
 
-/** How an approval that can be charged stands. */
-export function standingWords({ plan, cap, spent, until, paidThrough, asset }: TabConnection): string {
-  if (plan !== null) return paidThrough === null ? "Your first payment is on its way" : `Paid until ${dateOf(paidThrough)}`;
+/** How an approval that can be charged stands. One of a plan was given for the price on offer: any other cannot be charged. */
+export function standingWords({ plan, cap, spent, until, paidThrough, asset }: TabConnection, { unitPrice, every }: TabOffer): string {
+  if (plan !== null) {
+    const price = unitPrice === undefined || every === undefined ? "" : `${amountOf(unitPrice, asset)} every ${everyOf(every)}. `;
+    return `${price}${paidThrough === null ? "Your first payment is on its way" : `Paid until ${dateOf(paidThrough)}`}`;
+  }
   return `${amountOf(spent, asset)} used of ${amountOf(cap, asset)}${until === null ? "" : `, until ${dateOf(until)}`}`;
 }
 

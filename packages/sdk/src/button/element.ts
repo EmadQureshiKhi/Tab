@@ -342,7 +342,7 @@ function elementClass(): CustomElementConstructor {
         "div",
         { class: "stack" },
         h("p", { class: "name" }, h("span", { class: active ? "dot" : "dot off" }), active ? "Paying with Tab" : this.#state === "ended" ? "Not paying with Tab" : "Tab cannot be charged"),
-        active ? h("p", { class: "soft" }, standingWords(connection)) : undefined,
+        active ? h("p", { class: "soft" }, standingWords(connection, offer)) : undefined,
         !active && connection.reason !== null ? h("p", { class: "soft" }, connection.reason.message) : undefined,
         !active && paid ? h("p", { class: "soft" }, `What you paid for lasts until ${dateOf(connection.paidThrough ?? 0)}.`) : undefined,
         test,

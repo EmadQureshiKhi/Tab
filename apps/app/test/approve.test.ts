@@ -178,6 +178,8 @@ test("credit is what is left, and for somebody with none yet what they would sta
   assert.deepEqual((await askedOf(requestOf())).credit, [{ denom: "umec", room: 20_000_000n, starting: false, delinquent: false }]);
   // The baseline is 0.2 MEC in the stand-in; 95% of a 0.25 MEC Bond carries it, 95% of 0.1 MEC does not.
   assert.deepEqual((await askedOf(requestOf(), (chain) => chain.setLimit(DID, "umec", 0n))).credit, [{ denom: "umec", room: 20_000_000n, starting: true, delinquent: false }]);
+  // A lower limit the book worked out earlier is raised when a charge needs it, so it does not count here.
+  assert.equal((await askedOf(requestOf(), (chain) => chain.setLimit(DID, "umec", 20_000_000n, 5_000_000n))).credit[0]?.room, 20_000_000n);
   const small = await askedOf(requestOf(), (chain) => {
     chain.setLimit(DID, "umec", 0n);
     chain.setBond(SHOP, "umec", 10_000_000n);

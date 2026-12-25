@@ -282,6 +282,40 @@ test("what the customer changes in Tab is what counts: cap, end and services", a
   assert.equal(value(await connect.connection("ada")).reason.code, "RAN_OUT");
 });
 
+test("a limit the book worked out before this service counted is raised, not held against the customer", async () => {
+  const { chain, connect, connected, delivered } = await shop();
+  const ada = personOf(chain, "11");
+  const refreshes = () => chain.executed.filter(({ msg }) => "refresh_limit" in msg).length;
+  chain.setLimit(ada.did, "umec", 5n * PHOTO, 2n * PHOTO);
+  await connected(ada, "ada");
+  assert.deepEqual(value(await connect.check("ada", { tool: "photo", units: 4 })).reason, null);
+  assert.equal(value(await connect.charge("ada", { tool: "photo", units: 2, id: "a" })).units, 2);
+  assert.equal(refreshes(), 0, "not before it is needed");
+  assert.equal(value(await connect.connection("ada")).state, "active");
+  assert.equal(value(await connect.charge("ada", { tool: "photo", units: 3, id: "b" })).units, 3);
+  assert.equal(refreshes(), 1);
+  // What even a fresh limit does not carry is refused, without working it out again.
+  assert.equal(refusal(await connect.charge("ada", { tool: "photo", id: "c" })).code, "CREDIT_USED");
+  assert.equal(refreshes(), 1);
+  assert.equal(delivered(ada.did).length, 2);
+});
+
+test("somebody who is refused and tries over and over costs the operator one transaction", async () => {
+  const { chain, connect, connected, delivered } = await shop();
+  const ada = personOf(chain, "11", { limit: 3n * PHOTO });
+  await connected(ada, "ada");
+  value(await connect.charge("ada", { tool: "photo", units: 3, id: "all" }));
+  const before = chain.txs.length;
+  for (let n = 0; n < 5; n += 1) assert.equal(refusal(await connect.charge("ada", { tool: "photo", id: `more-${n}` })).code, "CREDIT_USED");
+  assert.equal(chain.txs.length - before, 1);
+  assert.equal(value(await connect.charge("ada", { tool: "photo", units: 3, id: "all" })).before, true, "and what was charged is still found");
+  // Once it can be charged, it is.
+  chain.setLimit(ada.did, "umec", 6n * PHOTO);
+  assert.equal(value(await connect.charge("ada", { tool: "photo", id: "more-0" })).before, false);
+  assert.equal(refusal(await connect.charge("ada", { tool: "photo", units: 60, id: "far" })).code, "CAP_TOO_SMALL");
+  assert.equal(delivered(ada.did).length, 2);
+});
+
 test("what stands in the way is said in words for the customer, and nothing is recorded", async () => {
   const { chain, connect, connected, delivered } = await shop();
   const ada = personOf(chain, "11", { limit: 3n * PHOTO });
@@ -459,7 +493,14 @@ test("the request says what is asked, at the registry's price, and keeps to what
   assert.equal(refusal(await connect.invite("ada", { plan: "nope" })).code, "PLAN_UNKNOWN");
   assert.equal(refusal(await connect.invite("", {})).code, "CUSTOMER_INVALID");
   assert.equal(refusal(await connect.invite("x".repeat(201), {})).code, "CUSTOMER_INVALID");
-  assert.equal((await connect.invite("ada", { account: "line one\nline two" })).ok, false, "an account is one line of plain text");
+  // Whatever a customer is called, they can connect: what would hide or run on is tidied, never refused.
+  const shownAs = async (account) => {
+    const { code } = value(await connect.invite("ada", { account }));
+    return (await open(code)).request.account;
+  };
+  assert.equal(await shownAs("line one\nline two"), "line one line two");
+  assert.equal(await shownAs(`${"a".repeat(70)}@example.com`), `${"a".repeat(63)}…`);
+  assert.equal(await shownAs("\u202e "), null);
   chain.setPrice(SERVICE, "pro", "umec", undefined);
   assert.equal(refusal(await connect.invite("ada", { plan: "pro" })).code, "NOT_PRICED");
 });

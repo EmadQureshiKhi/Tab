@@ -25,6 +25,7 @@ import {
   everyWords,
   firstPayment,
   holdOf,
+  levelHold,
   loadAsked,
   loadAsker,
   proveSite,
@@ -53,8 +54,8 @@ import { windowWords } from "./services";
 
 /* ------------------------------------------------------------------ the page as it is drawn */
 
-/** Whether the website at the address in the request answered for it. */
-export type Proof = "none" | "asking" | "confirmed" | "unconfirmed";
+/** Whether the website at the address in the request answered for it. One on somebody's own computer is never asked. */
+export type Proof = "none" | "asking" | "confirmed" | "unconfirmed" | "local";
 
 /** Where the person stands. */
 export type Standing =
@@ -64,7 +65,8 @@ export type Standing =
   | { readonly at: "mepass" }
   | { readonly at: "no-id"; readonly card: IdentityCard }
   | { readonly at: "register"; readonly card: IdentityCard }
-  | { readonly at: "hold"; readonly hold: Hold }
+  /** `taken`: somebody else has it, so there is nothing left to turn down. */
+  | { readonly at: "hold"; readonly hold: Hold; readonly taken?: boolean }
   | { readonly at: "able"; readonly did: string; readonly asked: Asked; readonly cautions: readonly string[] };
 
 export type Stage =
@@ -162,6 +164,11 @@ function WhoAsks({ code, checked, asker, proof }: Pick<ApproveViewProps, "code" 
       {asker !== null && proof === "unconfirmed" ? (
         <p className="text-sm text-status-pending">
           {site === null ? "The request" : new URL(site).host} did not answer when Tab asked whether this came from it. Go on only if you came here from a page you trust.
+        </p>
+      ) : null}
+      {asker !== null && proof === "local" ? (
+        <p className="text-sm text-status-pending">
+          {site === null ? "This website" : new URL(site).host} runs on somebody&apos;s own computer, where Tab does not look, so nothing confirms who asks. Go on only if you are trying it out yourself.
         </p>
       ) : null}
       <p className="text-sm text-muted-foreground">
@@ -412,7 +419,7 @@ export function ApproveView(props: ApproveViewProps) {
       <WhoAsks code={props.code} checked={checked} asker={props.asker} proof={props.proof} />
       <Terms checked={checked} asker={props.asker} assets={props.assets} now={props.now} limits={props.limits} errors={props.errors} onLimits={props.onLimits} fixed={stage.at !== "review"} />
       <NextStep {...props} />
-      {stage.at === "review" ? (
+      {stage.at === "review" && !(props.standing.at === "hold" && props.standing.taken === true) ? (
         <ActionButton variant="customTallSecondary" onClick={props.onDecline} testId="approve-decline">
           No, turn it down
         </ActionButton>
@@ -584,7 +591,7 @@ function ApproveLoaded({ code, relay, query, book, checked, asker }: Loaded & { 
   }, []);
 
   const at = useMemo<Site | undefined>(() => (request.answerUrl === null || request.ref === null ? undefined : createSite(request.answerUrl, request.ref)), [request]);
-  const [proof, setProof] = useState<Proof>(checked.site === null ? "none" : at === undefined ? "unconfirmed" : "asking");
+  const [proof, setProof] = useState<Proof>(checked.site === null ? "none" : at === undefined ? "local" : "asking");
   useEffect(() => {
     if (at === undefined) return;
     let stopped = false;
@@ -656,8 +663,9 @@ function ApproveLoaded({ code, relay, query, book, checked, asker }: Loaded & { 
     });
     const landed = outcome.status?.phase === "final" || outcome.status?.phase === "included";
     if (landed) return finish();
+    // Not on chain as far as this page saw: somebody else may have been first, or it lands later. What is there now says which.
+    lookAgain();
     const sent = outcome.status !== undefined && outcome.status.phase !== "failed";
-    if (sent) lookAgain();
     setStage({ at: "review", ...(sent ? { problem: "It was sent and is not on chain yet. This page goes on once it is; press again to look." } : outcome.error === undefined ? {} : { problem: outcome.error.message }) });
   };
 
@@ -715,10 +723,13 @@ function ApproveLoaded({ code, relay, query, book, checked, asker }: Loaded & { 
     if (identity.state !== "ready" || owner.state !== "ready") return { at: "reading", what: "your ME ID" };
     const card = identityCard(identity.value);
     if (!card.canRegister) return { at: "no-id", card };
-    if (owner.value === null) return { at: "register", card };
+    if (owner.value === null) {
+      const level = levelHold(request, card.kycLevel ?? 0);
+      return level === undefined ? { at: "register", card } : { at: "hold", hold: level };
+    }
     if (asked.state !== "ready") return { at: "reading", what: "your tab" };
     if (asked.value.taken !== null && asked.value.taken.did !== owner.value.did) {
-      return { at: "hold", hold: { title: "Somebody else approved this", text: "Another ME ID approved it first, and only one can. Start again on the website or in the tool that sent you here." } };
+      return { at: "hold", taken: true, hold: { title: "Somebody else approved this", text: "Another ME ID approved it first, and only one can. Start again on the website or in the tool that sent you here." } };
     }
     const hold = holdOf(request, { kycLevel: card.kycLevel ?? 0, frozen: owner.value.frozen }, asked.value);
     if (hold !== undefined) return { at: "hold", hold };

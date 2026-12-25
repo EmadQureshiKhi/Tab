@@ -155,6 +155,7 @@ test("a website on this machine is approved through the relay", async ({ page, b
   const { url, code } = await shop.invite("anna");
   await page.goto(url, READY);
   await expect(page.getByTestId("approve-site")).toContainText("localhost:3000");
+  await expect(page.getByText("localhost:3000 runs on somebody's own computer", { exact: false })).toBeVisible();
   await page.getByTestId("approve-submit").click();
   await expect(page.getByText("Keep its page open.", { exact: false })).toBeVisible();
   await shop.connect.progress("anna", code);
@@ -255,6 +256,30 @@ test("who cannot approve is told why, and is offered the way out", async ({ page
   shop.chain.freeze(DID);
   await page.reload(READY);
   await expect(page.getByText("Your apps and agents are frozen")).toBeVisible();
+});
+
+test("somebody without a tab and with level 1 is told so before opening one", async ({ page, baseURL }) => {
+  const shop = await installShop(page, baseURL ?? "", { kycLevel: 1, registered: false });
+  await withWallet(page);
+  await page.goto((await shop.invite("anna")).url, READY);
+  await expect(page.getByText("This needs Advanced Verification")).toBeVisible();
+  await expect(page.getByTestId("approve-register")).toHaveCount(0);
+});
+
+test("when somebody else approves first, the second person is told, not asked to sign again", async ({ page, baseURL }) => {
+  const shop = await installShop(page, baseURL ?? "");
+  await withWallet(page);
+  const { url, code } = await shop.invite("anna");
+  await page.goto(url, READY);
+  await page.getByTestId("approve-submit").click();
+  await expect(page.getByTestId("sheet-sentence")).toBeVisible();
+  const { key } = JSON.parse(shop.relayed.get(code)?.payload ?? "{}") as { key: string };
+  shop.chain.registerOwner({ did: "2612000000099", main: `me1${"q".repeat(38)}` });
+  shop.chain.addAgent({ did: "2612000000099", pubkey: Buffer.from(key, "base64"), caps: { umec: 1_000n } });
+  await page.getByTestId("sheet-sign").click();
+  await page.getByTestId("sheet-done").click();
+  await expect(page.getByText("Somebody else approved this")).toBeVisible();
+  await expect(page.getByTestId("approve-submit")).toHaveCount(0);
 });
 
 test("requests that must not be approved are refused before anybody is asked to sign", async ({ page, baseURL }) => {

@@ -140,12 +140,26 @@ const REF = /^[A-Za-z0-9_-]+$/;
 const AMOUNT = /^[1-9][0-9]{0,38}$/;
 /** Characters that can hide or reorder the text around them. The two joiners stay: names are written with them. */
 const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}]|(?![\u200c\u200d])\p{Cf}/u;
+/** A character with a picture of its own: not a space, a joiner, a filler or the blank braille cell. */
+const VISIBLE = /[^\s\p{Default_Ignorable_Code_Point}\u2800]/u;
 
 const isAmount = (value: unknown): value is string => typeof value === "string" && AMOUNT.test(value) && BigInt(value) <= UINT128_MAX;
 const isSeconds = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 
 /** Whether `text` can be shown to a person as it is: something to read, on one line, with nothing hidden in it. */
-export const isPlainText = (text: string): boolean => text.trim() !== "" && text.trim() === text && !HIDDEN.test(text);
+export const isPlainText = (text: string): boolean => VISIBLE.test(text) && text.trim() === text && !HIDDEN.test(text);
+
+/** An account's name as a request can carry it: on one line, nothing hidden, cut where it is too long. `null` when nothing is left to read. */
+export function accountName(text: string): string | null {
+  const plain = [...text]
+    .map((char) => (HIDDEN.test(char) ? " " : char))
+    .join("")
+    .replace(/\s+/gu, " ")
+    .trim();
+  const chars = [...plain];
+  const short = chars.length <= MAX_ACCOUNT_CHARS ? plain : `${chars.slice(0, MAX_ACCOUNT_CHARS - 1).join("").trimEnd()}…`;
+  return isPlainText(short) ? short : null;
+}
 
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 const isMainnet = (chainId: string): boolean => networkFor(chainId)?.key === "mainnet";

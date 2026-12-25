@@ -62,6 +62,12 @@ test("from the button's first look to an approval that Tab's page reports", asyn
   assert.equal(after.connection.cap, "50000000");
   assert.equal(after.request.status, "approved");
   assert.equal((await call("POST", "connect", { body: {} })).status, 409);
+  // Where to put it right: what is paid or unfrozen on Tab's home page, everything else beside the approvals.
+  const sentTo = async () => new URL((await call("GET", "status")).body.manageUrl).pathname;
+  assert.equal(await sentTo(), "/agents");
+  chain.freeze(ada.did);
+  assert.equal(await sentTo(), "/home");
+  chain.freeze(ada.did, false);
   const ended = await call("POST", "end", { body: {} });
   assert.equal(ended.body.connection.state, "ended");
 });

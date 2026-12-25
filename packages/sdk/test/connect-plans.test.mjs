@@ -140,8 +140,11 @@ test("a period that cannot be paid says why, and is paid when it can", async () 
   const small = value(await connect.subscription("ada", "pro"));
   assert.deepEqual([small.active, small.reason.code, small.paidThrough], [false, "CREDIT_TOO_SMALL", null]);
   assert.ok(small.nextPayment <= chain.time, "it is due now");
-  chain.setLimit(ada.did, "umec", 10n * PRO);
-  assert.equal(value(await connect.subscription("ada", "pro")).active, true);
+  const refused = chain.txs.length;
+  assert.equal(value(await connect.subscription("ada", "pro")).reason.code, "CREDIT_TOO_SMALL");
+  assert.equal(chain.txs.length, refused, "a page opened again and again costs the operator nothing more");
+  chain.setLimit(ada.did, "umec", 10n * PRO, PRO - 1n);
+  assert.equal(value(await connect.subscription("ada", "pro")).active, true, "a limit the book has yet to raise is raised");
   chain.advance(DAY);
   chain.markDelinquent(ada.did, SERVICE, "umec");
   assert.equal(value(await connect.subscription("ada", "pro")).reason.code, "OVERDUE");

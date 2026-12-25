@@ -19,6 +19,7 @@ import { tabError, validationError } from "../errors.js";
 import { defaultLogger, type Logger } from "../logger.js";
 import { BUTTON_SOURCE } from "./button-source.js";
 import type { Connection, TabConnect } from "./connect.js";
+import type { ConnectReasonCode } from "./reasons.js";
 
 /** Who is signed in: the id your app knows them by, and, for them to recognise, the account they use. */
 export type SignedIn = string | { readonly id: string; readonly account?: string | undefined };
@@ -48,6 +49,9 @@ const MAX_BODY_BYTES = 8_192;
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
 const BUTTON_HEADERS = { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600", "x-content-type-options": "nosniff" };
+
+/** What a customer puts right on Tab's home page: paying what is open, unfreezing. Everything else is on the page of the approvals. */
+const AT_HOME: ReadonlySet<string | undefined> = new Set<ConnectReasonCode>(["OVERDUE", "CREDIT_USED", "CREDIT_TOO_SMALL", "FROZEN"]);
 
 const json = (status: number, value: unknown, headers: Readonly<Record<string, string>> = {}): Answer => ({ status, headers: { ...JSON_HEADERS, ...headers }, body: JSON.stringify(value) });
 
@@ -112,7 +116,7 @@ function createAnswers<R>(connect: TabConnect, { customerOf, logger = defaultLog
           offer: { ...terms, asset: { denom, symbol, decimals } },
           connection: viewOf(connection.value),
           request: progress?.ok === true ? progress.value : null,
-          manageUrl: `${site.appUrl}/agents?chain=${encodeURIComponent(connect.chainId)}`,
+          manageUrl: `${site.appUrl}/${AT_HOME.has(connection.value.reason?.code) ? "home" : "agents"}?chain=${encodeURIComponent(connect.chainId)}`,
         }),
       );
     }

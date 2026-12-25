@@ -193,8 +193,8 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
   }
   const lines = new Map<string, Line>();
 
-  /** Charges by use, once for each `mark`. */
-  const once = async ({ key, did, denom, people }: Charged, tool: string, units: number, mark: Uint8Array): Promise<Result<Charge>> => {
+  /** Charges by use, once for each `mark`. `inTheWay` is asked, once, before anything is sent. */
+  const once = async ({ key, did, denom, people }: Charged, tool: string, units: number, mark: Uint8Array, inTheWay?: (amount: bigint) => Promise<Result<ConnectReason | null>>): Promise<Result<Charge>> => {
     const hash = toHex(mark);
     if (lines.size >= 10_000) for (const [address, idle] of lines) if (idle.waiting === 0 && idle.doubt.size === 0) lines.delete(address);
     const line = lines.get(key.address) ?? { last: 0n, waiting: 0, doubt: new Map<string, bigint>() };
@@ -221,6 +221,13 @@ export function createCharges({ opened, recorder, seconds, wait }: ChargesContex
       }
       if (!price.ok) return price;
       if (price.value === undefined) return refusedFor(reason("NOT_PRICED"), { tool, denom });
+      if (attempt === 1 && inTheWay !== undefined) {
+        const why = await inTheWay(price.value * BigInt(units));
+        if (!why.ok) return why;
+        if (why.value !== null) return refusedFor(why.value);
+        // What was read is a moment old now, and other charges may have gone through in it.
+        continue;
+      }
 
       // From here to the hand-over nothing is awaited, so charges made at once take their nonces, and their places, in one order.
       const taken = BigInt(read.value.nonce);

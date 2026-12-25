@@ -14,6 +14,7 @@
 import { randomBytes } from "node:crypto";
 
 import {
+  accountName,
   CONNECT_LASTS_SECS,
   connectKeyBytes,
   connectUrlProblem,
@@ -47,7 +48,7 @@ import { openMeService, type OpenMeServiceOptions } from "../me/open-service.js"
 import { createMeTabBookClient } from "../me/tab-book-client.js";
 
 import { createApprovals, type Approval, type Newest, type Standing } from "./approvals.js";
-import { createCharges, reasonIn, refusedFor, type Charge } from "./charges.js";
+import { createCharges, reasonIn, refusedFor, type Charge, type Recorded } from "./charges.js";
 import { createCustomerKeys, customerProblem, type RequestNote } from "./keys.js";
 import { createPlanTimes, nextPayment, paidUpTo, periodDue, type PlanTime } from "./plans.js";
 import { reason, type ConnectReason } from "./reasons.js";
@@ -479,7 +480,6 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     const issuedAt = seconds();
     const expiresAt = issuedAt + REQUEST_SECS;
     const nonce = randomBytes(16).toString("base64url");
-    const account = asked.account?.trim() ?? "";
     const startsAt = time !== undefined && time.paidThrough > issuedAt ? time.paidThrough : null;
     const what: Pick<ConnectRequest, "kind" | "caps" | "lasts" | "plan"> =
       offered.value.plan === null
@@ -510,7 +510,7 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
       services: null,
       key: toBase64(key.pubkey),
       name: null,
-      account: account === "" ? null : account,
+      account: accountName(asked.account ?? ""),
       answerUrl,
       returnUrl: `${origin}/`,
       ref: seal({ customer, connection: terms.value.connection, generation: newest.nextGeneration, nonce, expiresAt }),
@@ -634,6 +634,20 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     return why.value === null ? ok({ chargeable: true, amount, reason: null }) : no(why.value);
   };
 
+  /**
+   * The keys the book refused last. A refusal is a transaction the operator pays
+   * for, so what stands in the way of these is read before anything is sent for
+   * them again: somebody who tries over and over costs nothing more.
+   */
+  const refusedLast = new Set<string>();
+  const keepOutcome = (key: string, outcome: Result<unknown>): void => {
+    if (outcome.ok) refusedLast.delete(key);
+    else if (reasonIn(outcome.error) !== undefined) {
+      if (refusedLast.size >= 10_000) refusedLast.clear();
+      refusedLast.add(key);
+    }
+  };
+
   const charging = new Map<string, Promise<Result<Charge>>>();
 
   const charge: TabConnect["charge"] = async (customer, { tool, units = 1, id }) => {
@@ -652,14 +666,29 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
     const doing = (async (): Promise<Result<Charge>> => {
       const live = await chargeable(customer, terms.value);
       if (!live.ok) return live;
-      const { info, key } = live.value.standing.approval;
+      const { standing } = live.value;
+      const { info, key } = standing.approval;
       const people = await approvals.peopleBefore(customer, key.connection, key.generation);
       if (!people.ok) return people;
-      const charged = await charges.once({ key: key.key, did: info.did, denom: terms.value.denom, people: people.value }, tool, units, chargeMark(customer, id));
-      return charged.ok ? charged : explained(charged, live.value.standing, tool, units);
+      const once = (look?: (amount: bigint) => Promise<Result<ConnectReason | null>>): Promise<Result<Charge>> =>
+        charges.once({ key: key.key, did: info.did, denom: terms.value.denom, people: people.value }, tool, units, chargeMark(customer, id), look);
+      let charged = await once(refusedLast.has(info.address) ? (amount) => inTheWay(standing, amount) : undefined);
+      if (!charged.ok && (await creditRaised(charged, standing, tool, units))) charged = await once();
+      keepOutcome(info.address, charged);
+      return charged.ok ? charged : explained(charged, standing, tool, units);
     })().finally(() => charging.delete(same));
     charging.set(same, doing);
     return inBackground(doing);
+  };
+
+  /** Whether a charge refused for credit may go through now, the customer's limit being raised to what it is worth today. */
+  const creditRaised = async (refused: Result<unknown>, { approval, denom }: Standing, tool: string, units: number): Promise<boolean> => {
+    if (refused.ok || reasonIn(refused.error)?.code !== "CREDIT_USED") return false;
+    const price = await charges.priceOf(tool, denom);
+    if (!price.ok || price.value === undefined) return false;
+    const raised = await approvals.raiseLimit(approval.info.did, denom, price.value * BigInt(units));
+    if (!raised.ok) logger.warn("a customer's credit limit could not be raised", { code: raised.error.code, message: raised.error.message });
+    return raised.ok && raised.value;
   };
 
   /** A refusal for credit says whether settling helps: it does only when something is open. */
@@ -724,7 +753,16 @@ export async function createTabConnect(options: TabConnectOptions): Promise<Resu
 
     const { info, key } = standing.approval;
     const { tool } = plans.get(terms.plan as string) as PlanOptions;
-    const outcome = await charges.record({ key: key.key, did: info.did, denom: terms.denom, tool, units: 1, unitPrice: offered.value.unitPrice, nonce: BigInt(period) });
+    if (refusedLast.has(info.address)) {
+      const still = await inTheWay(standing, offered.value.unitPrice);
+      if (!still.ok) return still;
+      if (still.value !== null) return answer(still.value, null, viewOf(terms, seen, "blocked", still.value));
+    }
+    const once = (): Promise<Recorded> => charges.record({ key: key.key, did: info.did, denom: terms.denom, tool, units: 1, unitPrice: offered.value.unitPrice, nonce: BigInt(period) });
+    let outcome = await once();
+    if (outcome.kind === "refused" && (await creditRaised(outcome.answer, standing, tool, 1))) outcome = await once();
+    if (outcome.kind === "charged") keepOutcome(info.address, ok(undefined));
+    if (outcome.kind === "refused") keepOutcome(info.address, outcome.answer);
     if (outcome.kind === "charged") {
       const after = await look(customer, terms);
       const time = paidUpTo(seen.time as PlanTime, period);

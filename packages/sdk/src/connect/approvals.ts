@@ -191,6 +191,31 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     return ok({ ...base, phase: "on", reason: null, behind });
   };
 
+  /**
+   * What a person could be charged more once their limit is worked out afresh. The
+   * book goes by the limit it last worked out, and raises that only when somebody
+   * asks it to: after a first, smaller service it can be far below what counts now.
+   */
+  const freshRoom = async (did: string, denom: string): Promise<Result<bigint>> => {
+    const [limit, room] = await Promise.all([chain.smartQuery<Book.CreditLimitResponse>(book.address, { credit_limit: { did, denom } }), book.headroom(did, denom)]);
+    if (!limit.ok) return limit;
+    if (!room.ok) return room;
+    const [left, fresh] = [BigInt(room.value.headroom), BigInt(limit.value.effective) - BigInt(room.value.open)];
+    return ok(fresh > left ? fresh : left);
+  };
+
+  /** Has the book work a person's limit out again when that is all a charge of `amount` lacks. Whether it is worth trying again. */
+  const raiseLimit = async (did: string, denom: string, amount: bigint): Promise<Result<boolean>> => {
+    const [left, fresh] = await Promise.all([book.headroom(did, denom), freshRoom(did, denom)]);
+    if (!left.ok) return left;
+    if (!fresh.ok) return fresh;
+    if (fresh.value < amount) return ok(false);
+    // Raised by somebody else in the meantime.
+    if (BigInt(left.value.headroom) >= amount) return ok(true);
+    const sent = await inTurn(signing, () => signing.executeContract(book.address, { refresh_limit: { did, denom } } satisfies Book.ExecuteMsg));
+    return sent.ok ? ok(true) : sent;
+  };
+
   /** Why the book would refuse this person now, whichever service asked; `amount` is what would be charged. */
   const hindrance = async (did: string, denom: string, amount: bigint): Promise<Result<ConnectReason | null>> => {
     const owner = await chain.smartQuery<Book.OwnerResponse>(book.address, { owner: { did } });
@@ -212,8 +237,10 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     if (!room.ok) return room;
     if (room.value.delinquent) return ok(reason("OVERDUE"));
     if (tier === 1) return ok(reason("ME_ID_LEVEL"));
-    if (BigInt(room.value.headroom) < amount) return ok(reason(BigInt(room.value.open) > 0n ? "CREDIT_USED" : "CREDIT_TOO_SMALL"));
-    return ok(null);
+    if (BigInt(room.value.headroom) >= amount) return ok(null);
+    const fresh = await freshRoom(did, denom);
+    if (!fresh.ok) return fresh;
+    return ok(fresh.value >= amount ? null : reason(BigInt(room.value.open) > 0n ? "CREDIT_USED" : "CREDIT_TOO_SMALL"));
   };
 
   // ---- what a customer key sends
@@ -298,7 +325,7 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     return fail("CONFLICT", "CANNOT_END_YET", `nothing can be charged now, and this can be ended from here once that changes (${refusal}); the customer can stop it in Tab at any time`, { retryable: true });
   };
 
-  return { newest, read, peopleBefore, standingOf, hindrance, finish, end };
+  return { newest, read, peopleBefore, standingOf, hindrance, raiseLimit, finish, end };
 }
 
 export type Approvals = ReturnType<typeof createApprovals>;

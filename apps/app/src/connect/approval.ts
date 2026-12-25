@@ -165,7 +165,9 @@ export async function loadAsked(query: Query, book: string, did: string, checked
   for (const { denom, limit, room } of credit) {
     if (!limit.ok) return limit;
     if (!room.ok) return room;
-    const left = BigInt(room.value.headroom);
+    // The book goes by the limit it last worked out until it is asked to work it out again, which a website does when a charge needs it.
+    const fresh = BigInt(limit.value.effective) - BigInt(room.value.open);
+    const left = fresh > BigInt(room.value.headroom) ? fresh : BigInt(room.value.headroom);
     const terms = config.value.credit.find((entry) => entry.denom === denom)?.tier_two;
     // With no service authorised yet the book counts no credit at all; the first one gives the baseline, as far as its Bond carries it.
     const none = BigInt(limit.value.effective) === 0n && BigInt(room.value.open) === 0n && !room.value.delinquent;
@@ -192,12 +194,17 @@ export interface Person {
   readonly frozen: boolean;
 }
 
+/** Paying later needs KYC level 2: told before anything is signed, also to somebody who has yet to open a tab. */
+export function levelHold(request: ConnectRequest, kycLevel: number): Hold | undefined {
+  if (request.kind === "agent" || kycLevel >= 2) return undefined;
+  return { title: "This needs Advanced Verification", text: "Paying later is open to people with KYC level 2 or higher. Finish Advanced Verification in ME Pass, then come back and approve.", fix: { href: "/identity", label: "See your ME ID" } };
+}
+
 /** Why this person cannot approve it now, or undefined. The contract, or the website's first charge, would refuse. */
 export function holdOf(request: ConnectRequest, person: Person, asked: Asked): Hold | undefined {
   if (asked.taken?.over === true) return { title: "This was approved, and is over", text: "It was approved before and has been stopped since. Start again on the website or in the tool that sent you here." };
-  if (request.kind !== "agent" && person.kycLevel < 2) {
-    return { title: "This needs Advanced Verification", text: "Paying later is open to people with KYC level 2 or higher. Finish Advanced Verification in ME Pass, then come back and approve.", fix: { href: "/identity", label: "See your ME ID" } };
-  }
+  const level = levelHold(request, person.kycLevel);
+  if (level !== undefined) return level;
   if (person.frozen) return { title: "Your apps and agents are frozen", text: "Nothing can charge you until you unfreeze, and nothing new can be set up.", fix: { href: "/home", label: "Go to Home to unfreeze" } };
   if (asked.liveKeys >= MAX_LIVE_KEYS) return { title: `You have ${MAX_LIVE_KEYS} apps and agents`, text: "That is the most one person can have at a time. Stop one you no longer use.", fix: { href: "/agents", label: "See your apps and agents" } };
   return undefined;
