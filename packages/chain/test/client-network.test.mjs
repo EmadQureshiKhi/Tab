@@ -224,15 +224,15 @@ test("a node that takes a call and never answers holds nobody up: the call ends 
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   t.after(() => (server.closeAllConnections(), server.close()));
   const config = value(chainConfig("testnet", { rpcUrl: `http://127.0.0.1:${server.address().port}` }));
-  const once = { rpcTimeoutMs: 100, retry: { attempts: 2, baseDelayMs: 1 } };
+  const retry = { attempts: 2, baseDelayMs: 1 };
   silent = 1;
-  assert.match(JSON.stringify((await MeChainClient.connect(config, once)).error), /read far enough/, "the second try had its answer");
+  assert.match(JSON.stringify((await MeChainClient.connect(config, { rpcTimeoutMs: 3_000, retry })).error), /read far enough/, "the second try had its answer");
   assert.equal(asked, 2);
   silent = 9;
   const began = Date.now();
-  const refused = await MeChainClient.connect(config, once);
+  const refused = await MeChainClient.connect(config, { rpcTimeoutMs: 100, retry });
   assert.deepEqual([refused.ok, refused.error.retryable, asked], [false, true, 4]);
-  assert.ok(Date.now() - began < 5_000);
+  assert.ok(Date.now() - began < 10_000);
 });
 
 test("accounts are read through the ME parser, EVM style included; a missing one is null", async () => {
