@@ -57,6 +57,7 @@ must(await signing.send([{ typeUrl: "/cosmos.bank.v1beta1.MsgSend", value }]));
 ```
 
 Each waits until its transaction is in a block, and a refusal comes back as an error with the contract's reason.
+To see what is on chain, ask the same contracts: `await chain.smartQuery(registry, { service: { service_id: "tab.watch" } })`.
 Every other message in these pages goes the same way, to the contract that takes it.
 [`register.mjs`](https://github.com/EmadQureshiKhi/Tab/blob/main/starters/bill-an-api/register.mjs) in the `bill-an-api` starter does this from a price list, and posts the Bond.
 

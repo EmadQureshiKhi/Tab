@@ -93,7 +93,7 @@ test("a plan: its price, its payments and its end are shown and fixed, and its f
   await expect(page.getByRole("heading", { name: `Pay ${SHOP} 0.05 MEC every month?` })).toBeVisible();
   const plan = page.getByTestId("approve-plan");
   await expect(plan).toContainText("12, then it ends");
-  await expect(plan).toContainText("As soon as you approve");
+  await expect(plan).toContainText("Due as soon as you approve");
   await expect(page.getByText("The first payment goes on your tab once you approve", { exact: false })).toBeVisible();
   await expect(page.getByText(`${SHOP} takes a payment as each month begins.`, { exact: false })).toContainText("the most it could ever take, even at once, is 0.6 MEC");
   await expect(plan).toContainText("0.6");

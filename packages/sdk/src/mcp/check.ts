@@ -100,7 +100,7 @@ export function judgeCall(facts: CallFacts): CallCheck {
     const max = cap === undefined ? "<base units up to the owner's cap>" : BigInt(cap.max_spend);
     if (serviceAllowed(agentInfo, serviceId)) {
       if (auth === undefined) add("AUTHORISATION_MISSING", `this agent never authorised ${serviceId} in ${denom}`, authoriseFix(serviceId, denom, max));
-      else if (auth.expiry <= facts.nowSeconds) add("AUTHORISATION_EXPIRED", `this agent's authorisation of ${serviceId} in ${denom} has expired`, authoriseFix(serviceId, denom, auth.max));
+      else if (auth.expiry <= facts.nowSeconds) add("AUTHORISATION_EXPIRED", `this agent's authorisation of ${serviceId} in ${denom} has expired`, authoriseFix(serviceId, denom, BigInt(auth.max) > BigInt(auth.spent) ? auth.max : max));
       else if (BigInt(auth.max) - BigInt(auth.spent) < need) {
         const left = `this agent's authorisation of ${serviceId} has ${BigInt(auth.max) - BigInt(auth.spent)} ${denom} of room left`;
         // One that stands at the owner's cap cannot be raised by the agent, so no command of its own is offered.

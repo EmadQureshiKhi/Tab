@@ -37,7 +37,7 @@ const connected = await createTabConnect({
   key: { mnemonicFile: "operator.mnemonic" },
   secret: process.env.CONNECT_SECRET,
   siteUrl: "https://posters.example",
-  // By use: the most it may come to, and for how long. A customer may change both.
+  // By use: the most it may come to, in coins (0.5 MEC), and for how long. A customer may change both.
   usage: { cap: "0.5", denom: "umec", lasts: "90d" },
   // Plans: a tool of your price list, how often, and how many payments.
   plans: { pro: { tool: "pro", denom: "umec", every: "month", payments: 12 } },
@@ -104,7 +104,7 @@ return tryAgainLater(order);
   It looks among the customer's newest 200 charges.
 - **`units`** charges several at once: `{ tool: "photo", units: 3, id }`.
 - **The price is the one on chain**, never one your server names.
-- **It takes 10 to 20 seconds**, because the charge has to be in a block.
+- **It takes 10 to 25 seconds**, because the charge has to be in a block.
   When `check` says that it can be charged, you can hand over the order meanwhile.
 - **`check(customer.id, { tool })`** says at once whether something could be charged now, how much it would be, and if not, why.
   It costs nothing, while a charge that tab-book itself turns down costs your operator the network fee of a transaction.
@@ -130,8 +130,8 @@ However often you ask, and from however many pages, a period is charged once.
 - **Who stops keeps what they paid for.**
   `active` stays true to the end of the period, unless the payment was [given back](#give-money-back), and approving again early pays for no day twice.
 - **You can end it too**, with `end(customer.id, { plan })`, or without a plan for charges by use.
-  It takes a transaction, and nothing can be charged from then on.
-  The approval stays on the customer's Apps page as ended by your website, for them to remove.
+  It takes up to half a minute, and your server charges nothing from then on.
+  The approval stays on the customer's Apps page as ended by your website, and pressing Stop there takes it away for good.
 - `every` is `day`, `week`, `month`, `year` or a number of seconds from 60, which lets you watch a payment come round on testnet.
 
 ## Remind them to settle
@@ -145,6 +145,7 @@ if (owed?.settleBy) remind(customer, owed);
 The button says it too, with a link to settle it, and so does the customer's own home page in Tab.
 
 - **How long they have is your service's settlement window**, chosen when you list it.
+  On testnet it is five minutes and no other, so expect to see your test customers overdue.
 - **Once it is overdue, anybody may mark it on chain, and then nobody can charge that person** until it is paid, you included.
   A reminder in good time is a kindness to both of you.
 - **It is this customer's own part**: what they were charged by use, or with `{ plan: "pro" }` for that plan.
@@ -169,14 +170,15 @@ The button says it too, with a link to settle it, and so does the customer's own
 ## Everything on `tab`
 
 Each call answers `{ ok: true, value }` or `{ ok: false, error }`, and nothing throws.
+Amounts are `bigint`, in base units: `JSON.stringify` refuses them, so turn them into text first.
 
 | Call | What it does |
 |---|---|
-| `connection(customer, { plan })` | What they approved: `state`, `cap`, `spent`, `until`, and `reason` when it cannot be charged |
-| `check(customer, { tool, units })` | Whether it could be charged now, and why not |
-| `charge(customer, { tool, units, id })` | Charges by use, once for each `id` |
-| `subscription(customer, plan)` | Whether they have paid for now; charges the period that is due |
-| `owed(customer, { plan })` | What this customer has yet to settle with you, and by when |
+| `connection(customer, { plan })` | What they approved: `state`, `cap`, `spent`, `until`, `paidThrough` of a plan, and `reason` when it cannot be charged |
+| `check(customer, { tool, units })` | Whether it could be charged now: `chargeable`, `amount`, and `reason` when not |
+| `charge(customer, { tool, units, id })` | Charges by use, once for each `id`: `amount`, `seq` (its number on the customer's tab with you), `txHash`, `before`, `givenBack` |
+| `subscription(customer, plan)` | Whether they have paid for now: `active`, `paidThrough`, `nextPayment`, `reason`; charges the period that is due, and then has it in `charge` |
+| `owed(customer, { plan })` | What this customer has yet to settle with you: `amount`, `settleBy`, `overdue`; `null` when they never approved |
 | `end(customer, { plan })` | Ends an approval from your side; what was charged stays owed |
 | `invite(customer, { plan, account, again })` and `progress(customer, ticket)` | A code and a link to approve, with a `ticket` to ask how it is doing, for a page or an app of your own without the button |
 | `offer({ plan })` | The price as it is on chain now |
@@ -192,6 +194,18 @@ A connection is in one of five states:
 | `blocked` | Not until something is put right: `reason` says what, in words for the customer |
 | `ended` | Stopped, used up or run out; only a new approval goes on |
 
+When something cannot be charged, `reason` has a `message` in words for the customer and a `code` for your server; in an error the code is `error.details.reason`:
+
+| Code | When |
+|---|---|
+| `NOT_CONNECTED` | They never approved |
+| `STOPPED`, `ENDED_HERE`, `RAN_OUT`, `CAP_USED`, `PLAN_DONE`, `LAST_GIVEN_BACK` | It is over, and a new approval goes on |
+| `CAP_TOO_SMALL`, `TAKEN_OFF`, `TERMS_CHANGED`, `GIVEN_BACK` | The customer changes it in Tab or approves again |
+| `CREDIT_USED`, `CREDIT_TOO_SMALL`, `OVERDUE` | Their credit does not reach it, or something has to be settled first |
+| `ME_ID_LEVEL`, `ME_ID_INACTIVE`, `FROZEN`, `TOO_MANY_SERVICES` | It is about their ME ID or their account in Tab |
+| `FINISHING`, `ME_ID_UNREADABLE` | Try again in a moment |
+| `SERVICE_PAUSED`, `NOT_PRICED` | It is about your service |
+
 ## The button
 
 | On the element | What it is |
@@ -205,8 +219,17 @@ A connection is in one of five states:
 
 On a computer it shows a code and a QR code, so a customer can approve with the phone their ME Pass is on.
 On a phone it is a button that opens Tab.
-Once a customer pays with it, it shows what they used, what is on their tab and by when to settle it.
+Once a customer pays with it, it shows what they used, what is on their tab and by when to settle it, with a link to manage it in Tab and a button to end it.
 It calls your own server and nobody else, and holds no key.
+
+The handler answers these addresses under `/tab`:
+
+| Address | Who calls it |
+|---|---|
+| `GET button.js` | Your page: the button itself |
+| `GET status`, with `plan` | The button: where the customer's approval stands, as JSON for a page of your own too |
+| `POST connect`, `POST end` | The button, from your own origin only |
+| `POST answer` | Tab's approval page, from Tab's origin only |
 
 With a content security policy, allow `script-src 'self'` and `connect-src 'self'`; the button needs nothing from another site.
 

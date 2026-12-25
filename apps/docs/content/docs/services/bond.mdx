@@ -28,7 +28,8 @@ It goes to tab-bond, with the coins beside it ([how to send a message](/services
 { "withdraw": { "service_id": "my.api", "denom": "umec" } }
 ```
 
-- `ledger{service_id}` answers with `notice_ends`, the Unix time from which `withdraw` works.
+- `ledger{service_id}` answers with a position for each currency, and its `notice_ends` is the Unix time from which `withdraw` works.
+  From code: `await chain.smartQuery(bond, { ledger: { service_id: "tab.watch" } })`.
   A second request while one waits starts the notice again for all of it.
 - The notice is fixed at instantiation and covers the longest settlement window plus the response, escalation and ruling windows (at most 90 days), so a service cannot pull its Bond out from under tabs and disputes still running.
 - The notice is also shorter than the registry's migrate delay, so an owner who starts withdrawing when a migration is queued has the Bond out before it can land.

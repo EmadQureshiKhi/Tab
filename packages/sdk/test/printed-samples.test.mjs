@@ -107,3 +107,10 @@ for (const page of ["README", "bill-your-api.mdx"]) {
     server.alive();
   });
 }
+
+test("pay-with-tab.mdx names every reason a charge can be refused for, and no other", async () => {
+  const { CONNECT_REASONS } = await import("../dist/connect/reasons.js");
+  const page = readFileSync(at("../../../apps/docs/content/docs/kit/pay-with-tab.mdx"), "utf8");
+  const table = page.slice(page.indexOf("| Code | When |"), page.indexOf("## The button"));
+  assert.deepEqual([...table.matchAll(/`([A-Z_]+)`/g)].map(([, code]) => code).sort(), Object.keys(CONNECT_REASONS).sort());
+});

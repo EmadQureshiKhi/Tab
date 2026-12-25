@@ -222,7 +222,7 @@ function Terms(props: Pick<ApproveViewProps, "checked" | "asker" | "assets" | "n
             <Amount base={plan.unitPrice} denom={plan.denom} strong /> every {everyWords(plan.every)}
           </FactRow>
           <FactRow label="Payments">{plan.payments === 1 ? "One" : `${plan.payments}, then it ends`}</FactRow>
-          <FactRow label="First payment">{first > now ? utcText(first) : "As soon as you approve"}</FactRow>
+          <FactRow label="First payment">{first > now ? utcText(first) : "Due as soon as you approve"}</FactRow>
           <FactRow label="Ends">{utcText(planEnd(first, plan))}</FactRow>
           <FactRow label="In all">
             <Amount base={request.caps[0]?.max ?? "0"} denom={plan.denom} strong />, and never more
