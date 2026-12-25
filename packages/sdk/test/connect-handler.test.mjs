@@ -186,6 +186,29 @@ test("a node that refuses is told to the website's log, and to the customer in p
   assert.match((await wrong.json()).error.message, /gold|plan/);
 });
 
+test("what is for the site's own people stays in its log, and the customer is told what they can do", async () => {
+  const world = await shop();
+  const ada = personOf(world.chain, "11");
+  const warned = [];
+  const handle = connectHandler(world.connect, { customerOf, logger: { ...silent, warn: (message, context) => warned.push(context) } });
+  const post = async (path) => (await (await handle(new Request(`${SITE}/tab/${path}`, { method: "POST", body: "{}", headers: { origin: SITE, cookie: "session=ada", "content-type": "application/json" } }))).json()).error;
+  // Another tab of the same customer approved it, and this one does not know yet.
+  await world.connected(ada, "ada");
+  assert.deepEqual(await post("connect"), { code: "ALREADY_CONNECTED", message: "You approved this already. Load this page again to see it." });
+  assert.match(warned[0].message, /again: true/);
+  // Nothing was charged yet and the person froze their account.
+  world.chain.owners.get(ada.did).frozen = true;
+  const ended = await post("end");
+  assert.deepEqual(ended, { code: "CANNOT_END_YET", message: "This cannot be ended from here just now. Stop it in Tab, where you always can." });
+  assert.match(warned[1].message, /frozen/);
+  // What Tab's server says of the site is not for its customers.
+  const bob = await shop({ fetchImpl: async () => new Response(JSON.stringify({ error: { category: "AUTHORISATION", code: "CONNECT_NOT_CURATED", message: "on Mainnet only services Tab's curation has reviewed may ask people to connect" } }), { status: 403, headers: { "content-type": "application/json" } }) });
+  const refused = connectHandler(bob.connect, { customerOf, logger: { ...silent, warn: (message, context) => warned.push(context) } });
+  const { error } = await (await refused(new Request(`${SITE}/tab/connect`, { method: "POST", body: "{}", headers: { origin: SITE, cookie: "session=ada", "content-type": "application/json" } }))).json();
+  assert.equal(error.message, "This does not work here just now. Whoever runs this site can see why.");
+  assert.match(warned[2].message, /curation/);
+});
+
 test("over HTTP, before and after a body parser, beside the website's own pages", async () => {
   const world = await shop();
   const middleware = expressConnect(world.connect, { customerOf, logger: silent });

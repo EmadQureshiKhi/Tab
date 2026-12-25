@@ -176,6 +176,9 @@ test("an agent signs for itself, says its name, and sends no browser anywhere", 
   refused(agentRequest({ name: "é".repeat(33) }), /64 bytes/);
   // The labels of a website's keys, which a person's list tells websites by.
   for (const name of [APP_LABEL, planLabel({ id: "pro", denom: "umec", unitPrice: 5_000_000n, every: "month", payments: 12 })]) refused(agentRequest({ name }), /gives a website's key/);
+  // Nor one that only looks like such a label: the page a person signs on would speak of a website.
+  for (const name of ["Plan pro: 200 x 5 MEC / month", "Plan pro: 12 x 5 MEC / 30s", "Plan pro: 12 x 0 MEC / month"]) refused(agentRequest({ name }), /gives a website's key/);
+  assert.equal(readConnectRequest(JSON.stringify(agentRequest({ name: "Plan my trip" }))).ok, true);
   refused(agentRequest({ answerUrl: "https://shop.example/x" }), /no answerUrl/);
   // It would read as a website's word for its customer.
   refused(agentRequest({ account: "ada@example.com" }), /names no account/);

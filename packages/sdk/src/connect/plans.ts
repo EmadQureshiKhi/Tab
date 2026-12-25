@@ -65,8 +65,6 @@ interface Payment {
   readonly end: number;
   /** Through when was paid before it: 0 when nothing was. */
   readonly before: number;
-  /** When it was given back, once that is known. */
-  givenBackAt?: number;
 }
 
 const paidPeriods = (nonce: bigint): number => Number(nonce > BigInt(MAX_PLAN_PAYMENTS) ? MAX_PLAN_PAYMENTS : nonce);
@@ -95,18 +93,11 @@ export function createPlanTimes({ approvals, book, charges, serviceId, seconds }
   /** The last payment as of each approval that was replaced a while ago: it can be paid no further. */
   const settled = new Map<string, Payment | null>();
 
-  const givenBackAt = async (payment: Payment): Promise<Result<number | null>> => {
-    if (payment.givenBackAt !== undefined) return ok(payment.givenBackAt);
-    const back = await charges.givenBackAt(payment);
-    if (back.ok && back.value !== null) payment.givenBackAt = back.value;
-    return back;
-  };
-
   /** Through when somebody had paid, as it stood at `at`, when they approved the plan anew. */
   const paidAt = async (payment: Payment | null, at: number): Promise<Result<number>> => {
     // Over by then, so nothing hangs on whether it was given back.
     if (payment === null || payment.end <= at) return ok(payment?.end ?? 0);
-    const back = await givenBackAt(payment);
+    const back = await charges.givenBackAt(payment);
     return back.ok ? ok(back.value !== null && back.value <= at ? payment.before : payment.end) : back;
   };
 
@@ -146,11 +137,11 @@ export function createPlanTimes({ approvals, book, charges, serviceId, seconds }
       const start = Math.max(newest.info.added_at, before.value);
       const paid = paidPeriods(nonce);
       const payment = paid === 0 ? last : paymentOf(newest, start, every, paid, before.value);
-      const back = payment === null || payment.end <= seconds() ? ok(null) : await givenBackAt(payment);
+      const back = payment === null ? ok(null) : await charges.givenBackAt(payment);
       if (!back.ok) return back;
       const gone = back.value !== null;
-      // Approved anew since: the time now is the new approval's to pay, and it can.
-      const givenBack = gone && (paid > 0 || seconds() < start);
+      // Once its period is over, or was approved anew since, the time now can be paid.
+      const givenBack = gone && seconds() < (payment?.end ?? 0) && (paid > 0 || seconds() < start);
       return ok({ terms: readPlanLabel(newest.info.label), every, start, paid, paidThrough: (gone ? payment?.before : payment?.end) ?? 0, givenBack });
     },
   };

@@ -31,7 +31,7 @@ import { addressOf, isCompressedPubkey, type MeKeyKind } from "./address.js";
 import type { ClaimKey } from "./claims.js";
 import { invalidInput } from "./errors.js";
 import type { MeKey } from "./keys.js";
-import { APP_LABEL, isPlanEvery, isPlanId, MAX_PLAN_PAYMENTS, MAX_PLAN_SECS, planLabel, readPlanLabel, type PlanEvery } from "./plans.js";
+import { isPlanEvery, isPlanId, isWebsiteLabel, MAX_PLAN_PAYMENTS, MAX_PLAN_SECS, planLabel, type PlanEvery } from "./plans.js";
 
 /** First line of every signed connect request. */
 export const CONNECT_DOMAIN = "tab-on-me/connect/v1";
@@ -245,7 +245,7 @@ function problemOf(r: Record<string, unknown>): string | undefined {
   if (agent) {
     if (typeof name !== "string" || !isPlainText(name) || new TextEncoder().encode(name).length > MAX_NAME_BYTES) return `an agent's name is plain text of up to ${MAX_NAME_BYTES} bytes`;
     // The labels of a website's keys: an agent under one would be listed as a website.
-    if (name === APP_LABEL || readPlanLabel(name) !== undefined) return "an agent's name is not one that Tab gives a website's key";
+    if (isWebsiteLabel(name)) return "an agent's name is not one that Tab gives a website's key";
   } else if (name !== null) return "only an agent's request carries a name";
   const account = r["account"];
   if (agent && account !== null) return "an agent's request names no account: that is a website's word for its customer";

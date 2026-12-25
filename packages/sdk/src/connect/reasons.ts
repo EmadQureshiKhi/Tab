@@ -21,6 +21,8 @@ export const CONNECT_REASONS = {
   CAP_USED: row("AUTHORISATION", "The amount you approved is used up. Approve it again to go on."),
   PLAN_DONE: row("AUTHORISATION", "Every payment of this plan was made. Approve it again to go on."),
 
+  LAST_GIVEN_BACK: row("AUTHORISATION", "Your last payment was given back to you, and it was the last of this plan. Approve it again to go on."),
+
   // ---- the customer can put it right in Tab
   ME_ID_LEVEL: row("AUTHORISATION", "Tab gives credit to an ME ID of level 2. Raise yours in ME Pass to go on."),
   ME_ID_INACTIVE: row("AUTHORISATION", "Your ME ID is not active, so nothing can be charged to it."),
@@ -65,4 +67,8 @@ export const REASON_OF_REJECTION: Readonly<Record<string, ConnectReasonCode>> = 
   limit_exceeded: "CREDIT_USED",
   service_paused: "SERVICE_PAUSED",
   price_unknown: "NOT_PRICED",
+  // The key authorises again before the next charge.
+  authorisation_missing: "FINISHING",
+  authorisation_expired: "FINISHING",
+  authorisation_exceeded: "FINISHING",
 };

@@ -80,6 +80,13 @@ export interface Standing {
   readonly reason: ConnectReason | null;
   /** Whether the key has yet to authorise the service, or to raise it to what the customer changed. */
   readonly behind: "nothing" | "raise" | "everything";
+  /**
+   * What the key has to authorise for the service to reach all that is left of
+   * the cap. A refund lowers what the key has spent and never what its
+   * authorisation counts, so after one this is more than the cap, which goes on
+   * holding the total.
+   */
+  readonly toAuthorise: bigint;
 }
 
 const lastEven = (n: number): number => n - (n % 2);
@@ -176,7 +183,9 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     const cap = BigInt(entry?.max_spend ?? 0);
     const spent = BigInt(entry?.spent ?? 0);
     const now = seconds();
-    const base = { approval, denom, cap, spent, nonce: nonce.value, behind: "nothing" } as const;
+    const counted = BigInt(auth.value?.spent ?? 0);
+    const left = cap > spent ? cap - spent : 0n;
+    const base = { approval, denom, cap, spent, nonce: nonce.value, behind: "nothing", toAuthorise: counted + left } as const;
     const over = (code: Parameters<typeof reason>[0]): Result<Standing> => ok({ ...base, phase: "over", reason: reason(code) });
 
     if (info.revoked) return over("STOPPED");
@@ -186,9 +195,9 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
     if (spent >= cap) return over("CAP_USED");
     if (!serviceAllowed(info, serviceId)) return ok({ ...base, phase: "held", reason: reason("TAKEN_OFF") });
     const behind =
-      auth.value === undefined || auth.value.expiry <= now || BigInt(auth.value.max) <= BigInt(auth.value.spent)
+      auth.value === undefined || auth.value.expiry <= now || BigInt(auth.value.max) <= counted
         ? "everything"
-        : BigInt(auth.value.max) < cap || auth.value.expiry < lastEven(info.expiry)
+        : BigInt(auth.value.max) < base.toAuthorise || auth.value.expiry < lastEven(info.expiry)
           ? "raise"
           : "nothing";
     return ok({ ...base, phase: "on", reason: null, behind });
@@ -325,7 +334,7 @@ export function createApprovals({ opened, keys, signing, signingFor, seconds, wa
         const again = await standingNow(approval, denom);
         return again.ok ? ok(isBehind(again.value)) : again;
       };
-      const done = await authorise(approval.key.key, denom, now.value.cap, lastEven(now.value.approval.info.expiry), wanted);
+      const done = await authorise(approval.key.key, denom, now.value.toAuthorise, lastEven(now.value.approval.info.expiry), wanted);
       if (!done.ok) {
         logger.warn("an approval could not be finished yet: its key could not authorise the service", { key: address, code: done.error.code, message: done.error.message });
         return done;

@@ -230,8 +230,9 @@ function Terms(props: Pick<ApproveViewProps, "checked" | "asker" | "assets" | "n
           {settle}
         </dl>
         <p className="text-sm text-muted-foreground">
-          {name} takes a payment as each {period} begins. Tab holds it to the total and the end date and not to the day, so the most it could ever take, even at once, is <Amount base={request.caps[0]?.max ?? "0"} denom={plan.denom} />. Stop it at any time in Apps, and it can take nothing more.
+          {name} takes a payment as each {period} begins. Tab holds it to the total and the end date and not to the day, so the most it could ever take, even at once, is <Amount base={request.caps[0]?.max ?? "0"} denom={plan.denom} />. Stop it at any time in Apps: what it charged just before can still arrive for a few minutes, and nothing after that.
         </p>
+        {first > now ? <p className="text-sm text-muted-foreground">You have paid until the first payment is due. Should that money be given back to you before you approve, it is due as soon as you do.</p> : null}
         <p className="text-sm text-muted-foreground">What you sign ends an hour after the last {period}, in case it reaches the chain late.</p>
       </Panel>
     );

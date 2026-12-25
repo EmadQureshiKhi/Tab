@@ -375,3 +375,52 @@ test("money that goes back after a new approval never moves what was paid under 
   assert.equal(value(await fresh.connection("ada", { plan: "pro" })).paidThrough, start + 3 * DAY);
   assert.equal(delivered(ada.did).length, 3);
 });
+
+test("the last payment of a plan given back is said to be that, and stays given back", async () => {
+  const { chain, connect, connected } = await shop({ plans: { pro: { tool: "pro", denom: "umec", every: "day", payments: 2 } } });
+  const ada = personOf(chain, "11", FAR);
+  await connected(ada, "ada", { plan: "pro" });
+  const start = [...chain.agents.values()][0].addedAt;
+  value(await connect.subscription("ada", "pro"));
+  chain.advance(DAY);
+  value(await connect.subscription("ada", "pro"));
+  giveBack(chain, ada.did, 2);
+  const back = value(await connect.subscription("ada", "pro"));
+  assert.deepEqual([back.active, back.reason.code, back.connection.state, back.nextPayment, back.paidThrough], [false, "LAST_GIVEN_BACK", "ended", null, start + DAY]);
+  chain.advance(2 * DAY);
+  const later = value(await connect.subscription("ada", "pro"));
+  assert.deepEqual([later.active, later.connection.state, later.paidThrough], [false, "ended", start + DAY]);
+});
+
+test("a request that was made before the money went back is not given out again after it", async () => {
+  const { chain, connect, connected, open } = await shop();
+  const ada = personOf(chain, "11", FAR);
+  await connected(ada, "ada", { plan: "pro" });
+  value(await connect.subscription("ada", "pro"));
+  const first = value(await connect.invite("ada", { plan: "pro", again: true }));
+  assert.ok((await open(first.code)).request.plan.startsAt > chain.time);
+  assert.equal(value(await connect.invite("ada", { plan: "pro", again: true })).code, first.code, "the same one while nothing changed");
+  giveBack(chain, ada.did, 1);
+  const next = value(await connect.invite("ada", { plan: "pro", again: true }));
+  assert.notEqual(next.code, first.code);
+  assert.equal((await open(next.code)).request.plan.startsAt, null);
+});
+
+test("however many other charges were given back, a plan costs few reads", async () => {
+  const { chain, connect, connected, delivered } = await shop();
+  const ada = personOf(chain, "11", { limit: 100_000n * PRO });
+  await connected(ada, "ada", { plan: "pro" });
+  value(await connect.subscription("ada", "pro"));
+  await connected(ada, "ada");
+  for (let n = 0; n < 40; n += 1) value(await connect.charge("ada", { tool: "photo", id: `${n}` }));
+  for (const { seq } of delivered(ada.did).slice(1)) chain.openDispute(ada.did, SERVICE, "umec", seq);
+  for (const { seq } of delivered(ada.did).slice(1)) chain.refund(ada.did, SERVICE, "umec", seq);
+  const { smartQuery } = chain;
+  let reads = 0;
+  chain.smartQuery = (contract, msg) => ((reads += 1), smartQuery.call(chain, contract, msg));
+  assert.equal(value(await connect.connection("ada", { plan: "pro" })).state, "active");
+  const first = reads;
+  reads = 0;
+  assert.equal(value(await connect.connection("ada", { plan: "pro" })).state, "active");
+  assert.ok(reads <= 10 && first >= reads + 40, `${first} reads the first time and ${reads} after it`);
+});

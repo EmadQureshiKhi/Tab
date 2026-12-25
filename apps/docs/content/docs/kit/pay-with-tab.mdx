@@ -90,6 +90,8 @@ export { handler as GET, handler as POST, handler as OPTIONS };
 
 ```js
 const charged = await tab.charge(customer.id, { tool: "poster", id: order.id });
+// Given back after a dispute: not to be handed out again.
+if (charged.ok && charged.value.givenBack) return refunded(order);
 if (charged.ok) return deliver(order);
 // Refused, with words for the customer.
 if (charged.error.details?.reason) return tell(customer, charged.error.message);
@@ -142,21 +144,22 @@ The button says it too, with a link to settle it, and so does the customer's own
   A reminder in good time is a kindness to both of you.
 - **It is this customer's own part**: what they were charged by use, or with `{ plan: "pro" }` for that plan.
   Somebody who pays for two accounts at your site settles both at once in Tab, and neither account is told about the other.
-- It goes on answering after they stop, and counts their newest 2,000 charges with you.
+- It goes on answering after they stop, and counts the first 2,000 charges they have yet to settle.
 
 ## Give money back
 
 - **While the customer can still dispute a charge**, they open a dispute on it in Tab, and you press Accept and refund on your service's page there.
   The amount waits in escrow meanwhile and goes back to them, and nobody has to trust anybody.
 - **Once they have settled it**, the money is with you already: send it back to their address from your own wallet.
+  Tab does not see that, so what they paid for stays paid until you take it away yourself.
 - **Answer in time.**
   A dispute that gets no answer within the response window (36 hours on mainnet, 2 minutes on testnet) is decided for the customer.
   A [webhook](/kit/webhooks) on `dispute.opened` tells you of each one, and [Disputes](/concepts/disputes) has what follows when you disagree.
-- **A plan's payment that was given back pays for nothing any more.**
-  `active` turns false, with the reason `GIVEN_BACK`, and that period is not charged again.
+- **A plan's payment that a dispute gave back pays for nothing any more.**
+  `active` turns false, with the reason `GIVEN_BACK` (`LAST_GIVEN_BACK` for the last payment of a plan), and that period is not charged again.
   The plan goes on with the next payment, or at once if the customer approves it again.
   While a dispute is open the period stays paid, and so it does when the dispute ends with half to each side.
-- **A charge by use that was given back** answers with `givenBack: true` when you ask for it again with its `id`, so you can stop handing it out.
+- **A charge by use that a dispute gave back** answers with `givenBack: true` when you ask for it again with its `id`, so you can stop handing it out.
 
 ## Everything on `tab`
 

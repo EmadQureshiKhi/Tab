@@ -54,6 +54,9 @@ export function planLabel(terms: PlanTerms): string | undefined {
 
 const LABEL = /^Plan ([a-z0-9_-]{1,20}): ([1-9][0-9]{0,2}) x ([0-9.]{1,40}) (MEC|USDT) \/ (?:(day|week|month|year)|([1-9][0-9]{1,7})s)$/;
 
+/** Whether Tab words a key with this label as a website's, also when it carries no terms that could be charged. */
+export const isWebsiteLabel = (label: string): boolean => label === APP_LABEL || LABEL.test(label);
+
 /** The terms in a label, or undefined when it carries none. */
 export function readPlanLabel(label: string): PlanTerms | undefined {
   const [, id, payments, amount, symbol, unit, seconds] = LABEL.exec(label) ?? [];

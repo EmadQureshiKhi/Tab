@@ -664,3 +664,111 @@ test("it refuses to start on anything that would not work", async () => {
   assert.equal((await connect.invite("ada")).ok, false, "a relay that does not answer is an answer too");
   assert.equal(value(await connect.connection("ada")).state, "none", "and nothing else needs it");
 });
+
+/** A charge that the person disputed and the shop gave back. */
+function giveBack(chain, did, seq) {
+  chain.openDispute(did, SERVICE, "umec", seq);
+  chain.advance(60);
+  chain.refund(did, SERVICE, "umec", seq);
+}
+
+test("a refund on an approval that was used up is room again, and looking costs nothing", async () => {
+  const { chain, connect, connected, delivered, operator } = await shop();
+  const ada = personOf(chain, "11", { limit: 1_000n * PHOTO });
+  const { agent } = await connected(ada, "ada", { cap: 3n * PHOTO });
+  value(await connect.charge("ada", { tool: "photo", units: 3, id: "1" }));
+  assert.equal(value(await connect.connection("ada")).reason.code, "CAP_USED");
+  giveBack(chain, ada.did, 1);
+
+  const again = value(await connect.connection("ada", { wait: true }));
+  assert.deepEqual([again.state, again.spent, again.cap], ["active", 0n, 3n * PHOTO]);
+  await connect.drained();
+  const held = chain.balance(operator.address, "umec");
+  for (let looks = 0; looks < 20; looks += 1) {
+    chain.advance(5);
+    assert.equal(value(await connect.connection("ada")).state, "active");
+  }
+  await connect.drained();
+  assert.equal(chain.balance(operator.address, "umec"), held, "nothing was sent for a look");
+  assert.equal(value(await connect.charge("ada", { tool: "photo", units: 2, id: "2" })).before, false);
+  // What is left of the cap is what the book lets through, and no more.
+  assert.equal(refusal(await connect.charge("ada", { tool: "photo", units: 2, id: "3" })).code, "CAP_TOO_SMALL");
+  assert.equal(value(await connect.charge("ada", { tool: "photo", id: "3" })).before, false);
+  assert.equal(chain.agents.get(agent).caps.get("umec").spent, 3n * PHOTO);
+  assert.equal(delivered(ada.did).length, 3);
+});
+
+test("a refund while part of the cap is left: what is left can be charged in one go", async () => {
+  const { chain, connect, connected } = await shop();
+  const ada = personOf(chain, "11", { limit: 1_000n * PHOTO });
+  await connected(ada, "ada", { cap: 5n * PHOTO });
+  value(await connect.charge("ada", { tool: "photo", units: 4, id: "1" }));
+  giveBack(chain, ada.did, 1);
+  assert.equal(value(await connect.check("ada", { tool: "photo", units: 5 })).chargeable, true);
+  assert.equal(value(await connect.charge("ada", { tool: "photo", units: 5, id: "2" })).before, false);
+});
+
+test("asked again for what was charged, it says so also once nothing more can be", async () => {
+  const { chain, connect, connected, delivered, setUp } = await shop();
+  const ada = personOf(chain, "11", { limit: 1_000n * PHOTO });
+  const { agent } = await connected(ada, "ada", { cap: 2n * PHOTO });
+  const first = value(await connect.charge("ada", { tool: "photo", units: 2, id: "1" }));
+  const found = { ...first, before: true, txHash: null };
+  assert.equal(refusal(await connect.charge("ada", { tool: "photo", id: "2" })).code, "CAP_USED");
+  assert.deepEqual(value(await connect.charge("ada", { tool: "photo", units: 2, id: "1" })), found);
+  assert.equal(refusal(await connect.charge("ada", { tool: "photo", id: "1" })).code, "CHARGE_ID_USED");
+  value(await ada.signer.executeContract(chain.book, { revoke_agent: { agent } }));
+  assert.equal(refusal(await connect.charge("ada", { tool: "photo", id: "2" })).code, "STOPPED");
+  // Another server of the site, which charged nothing itself.
+  const other = value(await setUp());
+  assert.deepEqual(value(await other.charge("ada", { tool: "photo", units: 2, id: "1" })), found);
+  assert.equal(refusal(await other.charge("somebody", { tool: "photo", units: 2, id: "1" })).code, "NOT_CONNECTED");
+  assert.equal(delivered(ada.did).length, 1);
+  // That it could not be looked up is no refusal: the site asks again.
+  const { smartQueryAt } = chain;
+  chain.smartQueryAt = async () => ({ ok: false, error: { category: "UPSTREAM", code: "RPC_FAILED", message: "no answer", retryable: true } });
+  const unread = refusal(await other.charge("ada", { tool: "photo", units: 2, id: "1" }));
+  chain.smartQueryAt = smartQueryAt;
+  assert.deepEqual([unread.retryable, unread.details?.reason], [true, undefined]);
+});
+
+test("an approval that a node does not show yet is being finished, and nothing is charged for it", async () => {
+  const { chain, connect, operator, approve } = await shop();
+  const ada = personOf(chain, "11", { limit: 1_000n * PHOTO });
+  for (const plan of [undefined, "pro"]) {
+    const { code } = value(await connect.invite("ada", { plan }));
+    const { sent, agent } = await approve(ada, code, connect);
+    value(sent);
+    // The first look sees it; the node asked next is a block behind.
+    const { smartQuery } = chain;
+    let looks = 0;
+    chain.smartQuery = async (contract, msg) => {
+      if (msg.agent?.agent !== agent || (looks += 1) !== 2) return smartQuery.call(chain, contract, msg);
+      const added = chain.agents.get(agent);
+      chain.agents.delete(agent);
+      const answer = await smartQuery.call(chain, contract, msg);
+      chain.agents.set(agent, added);
+      return answer;
+    };
+    const held = chain.balance(operator.address, "umec");
+    const answer = plan === undefined ? value(await connect.connection("ada", { wait: true })) : value(await connect.subscription("ada", plan)).connection;
+    chain.smartQuery = smartQuery;
+    assert.ok(looks >= 2, "the second look was the one behind");
+    assert.deepEqual([answer.state, answer.reason.code], ["finishing", "FINISHING"]);
+    assert.equal(chain.balance(operator.address, "umec"), held);
+    assert.equal(value(await connect.connection("ada", { plan, wait: true })).state, "active");
+  }
+});
+
+test("what is owed counts what somebody else approved before", async () => {
+  const { chain, connect, connected } = await shop();
+  const [ada, bob] = [personOf(chain, "11"), personOf(chain, "12")];
+  await connected(ada, "ada");
+  value(await connect.charge("ada", { tool: "photo", id: "1" }));
+  const by = chain.time + 300;
+  chain.advance(60);
+  await connected(bob, "ada", { again: true });
+  assert.deepEqual(value(await connect.owed("ada")), { did: bob.did, denom: "umec", amount: PHOTO, settleBy: by, overdue: false });
+  value(await connect.charge("ada", { tool: "photo", units: 2, id: "2" }));
+  assert.equal(value(await connect.owed("ada")).amount, 3n * PHOTO);
+});
