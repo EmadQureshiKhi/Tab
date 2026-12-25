@@ -50,6 +50,13 @@ export function checkMnemonic(mnemonic: string): Result<string> {
   }
 }
 
+/** A style nobody knows is refused: taken for either, it would give a valid address that is not the one meant. */
+function kindOf(kind: unknown): Result<MeKeyKind> {
+  if (kind === undefined || kind === "secp256k1") return ok("secp256k1");
+  if (kind === "ethsecp256k1") return ok(kind);
+  return invalidInput(`a key's kind is "secp256k1" (the standard style) or "ethsecp256k1" (the EVM style), not ${JSON.stringify(kind)}`);
+}
+
 /** One key, of one kind, with its address. Holds the private key out of reach of serialisation. */
 export class MeKey {
   readonly kind: MeKeyKind;
@@ -71,6 +78,8 @@ export class MeKey {
     mnemonic: string,
     options: { readonly kind?: MeKeyKind; readonly index?: number; readonly prefix?: string } = {},
   ): Promise<Result<MeKey>> {
+    const kind = kindOf(options.kind);
+    if (!kind.ok) return kind;
     const checked = checkMnemonic(mnemonic);
     if (!checked.ok) return checked;
     const index = options.index ?? 0;
@@ -79,7 +88,7 @@ export class MeKey {
     }
     const seed = await Bip39.mnemonicToSeed(new EnglishMnemonic(checked.value));
     const { privkey } = Slip10.derivePath(Slip10Curve.Secp256k1, seed, stringToPath(meHdPath(index)));
-    return ok(new MeKey(options.kind ?? "secp256k1", privkey, options.prefix ?? ME_BECH32_PREFIX));
+    return ok(new MeKey(kind.value, privkey, options.prefix ?? ME_BECH32_PREFIX));
   }
 
   /** A key from its 32 raw bytes. */
@@ -87,9 +96,11 @@ export class MeKey {
     privkey: Uint8Array,
     options: { readonly kind?: MeKeyKind; readonly prefix?: string } = {},
   ): Result<MeKey> {
+    const kind = kindOf(options.kind);
+    if (!kind.ok) return kind;
     if (privkey.length !== 32) return invalidInput("a private key must be 32 bytes");
     try {
-      return ok(new MeKey(options.kind ?? "secp256k1", privkey, options.prefix ?? ME_BECH32_PREFIX));
+      return ok(new MeKey(kind.value, privkey, options.prefix ?? ME_BECH32_PREFIX));
     } catch {
       return invalidInput("the private key is not a valid secp256k1 scalar");
     }

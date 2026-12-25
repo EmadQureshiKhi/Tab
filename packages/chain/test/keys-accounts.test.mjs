@@ -38,6 +38,9 @@ test("both key styles derive at m/44'/118'/0'/0/i and match cosmjs's own wallets
   for (const index of [0, 1, 7]) {
     const path = stringToPath(meHdPath(index));
     const standard = value(await MeKey.fromMnemonic(MNEMONIC, { index }));
+    // Taken for one of the two, a word of somebody's own would give an address that is not theirs.
+    for (const kind of ["standard", "evm", ""]) assert.match((await MeKey.fromMnemonic(MNEMONIC, { index, kind })).error.message, /"secp256k1" \(the standard style\) or "ethsecp256k1"/);
+    assert.equal(MeKey.fromPrivateKey(new Uint8Array(32).fill(7), { kind: "standard" }).ok, false);
     const evm = value(await MeKey.fromMnemonic(MNEMONIC, { index, kind: "ethsecp256k1" }));
     const [cosmos] = await (await DirectSecp256k1HdWallet.fromMnemonic(MNEMONIC, { prefix: "me", hdPaths: [path] })).getAccounts();
     const [eth] = await (await DirectEthSecp256k1HdWallet.fromMnemonic(MNEMONIC, { prefix: "me", hdPaths: [path] })).getAccounts();
