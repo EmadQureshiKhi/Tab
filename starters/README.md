@@ -5,6 +5,7 @@ Small projects for ME Network, each a folder you can copy out and make your own.
 | Starter | What it is |
 |---|---|
 | [`bill-an-api`](bill-an-api/README.md) | JavaScript: an API that verified people pay for by the call, after they get the answer |
+| [`pay-with-tab`](pay-with-tab/README.md) | JavaScript: a small web shop with a Pay with Tab button, charged by use or by the month |
 | [`pay-a-community`](pay-a-community/README.md) | JavaScript: shares a pool among the people who helped, once the approvers agree |
 | [`me-id-gate`](me-id-gate/README.md) | A contract: something only verified people can do, once each: a poll that reads the voter's ME ID |
 | [`payment-history`](payment-history/README.md) | A contract: a decision made from how someone has paid before: a deposit that is smaller for people who pay on time |

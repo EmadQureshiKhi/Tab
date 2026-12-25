@@ -1,6 +1,6 @@
 {
   "name": "@trytabai/sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Tab on ME Network, as a CLI, a TypeScript library and an MCP server: pay a list of verified people in one round, or bill calls after they are delivered, on their person's verified ME ID.",
   "keywords": [
     "me-network",

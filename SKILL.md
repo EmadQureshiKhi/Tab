@@ -34,9 +34,11 @@ Your MCP client launches it with these variables (`.env.example` lists every one
 
 Your owner registers once in the Tab app (`/agents`), with the address that holds their ME ID, before anything below.
 
-1. `tab agent new --owner-did <your owner's ME ID> --network testnet` creates your key in a mode 600 file and prints your address, public key and signed consent.
-2. Your owner pastes that output into the Tab app's add-agent screen, sets your spending cap and expiry, and signs `add_agent`.
-   On tab-book 0.6.0 they may also list the services you may use; `tab agent new --services <id,id>` tells them which you need, and they change the list later in the app or with `tab agent update`.
+1. `tab agent connect --name "<your name>"` creates your key in a mode 600 file, prints a code and a page in the Tab app, and waits up to 15 minutes.
+   Give your owner both; `--services <id,id>` asks for the services you need, and `--max` for a cap.
+2. Your owner opens the page, checks that it shows the same code, sets your spending cap and expiry, and signs `add_agent`.
+   They may change the list of services later, in the app or with `tab agent update`.
+   On a tab-book before 0.6.0, which mainnet runs until its upgrade, it is done by hand: `tab agent new --owner-did <your owner's ME ID> --network mainnet` prints your address, public key and signed consent, and your owner pastes them into the app's add-agent screen.
    Your cap must sit above their credit limit, or calls fail with `CAP_EXCEEDED` instead of a 402.
    They also send your address a little MEC for your own network fees (0.005 is plenty), or sponsor them with a fee grant.
 3. `tab connect --client <claude-code | claude-desktop | cursor | windsurf>` writes the MCP entry; `tab doctor` checks your key, the network, the contracts, your registration, your gas and which services you have authorised.

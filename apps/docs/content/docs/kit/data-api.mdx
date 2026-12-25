@@ -75,6 +75,12 @@ If your process dies between the two, one event may come again, always with the 
 
 Would you rather be called? Use a [webhook](/kit/webhooks).
 
+## Requests to connect
+
+The routes under `/connect/requests` are the only ones that take something in from a web page.
+A website or an agent leaves its [signed request](/agents/consent#asking-with-a-code) there and gets a code, and the person who opens the code in Tab leaves their ME ID, so the key can sign its consent for them.
+[Pay with Tab](/kit/pay-with-tab) and `tab agent connect` do this for you.
+
 ## What to trust it for
 
 The API is a copy, for reading.

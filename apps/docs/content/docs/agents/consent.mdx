@@ -18,7 +18,8 @@ tab-book contract address
 the owner's DID
 ```
 
-`tab agent new` prints the signature as `consent` beside the address and public key; the owner pastes all three into the app's add-agent screen, which checks the key against its address before the explain sheet opens.
+[`tab agent connect`](#asking-with-a-code) gets all of this to the owner with a code.
+By hand, `tab agent new` prints the signature as `consent` beside the address and public key; the owner pastes all three into the app's add-agent screen, which checks the key against its address before the explain sheet opens.
 Because the DID and the book's address are in the signed bytes, a consent cannot be replayed to another person or another deployment.
 
 The message the owner signs, to tab-book, takes those three and the owner's terms:
@@ -44,6 +45,55 @@ The message the owner signs, to tab-book, takes those three and the owner's term
 
 From code, `signAddAgentConsent({ chainId, book, ownerDid }, agentKey)` in `@trytabai/sdk` gives the signature's bytes; send them as base64.
 [Every step of a tab](/concepts/tabs#every-step-from-code) has the messages before and after this one.
+
+## Asking with a code
+
+An agent, or a website, can ask a person it does not know.
+It leaves a signed request at Tab's [data API](/kit/data-api) and gets a code of eight letters and digits, good for 15 minutes.
+The person opens the code in Tab, sees every term, may change the cap and the date, and approves with one signature.
+`tab agent connect` does this for an agent, and [Pay with Tab](/kit/pay-with-tab) for a website.
+
+The request is one JSON object with exactly these fields, `null` where one does not apply:
+
+| Field | |
+|---|---|
+| `chainId`, `book` | The network, and the tab-book it is for |
+| `kind` | `app` (charged by use), `plan` or `agent` |
+| `signer` | Who signs: the service's operator, or for an agent its own key |
+| `service` | The service that asks; `null` for an agent |
+| `services` | For an agent, the services it wants to use, or `null` for any |
+| `key` | The key to be charged, base64: one of its own for each customer, or the agent's |
+| `name` | The agent's name, which goes on chain |
+| `account` | The customer's account at the website, shown to them and never put on chain |
+| `caps` | The most it may be charged: `[{ "denom", "max" }]` |
+| `lasts` | For how many seconds; `null` for a plan |
+| `plan` | `{ id, tool, unitPrice, denom, every, payments, startsAt }` |
+| `answerUrl`, `returnUrl` | Where the website's server answers, and where the person goes back to |
+| `ref` | The website's own sealed note, handed back to it |
+| `issuedAt`, `expiresAt`, `nonce` | Unix seconds, at most 900 apart, and 16 to 64 characters of its own |
+
+`signer` signs two lines, the second being the JSON exactly as it is sent:
+
+```text
+tab-on-me/connect/v1
+{"chainId":"mechain_400-1", ...}
+```
+
+It is posted to `/v1/connect/requests` with the public key, the signature in hex and the SHA-256 of a read key, a random secret of the asker's own.
+With that read key the asker reads which ME IDs opened the code, and answers each with the [consent](#consent-to-be-added) of the request's key for it.
+
+A website shows that a request is its own when Tab's page asks it to: its server signs these five lines with the request's key.
+
+```text
+tab-on-me/connect-origin/v1
+chain id
+the site's origin
+the request's nonce
+the page's challenge
+```
+
+Nothing in between is trusted.
+The person's page and tab-book each check the consent again, and until the person signs, nothing is approved.
 
 ## Metering claims
 

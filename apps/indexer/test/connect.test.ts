@@ -11,7 +11,7 @@ import { MeKey, signAddAgentConsent, signConnectRequest, writeConnectRequest, ty
 import { ME_MAINNET, ME_TESTNET, type MeNetwork } from "@tabai/shared";
 
 import { createApi } from "../src/api.js";
-import { MAX_PEOPLE } from "../src/connect/api.js";
+import { forgetRequests, MAX_PEOPLE } from "../src/connect/api.js";
 import { CONNECT_ROUTES } from "../src/v1/connect-routes.js";
 import * as s from "../src/v1/schemas.js";
 import { CONTRACTS } from "./fake-chain.js";
@@ -261,6 +261,10 @@ test("a request that was declined or ran out takes nothing more, says so, and is
     ] as const)
       assert.equal((await w.ask(method, path, sent, key === undefined ? {} : { readKey: key })).code, "CONNECT_REQUEST_EXPIRED", path);
 
+    await forgetRequests(w.sql, T0 + 900 + 3_599);
+    assert.equal((await w.ask("GET", left)).data["status"], "expired", "for an hour it says that it ran out");
+    await forgetRequests(w.sql, T0 + 900 + 3_601);
+    assert.equal((await w.ask("GET", left)).code, "CONNECT_REQUEST_NOT_FOUND", "and goes with nobody making another");
     w.clock.at = T0 + 900 + 3_601;
     await w.create(request({ issuedAt: w.clock.at, expiresAt: w.clock.at + 900 }));
     assert.equal((await w.ask("GET", left)).code, "CONNECT_REQUEST_NOT_FOUND");

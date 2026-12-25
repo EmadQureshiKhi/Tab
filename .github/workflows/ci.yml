@@ -122,6 +122,7 @@ jobs:
           set -euo pipefail
           cmp starters/me-id-gate/build.sh starters/payment-history/build.sh
           cmp starters/me-id-gate/rust-toolchain.toml starters/payment-history/rust-toolchain.toml
+          cmp starters/bill-an-api/chain.mjs starters/pay-with-tab/chain.mjs
           for starter in me-id-gate payment-history; do
             cd "$GITHUB_WORKSPACE/starters/$starter"
             rustup toolchain install || rustup show

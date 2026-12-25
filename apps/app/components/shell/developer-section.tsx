@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The developer tools, for the two people who build on Tab: whoever runs an
- * agent, and whoever runs a service an agent pays for.
+ * The developer tools, for the three people who build on Tab: whoever runs an
+ * agent, whoever runs a service an agent pays for, and whoever has a website.
  *
  * One card with a tab for each. The words are on the left: a two-tone heading,
  * four points that are each true of Tab as built (the README, the SDK and the
@@ -20,7 +20,7 @@
  */
 
 import { useState } from "react";
-import { Check, Copy, FileCode2, ServerCog, SquareTerminal, Bot } from "lucide-react";
+import { AppWindow, Check, Copy, FileCode2, ServerCog, SquareTerminal, Bot } from "lucide-react";
 
 import { Button } from "../ui/button";
 import { cn } from "../ui/cn";
@@ -29,7 +29,7 @@ import { Link } from "../ui/link";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Reveal } from "../motion/reveal";
 import { highlight, type CodeLanguage, type TokenKind } from "./code-tokens";
-import { AGENT_SNIPPET, SERVICE_SNIPPET } from "./developer-snippets";
+import { AGENT_SNIPPET, SERVICE_SNIPPET, WEBSITE_SNIPPET } from "./developer-snippets";
 import { SectionHeading } from "./section-heading";
 
 export const NPM_URL = "https://www.npmjs.com/package/@trytabai/sdk";
@@ -40,7 +40,7 @@ interface Point {
 }
 
 interface Audience {
-  readonly value: "agents" | "services";
+  readonly value: "agents" | "services" | "websites";
   readonly label: string;
   readonly icon: typeof Bot;
   readonly heading: string;
@@ -97,6 +97,25 @@ const AUDIENCES: readonly Audience[] = [
     language: "ts",
     code: SERVICE_SNIPPET,
   },
+  {
+    value: "websites",
+    label: "Websites",
+    icon: AppWindow,
+    heading: "A Pay with Tab button for any website.",
+    headingMuted: "A customer approves your site once, in Tab, and your server charges what they use, or a fixed amount each month.",
+    points: [
+      { lead: "One signature.", text: "The customer sees who asks, the most it may cost and until when, and approves that." },
+      { lead: "Stopped at any time.", text: "They can lower the cap or stop your site in Tab, and what they paid for stays theirs." },
+      { lead: "Nothing is charged twice.", text: "Each charge carries your own order number, and each period of a plan has one place on chain." },
+      { lead: "No database for it.", text: "Every customer's key comes from one secret of yours, and what they approved is read from the chain." },
+    ],
+    fits: { label: "The button comes as", names: ["HTML element", "React"] },
+    action: { label: "Register your service", href: "/services/new" },
+    guide: { label: "Pay with Tab", path: "/kit/pay-with-tab" },
+    file: "shop.ts",
+    language: "ts",
+    code: WEBSITE_SNIPPET,
+  },
 ];
 
 /** Colour per token, from the declared steps (Tailwind's default palette is cleared). */
@@ -130,7 +149,7 @@ export function DeveloperSection({ docsUrl, initial = "agents" }: DeveloperSecti
         lede={
           <>
             Everything ships in <code className="font-mono text-[0.92em] text-foreground">@trytabai/sdk</code> on
-            npm, for the agent that calls and for the service that bills.
+            npm, for the agent that calls, the service that bills and the website that sells.
           </>
         }
       />

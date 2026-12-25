@@ -4,7 +4,7 @@
 
 Agents use Tab through an MCP server with four tools (`tab_discover`, `tab_status`, `tab_call`, `tab_settle`), started with `npx -y @trytabai/sdk mcp` (the npm package `@trytabai/sdk`, whose command is `tab`) or from a checkout with `node packages/sdk/bin/tab.mjs mcp`.
 An agent signs each charge with its own capped, revocable key and never holds the owner's key or money.
-The open kit (`@trytabai/sdk`, `@trytabai/me`, `@trytabai/explain`, the crates `me-id` and `me-testing`, and `starters/`) is open source under Apache-2.0, for any project on ME Network: wallets, explained transactions, payouts to verified people, billing by the call, a public data API and webhooks.
+The open kit (`@trytabai/sdk`, `@trytabai/me`, `@trytabai/explain`, the crates `me-id` and `me-testing`, and `starters/`) is open source under Apache-2.0, for any project on ME Network: wallets, explained transactions, payouts to verified people, billing by the call, a Pay with Tab button for websites, a public data API and webhooks.
 The rest of Tab's code is source-available under the PolyForm Noncommercial License 1.0.0 (`LICENSE`): free for learning and non-commercial use with credit to Tab; commercial use needs permission.
 The contracts are CosmWasm on ME Network: tab-registry (services and prices behind a timelock), tab-bond (service Bonds), tab-book (owners, agents, tabs, credit, settlement, disputes, delegated settlement and, from contract version 2, a cover pool that pays a curated service for a tab its person left unpaid) and tab-rounds (community payout rounds paid with `multi_send` to verified ME IDs only, or claimed with Merkle proofs by up to 65,536 payees), plus tab-vault (phase two, on testnet: lenders pay services early for signed, undisputed and unpaid work, with the service's holdback, then its Bond, taking the first loss).
 Every contract but tab-vault runs on ME Network testnet and on mainnet, where Tab runs as a mini program in ME Pass.
@@ -26,10 +26,11 @@ On mainnet Tab's owner registered, added an agent, and created and approved a pa
 - [Explain a transaction](packages/explain/README.md): `@trytabai/explain`: what a transaction does in plain words, and whether the chain would refuse it
 - [Pay a list of people](https://docs.tabai.tech/kit/payouts): payouts to verified ME IDs once named approvers agree, from the CLI or a back end
 - [Bill your own API](https://docs.tabai.tech/services/bill-your-api): charge for each call from your own Node server or behind the gateway
+- [Pay with Tab](https://docs.tabai.tech/kit/pay-with-tab): a button for any website: a customer approves once, and the server charges by use or by the month (`@trytabai/sdk/connect`, `/button`, `/react`)
 - [Read Tab's data](https://docs.tabai.tech/kit/data-api): the public `/v1` API, with an OpenAPI document at `/v1/openapi.json`; no key
 - [Webhooks](https://docs.tabai.tech/kit/webhooks): Tab's events sent to an https endpoint
 - [Read an ME ID in a contract](contracts/packages/me-id/README.md): the Rust crate `me-id`, and [`me-testing`](contracts/packages/me-testing/README.md) to test it
-- [Starters](starters/README.md): four small projects to copy
+- [Starters](starters/README.md): five small projects to copy
 
 ## Reference
 

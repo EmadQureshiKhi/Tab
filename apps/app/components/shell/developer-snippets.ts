@@ -1,5 +1,5 @@
 /**
- * The two code samples on the landing page's developer section, as plain
+ * The three code samples on the landing page's developer section, as plain
  * strings so the page shows exactly what was checked.
  *
  * `SERVICE_SNIPPET` is a complete TypeScript module over the published
@@ -7,6 +7,10 @@
  * string against the built package (strict, ES2022 modules): every name in it is
  * a real export, and the options are the ones `tabPostPaid` takes. Its price and
  * tool match the docs' "Bill your own API" example.
+ *
+ * `WEBSITE_SNIPPET` is a complete TypeScript module over the same package and
+ * Express, and is type-checked the same way before a change ships. The page's
+ * side of it is in its comment.
  *
  * `AGENT_SNIPPET` follows the package README: `npx` runs the MCP server with
  * nothing installed, and `tab connect` is run from a global install, because it
@@ -19,7 +23,7 @@ npx -y @trytabai/sdk mcp
 
 # Or install it, make the agent's own key and wire your client
 npm install -g @trytabai/sdk
-tab agent new --owner-did <your ME ID> --network testnet
+tab agent connect --name "Research bot"   # you approve it in Tab
 # --client also takes claude-desktop, cursor, windsurf or vscode
 tab connect --client claude-code
 tab authorise tab.explain --max 1000000 --expiry 30d
@@ -61,3 +65,36 @@ app.use("/lookup", honoTabPostPaid(tabPostPaid({
 app.post("/lookup", async (c) => c.json({ records: [] }));
 
 export default app;`;
+
+export const WEBSITE_SNIPPET = `import express from "express";
+import { createTabConnect, expressConnect } from "@trytabai/sdk/connect";
+import { userOf } from "./your-sessions.js";
+
+const connected = await createTabConnect({
+  serviceId: "my.shop",
+  network: "testnet",
+  key: { mnemonicFile: "./operator" },
+  secret: process.env.CONNECT_SECRET ?? "",
+  siteUrl: "https://shop.example",
+  usage: { cap: "0.5", denom: "umec", lasts: "90d" },
+  plans: { pro: { tool: "pro", denom: "umec", every: "month", payments: 12 } },
+});
+if (!connected.ok) throw new Error(connected.error.message);
+const tab = connected.value;
+
+const app = express();
+app.use(expressConnect(tab, { customerOf: userOf }));
+
+// On your page:
+//   <script type="module" src="/tab/button.js"></script>
+//   <pay-with-tab plan="pro"></pay-with-tab>
+
+app.post("/orders/:id", async (request, response) => {
+  const charged = await tab.charge(userOf(request)?.id ?? "", {
+    tool: "photo",
+    id: request.params.id, // charged once, however often it is asked
+  });
+  response.json(charged.ok ? { paid: true } : { error: charged.error.message });
+});
+
+app.listen(8080);`;

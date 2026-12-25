@@ -319,7 +319,7 @@ test("the footer's links stay on one row together from a tablet up, and scroll n
 
 /* ---------------------------------------------------------------- the landing page's developer section */
 
-test("the developer section switches between agents and services, and copies the code it shows", async ({ page, context }) => {
+test("the developer section switches between agents, services and websites, and copies the code it shows", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/", READY);
   const section = page.locator('[data-shot="build"]');
@@ -337,7 +337,10 @@ test("the developer section switches between agents and services, and copies the
   await expect(section.getByRole("tab", { name: "Services" })).toHaveAttribute("aria-selected", "true");
   await expect(section.getByRole("link", { name: /Register a service/i })).toHaveAttribute("href", "/services/new");
   await expect(section.getByText("honoTabPostPaid(tabPostPaid({")).toBeVisible();
-  // Arrow keys move between the two tabs.
+  await section.getByRole("tab", { name: "Websites" }).click();
+  await expect(section.getByRole("link", { name: /Pay with Tab/i })).toHaveAttribute("href", /\/kit\/pay-with-tab$/);
+  await section.getByRole("tab", { name: "Services" }).click();
+  // Arrow keys move between the tabs.
   await section.getByRole("tab", { name: "Services" }).press("ArrowLeft");
   await expect(section.getByRole("tab", { name: "Agents" })).toHaveAttribute("aria-selected", "true");
 });

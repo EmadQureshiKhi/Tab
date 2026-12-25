@@ -39,6 +39,7 @@ const out = outAt === -1 ? undefined : resolve(argv[outAt + 1]);
 const STARTER_STOPS = {
   "bill-an-api": [["server.mjs"], ["register.mjs", "--send"], ["first-call.mjs", "--send"]],
   "pay-a-community": [["pay.mjs", "--send"]],
+  "pay-with-tab": [["server.mjs"], ["register.mjs", "--send"]],
 };
 
 const run = (command, args, cwd) => {
@@ -125,7 +126,7 @@ try {
       if (range !== `^${ours}`) failures.push(`starters/${starter.name} asks for ${name} ${range}, and this repository's is ${ours ?? "not one of its packages"}`);
     }
     const copy = join(project, starter.name);
-    cpSync(from, copy, { recursive: true, filter: (path) => basename(path) !== "node_modules" });
+    cpSync(from, copy, { recursive: true, filter: (path) => ![".env", "node_modules"].includes(basename(path)) });
     run("node", ["--test"], copy);
     // Without its settings each stops with a sentence, after every import has loaded.
     if (STARTER_STOPS[starter.name] === undefined) failures.push(`starters/${starter.name} is not in STARTER_STOPS`);

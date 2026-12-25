@@ -14,11 +14,12 @@ That line starts Tab's MCP server over stdio from npm (`@trytabai/sdk`, whose co
 
 1. The owner registers in the [app](https://tabai.tech/agents), once, from the address that holds their ME ID.
    Buying on credit needs KYC level 2; on testnet the [faucet](https://www.mec.me/en-US/faucet) gives that as "Advanced Verification".
-2. Create the agent's own key: `tab agent new --owner-did <did> --network testnet` (see [the CLI](/agents/cli)).
-   It prints where the key file is, the agent's address, its public key and its consent.
-3. The owner adds the agent in the app with a cap per denom and an expiry ([consent](/agents/consent) explains what they sign).
+2. Ask for the tab: `tab agent connect --name "Research bot"` (see [the CLI](/agents/cli)).
+   It makes the agent's own key, says where its file is, and prints a code and a page.
+3. The owner opens the page, or types the code in the app, sets the cap and the end date, and signs ([consent](/agents/consent) explains what).
+   On mainnet, until it runs contract version 2, this is by hand: `tab agent new --owner-did <did> --network mainnet` prints an address, a public key and a consent, and the owner pastes them into the app.
 4. Send the agent's address a little MEC for its own network fees; 0.005 is plenty.
-   Or the owner pays them with a fee grant, named by `TAB_AGENT_FEE_GRANTER`.
+   Or the owner pays them, up to a limit, from the agent's page in the app with Keplr; `TAB_AGENT_FEE_GRANTER` then names the owner's address.
 5. Write the MCP client's config: `tab connect --client claude-code` (or `claude-desktop`, `cursor`, `windsurf`, `vscode`, or `--config <path>`), with `TAB_AGENT_MNEMONIC_FILE` set to the key file.
    The entry carries that path, never the key.
 6. Authorise each service the agent will buy from, once: `tab authorise <service_id> --max <base units> [--denom umec] [--expiry 30d]`, signed with the agent's key after showing the owner's cap and the person's limit.

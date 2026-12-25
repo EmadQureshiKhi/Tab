@@ -102,6 +102,11 @@ const conflict = (code: string, message: string): Refusal => new Refusal({ categ
 
 const newCode = (): string => Array.from({ length: CONNECT_CODE_LENGTH }, () => CONNECT_CODE_LETTERS.charAt(randomInt(CONNECT_CODE_LETTERS.length))).join("");
 
+/** Deletes the requests that ran out an hour ago or more, and who opened them. */
+export async function forgetRequests(sql: Sql, now = Math.floor(Date.now() / 1000)): Promise<void> {
+  await sql`DELETE FROM indexer.connect_request WHERE expires_at < ${now - KEPT_SECS}`;
+}
+
 export function createConnectApi({ sql, network, book, now = () => Math.floor(Date.now() / 1000) }: ConnectApiDeps): ConnectApi {
   const verified = ({ payload, publicKey, signature }: NewConnectRequest): ConnectRequest => {
     unwrapResult(readConnectRequest(payload), "payload");
@@ -165,7 +170,7 @@ export function createConnectApi({ sql, network, book, now = () => Math.floor(Da
       await checkService(request);
       count(request.signer, request.service !== null);
 
-      await sql`DELETE FROM indexer.connect_request WHERE expires_at < ${at - KEPT_SECS}`;
+      await forgetRequests(sql, at);
       for (let attempt = 0; attempt < 5; attempt += 1) {
         const code = newCode();
         const [stored] = await sql<{ code: string }[]>`

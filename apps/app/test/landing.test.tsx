@@ -20,7 +20,7 @@ import { ClientFlow, FLOW_SERVICES, latestTurn, mecOf } from "../components/moti
 import { CLIENT_MARKS } from "../components/motion/client-marks";
 import { highlight } from "../components/shell/code-tokens";
 import { DeveloperSection, NPM_URL } from "../components/shell/developer-section";
-import { AGENT_SNIPPET, SERVICE_SNIPPET } from "../components/shell/developer-snippets";
+import { AGENT_SNIPPET, SERVICE_SNIPPET, WEBSITE_SNIPPET } from "../components/shell/developer-snippets";
 
 const DOCS = "https://docs.tabai.tech";
 
@@ -82,7 +82,7 @@ test("the call picture renders every mark by name, the services, and a real char
 });
 
 test("highlighting never changes the code", () => {
-  for (const [code, language] of [[SERVICE_SNIPPET, "ts"], [AGENT_SNIPPET, "shell"]] as const) {
+  for (const [code, language] of [[SERVICE_SNIPPET, "ts"], [WEBSITE_SNIPPET, "ts"], [AGENT_SNIPPET, "shell"]] as const) {
     const lines = highlight(code, language);
     assert.deepEqual(
       lines.map((tokens) => tokens.map((token) => token.text).join("")),
@@ -95,7 +95,7 @@ test("highlighting never changes the code", () => {
     assert.ok(ts.some((token) => token.kind === kind), `the service sample has a ${kind}`);
   }
   const shell = highlight(AGENT_SNIPPET, "shell").flat();
-  for (const kind of ["command", "flag", "placeholder", "comment", "string"] as const) {
+  for (const kind of ["command", "flag", "comment", "string"] as const) {
     assert.ok(shell.some((token) => token.kind === kind), `the agent sample has a ${kind}`);
   }
 });
@@ -114,7 +114,7 @@ function sources(directory: string): string[] {
 test("the service sample imports only names the SDK exports, under its npm name", () => {
   const imports = [...SERVICE_SNIPPET.matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(imports, ["hono", "@trytabai/sdk"]);
-  assert.doesNotMatch(SERVICE_SNIPPET + AGENT_SNIPPET, /@tabai\//, "the workspace name never shows");
+  assert.doesNotMatch(SERVICE_SNIPPET + AGENT_SNIPPET + WEBSITE_SNIPPET, /@tabai\//, "the workspace name never shows");
   const block = /import \{([^}]+)\} from "@trytabai\/sdk"/.exec(SERVICE_SNIPPET)?.[1] ?? "";
   const names = block
     .split(",")
@@ -152,7 +152,16 @@ test("the agent sample names exactly the clients tab connect takes, and the four
   assert.match(AGENT_SNIPPET, /npm install -g @trytabai\/sdk/);
 });
 
-test("the developer section links npm, the right docs pages and the app, for both audiences", () => {
+test("the website sample imports what the SDK's connect module exports, and names the element it registers", () => {
+  assert.deepEqual([...WEBSITE_SNIPPET.matchAll(/from "([^"]+)"/g)].map((match) => match[1]), ["express", "@trytabai/sdk/connect", "./your-sessions.js"]);
+  const module = readFileSync(join("..", "..", "packages", "sdk", "src", "connect", "index.ts"), "utf8");
+  for (const name of ["createTabConnect", "expressConnect"]) assert.match(module, new RegExp(`export \\{[^}]*\\b${name}\\b[^}]*\\}`), name);
+  const element = readFileSync(join("..", "..", "packages", "sdk", "src", "button", "element.ts"), "utf8");
+  assert.match(element, /PAY_WITH_TAB = "pay-with-tab"/);
+  assert.match(WEBSITE_SNIPPET, /<pay-with-tab plan="pro">/);
+});
+
+test("the developer section links npm, the right docs pages and the app, for every audience", () => {
   const agents = renderToStaticMarkup(<DeveloperSection docsUrl={`${DOCS}/`} />);
   assert.ok(agents.includes(`href="${NPM_URL}"`));
   assert.ok(agents.includes(`href="${DOCS}/agents/cli"`));
@@ -163,6 +172,9 @@ test("the developer section links npm, the right docs pages and the app, for bot
   assert.ok(services.includes('href="/services/new"'));
   assert.match(services, /Register a service/);
   assert.match(services, /tabPostPaid/);
+  const websites = renderToStaticMarkup(<DeveloperSection docsUrl={DOCS} initial="websites" />);
+  assert.ok(websites.includes(`href="${DOCS}/kit/pay-with-tab"`));
+  assert.match(websites, /createTabConnect/);
   // The three adapters the package ships, by the names it exports them under.
   const adapters = readFileSync(join("..", "..", "packages", "sdk", "src", "server", "index.ts"), "utf8");
   for (const [name, file] of [["Hono", "hono"], ["Express", "express"], ["Next.js", "next"]] as const) {

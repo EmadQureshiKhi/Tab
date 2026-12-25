@@ -430,6 +430,7 @@ These parts have nothing to do with agents unless you want them to, and they are
 
 | You want to | Use |
 |---|---|
+| Take payments on your website, by use or by the month | [Pay with Tab](https://docs.tabai.tech/kit/pay-with-tab), in `@trytabai/sdk` |
 | Connect ME Pass, the Meta Earth extension or Keplr to a website | [`@trytabai/me`](packages/me/README.md) |
 | Show people what a transaction does before they sign it | [`@trytabai/explain`](packages/explain/README.md) |
 | Pay a list of verified people, or bill your API by the call | [`@trytabai/sdk`](packages/sdk/README.md) |
@@ -443,14 +444,15 @@ The SDK is on npm as `@trytabai/sdk`, and its command is `tab`: `npm install @tr
 From this checkout, after `pnpm install && pnpm build`, the same commands run as `node packages/sdk/bin/tab.mjs`:
 
 ```bash
-node packages/sdk/bin/tab.mjs agent new --owner-did <the owner's ME ID> --network testnet
+node packages/sdk/bin/tab.mjs agent connect --name "Research bot"   # prints a code its owner approves in the app
 node packages/sdk/bin/tab.mjs connect --client claude-code     # or claude-desktop, cursor, windsurf
 node packages/sdk/bin/tab.mjs authorise tab.explain --max <base units> --expiry 30d
 node packages/sdk/bin/tab.mjs doctor
 node packages/sdk/bin/tab.mjs mcp                              # the MCP server
 ```
 
-`agent new` writes the agent's own key to a mode 600 file and prints its address, public key and signed consent, which the owner pastes into the app's add-agent screen.
+`agent connect` writes the agent's own key to a mode 600 file, prints a code and waits until its owner has opened it in the app, seen every term and approved.
+On mainnet, until it runs contract version 2, `agent new --owner-did <the owner's ME ID> --network mainnet` prints the address, public key and signed consent for the owner to paste into the app instead.
 `authorise` lets one service bill the agent up to a maximum until an expiry (`--denom` picks the coin, `--dry-run` sends nothing, `--revoke <service>` ends it).
 On contract version 2 the owner can also limit the agent to a list of services, in the app or with `tab agent update <agent> --services <id,id>` signed with the owner's own key; `tab status --service <id>` says whether a call to a service would be served now and why not, and `tab cover` reads the cover pool.
 The four tools are `tab_discover`, `tab_status`, `tab_call` and `tab_settle`; [SKILL.md](SKILL.md) is the agent's guide to them, and [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt) describe Tab for models.
@@ -515,12 +517,12 @@ Tab runs on mainnet as a beta, so every part is watched with real money before i
 - The public release of the ME Pass mini program, so anyone opens Tab from ME Pass.
 - The first services run by other builders, listed and bonded like Tab's own.
 - A community payout round every month, starting with one region's helpers.
-- Tab Connect: a "pay with Tab" button and sign-in with an ME ID for any website, on top of the open kit.
+- [Pay with Tab](https://docs.tabai.tech/kit/pay-with-tab) on mainnet, once contract version 2 applies there, and after it signing in to a website with an ME ID alone.
 
 **Infrastructure**
 
 - Code verification for any contract on ME Network, with the same rebuild-and-compare Tab runs on its own.
-- Payment links and subscriptions for shops and creators, settled in MEC or USDT.
+- Payment links for shops and creators that have no website of their own, settled in MEC or USDT.
 - Bridge tracking with receipts, grown from `tab.watch`.
 
 **Credit and the vault**

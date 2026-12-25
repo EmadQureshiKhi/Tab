@@ -18,6 +18,7 @@ Tab runs on a public chain, so what it records there can be read by anyone and c
 
 - your address and ME ID number as an owner, a service owner, an approver or a payee;
 - each agent's address, name, caps and expiry, so give an agent a name you are happy to publish;
+- each website you approve: its service's name, the cap, the end date and, for a plan, its terms, never your account there;
 - each charge: the service, the tool, the price and the time, never the question the agent asked or the answer it got; on contract version 2 a charge may also carry the SHA-256 hash of the exact request it paid for, never the request itself;
 - settlements, Bonds, disputes and rounds.
   A dispute's reason and a payee's note go on chain only as a hash.
@@ -45,6 +46,10 @@ The app and these docs carry no analytics, no advertising and no trackers.
   Tab keeps no copy; its log holds only counts, timings and hashes.
   Paste only what the split needs: an address, a role and what the person did.
 - **The AI summary on a sign sheet.** The message you are about to sign goes the same way, never your signature.
+- **Approving a website or an agent.** The request waits at Tab's data API for 15 minutes under its code: who asks, for how much, and the name of your account at that website, so you can tell it apart.
+  When you open it, your ME ID number is left there too, for the website or the agent to answer.
+  All of it is deleted within about an hour of the request running out.
+  Tab's page also tells the website itself your ME ID number, and nothing else about you.
 - **Paid calls.** An agent's question passes through Tab's gateway to the service that answers it.
   The gateway logs the service, the tool, the agent's address, the owner's ME ID number and the price, and neither the question nor the answer.
 - **Hosting.** The app and docs run on Vercel and the back end on Google Cloud; like any host they keep request logs, such as an IP address, a path and a time.

@@ -1,0 +1,30 @@
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fbf7f0, #14130f);
+  --card: light-dark(#ffffff, #1e1c17);
+  --ink: light-dark(#26221b, #f1ece1);
+  --soft: light-dark(#6a6355, #aea694);
+  --line: light-dark(#e4dccd, #37332a);
+  --wrong: light-dark(#a3260f, #ff9c86);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 880px; margin: 0 auto; padding: 48px 20px 64px; display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+h1 { font: 700 40px/1.1 Georgia, serif; margin: 0; }
+h1, h1 + p, #poster, .who { grid-column: 1 / -1; }
+h1 + p { margin: 0 0 12px; color: var(--soft); }
+h2, label, legend { font-size: 15px; font-weight: 600; margin: 0; padding: 0; }
+.card { display: grid; gap: 14px; justify-items: start; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+input:not([type]), textarea { width: 100%; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; resize: vertical; }
+fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+h3 { font-size: 14px; font-weight: 400; margin: 4px 0 -6px; color: var(--soft); }
+legend { margin-bottom: 6px; }
+fieldset label { font-weight: 400; min-height: 28px; display: inline-flex; align-items: center; gap: 6px; }
+button { font: 600 15px/1 system-ui, sans-serif; min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #a3341c; color: #fff; cursor: pointer; }
+button:disabled { opacity: 0.6; cursor: default; }
+button.link { min-height: 28px; padding: 0; background: none; color: inherit; text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#said { margin: 0; min-height: 24px; color: var(--soft); }
+#said.wrong { color: var(--wrong); }
+#poster { width: min(100%, 420px); height: auto; justify-self: center; border-radius: 4px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.18); }
+.who { color: var(--soft); font-size: 14px; }

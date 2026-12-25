@@ -1,0 +1,197 @@
+---
+title: "Pay with Tab"
+description: "Put a button on your website: a customer approves it once in Tab, and you charge what they use, or a fixed amount each month."
+---
+
+Your customer presses **Pay with Tab**, sees in the Tab app who asks and for how much, and signs once.
+After that your server charges them, by use or each month, up to what they allowed and without asking again.
+They settle later, and can stop you at any time with one signature.
+
+It works for any website with a server and signed-in customers.
+There is no card form, and nothing for a customer to install beyond the wallet that holds their ME ID.
+
+<Callout title="Where it runs">
+On testnet now.
+On mainnet it needs [contract version 2](/contracts/version-2), which is due there after 25 January 2027; until then `createTabConnect` says so and stops.
+On mainnet, only services that Tab's curation has reviewed may ask people to connect.
+</Callout>
+
+## Try a shop that works
+
+[`starters/pay-with-tab`](https://github.com/EmadQureshiKhi/Tab/tree/main/starters/pay-with-tab) is a small web shop to copy: it sells posters by the piece and as a monthly plan.
+Its README takes you from an empty folder to a paid poster on testnet.
+
+## Add it to your site
+
+You need a [registered service](/services/register) with its prices and a Bond, the key of its operator, and a secret of your own (`openssl rand -hex 32`).
+
+On your server:
+
+```js
+import express from "express";
+import { createTabConnect, expressConnect } from "@trytabai/sdk/connect";
+
+const connected = await createTabConnect({
+  serviceId: "acme.posters",
+  network: "testnet",
+  key: { mnemonicFile: "operator.mnemonic" },
+  secret: process.env.CONNECT_SECRET,
+  siteUrl: "https://posters.example",
+  // Charging by use: the most an approval may come to, and how long it lasts. A customer may pick less, or more.
+  usage: { cap: "0.5", denom: "umec", lasts: "90d" },
+  // Plans: a tool of your price list, how often, and how many payments one approval covers.
+  plans: { pro: { tool: "pro", denom: "umec", every: "month", payments: 12 } },
+});
+if (!connected.ok) throw new Error(connected.error.message);
+const tab = connected.value;
+
+const app = express();
+app.use(yourSessions);
+app.use(expressConnect(tab, { customerOf: (request) => request.user && { id: request.user.id, account: request.user.name } }));
+```
+
+`customerOf` says who is signed in, or nothing when nobody is.
+`id` is your own for the customer, and it must never change or pass to somebody else: use the id in your database, not an email address.
+`account` is what the customer sees in Tab, so they know which of their accounts they are paying for.
+
+On your page:
+
+```html
+<script type="module" src="/tab/button.js"></script>
+
+<pay-with-tab></pay-with-tab>
+<pay-with-tab plan="pro" label="Go Pro"></pay-with-tab>
+```
+
+With a bundler, `import "@trytabai/sdk/button"` does what the script tag does, and in React it is a component:
+
+```jsx
+import { PayWithTab } from "@trytabai/sdk/react";
+
+<PayWithTab plan="pro" onChange={({ state }) => setPaid(state === "active")} />
+```
+
+`onChange` is for your page only.
+What a customer may have is decided on your server, by asking `tab` there.
+
+For Next.js, Hono, Bun or anything else that speaks `Request` and `Response`, `connectHandler(tab, { customerOf })` is the same handler.
+In Next.js it goes in `app/tab/[...path]/route.js`:
+
+```js
+import { connectHandler } from "@trytabai/sdk/connect";
+
+const handler = connectHandler(tab, { customerOf });
+export { handler as GET, handler as POST, handler as OPTIONS };
+```
+
+## Charge by use
+
+```js
+const charged = await tab.charge(customer.id, { tool: "poster", id: order.id });
+if (charged.ok) return deliver(order);
+if (charged.error.details?.reason) return tell(customer, charged.error.message);   // words for the customer
+return tryAgainLater(order);                                                        // a node did not answer; ask again with the same id
+```
+
+- **`id` is your own for the charge**, such as an order number.
+  Asked again with the same one, `charge` finds what was charged and answers with `before: true`, so when an answer is lost, ask again.
+  It looks among the customer's newest 200 charges.
+- **`units`** charges several at once: `{ tool: "photo", units: 3, id }`.
+- **The price is the one on chain**, never one your server names.
+- **It takes a few seconds**, because the charge has to be in a block.
+- `check(customer.id, { tool })` says whether something could be charged now, how much it would be, and if not, why.
+
+## Charge by the month
+
+```js
+const { value: pro } = await tab.subscription(customer.id, "pro");
+if (pro?.active) showEverything();
+```
+
+`subscription` says whether the customer has paid for now, and charges the period that is due when they have not.
+However often you ask, and from however many pages, a period is charged once.
+
+- **A period is charged when you ask about it.**
+  Call it when a customer uses what the plan gives, or once a day for each of them.
+  A period nobody asked about is not charged later.
+- **One approval covers a set number of payments**, and then it is over.
+  The customer sees the price, the number and the total before they sign.
+- **Other terms need another approval.**
+  When the plan's price goes up or its period changes, nobody is charged until they approve the new terms.
+- **Who stops keeps what they paid for.**
+  `active` stays true to the end of the period, and approving again early pays for no day twice.
+- `every` is `day`, `week`, `month`, `year` or a number of seconds from 60, which lets you watch a payment come round on testnet.
+
+## Everything on `tab`
+
+Each call answers `{ ok: true, value }` or `{ ok: false, error }`, and nothing throws.
+
+| Call | What it does |
+|---|---|
+| `connection(customer, { plan })` | What they approved: `state`, `cap`, `spent`, `until`, and `reason` when it cannot be charged |
+| `check(customer, { tool, units })` | Whether it could be charged now, and why not |
+| `charge(customer, { tool, units, id })` | Charges by use, once for each `id` |
+| `subscription(customer, plan)` | Whether they have paid for now; charges the period that is due |
+| `end(customer, { plan })` | Ends an approval from your side; what was charged stays owed |
+| `invite(customer, { plan, again })` and `progress(customer, code)` | A code and a link to approve, and how it is doing, for a page or an app of your own without the button |
+| `offer({ plan })` | The price as it is on chain now |
+| `drained()` | Resolves when everything begun is done; await it before the process exits |
+
+A connection is in one of five states:
+
+| State | What it means |
+|---|---|
+| `none` | Never approved |
+| `finishing` | Approved a moment ago, and usable in a few seconds |
+| `active` | It can be charged |
+| `blocked` | Not until something is put right: `reason` says what, in words for the customer |
+| `ended` | Stopped, used up or run out; only a new approval goes on |
+
+## The button
+
+| | |
+|---|---|
+| `endpoint` | Where the handler is mounted; `/tab` unless you say otherwise. Give the server the same with `path` |
+| `plan` | The plan to approve; without it, charging by use |
+| `label` | What the button says |
+| `theme` | `auto`, `light` or `dark` |
+| `tab-change` event | `event.detail` has `state` and `connection`; it also tells you when nobody is signed in |
+| `refresh()` | Looks again, after your page signed somebody in or charged something |
+
+On a computer it shows a code and a QR code, so a customer can approve with the phone their ME Pass is on.
+On a phone it opens Tab.
+It calls your own server and nobody else, and holds no key.
+
+With a content security policy, allow `script-src 'self'` and `connect-src 'self'`; the button needs nothing from another site.
+
+## What a customer approves
+
+- **A key of their own for your service, and only your service.**
+  tab-book takes a charge by it for no other.
+- **At most the cap**, in all, until the end date.
+  They can change either later, or stop it, on the [Apps page](https://tabai.tech/agents) in Tab.
+- **Every charge is on their tab**, with your service's settlement and dispute windows.
+  A wrong one can be [disputed](/concepts/disputes).
+- **Whether it is really you.**
+  Tab's page asks your site itself, over HTTPS, and shows your address as confirmed or not.
+  A site on your own computer cannot be asked, and the page says so.
+
+Approving costs the customer the network fee of one transaction, two when it is their first time on Tab.
+It needs an ME ID of KYC level 2, the level that buys on credit.
+
+## Before you open it to people
+
+- **Keep the secret and the operator's key safe, and never change the secret.**
+  Every customer's key is made from it, so there is no list of customers to store and none to lose.
+  Whoever has both can charge your customers up to what each approved, and with another secret everybody has to approve you again.
+- **Run one process for each operator key.**
+  It keeps count of the charges it is making in memory, so a host that runs several copies of your server at once is a poor fit.
+- **Keep some MEC on the operator.**
+  On testnet an approval cost it 0.0002 MEC and a charge about 0.00013 MEC.
+  Now and then it also pays 0.0001 MEC to have a customer's credit limit worked out afresh.
+- **The button's script is cached for an hour** by browsers, so an update of the SDK reaches everybody within that.
+
+## Without JavaScript on your server
+
+The approval is an open format: a request your operator signs, left at Tab's data API for a code.
+[Asking with a code](/agents/consent#asking-with-a-code) has its fields and signatures, and [`/v1`](/kit/data-api) its routes.

@@ -16,6 +16,7 @@ import { MeChainClient, openLiveFeed } from "@tabai/chain";
 
 import { createApi } from "./api.js";
 import { ConfigError, contractAddresses, loadConfig, readProcessEnvironment } from "./config.js";
+import { forgetRequests } from "./connect/api.js";
 import { migrate, openDatabase } from "./db.js";
 import { backfillFeed } from "./feed.js";
 import { IndexerService } from "./service.js";
@@ -29,6 +30,8 @@ import { tickThenSend, WebhookSender } from "./webhooks/sender.js";
 const PUBLIC_POOL = { max: 3, statementTimeoutMs: 5_000, idleSeconds: 30 } as const;
 /** How much of a `POST /tick` goes to sending webhooks; the scheduler gives a tick a minute. */
 const DRAIN_BUDGET_MS = 20_000;
+/** How often requests to connect that ran out an hour ago are looked for. */
+const FORGET_MS = 600_000;
 
 async function main(argv: readonly string[]): Promise<number> {
   let config;
@@ -124,8 +127,11 @@ async function main(argv: readonly string[]): Promise<number> {
     service.start();
     sender?.start();
   }
+  // Who opened a request to connect is not kept because nobody made another one.
+  const forgetting = setInterval(() => void forgetRequests(publicSql).catch((error: unknown) => console.error(`indexer: old requests to connect could not be deleted: ${String(error)}`)), FORGET_MS);
 
   const shutdown = async (): Promise<void> => {
+    clearInterval(forgetting);
     await service.stop();
     await sender?.stop();
     server.close();

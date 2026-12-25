@@ -20,7 +20,7 @@ body:
     id: version
     attributes:
       label: Version and network
-      placeholder: "for example 0.2.0, testnet"
+      placeholder: "for example 0.3.0, testnet"
     validations:
       required: true
   - type: textarea
