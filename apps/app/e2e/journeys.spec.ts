@@ -222,7 +222,7 @@ test("indexer: far behind, the app reads the node instead and says the list may 
 test("an address with a verified ME ID that has not registered sees the register step on every owner screen, not an error", async ({ page }) => {
   await installWorld(page, { address: APPROVER_B });
   await connect(page);
-  for (const [path, title] of [["/home", "Home"], ["/charges", "Charges"], ["/agents", "Agents"], ["/settle?service=tab.demo.a&denom=umec", "Settle a tab"]] as const) {
+  for (const [path, title] of [["/home", "Home"], ["/charges", "Charges"], ["/agents", "Apps and agents"], ["/settle?service=tab.demo.a&denom=umec", "Settle a tab"]] as const) {
     await page.goto(path, READY);
     await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
     await expect(page.getByText("This address is not registered as an owner yet")).toBeVisible();
@@ -321,7 +321,7 @@ test("vault (phase two): a curated service's owner reads a person's tab and take
 
 /* ---------------------------------------------------------------- looking without a wallet */
 
-test("no wallet: Home, Charges, Agents and Identity show the live example, and a button opens a sheet nobody can sign", async ({ page }) => {
+test("no wallet: Home, Charges, Apps and Identity show the live example, and a button opens a sheet nobody can sign", async ({ page }) => {
   await installWorld(page, { noWallet: true });
   await page.goto("/home", READY);
   const banner = page.getByTestId("example-banner");

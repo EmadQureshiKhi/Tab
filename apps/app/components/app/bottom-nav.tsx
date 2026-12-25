@@ -13,7 +13,7 @@ import { FOCUS_RING } from "../ui/focus-ring";
 export const APP_TABS = [
   { href: "/home", label: "Home", icon: House },
   { href: "/charges", label: "Charges", icon: CircleDollarSign },
-  { href: "/agents", label: "Agents", icon: Bot },
+  { href: "/agents", label: "Apps", icon: Bot },
   { href: "/services", label: "Services", icon: Store },
   { href: "/rounds", label: "Rounds", icon: Users },
 ] as const;

@@ -10,14 +10,14 @@
 
 import { useState } from "react";
 import type { TabBookContractTypes as Book, TabRegistryContractTypes as Registry } from "@tabai/chain";
-import { ME_MAINNET, ok, type Result } from "@tabai/shared";
+import { ok, type Result } from "@tabai/shared";
 
-import { networkCookieAssignment } from "../../../src/dashboard/network";
 import { deliveryStanding, deliveryWords, loadSettlePlan, type Query } from "../../../src/screens/owner";
 import type { SettleLink } from "../../../src/screens/settle-link";
 import { Button } from "../../ui/button";
 import { useApp, type Loadable } from "../app-state";
 import { ActionButton, Address, Amount, amountText, Words, FactRow, Loading, NotDeployed, Notice, Panel, ReadError, ScreenHeader } from "../kit";
+import { OtherNetwork } from "../other-network";
 import { gateOf, GateView, useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
 import { coveredOf } from "../../../src/screens/v2";
@@ -193,28 +193,12 @@ export function SettleScreen({ link }: { link: SettleLink }) {
     );
   }
   if (link.chain !== undefined && link.chain !== app.chainId) {
-    const target = link.chain === ME_MAINNET.chainId ? "mainnet" : "testnet";
     return (
       <section className="flex flex-col gap-6">
         <ScreenHeader eyebrow={app.networkName} title="Settle a tab" />
-        <Notice
-          tone="pending"
-          title={`This link is for ME Network ${target === "mainnet" ? "Mainnet" : "Testnet"}`}
-          action={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                document.cookie = networkCookieAssignment(target);
-                window.location.reload();
-              }}
-            >
-              Switch network
-            </Button>
-          }
-        >
-          You are on {app.networkName}. Tab never pays a tab on another network than the one the link names.
-        </Notice>
+        <OtherNetwork chain={link.chain} networkName={app.networkName}>
+          Tab never pays a tab on another network than the one the link names.
+        </OtherNetwork>
       </section>
     );
   }

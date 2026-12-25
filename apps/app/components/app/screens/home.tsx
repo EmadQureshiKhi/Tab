@@ -14,12 +14,14 @@ import { CreditGauge } from "../../custom-ui/credit-gauge";
 import { assetUnitFor } from "../../custom-ui/format";
 import { Button } from "../../ui/button";
 import { useApp, type Loadable } from "../app-state";
-import { ActionButton, Address, Amount, amountText, EmptyLine, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge } from "../kit";
+import { ActionButton, Amount, amountText, EmptyLine, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge } from "../kit";
 import type { ExampleAccount } from "../example-owner";
 import { NetworkTotalsPanel } from "../network-totals";
 import { OwnerGate, useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
+import { accessOf } from "../../../src/connect/approval";
 import { coveredOf, durationWords } from "../../../src/screens/v2";
+import { AccessBadge, AccessLine } from "./agents";
 
 export interface HomeViewProps {
   readonly networkName: string;
@@ -44,6 +46,8 @@ export interface HomeViewProps {
 export function HomeView(props: HomeViewProps) {
   const { home, identity } = props;
   const card = identity.state === "ready" ? identityCard(identity.value) : undefined;
+  // What can still charge the tab; the rest is on the list's own page.
+  const stillLive = home.state === "ready" ? home.value.agents.filter((agent) => !agent.revoked && (props.nowSeconds === undefined || agent.expiry > props.nowSeconds)) : [];
   return (
     <section className="flex flex-col gap-6">
       <ScreenHeader
@@ -59,16 +63,16 @@ export function HomeView(props: HomeViewProps) {
           )
         }
       >
-        {card === undefined ? "Your credit, your tabs and your agents." : card.headline}
+        {card === undefined ? "Your credit, your tabs, and what may charge them." : card.headline}
       </ScreenHeader>
 
       {props.frozen ? (
-        <Notice tone="danger" title="Your agents are frozen" action={<ActionButton size="sm" variant="outline" onClick={props.onUnfreeze}>Unfreeze</ActionButton>}>
+        <Notice tone="danger" title="Your apps and agents are frozen" action={<ActionButton size="sm" variant="outline" onClick={props.onUnfreeze}>Unfreeze</ActionButton>}>
           {props.frozenAt === null || props.frozenAt === undefined ? (
-            "No agent of yours can be charged until you unfreeze. Your guardian can freeze, but only you can unfreeze."
+            "Nothing can charge you until you unfreeze. Your guardian can freeze, but only you can unfreeze."
           ) : (
             <>
-              No call your agents make from <span className="whitespace-nowrap">{new Date(props.frozenAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC</span> on can be charged until you
+              No call made from <span className="whitespace-nowrap">{new Date(props.frozenAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC</span> on can be charged until you
               unfreeze; a call made before then can still be billed {props.claimMaxAgeSecs === undefined ? "for a few minutes" : `for up to ${durationWords(props.claimMaxAgeSecs)}`} after it
               was made. Your guardian can freeze, but only you can unfreeze.
             </>
@@ -169,18 +173,17 @@ export function HomeView(props: HomeViewProps) {
             )}
           </Panel>
 
-          <Panel title="Agents" aside={<a className="text-sm text-accent underline-offset-2 hover:underline" href="/agents">Manage</a>}>
-            {home.value.agents.length === 0 ? (
-              <EmptyLine>No agents yet. Add the key your agent signs with and give it a spending cap.</EmptyLine>
+          <Panel title="Apps and agents" aside={<a className="text-sm text-accent underline-offset-2 hover:underline" href="/agents">Manage</a>}>
+            {stillLive.length === 0 ? (
+              <EmptyLine>Nothing can charge your tab yet. Press Pay with Tab on a website that offers it, or add the key your agent signs with.</EmptyLine>
             ) : (
               <ul className="flex flex-col divide-y divide-border/60">
-                {home.value.agents.map((agent) => {
-                  const expired = props.nowSeconds !== undefined && agent.expiry <= props.nowSeconds;
+                {stillLive.map((agent) => {
                   return (
                     <li key={agent.address} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
                       <a href={`/agents/${agent.address}`} className="flex min-w-0 flex-col gap-0.5 no-underline">
-                        <span className="text-sm font-medium text-foreground">{agent.label === "" ? "Unnamed agent" : agent.label}</span>
-                        <Address address={agent.address} />
+                        <span className="text-sm font-medium break-all text-foreground">{accessOf(agent).title}</span>
+                        <AccessLine agent={agent} />
                       </a>
                       <div className="flex flex-wrap items-center gap-2">
                         {agent.caps.map((cap) => (
@@ -188,7 +191,7 @@ export function HomeView(props: HomeViewProps) {
                             <Amount base={cap.spent} denom={cap.denom} /> of <Amount base={cap.max_spend} denom={cap.denom} />
                           </span>
                         ))}
-                        <StateBadge tone={agent.revoked ? "danger" : expired ? "muted" : "settled"}>{agent.revoked ? "Revoked" : expired ? "Expired" : "Active"}</StateBadge>
+                        <AccessBadge entry={{ agent }} nowSeconds={props.nowSeconds} />
                       </div>
                     </li>
                   );

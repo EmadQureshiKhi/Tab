@@ -246,7 +246,7 @@ test("a freeze on tab-book 0.6.0 says from when calls are refused", async ({ pag
   await installWorld(page, { frozen: true });
   await connect(page);
   await page.goto("/home", READY);
-  await expect(page.getByText(/^No call your agents make from \d{4}-\d\d-\d\d \d\d:\d\d UTC on can be charged until you\s+unfreeze/)).toBeVisible();
+  await expect(page.getByText(/^No call made from \d{4}-\d\d-\d\d \d\d:\d\d UTC on can be charged until you\s+unfreeze/)).toBeVisible();
   await expect(page.getByText(/can still be billed for up to 5 minutes after it\s+was made/)).toBeVisible();
 });
 
@@ -254,7 +254,7 @@ test("a freeze on tab-book 0.5.0 keeps the old words", async ({ page }) => {
   await installWorld(page, { frozen: true, versions: "v1" });
   await connect(page);
   await page.goto("/home", READY);
-  await expect(page.getByText("No agent of yours can be charged until you unfreeze.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Nothing can charge you until you unfreeze.", { exact: false })).toBeVisible();
 });
 
 /* ---------------------------------------------------------------- the Bond's credit grace */
@@ -344,7 +344,7 @@ for (const size of [
         await connect(page);
         await page.goto(view.path, READY);
         if (view.ready !== undefined) await expect(page.getByTestId(view.ready).first()).toBeVisible();
-        else await expect(page.getByText("Your agents are frozen")).toBeVisible();
+        else await expect(page.getByText("Your apps and agents are frozen")).toBeVisible();
         await expect(page.locator("main").getByText(/^Could not read/)).toHaveCount(0);
         await noSidewaysScroll(page, `${view.path} ${size.name} ${theme}`);
         await context.close();

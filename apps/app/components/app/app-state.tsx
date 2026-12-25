@@ -76,6 +76,8 @@ export interface AppState {
   readonly aiConfigured: boolean;
   /** Whether this deployment names an indexer for this network. */
   readonly indexerConfigured: boolean;
+  /** Where the browser reaches the relay of requests to approve. */
+  readonly relayUrl: string | undefined;
   readonly endpoints: BrowserEndpoints;
   readonly config: MeChainConfig;
   readonly detected: readonly DetectedWallet[];
@@ -194,6 +196,7 @@ export function AppProvider({
   contracts,
   aiConfigured,
   indexerConfigured,
+  relayUrl,
   mainnetLive = false,
 }: {
   children: ReactNode;
@@ -204,6 +207,7 @@ export function AppProvider({
   contracts: ContractAddresses;
   aiConfigured: boolean;
   indexerConfigured: boolean;
+  relayUrl: string | undefined;
   mainnetLive?: boolean;
 }) {
   // The page's own origin from the first render in a browser, so the first mainnet read already goes through this app's proxy.
@@ -617,6 +621,7 @@ export function AppProvider({
     contracts,
     aiConfigured,
     indexerConfigured,
+    relayUrl,
     endpoints,
     config,
     detected,

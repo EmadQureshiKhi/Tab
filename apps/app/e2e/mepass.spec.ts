@@ -797,7 +797,7 @@ for (const network of ["mainnet", "testnet"] as const) {
     test(`${width} px inside ME Pass on ${network === "mainnet" ? "Mainnet" : "Testnet"}: every tab route reads its state and fits, with no sideways scroll and full-size tap targets`, async ({ page }) => {
       const errors = await inMePass(page, "ok", network === "testnet" ? { network } : { mainnetIds: [FAKE_ADDRESS] });
       await page.setViewportSize({ width, height: 800 });
-      for (const path of ["/home", "/charges", "/agents", "/services", "/rounds", "/identity"]) {
+      for (const path of ["/home", "/charges", "/agents", "/approve", "/services", "/rounds", "/identity"]) {
         await openInMePass(page, path);
         await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
         await expect(page.getByTestId("wallet-chip")).toContainText(FAKE_ADDRESS.slice(0, 9));

@@ -42,6 +42,8 @@ export interface ChromeProps {
   readonly contracts: ContractAddresses;
   readonly aiConfigured: boolean;
   readonly indexerConfigured: boolean;
+  /** Where the browser reaches the relay of requests to approve. */
+  readonly relayUrl: string | undefined;
   /** Whether Tab's contracts are live on Mainnet, where ME Pass signs. */
   readonly mainnetLive: boolean;
 }
@@ -52,7 +54,7 @@ const OVERVIEW_ROUTES = new Set(["/"]);
 /** Routes that explain ME Pass's network in their own panel, so the banner above every other app page stays off them. */
 const OWN_NETWORK_PANEL = new Set(["/connect", "/identity", "/mepass"]);
 
-export function Chrome({ children, docsUrl, explorerUrl, chainId, networkKind, networkName, contracts, aiConfigured, indexerConfigured, mainnetLive }: ChromeProps) {
+export function Chrome({ children, docsUrl, explorerUrl, chainId, networkKind, networkName, contracts, aiConfigured, indexerConfigured, relayUrl, mainnetLive }: ChromeProps) {
   const pathname = usePathname() ?? "/";
   const inApp = !OVERVIEW_ROUTES.has(pathname);
   return (
@@ -65,6 +67,7 @@ export function Chrome({ children, docsUrl, explorerUrl, chainId, networkKind, n
       contracts={contracts}
       aiConfigured={aiConfigured}
       indexerConfigured={indexerConfigured}
+      relayUrl={relayUrl}
       mainnetLive={mainnetLive}
     >
     <MePassHost />

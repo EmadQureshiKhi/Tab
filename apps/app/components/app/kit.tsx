@@ -276,6 +276,9 @@ export function NotDeployed({ contract, network }: { contract: string; network: 
   );
 }
 
+/** `2026-12-25 10:00 UTC`, from Unix seconds. */
+export const utcText = (seconds: number): string => `${new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+
 /** `0a1b2c3d4e…f9e8d7c6`: a 64-hex root or hash shortened for a narrow screen; the copy button carries it whole. */
 export function shortHash(hex: string): string {
   return hex.length <= 24 ? hex : `${hex.slice(0, 10)}…${hex.slice(-8)}`;

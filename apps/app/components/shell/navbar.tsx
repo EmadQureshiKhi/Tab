@@ -54,7 +54,7 @@ import { NetworkSwitch } from "./network-switch";
 const LINKS = [
   { href: "/home", label: "Home" },
   { href: "/charges", label: "Charges" },
-  { href: "/agents", label: "Agents" },
+  { href: "/agents", label: "Apps" },
   { href: "/services", label: "Services" },
   { href: "/rounds", label: "Rounds" },
   { href: "/records", label: "Records" },

@@ -196,19 +196,19 @@ test("home: credit per denom, open tabs, agents, the delinquency fix and the fro
   assert.match(out, /Settle 0.003 MEC/);
   assert.match(out, /2 tabs have something due: 0\.007 MEC in all/);
   assert.match(out, /Settle everything due/);
-  assert.match(out, /Your agents are frozen/);
+  assert.match(out, /Your apps and agents are frozen/);
   assert.match(out, /tab\.demo\.a/);
   assert.match(out, /research-bot/);
   const empty = html(<HomeView {...props} frozen={false} home={{ state: "ready", value: { credit: [], tabs: [], agents: [], delinquent: [], due: [] } }} />);
   assert.match(empty, /No open tabs/);
-  assert.match(empty, /No agents yet/);
+  assert.match(empty, /Nothing can charge your tab yet/);
   assert.match(html(<HomeView {...props} frozen={false} home={{ state: "loading" }} />), /Reading your credit, tabs and agents/);
   assert.match(html(<HomeView {...props} frozen={false} home={{ state: "error", message: "boom" }} />), /Could not read your home/);
 });
 
 test("agents: list, empty, form errors, sponsorship shown only where supported, and detail with stop buttons", () => {
-  assert.match(html(<AgentsListView networkName="T" agents={{ state: "ready", value: [agent, { ...agent, address: OTHER, revoked: true }] }} nowSeconds={NOW} onRetry={noop} />), /Revoked/);
-  assert.match(html(<AgentsListView networkName="T" agents={{ state: "ready", value: [] }} nowSeconds={NOW} onRetry={noop} />), /No agents yet/);
+  assert.match(html(<AgentsListView networkName="T" agents={{ state: "ready", value: [{ agent }, { agent: { ...agent, address: OTHER, revoked: true } }] }} nowSeconds={NOW} onRetry={noop} />), /Revoked/);
+  assert.match(html(<AgentsListView networkName="T" agents={{ state: "ready", value: [] }} nowSeconds={NOW} onRetry={noop} />), /Nothing can charge your tab yet/);
   const form = { address: "bad", pubkey: "", label: "", caps: {}, expiry: "2020-01-01T00:00" };
   const check = checkAgentForm(form, [MEC], NOW);
   const props = { mode: "add" as const, networkName: "T", assets: [MEC], form, errors: check.errors, showErrors: true, consent: "missing" as const, ownerDid: "7", sponsor: false, sponsorLimit: "0.05", busy: false, done: undefined, onChange: noop, onPaste: noop, onSponsor: noop, onSponsorLimit: noop, onSubmit: noop };
@@ -670,7 +670,7 @@ test("the example account's screens offer nothing that needs an account, and its
   assert.match(own, /Add an agent/);
   assert.doesNotMatch(own, /did=7/);
   assert.equal(settleHref({ service_id: "a b", denom: "umec" }), "/settle?service=a%20b&denom=umec");
-  assert.doesNotMatch(html(<AgentsListView networkName="T" agents={{ state: "ready", value: [agent] }} nowSeconds={NOW} example onRetry={noop} />), /Add an agent/);
+  assert.doesNotMatch(html(<AgentsListView networkName="T" agents={{ state: "ready", value: [{ agent }] }} nowSeconds={NOW} example onRetry={noop} />), /Add an agent/);
 });
 
 test("a sign sheet opened without a wallet says it is a preview and cannot be signed", () => {

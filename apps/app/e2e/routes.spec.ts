@@ -31,6 +31,7 @@ const READY = { waitUntil: "domcontentloaded" } as const;
 const ROUTES = [
   { path: "/", heading: /Post-paid billing for AI agents/i },
   { path: "/connect", heading: /^Connect$/i },
+  { path: "/approve", heading: /^Approve with a code$/i },
   { path: "/identity", heading: /^ME ID$/i },
   { path: "/services", heading: /^Services$/i },
   { path: "/services/new", heading: /Register a service/i },

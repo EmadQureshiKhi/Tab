@@ -146,6 +146,7 @@ export default async function RootLayout({ children }: { readonly children: Reac
             contracts={context.contracts}
             aiConfigured={context.aiConfigured}
             indexerConfigured={context.indexerConfigured}
+            relayUrl={context.relayUrl}
             mainnetLive={mainnetLive()}
           >
             {children}

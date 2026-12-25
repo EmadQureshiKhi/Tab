@@ -89,6 +89,11 @@ export const NETWORK_COOKIE = "tab-network";
 /** A year, in seconds. The choice outlives a session but not a device. */
 export const NETWORK_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
+/** The network of the chain id a link names, or undefined when it names none of ME Network's. */
+export function chainNamed(chainId: string | null | undefined): ChainNetwork | undefined {
+  return chainId === ME_MAINNET.chainId ? "mainnet" : chainId === ME_TESTNET.chainId ? "testnet" : undefined;
+}
+
 /** The chain id a network word stands for. */
 export function chainIdForNetwork(kind: ChainNetwork): MeChainId {
   return kind === "testnet" ? ME_TESTNET.chainId : ME_MAINNET.chainId;

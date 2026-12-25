@@ -324,9 +324,9 @@ test("the charges page says what curation's silence does on this book, and a los
 test("a freeze and a revocation with their moments say what a call made before them can still do", () => {
   const home = { credit: [], tabs: [], agents: [], delinquent: [], due: [] };
   const homeProps = { networkName: "T", identity: { state: "idle" as const }, frozen: true, home: { state: "ready" as const, value: home }, did: "7", nowSeconds: NOW, onFix: noop, onSettleAll: noop, onUnfreeze: noop, onRetry: noop };
-  assert.match(text(<HomeView {...homeProps} />), /No agent of yours can be charged until you unfreeze/);
+  assert.match(text(<HomeView {...homeProps} />), /Nothing can charge you until you unfreeze/);
   const frozen = text(<HomeView {...homeProps} frozenAt={NOW - 120} claimMaxAgeSecs={300} />);
-  assert.match(frozen, /No call your agents make from 2027-01-15 07:58 UTC on can be charged until you\s+unfreeze; a call made before then can still be billed for up to 5 minutes after it\s+was made/);
+  assert.match(frozen, /No call made from 2027-01-15 07:58 UTC on can be charged until you\s+unfreeze; a call made before then can still be billed for up to 5 minutes after it\s+was made/);
   const agent: Book.AgentInfo = { address: ADDR, did: "7", label: "old-bot", pubkey: "", caps: [{ denom: "umec", max_spend: "100", spent: "100" }], expiry: NOW + 100, revoked: true, added_at: NOW - 100 };
   const detail = (patch: Partial<Book.AgentInfo>, extra: Partial<AgentDetail> = {}): AgentDetail => ({ agent: { ...agent, ...patch }, authorisations: [], delegates: [], allowance: null, paused: [], refunded: {}, claimMaxAgeSecs: 300, ...extra });
   const view = (value: AgentDetail) => text(<AgentDetailView networkName="T" explorerUrl="x" detail={{ state: "ready", value }} nowSeconds={NOW} isOwner onRestoreCap={noop} onRevoke={noop} onFreeze={noop} onRetry={noop} />);

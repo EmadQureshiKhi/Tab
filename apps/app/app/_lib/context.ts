@@ -103,6 +103,8 @@ export interface NetworkContext {
   readonly aiConfigured: boolean;
   /** Whether this deployment names an indexer for this network. */
   readonly indexerConfigured: boolean;
+  /** Where the browser reaches the relay of requests to approve: the indexer itself, or `undefined` where there is none. */
+  readonly relayUrl: string | undefined;
 }
 
 /** The context for a named network. Construction reads nothing over the network. */
@@ -115,6 +117,7 @@ export function networkContext(chainId: MeChainId): NetworkContext {
     contracts: serverContracts(network.network),
     aiConfigured: aiConfigured(network.network),
     indexerConfigured: indexerUrl(network.network) !== undefined,
+    relayUrl: indexerUrl(network.network),
   };
 }
 

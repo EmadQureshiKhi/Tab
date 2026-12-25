@@ -1,7 +1,12 @@
 "use client";
 
 /**
- * Agents: the list, adding or editing one, and one agent's detail.
+ * Apps and agents: everything that may charge the person's tab, adding or
+ * editing an agent, and one key's detail.
+ *
+ * On chain a website's approval, a plan and an agent are the same thing, a key
+ * with a cap and an end. The list tells them apart by what their label and
+ * their services say, and each can be stopped where it stands.
  *
  * Adding takes the agent's address and public key (pasted, or from a key
  * tool's JSON), a cap per currency, an expiry and, where the wallet can name a
@@ -18,64 +23,164 @@ import { isMeAddress, MEC, ok, parseDisplayAmount, type MeAsset, type Result } f
 import { feeAllowance, searchTxs, type FeeAllowanceInfo } from "../../../src/chain/reads";
 import { agentServicesOf, durationWords, MAX_AGENT_SERVICES, servicesUpdate } from "../../../src/screens/v2";
 import { checkAgentForm, formServices, parsePastedKey, pubkeyBytes, signatureBytes, utcInputValue, verifyAgentConsent, type AgentForm, type ConsentCheck } from "../../../src/screens/agent-input";
+import { accessOf, accessState, everyWords, type Access, type AccessState } from "../../../src/connect/approval";
 import { listAgents, type Query } from "../../../src/screens/owner";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
-import { useApp, type Loadable } from "../app-state";
-import { ActionButton, Address, Amount, amountText, EmptyLine, FactRow, Field, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge } from "../kit";
+import { chainNowSeconds, useApp, type Loadable } from "../app-state";
+import { ActionButton, Address, Amount, amountText, EmptyLine, FactRow, Field, Loading, Notice, Panel, ReadError, ScreenHeader, StateBadge, utcText } from "../kit";
 import { OwnerGate, useQuery } from "../owner-gate";
 import { useRead } from "../use-read";
 
 /* ------------------------------------------------------------------ list */
 
-export function AgentsListView({ networkName, agents, nowSeconds, example = false, onRetry }: { networkName: string; agents: Loadable<readonly Book.AgentInfo[]>; nowSeconds: number | undefined; example?: boolean; onRetry: () => void }) {
+/** One key on the person's list: the key, and for a live one of a website, what that website may charge with it. */
+export interface AccessEntry {
+  readonly agent: Book.AgentInfo;
+  readonly authorisations?: readonly Book.AuthorisationInfo[];
+}
+
+const STATES: Record<AccessState, { readonly tone: "settled" | "danger" | "muted" | "pending"; readonly words: (access: Access) => string }> = {
+  active: { tone: "settled", words: () => "Active" },
+  revoked: { tone: "danger", words: ({ kind }) => (kind === "agent" ? "Revoked" : "Stopped") },
+  expired: { tone: "muted", words: ({ kind }) => (kind === "agent" ? "Expired" : "Ended") },
+  ended: { tone: "muted", words: () => "Ended by the website" },
+  used: { tone: "pending", words: () => "Limit used up" },
+};
+
+export function AccessBadge({ entry, nowSeconds }: { readonly entry: AccessEntry; readonly nowSeconds: number | undefined }) {
+  const state = STATES[accessState(entry.agent, nowSeconds, entry.authorisations)];
+  return <StateBadge tone={state.tone}>{state.words(accessOf(entry.agent))}</StateBadge>;
+}
+
+/** What it is, in a line: an agent's address, or what a website may charge for. */
+export function AccessLine({ agent }: { readonly agent: Book.AgentInfo }) {
+  const { kind, plan } = accessOf(agent);
+  if (kind === "agent") return <Address address={agent.address} />;
+  return (
+    <span className="text-sm text-muted-foreground">
+      {plan === undefined ? (
+        "Charges for what you use"
+      ) : (
+        <>
+          Plan {plan.id}: <Amount base={plan.unitPrice} denom={plan.denom} /> every {everyWords(plan.every)}, {plan.payments === 1 ? "once" : `${plan.payments} times`}
+        </>
+      )}
+    </span>
+  );
+}
+
+function AccessCard({ entry, nowSeconds, onStop }: { readonly entry: AccessEntry; readonly nowSeconds: number | undefined; readonly onStop: ((agent: Book.AgentInfo) => void) | undefined }) {
+  const { agent } = entry;
+  const { title } = accessOf(agent);
+  const state = accessState(agent, nowSeconds, entry.authorisations);
+  const live = state !== "revoked" && state !== "expired";
+  return (
+    <li className="raised-panel flex flex-col gap-3 rounded-lg p-4" data-testid="access-card">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <a href={`/agents/${agent.address}`} className="inline-flex min-h-6 items-center text-sm font-semibold break-all text-foreground underline-offset-2 hover:underline">
+            {title}
+          </a>
+          <AccessLine agent={agent} />
+        </div>
+        <AccessBadge entry={entry} nowSeconds={nowSeconds} />
+      </div>
+      <div className="flex items-end justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-0.5 text-sm text-muted-foreground">
+          {agent.caps.map((cap) => (
+            <p key={cap.denom}>
+              Spent <Amount base={cap.spent} denom={cap.denom} /> of <Amount base={cap.max_spend} denom={cap.denom} />
+            </p>
+          ))}
+          {live ? <p>Until {utcText(agent.expiry)}</p> : null}
+        </div>
+        {live && onStop !== undefined ? (
+          <Button variant="outline" size="sm" onClick={() => onStop(agent)} aria-label={`Stop ${title}`} data-testid="access-stop">
+            Stop
+          </Button>
+        ) : null}
+      </div>
+      {state === "ended" ? <p className="text-xs text-muted-foreground">It said it will charge nothing more. Stop it too, and it no longer can.</p> : null}
+    </li>
+  );
+}
+
+export function AgentsListView({ networkName, agents, nowSeconds, example = false, canApprove = false, onRetry, onStop }: { networkName: string; agents: Loadable<readonly AccessEntry[]>; nowSeconds: number | undefined; example?: boolean; canApprove?: boolean; onRetry: () => void; onStop?: (agent: Book.AgentInfo) => void }) {
+  const lists = (entries: readonly AccessEntry[]) => {
+    const over = ({ agent }: AccessEntry) => agent.revoked || (nowSeconds !== undefined && agent.expiry <= nowSeconds);
+    const live = entries.filter((entry) => !over(entry));
+    const website = ({ agent }: AccessEntry) => accessOf(agent).kind !== "agent";
+    return { apps: live.filter(website), keys: live.filter((entry) => !website(entry)), past: entries.filter(over) };
+  };
+  const list = (entries: readonly AccessEntry[]) => (
+    <ul className="grid gap-3 md:grid-cols-2">
+      {entries.map((entry) => (
+        <AccessCard key={entry.agent.address} entry={entry} nowSeconds={nowSeconds} onStop={onStop} />
+      ))}
+    </ul>
+  );
   return (
     <section className="flex flex-col gap-6">
       <ScreenHeader
         eyebrow={networkName}
-        title="Agents"
+        title="Apps and agents"
         actions={
           example ? undefined : (
-            <Button asChild variant="customTallPrimary" size="sm">
-              <a href="/agents/new" className="no-underline" data-testid="add-agent-link">
-                Add an agent
-              </a>
-            </Button>
+            <>
+              {canApprove ? (
+                <Button asChild variant="outline" size="sm">
+                  <a href="/approve" className="no-underline" data-testid="enter-code-link">
+                    Enter a code
+                  </a>
+                </Button>
+              ) : null}
+              <Button asChild variant="customTallPrimary" size="sm">
+                <a href="/agents/new" className="no-underline" data-testid="add-agent-link">
+                  Add an agent
+                </a>
+              </Button>
+            </>
           )
         }
       >
-        Each agent is a key you named, with a spending cap per currency and an expiry. It never holds your money; you can revoke it at once.
+        Everything you let charge your tab: websites and apps, plans you pay each period, and agents of your own. Each has the most it can ever charge and an end date, none of them holds your money, and you can stop any of them at once.
       </ScreenHeader>
       {agents.state === "idle" || agents.state === "loading" ? (
-        <Loading what="your agents" />
+        <Loading what="your apps and agents" />
       ) : agents.state === "error" ? (
-        <ReadError what="your agents" message={agents.message} onRetry={onRetry} />
+        <ReadError what="your apps and agents" message={agents.message} onRetry={onRetry} />
       ) : agents.value.length === 0 ? (
-        <EmptyLine>No agents yet. Add the key your agent signs with and give it a cap.</EmptyLine>
+        <EmptyLine>Nothing can charge your tab yet. Press Pay with Tab on a website that offers it, or add the key your agent signs with.</EmptyLine>
       ) : (
-        <ul className="grid gap-3 md:grid-cols-2">
-          {agents.value.map((agent) => {
-            const expired = nowSeconds !== undefined && agent.expiry <= nowSeconds;
-            return (
-              <li key={agent.address}>
-                <a href={`/agents/${agent.address}`} className="raised-panel flex flex-col gap-3 rounded-lg p-4 no-underline hover:border-accent/60">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 flex-col">
-                      <span className="text-sm font-semibold text-foreground">{agent.label === "" ? "Unnamed agent" : agent.label}</span>
-                      <Address address={agent.address} />
-                    </div>
-                    <StateBadge tone={agent.revoked ? "danger" : expired ? "muted" : "settled"}>{agent.revoked ? "Revoked" : expired ? "Expired" : "Active"}</StateBadge>
-                  </div>
-                  {agent.caps.map((cap) => (
-                    <p key={cap.denom} className="text-sm text-muted-foreground">
-                      Spent <Amount base={cap.spent} denom={cap.denom} /> of <Amount base={cap.max_spend} denom={cap.denom} />
-                    </p>
-                  ))}
-                </a>
-              </li>
-            );
-          })}
-        </ul>
+        (() => {
+          const { apps, keys, past } = lists(agents.value);
+          return (
+            <>
+              {apps.length === 0 ? null : (
+                <div className="flex flex-col gap-3">
+                  <h2 className="font-host text-base font-semibold text-foreground">Websites and apps</h2>
+                  {list(apps)}
+                </div>
+              )}
+              {keys.length === 0 ? null : (
+                <div className="flex flex-col gap-3">
+                  <h2 className="font-host text-base font-semibold text-foreground">Agents</h2>
+                  {list(keys)}
+                </div>
+              )}
+              {apps.length + keys.length > 0 ? null : <EmptyLine>Nothing can charge your tab now.</EmptyLine>}
+              {past.length === 0 ? null : (
+                <details className="flex flex-col gap-3">
+                  <summary className="min-h-11 cursor-pointer py-2 text-sm text-muted-foreground">
+                    Over: {past.length} that can no longer charge you
+                  </summary>
+                  {list(past)}
+                </details>
+              )}
+            </>
+          );
+        })()
       )}
     </section>
   );
@@ -85,15 +190,47 @@ export function AgentsListScreen() {
   const app = useApp();
   const query = useQuery();
   return (
-    <OwnerGate title="Agents" example="settle">
-      {(gate) => <AgentsListLoaded example={gate.example !== undefined} did={gate.did} book={gate.book} query={query} networkName={app.networkName} nowSeconds={app.heartbeat.latest === undefined ? undefined : Math.floor(app.heartbeat.latest.timeMs / 1000)} />}
+    <OwnerGate title="Apps and agents" example="settle">
+      {(gate) => <AgentsListLoaded example={gate.example !== undefined} did={gate.did} book={gate.book} query={query} />}
     </OwnerGate>
   );
 }
 
-function AgentsListLoaded({ example, did, book, query, networkName, nowSeconds }: { example: boolean; did: string; book: string; query: Query; networkName: string; nowSeconds: number | undefined }) {
-  const [agents, reload] = useRead(true, () => listAgents(query, book, did), [did, book]);
-  return <AgentsListView networkName={networkName} agents={agents} nowSeconds={nowSeconds} example={example} onRetry={reload} />;
+/** The person's keys, and for each live one of a website what it may charge, which says whether the website ended it. */
+export async function loadAccess(query: Query, book: string, did: string, now: number | undefined): Promise<Result<readonly AccessEntry[]>> {
+  const agents = await listAgents(query, book, did);
+  if (!agents.ok) return agents;
+  const entries: AccessEntry[] = [];
+  // A few at a time: a person may have 64 of them.
+  for (let from = 0; from < agents.value.length; from += 8) {
+    entries.push(
+      ...(await Promise.all(
+        agents.value.slice(from, from + 8).map(async (agent) => {
+          if (accessOf(agent).kind === "agent" || agent.revoked || (now !== undefined && agent.expiry <= now)) return { agent };
+          const read = await query<Book.AuthorisationsResponse>(book, { authorisations: { agent: agent.address, limit: 100 } });
+          return read.ok ? { agent, authorisations: read.value.authorisations } : { agent };
+        }),
+      )),
+    );
+  }
+  return ok(entries);
+}
+
+function AgentsListLoaded({ example, did, book, query }: { example: boolean; did: string; book: string; query: Query }) {
+  const app = useApp();
+  const nowSeconds = chainNowSeconds(app.heartbeat);
+  const [agents, reload] = useRead(true, () => loadAccess(query, book, did, nowSeconds), [did, book]);
+  return (
+    <AgentsListView
+      networkName={app.networkName}
+      agents={agents}
+      nowSeconds={nowSeconds}
+      example={example}
+      canApprove={app.relayUrl !== undefined && app.features.agentServices}
+      onRetry={reload}
+      onStop={(agent) => void app.sign({ type: "execute", kind: "tab-book", contract: book, msg: { revoke_agent: { agent: agent.address } }, funds: [], title: `Stop ${accessOf(agent).title}` }).then(reload)}
+    />
+  );
 }
 
 /* ------------------------------------------------------------------ add or edit */
@@ -115,6 +252,8 @@ export interface AgentFormViewProps {
   readonly done: string | undefined;
   /** The book takes a service list for each agent (tab-book 0.6.0). */
   readonly agentServices?: boolean;
+  /** The service this key is for, when it is a website's: its name and its service then stay as they are. */
+  readonly website?: string | undefined;
   readonly onChange: (form: AgentForm) => void;
   readonly onPaste: (text: string) => void;
   readonly onSponsor: (on: boolean) => void;
@@ -128,17 +267,19 @@ export function AgentFormView(props: AgentFormViewProps) {
   const set = (patch: Partial<AgentForm>) => props.onChange({ ...form, ...patch });
   return (
     <section className="flex flex-col gap-6">
-      <ScreenHeader eyebrow={props.networkName} title={props.mode === "add" ? "Add an agent" : "Edit agent"}>
-        {props.mode === "add"
+      <ScreenHeader eyebrow={props.networkName} title={props.mode === "add" ? "Add an agent" : props.website === undefined ? "Edit agent" : `Edit ${props.website}`}>
+        {props.website !== undefined
+          ? "Change the most this app can ever charge you, and until when."
+          : props.mode === "add"
           ? "Name the key your agent signs its charges with. It can spend only up to its caps, only until its expiry, and only with services it authorised. You never hold its key: paste what tab agent new prints."
           : props.agentServices === true
             ? "Change this agent's caps, expiry, name or the services it may use. Its key stays the same; a new key is a new agent."
             : "Change this agent's caps, expiry or name. Its key stays the same; a new key is a new agent."}
       </ScreenHeader>
       {props.done === undefined ? null : (
-        <Notice tone="settled" title={props.done} action={<Button asChild variant="outline" size="sm"><a className="no-underline" href={`/agents/${form.address}`}>Open the agent</a></Button>} />
+        <Notice tone="settled" title={props.done} action={<Button asChild variant="outline" size="sm"><a className="no-underline" href={`/agents/${form.address}`}>{props.website === undefined ? "Open the agent" : "Open the app"}</a></Button>} />
       )}
-      <Panel title="The agent's key">
+      <Panel title={props.website === undefined ? "The agent's key" : "The app's key"}>
         {props.mode === "add" ? (
           <Field id="paste" label="Paste what tab agent new printed" hint="Its three lines (address, pubkey, consent) or its JSON. Never paste a recovery phrase or private key.">
             <textarea
@@ -151,7 +292,7 @@ export function AgentFormView(props: AgentFormViewProps) {
             />
           </Field>
         ) : null}
-        <Field id="agent-address" label="Agent address" error={err("address")}>
+        <Field id="agent-address" label={props.website === undefined ? "Agent address" : "Address"} error={err("address")}>
           <Input id="agent-address" variant="mono" value={form.address} readOnly={props.mode === "edit"} onChange={(e) => set({ address: e.target.value })} placeholder="me1..." autoComplete="off" spellCheck={false} aria-invalid={err("address") === undefined ? undefined : true} />
         </Field>
         {props.mode === "add" ? (
@@ -174,13 +315,15 @@ export function AgentFormView(props: AgentFormViewProps) {
             Checked: this agent key agreed to work for ME ID {props.ownerDid} on {props.networkName}.
           </p>
         ) : null}
-        <Field id="agent-label" label="Name" error={err("label")} hint="What you call it in charges, such as research-bot.">
-          <Input id="agent-label" value={form.label} onChange={(e) => set({ label: e.target.value })} placeholder="A name you will recognise" maxLength={64} />
-        </Field>
+        {props.website === undefined ? (
+          <Field id="agent-label" label="Name" error={err("label")} hint="What you call it in charges, such as research-bot.">
+            <Input id="agent-label" value={form.label} onChange={(e) => set({ label: e.target.value })} placeholder="A name you will recognise" maxLength={64} />
+          </Field>
+        ) : null}
       </Panel>
       <Panel title="Limits">
         {props.assets.map((asset) => (
-          <Field key={asset.denom} id={`cap-${asset.denom}`} label={`Spending cap in ${asset.symbol}`} error={err(`cap:${asset.denom}`)} hint={`The most this agent can ever spend in ${asset.symbol}. Leave it empty and the agent cannot spend ${asset.symbol} at all.`}>
+          <Field key={asset.denom} id={`cap-${asset.denom}`} label={`Spending cap in ${asset.symbol}`} error={err(`cap:${asset.denom}`)} hint={props.website === undefined ? `The most this agent can ever spend in ${asset.symbol}. Leave it empty and the agent cannot spend ${asset.symbol} at all.` : `The most it can ever charge in ${asset.symbol}, what it charged already included.`}>
             <Input id={`cap-${asset.denom}`} variant="numeric" inputMode="decimal" value={form.caps[asset.denom] ?? ""} onChange={(e) => set({ caps: { ...form.caps, [asset.denom]: e.target.value } })} placeholder="Cannot spend" />
           </Field>
         ))}
@@ -188,7 +331,7 @@ export function AgentFormView(props: AgentFormViewProps) {
           <Input id="agent-expiry" type="datetime-local" value={form.expiry} onChange={(e) => set({ expiry: e.target.value })} />
         </Field>
       </Panel>
-      {props.agentServices === true ? (
+      {props.agentServices === true && props.website === undefined ? (
         <Panel title="Services it may use">
           <fieldset className="flex flex-col gap-2" data-testid="agent-services-mode">
             <legend className="sr-only">Which services the agent may use</legend>
@@ -278,12 +421,21 @@ function AgentEditLoader({ book, did, agent, query, networkName }: { book: strin
   if (!isMeAddress(agent)) return <Notice tone="danger" title="That is not an agent address">An agent address starts with me1 and carries a valid checksum.</Notice>;
   if (info.state === "idle" || info.state === "loading") return <Loading what="the agent" />;
   if (info.state === "error") return <ReadError what="the agent" message={info.message} onRetry={reload} />;
+  if (accessOf(info.value.agent).kind === "plan") {
+    return (
+      <Notice tone="muted" title="A plan cannot be changed" action={<Button asChild variant="outline" size="sm"><a className="no-underline" href={`/agents/${agent}`}>Open the plan</a></Button>}>
+        Its price and its payments are what you agreed to. You can stop it at any time.
+      </Notice>
+    );
+  }
   return <AgentFormLoaded book={book} did={did} existing={info.value.agent} query={query} key={networkName} />;
 }
 
 function AgentFormLoaded({ book, did, existing }: { book: string; did: string; existing: Book.AgentInfo | undefined; query: Query }) {
   const app = useApp();
-  const assets = app.endpoints.network.assets;
+  // A website charges in one currency, so its other caps are not offered.
+  const website = existing !== undefined && accessOf(existing).kind === "app" ? accessOf(existing).title : undefined;
+  const assets = app.endpoints.network.assets.filter(({ denom }) => website === undefined || existing?.caps.some((cap) => cap.denom === denom) === true);
   const nowSeconds = app.heartbeat.latest === undefined ? Math.floor(Date.now() / 1000) : Math.floor(app.heartbeat.latest.timeMs / 1000);
   const [form, setForm] = useState<AgentForm>(() => ({
     address: existing?.address ?? "",
@@ -330,7 +482,7 @@ function AgentFormLoaded({ book, did, existing }: { book: string; did: string; e
       mode === "add"
         ? check.msg
         : { update_agent: { agent: add.agent, caps: add.caps, expiry: add.expiry, label: add.label, ...(services === undefined ? {} : { services }) } };
-    const outcome = await app.sign({ type: "execute", kind: "tab-book", contract: book, msg, funds: [], title: mode === "add" ? "Add an agent" : "Save the agent" });
+    const outcome = await app.sign({ type: "execute", kind: "tab-book", contract: book, msg, funds: [], title: mode === "add" ? "Add an agent" : website === undefined ? "Save the agent" : `Change ${website}` });
     const landed = outcome.status?.phase === "final" || outcome.status?.phase === "included";
     if (landed && mode === "add" && sponsor && signer?.supports.feeGranter === true) {
       const limit = parseDisplayAmount(sponsorLimit, MEC.decimals) ?? 5_000_000n;
@@ -343,7 +495,7 @@ function AgentFormLoaded({ book, did, existing }: { book: string; did: string; e
       });
     }
     setBusy(false);
-    if (landed) setDone(mode === "add" ? "Agent added." : "Agent saved.");
+    if (landed) setDone(mode === "add" ? "Agent added." : website === undefined ? "Agent saved." : "Saved.");
   };
   return (
     <AgentFormView
@@ -361,6 +513,7 @@ function AgentFormLoaded({ book, did, existing }: { book: string; did: string; e
       busy={busy}
       done={done}
       agentServices={agentServices}
+      website={website}
       onChange={setForm}
       onPaste={(text) => {
         const pasted = parsePastedKey(text);
@@ -432,14 +585,17 @@ export function AgentDetailView(props: {
       ) : (
         (() => {
           const { agent, authorisations, delegates, allowance, paused } = detail.value;
-          const expired = props.nowSeconds !== undefined && agent.expiry <= props.nowSeconds;
+          const { kind, title, plan } = accessOf(agent);
+          const website = kind !== "agent";
+          const state = accessState(agent, props.nowSeconds, authorisations);
           return (
             <>
               <ScreenHeader
-                eyebrow={`${props.networkName} agent`}
-                title={agent.label === "" ? "Unnamed agent" : agent.label}
+                eyebrow={`${props.networkName} ${kind}`}
+                title={title}
                 actions={
-                  props.isOwner && props.example !== true && !agent.revoked ? (
+                  // A plan's terms are what was agreed: it is stopped, never edited.
+                  props.isOwner && props.example !== true && !agent.revoked && kind !== "plan" ? (
                     <Button asChild variant="outline" size="sm">
                       <a className="no-underline" href={`/agents/${agent.address}/edit`}>
                         Edit
@@ -448,22 +604,32 @@ export function AgentDetailView(props: {
                   ) : undefined
                 }
               >
+                {website ? (
+                  <p className="mb-1">
+                    <AccessLine agent={agent} />
+                  </p>
+                ) : null}
                 <Address address={agent.address} href={`${props.explorerUrl}/en-US/accountDetails/${agent.address}`} full />
               </ScreenHeader>
+              {state === "ended" ? (
+                <Notice tone="muted" title="Ended by the website">
+                  It said it will charge nothing more. Stop it below too, and it no longer can.
+                </Notice>
+              ) : null}
               {agent.revoked ? (
-                <Notice tone="danger" title="Revoked">
+                <Notice tone="danger" title={website ? "Stopped" : "Revoked"}>
                   {agent.revoked_at === null || agent.revoked_at === undefined ? (
-                    "This agent was revoked. Revocation is final: its charges are refused from then on."
+                    `${website ? "You stopped this app" : "This agent was revoked"}. Revocation is final: its charges are refused from then on.`
                   ) : (
                     <>
-                      This agent was revoked at <span className="whitespace-nowrap">{new Date(agent.revoked_at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC</span>. Revocation is final:
+                      {website ? "You stopped this app" : "This agent was revoked"} at <span className="whitespace-nowrap">{new Date(agent.revoked_at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC</span>. Revocation is final:
                       nothing it signs from then on is accepted. A call it made before then can still be billed{" "}
                       {detail.value.claimMaxAgeSecs === undefined ? "for a few minutes" : `for up to ${durationWords(detail.value.claimMaxAgeSecs)}`} after it was made.
                     </>
                   )}
                 </Notice>
               ) : null}
-              <Panel title="Spent against its caps" aside={<StateBadge tone={agent.revoked ? "danger" : expired ? "muted" : "settled"}>{agent.revoked ? "Revoked" : expired ? "Expired" : "Active"}</StateBadge>}>
+              <Panel title="Spent against its caps" aside={<AccessBadge entry={{ agent, authorisations }} nowSeconds={props.nowSeconds} />}>
                 {agent.caps.length === 0 ? (
                   <EmptyLine>No caps: this agent cannot spend anything.</EmptyLine>
                 ) : (
@@ -515,8 +681,9 @@ export function AgentDetailView(props: {
                   })
                 )}
                 <dl>
-                  <FactRow label="Works until">{new Date(agent.expiry * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC</FactRow>
-                  <FactRow label="Added">{new Date(agent.added_at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC</FactRow>
+                  <FactRow label="Works until">{utcText(agent.expiry)}</FactRow>
+                  <FactRow label={website ? "Approved" : "Added"}>{utcText(agent.added_at)}</FactRow>
+                  {plan === undefined ? null : <FactRow label="Payments">{plan.payments === 1 ? "One" : `${plan.payments}, then it ends`}</FactRow>}
                   <FactRow label="May use">
                     {(() => {
                       const allowed = agentServicesOf(agent);
@@ -533,6 +700,7 @@ export function AgentDetailView(props: {
                       );
                     })()}
                   </FactRow>
+                  {website ? null : (
                   <FactRow label="Gas sponsorship">
                     {allowance === "unread" ? (
                       "Could not be read"
@@ -550,16 +718,17 @@ export function AgentDetailView(props: {
                       </>
                     )}
                   </FactRow>
+                  )}
                 </dl>
               </Panel>
-              <Panel title="Services it authorised">
+              <Panel title={website ? "What it may charge now" : "Services it authorised"}>
                 {paused.length === 0 ? null : (
                   <p className="text-xs text-status-pending">
                     A paused service takes no new charges, and this agent cannot authorise it or prepay it until it is resumed.
                   </p>
                 )}
                 {authorisations.length === 0 ? (
-                  <EmptyLine>None yet. An agent authorises each service it buys from, with its own maximum.</EmptyLine>
+                  <EmptyLine>{website ? "Nothing yet: the website has not finished setting itself up." : "None yet. An agent authorises each service it buys from, with its own maximum."}</EmptyLine>
                 ) : (
                   <ul className="flex flex-col divide-y divide-border/60">
                     {authorisations.map((auth) => {
@@ -577,6 +746,7 @@ export function AgentDetailView(props: {
                   </ul>
                 )}
               </Panel>
+              {website && delegates.length === 0 ? null : (
               <Panel title="Delegate keys">
                 {delegates.length === 0 ? (
                   <EmptyLine>No delegates. A delegate is a short-lived key the agent lets sign its charges.</EmptyLine>
@@ -591,18 +761,22 @@ export function AgentDetailView(props: {
                   </ul>
                 )}
               </Panel>
+              )}
               {props.isOwner ? (
                 <Panel title="Stop it">
                   <p className="text-sm text-muted-foreground">
-                    Revoking stops this agent for good; its later charges are refused. Freezing stops every agent you run until you unfreeze. Neither
-                    moves money, and you can still dispute charges you did not expect.
+                    {website
+                      ? "Stopping it is for good: its later charges are refused, and it can only charge you again if you approve it again."
+                      : "Revoking stops this agent for good; its later charges are refused."}{" "}
+                    Freezing stops every app and agent you have until you unfreeze. Neither moves money, and you can still dispute charges you did not
+                    expect.
                   </p>
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-                    <ActionButton variant="danger" onClick={props.onRevoke} disabledReason={agent.revoked ? "Already revoked." : undefined} testId="revoke-agent">
-                      Revoke this agent
+                    <ActionButton variant="danger" onClick={props.onRevoke} disabledReason={agent.revoked ? `Already ${website ? "stopped" : "revoked"}.` : undefined} testId="revoke-agent">
+                      {website ? "Stop it" : "Revoke this agent"}
                     </ActionButton>
                     <ActionButton variant="outline" onClick={props.onFreeze}>
-                      Freeze all my agents
+                      {website ? "Freeze everything" : "Freeze all my agents"}
                     </ActionButton>
                   </div>
                 </Panel>

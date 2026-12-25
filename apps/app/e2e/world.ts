@@ -838,6 +838,8 @@ export interface WorldOptions {
   readonly bondLeaving?: boolean;
   /** The person of the late tab with tab.demo.a is the service's registry owner (its `owner_did`). */
   readonly ownLateTab?: boolean;
+  /** Told what the fake wallet was asked to sign, before it answers; it refuses when this throws. */
+  readonly onSigned?: (contract: string, msg: Record<string, unknown>, funds: readonly { denom: string; amount: string }[]) => void;
 }
 
 /** What a test can ask the fake world after the page acted. */
@@ -943,8 +945,9 @@ export async function installWorld(page: Page, options: WorldOptions = {}): Prom
   if (options.noWallet !== true) {
     // The fake wallet tells the fake chain what it signed, so state moves as it would on chain.
     await page.exposeBinding("__tabSigned", (_source, request: string) => {
-      const parsed = JSON.parse(request) as { contractAddress: string; msg: string };
+      const parsed = JSON.parse(request) as { contractAddress: string; msg: string; funds?: { denom: string; amount: string }[] };
       const msg = JSON.parse(parsed.msg) as Record<string, Record<string, unknown>>;
+      options.onSigned?.(parsed.contractAddress, msg, parsed.funds ?? []);
       lastSigned = msg;
       signed.push({ contractAddress: parsed.contractAddress, msg });
       if (parsed.contractAddress !== ROUNDS) return;

@@ -6,7 +6,7 @@
  * returns one value or the first failure; nothing is defaulted to zero.
  */
 
-import type { TabBookContractTypes as Book } from "@tabai/chain";
+import { APP_LABEL, readPlanLabel, type TabBookContractTypes as Book } from "@tabai/chain";
 import { ok, type Result } from "@tabai/shared";
 
 export type Query = <T>(contract: string, msg: unknown) => Promise<Result<T>>;
@@ -134,7 +134,12 @@ export function deliveryWords(delivery: Book.Delivery, serviceId: string, denom:
   const price = amountText(delivery.unit_price, denom);
   const times = delivery.units === 1 ? `once for ${price}` : `${delivery.units} times at ${price} each`;
   const at = new Date(delivery.at * 1000).toISOString();
-  return `${who} called ${serviceId} \`${delivery.tool}\` ${times}, ${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
+  const when = `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
+  // A website charges through a key of its own that carries no name of the person's.
+  if (agentLabel === APP_LABEL) return `${serviceId} charged \`${delivery.tool}\` ${times}, ${when}`;
+  const plan = agentLabel === undefined ? undefined : readPlanLabel(agentLabel);
+  if (plan !== undefined) return `${serviceId} charged your plan ${plan.id} ${times}, ${when}`;
+  return `${who} called ${serviceId} \`${delivery.tool}\` ${times}, ${when}`;
 }
 
 export type DeliveryStanding = "open" | "settled" | "disputed" | "contested" | "escalated" | "refunded" | "upheld" | "split" | "prepaid";
